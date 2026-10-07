@@ -80,14 +80,26 @@ object ColorCost {
     fun estimateChanges(mesh: Mesh, own: Int, layerHeight: Double = 0.2) = estimateChanges(layerMasks(mesh, own, layerHeight))
 }
 
-/** How a multicolour system turns filament changes into waste. [gramsPerChange] covers flush + prime tower for a typical 0.4 mm PLA colour pair. */
-enum class PurgeModel(val label: String, val gramsPerChange: Double, val source: String) {
-    /** E7: Elegoo COSMOS AFC / Orca 2.4.2, 522 changes: flushed 168.71 g + tower 33.97 g. */
-    SINGLE_NOZZLE_AFC("Single-nozzle changer (AFC)", 0.388, "E7 Orca 2.4.2 on COSMOS AFC (522 changes, 202.7 g waste)"),
-    /** E7: Bambu X1C-style AMS / Bambu Studio, 521 changes: flushed 186.97 g + tower 30.05 g. */
-    SINGLE_NOZZLE_AMS("Single-nozzle changer (AMS)", 0.417, "E7 Bambu Studio X1C (521 changes, 217.0 g waste)"),
-    /** E7: Snapmaker U1 / Snapmaker Orca, 539 changes: tower 47.66 g only (toolchanger, no flushing). */
-    TOOLCHANGER("Toolchanger (U1)", 0.088, "E7 Snapmaker Orca on U1 (539 changes, 47.7 g tower)");
+/**
+ * How a multicolour system turns filament changes into waste: flush per change, plus the prime tower, which costs a fixed amount
+ * per layer it is built on and a further amount per change. [towerScale] scales the AFC-calibrated tower terms to other systems.
+ *
+ * Calibration (all PLA, 0.4 mm, 0.2 mm layers, Orca-family slicers): the AFC tower terms are an exact two-point fit through the
+ * E7 robot (375 layers, 522 changes, tower 33.97 g) and the 2026-10-07 COSMOS dry-run block (120 layers, 3 changes, tower 2.23 g);
+ * flush per change is measured on both (0.323 and 0.303 g). With two points and two parameters there is no held-out check yet, and
+ * the AMS and toolchanger rows only rescale the AFC shape to one measured total each: SPECULATIVE until more slices are compared.
+ */
+enum class PurgeModel(val label: String, val flushPerChangeG: Double, val towerScale: Double, val source: String) {
+    SINGLE_NOZZLE_AFC("Single-nozzle changer (AFC)", 0.323, 1.0, "E7 Orca 2.4.2 on COSMOS AFC (522 changes) + dry-run block (3 changes)"),
+    SINGLE_NOZZLE_AMS("Single-nozzle changer (AMS)", 0.359, 0.885, "E7 Bambu Studio X1C (521 changes: flushed 186.97 g, tower 30.05 g)"),
+    /** Toolchanger: no flushing, the tower alone purges. */
+    TOOLCHANGER("Toolchanger (U1)", 0.0, 1.366, "E7 Snapmaker Orca on U1 (539 changes, tower 47.66 g)");
 
-    fun wasteGrams(changes: Int) = changes * gramsPerChange
+    fun towerG(changes: Int, layers: Int) = towerScale * (TOWER_PER_LAYER_G * layers + TOWER_PER_CHANGE_G * changes)
+    fun wasteGrams(changes: Int, layers: Int) = flushPerChangeG * changes + towerG(changes, layers)
+
+    companion object {
+        const val TOWER_PER_LAYER_G = 0.01727
+        const val TOWER_PER_CHANGE_G = 0.0527
+    }
 }

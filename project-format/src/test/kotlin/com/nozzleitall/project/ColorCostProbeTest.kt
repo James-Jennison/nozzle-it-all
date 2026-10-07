@@ -16,7 +16,7 @@ class ColorCostProbeTest {
             val est = ColorCost.estimateChanges(masks)
             val ms = (System.nanoTime() - t0) / 1_000_000
             val perK = masks.groupBy { Integer.bitCount(it) }.mapValues { it.value.size }.toSortedMap()
-            println("CC $name: layers=${masks.size} estChanges=$est colours/layer=$perK ${ms}ms wasteAFC=%.0fg wasteU1=%.0fg".format(PurgeModel.SINGLE_NOZZLE_AFC.wasteGrams(est), PurgeModel.TOOLCHANGER.wasteGrams(est)))
+            println("CC $name: layers=${masks.size} estChanges=$est colours/layer=$perK ${ms}ms wasteAFC=%.0fg wasteU1=%.0fg".format(PurgeModel.SINGLE_NOZZLE_AFC.wasteGrams(est, masks.size), PurgeModel.TOOLCHANGER.wasteGrams(est, masks.size)))
         }
     }
 }
@@ -34,7 +34,7 @@ class ColorSimplifyProbeTest {
                 val ms = (System.nanoTime() - t0) / 1_000_000
                 val after = ColorCost.estimateChanges(r.mesh, own)
                 println("CS $name minArea=$a regions ${r.regionsBefore}->${r.regionsAfter} estChanges $before->$after (${100 * (before - after) / before}%% fewer) repainted=${r.trianglesRepainted} changedArea=%.2f%% wasteAFC %.0f->%.0fg ${ms}ms"
-                    .format(100 * r.changedAreaFraction, PurgeModel.SINGLE_NOZZLE_AFC.wasteGrams(before), PurgeModel.SINGLE_NOZZLE_AFC.wasteGrams(after)))
+                    .format(100 * r.changedAreaFraction, PurgeModel.SINGLE_NOZZLE_AFC.wasteGrams(before, 375), PurgeModel.SINGLE_NOZZLE_AFC.wasteGrams(after, 375)))
             }
         }
     }

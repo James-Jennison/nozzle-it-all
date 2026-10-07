@@ -101,6 +101,23 @@ data class Project3mf(
 data class ReadLimits(val maxEntries: Int = 10_000, val maxEntryBytes: Long = 512L * 1024 * 1024, val maxTotalBytes: Long = 2L * 1024 * 1024 * 1024,
                       val maxCompressionRatio: Long = 200, val maxTriangles: Int = 20_000_000)
 
+/** What a written 3MF says about the slicer profile (E7: Meshy's partial embedded profile has zero line widths and breaks Orca's slice). */
+enum class ProfilePolicy {
+    /** Carry the source project_settings.config through unchanged (default; lossless for Nozzle/slicer-made projects). */
+    KEEP,
+    /** Drop project/process settings; the slicer keeps the user's selected profile. Palette colours are not written. */
+    OMIT,
+    /** Replace project_settings.config with only filament_colour/filament_type (from [Project3mf.filaments]) so the palette shows up and nothing else is overridden. */
+    FILAMENTS_ONLY,
+}
+
+/** Optional output dialect features. The defaults reproduce the previous writer exactly. */
+data class ExportOptions(
+    val profile: ProfilePolicy = ProfilePolicy.KEEP,
+    /** Also write core-spec basematerials + per-triangle p1 so viewers that ignore paint_color still show colour. */
+    val baseMaterials: Boolean = false,
+)
+
 object ThreeMf {
     const val MODEL_PATH = "3D/3dmodel.model"
     private const val CORE_NS = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
@@ -271,7 +288,7 @@ object ThreeMf {
      * Writes a canonical 3MF: every object inline in 3D/3dmodel.model, one build item per object with its placement,
      * model metadata, the manifest in Auxiliaries/, and all passthrough entries unchanged.
      */
-    fun write(project: Project3mf): ByteArray {
+    fun write(project: Project3mf, options: ExportOptions = ExportOptions()): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             fun put(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
@@ -290,8 +307,19 @@ object ThreeMf {
             sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"$CORE_NS\">\n")
             meta.forEach { (k, v) -> sb.append(" <metadata name=\"").append(xml(k)).append("\">").append(xml(v)).append("</metadata>\n") }
             sb.append(" <resources>\n")
+            // Resource ids share one namespace with objects; take the next free one.
+            val matId = (project.objects.maxOfOrNull { it.id } ?: 0) + 1
+            val palette = project.filaments.map { it.colorHex?.let(::argb) ?: "#FFFFFFFF" }
+            val useMaterials = options.baseMaterials && palette.isNotEmpty()
+            if (useMaterials) {
+                sb.append("  <basematerials id=\"$matId\">\n")
+                palette.forEachIndexed { i, c -> sb.append("   <base name=\"Filament ${i + 1}\" displaycolor=\"$c\"/>\n") }
+                sb.append("  </basematerials>\n")
+            }
             project.objects.forEach { o ->
-                sb.append("  <object id=\"${o.id}\" name=\"${xml(o.name)}\" type=\"model\">\n   <mesh>\n    <vertices>\n")
+                sb.append("  <object id=\"${o.id}\" name=\"${xml(o.name)}\" type=\"model\"")
+                if (useMaterials) sb.append(" pid=\"$matId\" pindex=\"${((o.filament ?: 1) - 1).coerceIn(0, palette.size - 1)}\"")
+                sb.append(">\n   <mesh>\n    <vertices>\n")
                 val v = o.mesh.vertices
                 for (i in v.indices step 3) sb.append("     <vertex x=\"${num(v[i])}\" y=\"${num(v[i + 1])}\" z=\"${num(v[i + 2])}\"/>\n")
                 sb.append("    </vertices>\n    <triangles>\n")
@@ -299,7 +327,13 @@ object ThreeMf {
                 val paint = o.mesh.paint
                 for (i in t.indices step 3) {
                     sb.append("     <triangle v1=\"${t[i]}\" v2=\"${t[i + 1]}\" v3=\"${t[i + 2]}\"")
-                    paint?.getOrNull(i / 3)?.let { sb.append(" $PAINT_ATTR=\"").append(it).append('"') }
+                    val code = paint?.getOrNull(i / 3)
+                    code?.let { sb.append(" $PAINT_ATTR=\"").append(it).append('"') }
+                    if (useMaterials) {
+                        val state = code?.let { dominantState(Paint.decode(it)) } ?: 0
+                        val idx = (if (state > 0) state else (o.filament ?: 1)) - 1
+                        sb.append(" pid=\"$matId\" p1=\"${idx.coerceIn(0, palette.size - 1)}\"")
+                    }
                     sb.append("/>\n")
                 }
                 sb.append("    </triangles>\n   </mesh>\n  </object>\n")
@@ -310,7 +344,13 @@ object ThreeMf {
             put(MODEL_PATH, sb.toString().toByteArray())
             project.manifest?.let { put(ProjectManifest.ARCHIVE_PATH, it.toJson().toString(2).toByteArray()) }
             modelSettings(project)?.let { put("Metadata/model_settings.config", it.toByteArray()) }
-            project.passthrough.forEach { (name, bytes) -> if (validEntryName(name) && name !in owned) put(name, bytes) }
+            val settingsPath = "Metadata/project_settings.config"
+            project.passthrough.forEach { (name, bytes) ->
+                if (!validEntryName(name) || name in owned) return@forEach
+                if (name == settingsPath && options.profile != ProfilePolicy.KEEP) return@forEach
+                put(name, bytes)
+            }
+            if (options.profile == ProfilePolicy.FILAMENTS_ONLY && project.filaments.isNotEmpty()) put(settingsPath, filamentsOnly(project.filaments).toByteArray())
         }
         return out.toByteArray()
     }
@@ -338,6 +378,23 @@ object ThreeMf {
             sb.append("  </plate>\n")
         }
         return sb.append("</config>\n").toString()
+    }
+
+    /** The palette as the only project settings (Orca/Bambu JSON): colours and types, nothing that could override the user's profile. */
+    internal fun filamentsOnly(f: List<SourceFilament>): String {
+        val o = org.json.JSONObject()
+        o.put("filament_colour", org.json.JSONArray(f.map { (it.colorHex ?: "#FFFFFF").take(7) }))
+        o.put("filament_type", org.json.JSONArray(f.map { it.type ?: "PLA" }))
+        return o.toString(2)
+    }
+
+    /** "#RRGGBB" -> "#RRGGBBFF"; "#RRGGBBAA" unchanged. */
+    private fun argb(c: String) = if (c.length == 7) c.uppercase() + "FF" else c.uppercase()
+
+    /** The filament a triangle is mostly painted with: first non-zero leaf in the split tree, 0 if none (tree order, not area weighted). */
+    internal fun dominantState(n: Paint.Node): Int = when (n) {
+        is Paint.Node.Leaf -> n.state
+        is Paint.Node.Split -> n.children.map { dominantState(it) }.firstOrNull { it > 0 } ?: 0
     }
 
     /** Writes to a temporary file in the same folder and renames it over the target, so a crash never leaves half a project. */

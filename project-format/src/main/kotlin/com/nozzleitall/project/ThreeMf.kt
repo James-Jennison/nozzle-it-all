@@ -120,7 +120,12 @@ data class ExportOptions(
     val profile: ProfilePolicy = ProfilePolicy.KEEP,
     /** Also write core-spec basematerials + per-triangle p1 so viewers that ignore paint_color still show colour. */
     val baseMaterials: Boolean = false,
-)
+) {
+    companion object {
+        /** For a file the user will open in another slicer: paint + geometry only, so Orca-family and PrusaSlicer keep the user's own printer and profile (verified 2026-10-07). */
+        val SLICER_HANDOFF = ExportOptions(ProfilePolicy.OMIT)
+    }
+}
 
 object ThreeMf {
     const val MODEL_PATH = "3D/3dmodel.model"

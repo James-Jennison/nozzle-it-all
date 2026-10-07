@@ -28,6 +28,9 @@ class ExportOptionsTest {
     @Test fun omitDropsProfile() {
         assertNull(entries(ThreeMf.write(cube(), ExportOptions(ProfilePolicy.OMIT)))["Metadata/project_settings.config"])
     }
+    @Test fun slicerHandoffOmitsProfile() {
+        assertNull(entries(ThreeMf.write(cube(), ExportOptions.SLICER_HANDOFF))["Metadata/project_settings.config"])
+    }
     @Test fun filamentsOnlyWritesPaletteAndNothingElse() {
         val b = ThreeMf.write(cube(), ExportOptions(ProfilePolicy.FILAMENTS_ONLY))
         val s = entries(b)["Metadata/project_settings.config"]!!

@@ -105,9 +105,13 @@ data class ReadLimits(val maxEntries: Int = 10_000, val maxEntryBytes: Long = 51
 enum class ProfilePolicy {
     /** Carry the source project_settings.config through unchanged (default; lossless for Nozzle/slicer-made projects). */
     KEEP,
-    /** Drop project/process settings; the slicer keeps the user's selected profile. Palette colours are not written. */
+    /** Drop project/process settings; the slicer keeps the user's selected printer and profile. Recommended for files sent to Orca-family slicers (OrcaSlicer 2.4.2: loads geometry+paint only, slices on the user's own profile). */
     OMIT,
-    /** Replace project_settings.config with only filament_colour/filament_type (from [Project3mf.filaments]) so the palette shows up and nothing else is overridden. */
+    /**
+     * Replace project_settings.config with only filament_colour/filament_type. DO NOT USE for Orca: it treats any project_settings.config as a
+     * full project, replaces the user's printer/process with a file-named preset and zeroes every key the file lacks (all line widths 0,
+     * slicing blocked). Observed in OrcaSlicer 2.4.2, 2026-10-07; same failure as Meshy's own partial profile in E7.
+     */
     FILAMENTS_ONLY,
 }
 

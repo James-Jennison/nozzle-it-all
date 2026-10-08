@@ -727,6 +727,46 @@ class PrepareState(private val app: AppState) {
         }
     }
 
+    // --- ForgeMatter phase 2: the check between slicing and sending (LoopCheck) against the owner's Spoolman.
+    /** Where the owner's Spoolman is (a private/tailnet address; Spoolman has no login). Empty until set; SPOOLMAN_URL seeds it. */
+    var spoolmanUrl by mutableStateOf(runCatching { File(app.paths.config, "spoolman.url").readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() } ?: System.getenv("SPOOLMAN_URL").orEmpty())
+        private set
+    var inventory by mutableStateOf<List<net.jamesjennison.klippercompanion.InventorySpool>>(emptyList()); private set
+    /** Null until a read was tried; otherwise what happened (version and count, or why not). */
+    var inventoryNote by mutableStateOf<String?>(null); private set
+
+    fun useSpoolman(url: String) {
+        spoolmanUrl = url.trim()
+        runCatching { File(app.paths.config, "spoolman.url").apply { parentFile.mkdirs() }.writeText(spoolmanUrl) }
+        inventory = emptyList(); inventoryNote = null
+    }
+
+    suspend fun refreshInventory() {
+        if (spoolmanUrl.isBlank()) { inventory = emptyList(); inventoryNote = null; return }
+        when (val r = withContext(Dispatchers.IO) { com.nozzleitall.desktop.loop.SpoolmanHttp(spoolmanUrl).read() }) {
+            is com.nozzleitall.desktop.loop.SpoolmanHttp.Result.Ok -> { inventory = r.spools; inventoryNote = "Spoolman ${r.version ?: ""}: ${r.spools.size} spools".replace("  ", " ") }
+            is com.nozzleitall.desktop.loop.SpoolmanHttp.Result.Unavailable -> { inventory = emptyList(); inventoryNote = "Spoolman isn't reachable (${r.reason}). Spools can't be checked." }
+        }
+    }
+
+    private var gramsFor: Pair<File, List<Double>?>? = null
+
+    /** Whether this plate will print the colours it asks for, from spools you own, on what the printer has loaded. Null before slicing. */
+    fun loopCheck(): com.nozzleitall.desktop.loop.LoopCheck.Result? {
+        val done = slice as? SliceState.Done ?: return null
+        // The header is read once per sliced file, not on every redraw.
+        if (gramsFor?.first != done.result.gcode) gramsFor = done.result.gcode to runCatching { net.jamesjennison.klippercompanion.GcodeStatsParser.parse(done.result.gcode).perToolGrams }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val grams = gramsFor?.second
+        return com.nozzleitall.desktop.loop.LoopCheck.check(plateItems(), materials(), inventory, gramsPerTool = grams)
+    }
+
+    /** The plate as geometry + paint only (no profile, no palette), which Orca-family and Prusa slicers open without replacing the user's own settings. */
+    fun exportForAnotherSlicer(target: File) {
+        val tmp = File(target.parentFile, target.name + ".part")
+        tmp.writeBytes(ThreeMf.write(toProject(forSlice = true), ExportOptions.SLICER_HANDOFF))
+        java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+
     fun cancelSlice() { engine?.cancel() }
 
     /** Uploads the sliced plate to the printer. Starting the print is a separate, confirmed action. */

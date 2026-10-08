@@ -450,6 +450,7 @@ private fun StepSlice(state: AppState) {
                 s.result.warnings.forEach { Banner(it, BannerKind.WARNING) }
                 SendPanel(state)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NzButton("Export for another slicer", { chooseSaveFile("Export for another slicer", p.name + ".3mf")?.let { t -> p.exportForAnotherSlicer(t) } }, kind = ButtonKind.QUIET, icon = NzIcon.EXPORT)
                     NzButton("Export file", { chooseSaveFile("Export sliced file", p.name + ".gcode")?.let { t -> s.result.gcode.copyTo(t, overwrite = true) } }, kind = ButtonKind.QUIET, icon = NzIcon.EXPORT)
                     NzButton("Slice again", { p.slice(state.scope) }, kind = ButtonKind.QUIET)
                 }
@@ -471,6 +472,10 @@ private fun SendPanel(state: AppState) {
     val done = p.slice as? SliceState.Done ?: return
     ActionFlowUi(flow, entry)
     problem?.let { Banner(it, BannerKind.WARNING) }
+    LaunchedEffect(p.spoolmanUrl) { p.refreshInventory() }
+    val check = p.loopCheck()
+    val canSend = check?.canSend != false
+    LoopCheckPanel(p, check)
     val status = entry.status.value
     val remoteName = p.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60) + ".gcode"
     when {
@@ -485,7 +490,7 @@ private fun SendPanel(state: AppState) {
                     is UploadResult.Interrupted -> problem = "The transfer was interrupted: ${r.reason} The file on the printer may be incomplete. Send it again before printing."
                     is UploadResult.Failed -> problem = r.reason
                 }
-            } }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = p.uploadProgress == null && status.state != PrinterState.OFFLINE, testTag = "send")
+            } }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = canSend && p.uploadProgress == null && status.state != PrinterState.OFFLINE, testTag = "send")
         } else {
             Banner("Sent to ${entry.config.identity.displayName}. Start printing when the plate is clear.", BannerKind.SUCCESS)
             val toolMap = if (caps.multiMaterial && p.materials().size > 1) p.materials().map { (it.toolhead ?: (it.slot - 1)) } else emptyList()
@@ -495,10 +500,32 @@ private fun SendPanel(state: AppState) {
         // Printers that receive a file and start it in one request: one confirmed action.
         caps.uploadAndStart -> NzButton("Send and print on ${entry.config.identity.displayName}", {
             flow.request(PrinterAction.UploadAndStart(done.result.gcode.absolutePath, remoteName))
-        }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = !flow.busy && status.state in PrinterAction.UploadAndStart("", "").allowedStates, testTag = "send")
+        }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = canSend && !flow.busy && status.state in PrinterAction.UploadAndStart("", "").allowedStates, testTag = "send")
         else -> Txt("${entry.config.identity.displayName} can't receive jobs from Nozzle It All. Export the file instead.", Nz.type.bodySmall, c.textMuted)
     }
     if (caps.anyControl || caps.camera) NzButton("Watch it print", { state.openPrinter(entry.config.identity.id) }, kind = ButtonKind.QUIET, icon = NzIcon.MONITOR)
+}
+
+/** The spool check: what blocks Send, what to look at, and where the inventory comes from. Quiet when everything is fine. */
+@Composable
+private fun LoopCheckPanel(p: PrepareState, check: com.nozzleitall.desktop.loop.LoopCheck.Result?) {
+    val c = Nz.colors
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf(false) }
+    check?.issues?.filter { it.severity != net.jamesjennison.klippercompanion.Severity.INFO }?.forEach {
+        Banner(it.message, if (it.severity == net.jamesjennison.klippercompanion.Severity.BLOCK) BannerKind.DANGER else BannerKind.WARNING)
+    }
+    if (check != null && check.canSend && check.issues.none { it.severity != net.jamesjennison.klippercompanion.Severity.INFO } && p.inventory.isNotEmpty())
+        Txt("Spools checked against ${p.inventoryNote ?: "Spoolman"}.", Nz.type.bodySmall, c.textMuted)
+    p.inventoryNote?.takeIf { p.inventory.isEmpty() }?.let { Banner(it, BannerKind.INFO) }
+    if (p.spoolmanUrl.isBlank() || editing) {
+        var text by remember { mutableStateOf(p.spoolmanUrl) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.nozzleitall.desktop.settings.DenseInput(text, { text = it }, "Spoolman address", Modifier.weight(1f), placeholder = "http://100.x.y.z:7912")
+            NzButton("Use", { p.useSpoolman(text); editing = false }, kind = ButtonKind.QUIET, enabled = text.isNotBlank())
+        }
+        if (p.spoolmanUrl.isBlank()) Txt("Add your Spoolman to check spools before sending. Without it nothing is checked against your inventory.", Nz.type.bodySmall, c.textMuted)
+    } else Txt("Change Spoolman address", Nz.type.bodySmall, c.accent, modifier = Modifier.clickable { editing = true })
 }
 
 @Composable

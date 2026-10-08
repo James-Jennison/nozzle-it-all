@@ -28,6 +28,8 @@ object U1Protocol {
         "extruder" to "temperature,target,nozzle_diameter", "extruder1" to "temperature,target,nozzle_diameter",
         "extruder2" to "temperature,target,nozzle_diameter", "extruder3" to "temperature,target,nozzle_diameter",
         "print_task_config" to "filament_exist,filament_vendor,filament_type,filament_sub_type,filament_color_rgba,filament_official",
+        // The tag each toolhead read (CARD_UID), so a spool in inventory can be bound by its tag.
+        "filament_detect" to "info",
         // Filament changers on other Klipper printers (FilamentLanes): AFC's lane in the toolhead, Happy Hare's gates.
         "AFC" to "current_load", "mmu" to FilamentLanes.MMU_FIELDS,
     )
@@ -57,6 +59,14 @@ object U1Protocol {
     private fun JSONArray?.str(i: Int): String? = this?.opt(i)?.let { if (it == JSONObject.NULL) null else it.toString() }?.trim()?.takeIf { it.isNotEmpty() && !it.equals("NONE", true) }
     private fun JSONArray?.bool(i: Int): Boolean = this?.opt(i) == true
 
+    /** Upper-case hex of toolhead [i]'s CARD_UID; null when missing, malformed or all zero (no tag read). */
+    internal fun cardUid(info: JSONArray?, i: Int): String? {
+        val uid = info?.optJSONObject(i)?.optJSONArray("CARD_UID") ?: return null
+        val bytes = (0 until minOf(uid.length(), 10)).map { uid.optInt(it, -1) }
+        if (bytes.isEmpty() || bytes.any { it !in 0..255 } || bytes.all { it == 0 }) return null
+        return bytes.joinToString("") { "%02X".format(it) }
+    }
+
     /** Parses the result of `printer/objects/query` with [statusQuery]. */
     fun parseStatus(result: JSONObject, route: ConnectionRoute, observedAt: Long = System.currentTimeMillis()): PrinterStatus {
         val status = result.optJSONObject("status") ?: return PrinterStatus(PrinterState.UNKNOWN, route, message = "The printer's reply had no status.", observedAtMillis = observedAt)
@@ -66,6 +76,7 @@ object U1Protocol {
         fun num(o: JSONObject?, k: String) = o?.opt(k)?.let { (it as? Number)?.toDouble() }?.takeIf { it.isFinite() }
         val active = status.optJSONObject("toolhead")?.optString("extruder").orEmpty()
         val cfg = status.optJSONObject("print_task_config")
+        val detect = status.optJSONObject("filament_detect")?.optJSONArray("info")
         val heads = (0 until PHYSICAL_TOOLHEADS).mapNotNull { i ->
             val name = if (i == 0) "extruder" else "extruder$i"
             val ex = status.optJSONObject(name) ?: return@mapNotNull null
@@ -73,7 +84,7 @@ object U1Protocol {
             val material = if (cfg == null || !loaded) null else Material(
                 vendor = cfg.optJSONArray("filament_vendor").str(i), type = cfg.optJSONArray("filament_type").str(i)?.uppercase(),
                 subType = cfg.optJSONArray("filament_sub_type").str(i), colorHex = normalizeColor(cfg.optJSONArray("filament_color_rgba").str(i)),
-                fromTag = cfg.optJSONArray("filament_official").bool(i))
+                fromTag = cfg.optJSONArray("filament_official").bool(i), tagUid = cardUid(detect, i))
             Toolhead(i, num(ex, "temperature"), num(ex, "target"), num(ex, "nozzle_diameter"), loaded, material, active == name)
         }
         val job = if (state.isActiveJob) stats?.let {

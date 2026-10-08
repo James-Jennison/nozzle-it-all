@@ -117,6 +117,8 @@ data class Material(
     val colorHex: String? = null,
     /** True when the printer read the spool from a tag (RFID/NFC) rather than a manual entry. */
     val fromTag: Boolean = false,
+    /** Upper-case hex UID of the spool's RFID/NFC tag when the printer exposes it (Snapmaker U1's filament_detect). Null when unknown. */
+    val tagUid: String? = null,
 ) {
     val label: String get() = listOfNotNull(vendor, type, subType).joinToString(" ").ifBlank { "Unknown material" }
 }

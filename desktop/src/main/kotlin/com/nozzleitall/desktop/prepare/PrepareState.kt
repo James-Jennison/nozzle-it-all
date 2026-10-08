@@ -757,7 +757,8 @@ class PrepareState(private val app: AppState) {
         // The header is read once per sliced file, not on every redraw.
         if (gramsFor?.first != done.result.gcode) gramsFor = done.result.gcode to runCatching { net.jamesjennison.klippercompanion.GcodeStatsParser.parse(done.result.gcode).perToolGrams }.getOrNull()?.takeIf { it.isNotEmpty() }
         val grams = gramsFor?.second
-        return com.nozzleitall.desktop.loop.LoopCheck.check(plateItems(), materials(), inventory, gramsPerTool = grams)
+        val tags = printer()?.status?.value?.toolheads.orEmpty().mapNotNull { t -> t.material?.tagUid?.let { t.index to it } }.toMap()
+        return com.nozzleitall.desktop.loop.LoopCheck.check(plateItems(), materials(), inventory, slotTagUids = tags, gramsPerTool = grams)
     }
 
     /** The plate as geometry + paint only (no profile, no palette), which Orca-family and Prusa slicers open without replacing the user's own settings. */

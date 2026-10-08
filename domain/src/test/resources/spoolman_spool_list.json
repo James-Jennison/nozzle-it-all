@@ -1,0 +1,274 @@
+[
+    {
+        "id": 1,
+        "registered": "2026-10-08T20:36:06Z",
+        "filament": {
+            "id": 1,
+            "registered": "2026-10-08T20:36:06Z",
+            "name": "PLA Pink",
+            "vendor": {
+                "id": 1,
+                "registered": "2026-10-08T20:36:06Z",
+                "name": "Elegoo",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "F5BEC5",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: COSMOS lane 1 as captured 2026-10-07 (nominal 1000 g, not weighed)",
+        "archived": false,
+        "extra": {},
+        "tags": []
+    },
+    {
+        "id": 2,
+        "registered": "2026-10-08T20:36:06Z",
+        "filament": {
+            "id": 2,
+            "registered": "2026-10-08T20:36:06Z",
+            "name": "PLA White",
+            "vendor": {
+                "id": 1,
+                "registered": "2026-10-08T20:36:06Z",
+                "name": "Elegoo",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "FFFFFF",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: COSMOS lane 2 as captured 2026-10-07 (nominal 1000 g, not weighed)",
+        "archived": false,
+        "extra": {},
+        "tags": []
+    },
+    {
+        "id": 3,
+        "registered": "2026-10-08T20:36:06Z",
+        "filament": {
+            "id": 3,
+            "registered": "2026-10-08T20:36:06Z",
+            "name": "PLA Black",
+            "vendor": {
+                "id": 1,
+                "registered": "2026-10-08T20:36:06Z",
+                "name": "Elegoo",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "212121",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: COSMOS lane 3 as captured 2026-10-07 (nominal 1000 g, not weighed)",
+        "archived": false,
+        "extra": {},
+        "tags": []
+    },
+    {
+        "id": 4,
+        "registered": "2026-10-08T20:36:06Z",
+        "filament": {
+            "id": 4,
+            "registered": "2026-10-08T20:36:06Z",
+            "name": "PLA Grey",
+            "vendor": {
+                "id": 1,
+                "registered": "2026-10-08T20:36:06Z",
+                "name": "Elegoo",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "929292",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: COSMOS lane 4 as captured 2026-10-07 (nominal 1000 g, not weighed)",
+        "archived": false,
+        "extra": {},
+        "tags": []
+    },
+    {
+        "id": 5,
+        "registered": "2026-10-08T20:36:15Z",
+        "filament": {
+            "id": 5,
+            "registered": "2026-10-08T20:36:15Z",
+            "name": "PLA Basic #2D892F",
+            "vendor": {
+                "id": 2,
+                "registered": "2026-10-08T20:36:06Z",
+                "name": "Polymaker",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "2D892F",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: U1 toolhead 1 tag 047FFEA68D2681 as captured 2026-10-08",
+        "archived": false,
+        "extra": {
+            "tag_uid": "\"047FFEA68D2681\""
+        },
+        "tags": []
+    },
+    {
+        "id": 6,
+        "registered": "2026-10-08T20:36:15Z",
+        "filament": {
+            "id": 6,
+            "registered": "2026-10-08T20:36:15Z",
+            "name": "PLA SnapSpeed #2D9E59",
+            "vendor": {
+                "id": 3,
+                "registered": "2026-10-08T20:36:15Z",
+                "name": "Snapmaker",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "2D9E59",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: U1 toolhead 2 tag B0DBF969 as captured 2026-10-08",
+        "archived": false,
+        "extra": {
+            "tag_uid": "\"B0DBF969\""
+        },
+        "tags": []
+    },
+    {
+        "id": 7,
+        "registered": "2026-10-08T20:36:15Z",
+        "filament": {
+            "id": 7,
+            "registered": "2026-10-08T20:36:15Z",
+            "name": "PLA Basic #17191C",
+            "vendor": {
+                "id": 4,
+                "registered": "2026-10-08T20:36:15Z",
+                "name": "ELEGOO",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "17191C",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: U1 toolhead 3 tag 0493FEA68D2681 as captured 2026-10-08",
+        "archived": false,
+        "extra": {
+            "tag_uid": "\"0493FEA68D2681\""
+        },
+        "tags": []
+    },
+    {
+        "id": 8,
+        "registered": "2026-10-08T20:36:15Z",
+        "filament": {
+            "id": 8,
+            "registered": "2026-10-08T20:36:15Z",
+            "name": "PLA Basic #FFFFFF",
+            "vendor": {
+                "id": 5,
+                "registered": "2026-10-08T20:36:15Z",
+                "name": "Gryddle",
+                "extra": {}
+            },
+            "material": "PLA",
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000.0,
+            "spool_weight": 200.0,
+            "color_hex": "FFFFFF",
+            "extra": {},
+            "tags": []
+        },
+        "remaining_weight": 1000.0,
+        "initial_weight": 1000.0,
+        "spool_weight": 200.0,
+        "used_weight": 0.0,
+        "remaining_length": 335283.6194167644,
+        "used_length": 0.0,
+        "comment": "TEST DATA: U1 toolhead 4 tag 046EFEA68D2681 as captured 2026-10-08",
+        "archived": false,
+        "extra": {
+            "tag_uid": "\"046EFEA68D2681\""
+        },
+        "tags": []
+    }
+]

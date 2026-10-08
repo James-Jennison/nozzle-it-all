@@ -9,6 +9,12 @@ import org.junit.Test
 object TestPiece {
     /** Block with every face split into 1 mm cells, shared vertices welded by position, band k (1..4) = state k painted on triangles by height. */
     fun bands(w: Int = 20, d: Int = 20, h: Int = 24, bands: Int = 4): Mesh {
+        val bandH = h.toDouble() / bands
+        return painted(w, d, h) { _, _, z -> (z / bandH).toInt().coerceIn(0, bands - 1) + 1 }
+    }
+
+    /** Same welded block; [state] gives the filament (1 = the object's own, left unpainted) at a triangle's centroid. */
+    fun painted(w: Int, d: Int, h: Int, state: (Double, Double, Double) -> Int): Mesh {
         val verts = ArrayList<Float>(); val index = HashMap<Triple<Int, Int, Int>, Int>()
         fun vid(x: Int, y: Int, z: Int) = index.getOrPut(Triple(x, y, z)) { verts += x.toFloat(); verts += y.toFloat(); verts += z.toFloat(); index.size }
         val tris = ArrayList<Int>()
@@ -30,12 +36,11 @@ object TestPiece {
             quad(Triple(w, y, z), Triple(w, y + 1, z), Triple(w, y + 1, z + 1), Triple(w, y, z + 1)) // right, +x
         }
         val v = verts.toFloatArray(); val t = tris.toIntArray()
-        val bandH = h.toDouble() / bands
         val paint = arrayOfNulls<String>(t.size / 3)
         for (i in paint.indices) {
-            val zc = (v[t[i * 3] * 3 + 2] + v[t[i * 3 + 1] * 3 + 2] + v[t[i * 3 + 2] * 3 + 2]) / 3.0
-            val band = (zc / bandH).toInt().coerceIn(0, bands - 1) + 1
-            paint[i] = if (band == 1) null else Paint.whole(band) // band 1 = filament 1 = the object's own
+            fun c(k: Int) = (v[t[i * 3] * 3 + k] + v[t[i * 3 + 1] * 3 + k] + v[t[i * 3 + 2] * 3 + k]) / 3.0
+            val st = state(c(0), c(1), c(2))
+            paint[i] = if (st == 1) null else Paint.whole(st) // filament 1 = the object's own
         }
         return Mesh(v, t, paint)
     }
@@ -70,5 +75,20 @@ class TestPieceTest {
         val back = ThreeMf.read(java.io.ByteArrayInputStream(bytes))
         assertEquals(project.objects[0].mesh.paint!!.map { if (it == Paint.whole(1)) null else it }, back.objects[0].mesh.paint!!.toList())
         println("TP wrote cosmos_bands.3mf ${bytes.size} bytes, ${back.objects[0].mesh.triangles.size / 3} triangles, est changes ${ColorCost.estimateChanges(back.objects[0].mesh, 1)}")
+    }
+
+    /** Synthetic corpus for estimator validation (written when E7_OUT is set): patterns that stress per-layer colour counts differently. */
+    @Test fun writeSyntheticCorpus() {
+        val out = System.getenv("CORPUS_OUT"); assumeTrue(out != null)
+        File(out).mkdirs()
+        fun put(name: String, m: Mesh) = File(out, "$name.3mf").writeBytes(ThreeMf.write(Project3mf(listOf(ModelObject(1, name, m, filament = 1))), ExportOptions.SLICER_HANDOFF))
+        put("syn_bands2", TestPiece.bands(bands = 2))
+        put("syn_bands3", TestPiece.bands(bands = 3))
+        put("syn_bands4_tall", TestPiece.bands(20, 20, 48, 4))
+        put("syn_stripes4", TestPiece.painted(20, 20, 24) { x, _, _ -> (x / 5.0).toInt().coerceIn(0, 3) + 1 })
+        put("syn_stripes2", TestPiece.painted(20, 20, 24) { x, _, _ -> if (x < 10.0) 1 else 2 })
+        put("syn_checker3", TestPiece.painted(20, 20, 24) { x, y, _ -> ((x / 5.0).toInt() + (y / 5.0).toInt()) % 3 + 1 })
+        put("syn_diag_bands", TestPiece.painted(20, 20, 24) { x, _, z -> (((z + x) / 6.0).toInt() % 4) + 1 })
+        put("syn_top_cap", TestPiece.painted(20, 20, 24) { _, _, z -> if (z > 21.0) 2 else 1 })
     }
 }

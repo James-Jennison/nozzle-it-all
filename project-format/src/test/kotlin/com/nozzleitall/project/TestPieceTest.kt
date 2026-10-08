@@ -69,6 +69,9 @@ class TestPieceTest {
         File(out, "cosmos_bands.3mf").writeBytes(bytes)
         val back = ThreeMf.read(java.io.ByteArrayInputStream(bytes))
         assertEquals(project.objects[0].mesh.paint!!.map { if (it == Paint.whole(1)) null else it }, back.objects[0].mesh.paint!!.toList())
+        // Same piece for the Snapmaker U1's loadout read on 2026-10-08 (slots 1-4: polymaker green, Snapmaker green, ELEGOO black, Gryddle white).
+        val u1 = project.copy(filaments = listOf("#2D892F", "#2D9E59", "#17191C", "#FFFFFF").mapIndexed { i, c -> SourceFilament(i + 1, c, "PLA", null) })
+        File(out, "u1_bands.3mf").writeBytes(ThreeMf.write(u1, ExportOptions.SLICER_HANDOFF))
         println("TP wrote cosmos_bands.3mf ${bytes.size} bytes, ${back.objects[0].mesh.triangles.size / 3} triangles, est changes ${ColorCost.estimateChanges(back.objects[0].mesh, 1)}")
     }
 }

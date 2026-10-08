@@ -92,6 +92,22 @@ object ColorDistance {
     }
 }
 
+/** The Snapmaker U1 reports each slot's NFC/RFID tag in Moonraker's `filament_detect.info[tool]` (CARD_UID as a byte list). */
+object U1Tags {
+    /** Upper-case hex UID per tool index; slots with no tag (missing, empty or all zero) are left out. */
+    fun cardUids(filamentDetect: org.json.JSONObject?): Map<Int, String> {
+        val info = filamentDetect?.optJSONArray("info") ?: return emptyMap()
+        val out = LinkedHashMap<Int, String>()
+        for (tool in 0 until minOf(info.length(), 16)) {
+            val uid = info.optJSONObject(tool)?.optJSONArray("CARD_UID") ?: continue
+            val bytes = (0 until minOf(uid.length(), 10)).map { uid.optInt(it, -1) }
+            if (bytes.isEmpty() || bytes.any { it !in 0..255 } || bytes.all { it == 0 }) continue
+            out[tool] = bytes.joinToString("") { "%02X".format(it) }
+        }
+        return out
+    }
+}
+
 object SpoolBinding {
     /** ΔE2000 bands for a loaded slot's colour against a candidate spool's: under 6 is the same product colour, under 18 a near match. */
     const val EXACT_DE = 6.0

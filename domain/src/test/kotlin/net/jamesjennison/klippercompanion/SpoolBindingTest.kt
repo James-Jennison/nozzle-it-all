@@ -108,4 +108,30 @@ class SpoolBindingTest {
         val s = Spoolman.parseSpools(json).single().toInventorySpool()
         assertEquals("spoolman:7", s.id); assertEquals("#C41713", s.colorHex); assertEquals(412.5, s.remainingG!!, 1e-9); assertEquals("Panchroma", s.vendor)
     }
+
+    // A tag UID names a tag, not a spool (owner's COSMOS: one tag rewritten for four spools; U1 tags can be rewritten too).
+    @Test fun aTagThatNoLongerMatchesTheSpoolRecordIsWeakWithAReason() {
+        val slots = listOf(FilamentSlot(tool = 0, material = "PETG", colorHex = "#FF0000", vendor = null))
+        val inv = listOf(InventorySpool("s1", "test", "Polymaker", "PLA", "#FF0000", 800.0, tagUid = "AA11"))
+        val b = SpoolBinding.bind(slots, inv, emptyMap(), mapOf(0 to "aa11")).forTool(0)!!
+        assertEquals(BindMethod.TAG, b.method); assertEquals(BindConfidence.WEAK, b.confidence)
+        assertTrue(b.note!!, b.note!!.contains("rewritten") && b.note!!.contains("PETG"))
+        val issues = PaletteValidation.validate(listOf(PaletteEntry(0, "#FF0000", "PETG")), slots, BindingResult(listOf(b), emptyList()))
+        assertTrue(issues.any { it.code == IssueCode.WEAK_BINDING && it.severity == Severity.WARN })
+        assertTrue("a weak tag binding warns, it does not block", PaletteValidation.canPrint(issues.filter { it.code == IssueCode.WEAK_BINDING }))
+    }
+
+    @Test fun aTagWhoseColourNowDiffersFromTheRecordIsWeakToo() {
+        val slots = listOf(FilamentSlot(tool = 0, material = "PLA", colorHex = "#0000FF", vendor = null))
+        val inv = listOf(InventorySpool("s1", "test", null, "PLA", "#FF0000", 800.0, tagUid = "AA11"))
+        val b = SpoolBinding.bind(slots, inv, emptyMap(), mapOf(0 to "AA11")).forTool(0)!!
+        assertEquals(BindConfidence.WEAK, b.confidence); assertTrue(b.note!!.contains("colour differs"))
+    }
+
+    @Test fun aTagThatAgreesStaysExact() {
+        val slots = listOf(FilamentSlot(tool = 0, material = "PLA", colorHex = "#FF0000", vendor = null))
+        val inv = listOf(InventorySpool("s1", "test", null, "PLA", "#FE0101", 800.0, tagUid = "AA11"))
+        val b = SpoolBinding.bind(slots, inv, emptyMap(), mapOf(0 to "AA11")).forTool(0)!!
+        assertEquals(BindConfidence.EXACT, b.confidence); assertNull(b.note)
+    }
 }

@@ -35,7 +35,9 @@ enum class BindMethod { MANUAL, TAG, MATCH }
 enum class BindConfidence { EXACT, CLOSE, WEAK }
 
 /** A slot and the spool judged to be in it. [deltaE] is CIEDE2000 between the slot's reported colour and the spool's. */
-data class LaneBinding(val tool: Int, val spool: InventorySpool, val method: BindMethod, val confidence: BindConfidence, val deltaE: Double?)
+data class LaneBinding(val tool: Int, val spool: InventorySpool, val method: BindMethod, val confidence: BindConfidence, val deltaE: Double?,
+    /** Why a binding is less sure than its method suggests (a tag whose data no longer matches the spool record); shown to the owner. */
+    val note: String? = null)
 
 data class BindingResult(val bindings: List<LaneBinding>, val unbound: List<FilamentSlot>) {
     fun forTool(tool: Int): LaneBinding? = bindings.firstOrNull { it.tool == tool }
@@ -151,7 +153,16 @@ object SpoolBinding {
             val uid = slotTagUids[slot.tool]?.uppercase() ?: continue
             val pick = inventory.firstOrNull { it.tagUid?.uppercase() == uid && it.id !in used } ?: continue
             used += pick.id
-            out += LaneBinding(slot.tool, pick, BindMethod.TAG, BindConfidence.EXACT, ColorDistance.deltaE(slot.colorHex, pick.colorHex))
+            // A tag UID names a tag, not a spool: tags are rewritten and reused. Trust it only while what the slot reports (read from that
+            // same tag) still agrees with the spool record; otherwise the binding is kept but marked WEAK, with the reason.
+            val de = ColorDistance.deltaE(slot.colorHex, pick.colorHex)
+            val fs = family(slot.material); val fp = family(pick.material)
+            val why = when {
+                fs != null && fp != null && fs != fp -> "The tag matches ${pick.label}, but the slot reports $fs and the spool is $fp. The tag may have been rewritten for another spool."
+                de != null && de > CLOSE_DE -> "The tag matches ${pick.label}, but the slot's colour differs from that spool's (ΔE %.0f). The tag may have been rewritten for another spool.".format(de)
+                else -> null
+            }
+            out += LaneBinding(slot.tool, pick, BindMethod.TAG, if (why == null) BindConfidence.EXACT else BindConfidence.WEAK, de, why)
         }
         // Greedy over all (slot, spool) candidate pairs, best score first, so one slot can't steal another's only good spool.
         data class Cand(val slot: FilamentSlot, val spool: InventorySpool, val score: Double, val de: Double?)
@@ -208,6 +219,7 @@ object PaletteValidation {
             val b = binding.forTool(e.tool)
             if (b == null) { issues += PaletteIssue(Severity.INFO, e.tool, IssueCode.NO_SPOOL_BOUND, "Slot $n isn't matched to a spool in your inventory, so its remaining filament can't be checked."); continue }
             if (b.confidence == BindConfidence.WEAK && b.method == BindMethod.MATCH) issues += PaletteIssue(Severity.INFO, e.tool, IssueCode.WEAK_BINDING, "Slot $n looks like ${b.spool.label}, but only loosely; confirm it.")
+            if (b.method == BindMethod.TAG && b.note != null) issues += PaletteIssue(Severity.WARN, e.tool, IssueCode.WEAK_BINDING, "Slot $n: ${b.note} Confirm which spool it is before trusting its remaining weight.")
             val need = e.estimatedG
             val have = b.spool.remainingG
             if (need != null && have == null) issues += PaletteIssue(Severity.INFO, e.tool, IssueCode.SPOOL_AMOUNT_UNKNOWN, "${b.spool.label} has no remaining weight recorded; can't tell if it is enough.")

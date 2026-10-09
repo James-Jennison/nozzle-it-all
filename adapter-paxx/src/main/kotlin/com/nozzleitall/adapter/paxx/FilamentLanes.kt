@@ -66,6 +66,34 @@ object FilamentLanes {
         })
     }
 
+    /** Status extension key: a list of maps {lane, tool, weightG, initialG?, odometerMm?} read from AFC's per-lane objects. */
+    const val LANE_WEIGHTS_EXT = "afc.lane-weights"
+    private const val LANE_FIELDS = "name,map,weight,initial_weight,odometer_distance"
+
+    /** The `printer/objects/query` parameters for [lanes]' AFC objects (CANVAS units use `AFC_canvas_lane`, others `AFC_lane`; a name that doesn't exist answers `{}`). */
+    fun laneWeightQuery(lanes: List<Lane>): Map<String, String> = LinkedHashMap<String, String>().also { q ->
+        for (l in lanes) { val n = l.name ?: continue; q["AFC_canvas_lane $n"] = LANE_FIELDS; q["AFC_lane $n"] = LANE_FIELDS }
+    }
+
+    /** AFC's running per-lane remaining weight (and the lane's odometer), from the reply to [laneWeightQuery]. Empty when the printer has none. */
+    fun laneWeights(result: JSONObject?): List<Map<String, Any>> {
+        val status = result?.optJSONObject("status") ?: return emptyList()
+        val out = LinkedHashMap<String, Map<String, Any>>()
+        for (key in status.keySet().sorted()) {
+            if (!key.startsWith("AFC_canvas_lane ") && !key.startsWith("AFC_lane ")) continue
+            val o = status.optJSONObject(key) ?: continue
+            val w = (o.opt("weight") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: continue
+            val lane = o.string("name").ifEmpty { key.substringAfter(' ') }
+            val tool = Regex("^T(\\d+)$").find(o.string("map"))?.groupValues?.get(1)?.toIntOrNull()
+            val m = linkedMapOf<String, Any>("lane" to lane, "weightG" to w)
+            tool?.let { m["tool"] = it }
+            (o.opt("initial_weight") as? Number)?.toDouble()?.takeIf { it.isFinite() }?.let { m["initialG"] = it }
+            (o.opt("odometer_distance") as? Number)?.toDouble()?.takeIf { it.isFinite() }?.let { m["odometerMm"] = it }
+            out.putIfAbsent(lane, m)
+        }
+        return out.values.toList()
+    }
+
     private fun JSONObject.string(k: String): String = (opt(k) as? String)?.trim().orEmpty()
     private fun JSONArray.string(i: Int): String = (opt(i) as? String)?.trim().orEmpty()
 }

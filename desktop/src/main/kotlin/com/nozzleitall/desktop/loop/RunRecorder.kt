@@ -1,0 +1,69 @@
+package com.nozzleitall.desktop.loop
+
+import com.nozzleitall.printer.PrinterStatus
+import net.jamesjennison.klippercompanion.AfcLaneWeights
+import net.jamesjennison.klippercompanion.LaneWeight
+import net.jamesjennison.klippercompanion.LedgerBuilder
+import net.jamesjennison.klippercompanion.LedgerEntry
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** The adapter's `afc.lane-weights` status extension (see adapter-paxx `FilamentLanes.laneWeights`) as [LaneWeight]s. */
+object LaneWeightsExt {
+    const val KEY = "afc.lane-weights"
+
+    fun fromStatus(status: PrinterStatus?): List<LaneWeight> =
+        (status?.extensions?.get(KEY) as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }.mapNotNull { m ->
+            val w = (m["weightG"] as? Number)?.toDouble() ?: return@mapNotNull null
+            LaneWeight(m["lane"] as? String ?: return@mapNotNull null, (m["tool"] as? Number)?.toInt(), w, (m["initialG"] as? Number)?.toDouble(),
+                (m["odometerMm"] as? Number)?.toDouble(), null, null)
+        }
+}
+
+/**
+ * One print's ledger entry, from the lane weights at its start and end. The starting reading is written to disk when the run begins, so a
+ * restart of the app in the middle of a print loses nothing; [finish] builds the entries, records them in the [LedgerStore] (once per run id)
+ * and clears the run. Flushing to Spoolman is [LedgerWriter]'s job, separately, so a Spoolman outage never loses a print.
+ */
+class RunRecorder(private val store: LedgerStore, private val currentFile: File) {
+    class Run(val id: String, val name: String, val planGPerTool: List<Double>, val spoolIdByTool: Map<Int, String>, val before: List<LaneWeight>)
+
+    fun current(): Run? {
+        if (!currentFile.isFile) return null
+        val o = runCatching { JSONObject(currentFile.readText()) }.getOrNull() ?: return null
+        fun d(x: JSONObject, f: String) = if (x.has(f) && !x.isNull(f)) x.getDouble(f) else null
+        val before = o.optJSONArray("before")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { x ->
+            LaneWeight(x.getString("lane"), if (x.has("tool") && !x.isNull("tool")) x.getInt("tool") else null, x.getDouble("weightG"), d(x, "initialG"), d(x, "odometerMm"), null, null) } }.orEmpty()
+        val plan = o.optJSONArray("plan")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }.orEmpty()
+        val spools = o.optJSONObject("spools")?.let { s -> s.keySet().associate { it.toInt() to s.getString(it) } }.orEmpty()
+        return Run(o.getString("id"), o.optString("name"), plan, spools, before)
+    }
+
+    /** Starts a run unless one is already in progress (returns that one). Needs lane weights: a printer without them has no run to record here. */
+    fun begin(id: String, name: String, planGPerTool: List<Double>, spoolIdByTool: Map<Int, String>, before: List<LaneWeight>): Run? {
+        current()?.let { return it }
+        if (before.isEmpty()) return null
+        val o = JSONObject().put("id", id).put("name", name).put("plan", JSONArray(planGPerTool))
+            .put("spools", JSONObject().also { s -> spoolIdByTool.forEach { (t, v) -> s.put(t.toString(), v) } })
+            .put("before", JSONArray(before.map { b -> JSONObject().put("lane", b.lane).putOpt("tool", b.tool).put("weightG", b.weightG).putOpt("initialG", b.initialG).putOpt("odometerMm", b.odometerMm) }))
+        currentFile.parentFile?.mkdirs()
+        val tmp = File(currentFile.parentFile, currentFile.name + ".part"); tmp.writeText(o.toString(1))
+        Files.move(tmp.toPath(), currentFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        return current()
+    }
+
+    /** Ends the run in progress with [after]; null when none is in progress. The entries are in the store whether or not Spoolman is reachable. */
+    fun finish(after: List<LaneWeight>): List<LedgerEntry>? {
+        val run = current() ?: return null
+        val entries = LedgerBuilder.build(run.id, run.planGPerTool, AfcLaneWeights.usage(run.before, after), run.spoolIdByTool)
+        store.record(run.id, run.name, entries)
+        currentFile.delete()
+        return entries
+    }
+
+    /** Drops a run that never printed (cancelled before it started). */
+    fun abandon() { currentFile.delete() }
+}

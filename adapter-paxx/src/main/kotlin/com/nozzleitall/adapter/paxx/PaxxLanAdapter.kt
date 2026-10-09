@@ -110,8 +110,13 @@ class U1LanSession(private val config: PrinterConfig, override val capabilities:
         if (fromDb == null) lanesMissingSince = now
         val mmu = objects?.optJSONObject("mmu")
         val lanes = fromDb ?: FilamentLanes.fromHappyHare(mmu) ?: return status
-        return FilamentLanes.apply(status, lanes, objects?.optJSONObject("AFC")?.optString("current_load")?.takeIf { it.isNotBlank() && it != "null" },
+        val applied = FilamentLanes.apply(status, lanes, objects?.optJSONObject("AFC")?.optString("current_load")?.takeIf { it.isNotBlank() && it != "null" },
             (mmu?.opt("tool") as? Number)?.toInt()?.takeIf { it >= 0 })
+        // AFC's per-lane running weight and odometer: a second, printer-side reading for the ledger. Best effort; a failure costs only this reading.
+        val weights = if (fromDb == null) emptyList() else try {
+            FilamentLanes.laneWeights(m.get("printer/objects/query", FilamentLanes.laneWeightQuery(lanes)) as? JSONObject)
+        } catch (e: IOException) { emptyList() } catch (e: org.json.JSONException) { emptyList() } catch (e: PrinterRejected) { emptyList() }
+        return if (weights.isEmpty()) applied else applied.copy(extensions = applied.extensions + (FilamentLanes.LANE_WEIGHTS_EXT to weights))
     }
 
     override fun cameras(): List<CameraEndpoint> = U1Protocol.cameras((m.get("server/webcams/list") as JSONObject).getJSONArray("webcams"))

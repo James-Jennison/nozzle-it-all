@@ -101,3 +101,27 @@ class StockElegooGuardTest {
         }
     }
 }
+
+/** AFC's per-lane weights as a status extension. Fixture: the owner's COSMOS `printer/objects/query`, read-only, 2026-10-08. */
+class LaneWeightsTest {
+    private val live = JSONObject(javaClass.getResource("/cosmos_canvas_objects.json")!!.readText()).getJSONObject("result")
+
+    @Test fun readsTheFourCanvasLanes() {
+        val w = FilamentLanes.laneWeights(live)
+        assertEquals(listOf("CANVAS_1", "CANVAS_2", "CANVAS_3", "CANVAS_4"), w.map { it["lane"] })
+        assertEquals(listOf(0, 1, 2, 3), w.map { it["tool"] })
+        assertEquals(807.4958, w[0]["weightG"] as Double, 0.001)
+        assertEquals(1000.0, w[0]["initialG"] as Double, 0.0)
+        assertEquals(53.68362, w[0]["odometerMm"] as Double, 1e-6)
+    }
+
+    @Test fun queryAsksForBothObjectKindsPerLane() {
+        val q = FilamentLanes.laneWeightQuery(listOf(FilamentLanes.Lane(0, "PLA", null, null, "CANVAS_1"), FilamentLanes.Lane(1, "PLA", null, null, null)))
+        assertEquals(setOf("AFC_canvas_lane CANVAS_1", "AFC_lane CANVAS_1"), q.keys) // a lane with no name can't be queried
+    }
+
+    @Test fun printersWithoutAfcLanesGiveNothing() {
+        assertTrue(FilamentLanes.laneWeights(null).isEmpty())
+        assertTrue(FilamentLanes.laneWeights(JSONObject("""{"status": {"AFC_lane x": {}, "gcode_macro y": {"weight": 3}}}""")).isEmpty())
+    }
+}

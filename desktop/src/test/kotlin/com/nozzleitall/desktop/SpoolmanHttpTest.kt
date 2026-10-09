@@ -40,3 +40,28 @@ class SpoolmanHttpTest {
         assertTrue(r.spools.isNotEmpty())
     }
 }
+
+class SpoolmanRecordUseTest {
+    private fun serve(handler: (String, String, String) -> Pair<Int, String>, block: (String) -> Unit) {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex -> val (code, out) = handler(ex.requestMethod, ex.requestURI.path, ex.requestBody.readBytes().decodeToString())
+            val b = out.toByteArray(); ex.sendResponseHeaders(code, b.size.toLong()); ex.responseBody.use { it.write(b) } }
+        server.start(); try { block("127.0.0.1:${server.address.port}") } finally { server.stop(0) }
+    }
+
+    @Test fun putsUseWeightToTheSpool() {
+        var seen = Triple("", "", "")
+        serve({ m, p, b -> seen = Triple(m, p, b); 200 to """{"id":5,"remaining_weight":997.58}""" }) { addr ->
+            val r = SpoolmanHttp(addr).recordUse("spoolman:5", 2.419) as SpoolmanHttp.UseResult.Recorded
+            assertEquals(997.58, r.remainingG!!, 1e-9)
+        }
+        assertEquals("PUT", seen.first); assertEquals("/api/v1/spool/5/use", seen.second); assertEquals(2.419, org.json.JSONObject(seen.third).getDouble("use_weight"), 1e-9)
+    }
+
+    @Test fun failuresAreReportedNotThrown() {
+        serve({ _, _, _ -> 404 to "no" }) { addr -> assertTrue(SpoolmanHttp(addr).recordUse("spoolman:99", 1.0) is SpoolmanHttp.UseResult.Failed) }
+        assertTrue(SpoolmanHttp("127.0.0.1:1").recordUse("5", 1.0) is SpoolmanHttp.UseResult.Failed)
+        assertTrue(SpoolmanHttp("127.0.0.1:1").recordUse("5", -1.0) is SpoolmanHttp.UseResult.Failed)
+        assertTrue(SpoolmanHttp("127.0.0.1:1").recordUse("notanid", 1.0) is SpoolmanHttp.UseResult.Failed)
+    }
+}

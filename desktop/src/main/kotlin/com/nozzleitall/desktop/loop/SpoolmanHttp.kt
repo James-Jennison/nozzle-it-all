@@ -28,6 +28,11 @@ class SpoolmanHttp(baseUrl: String, private val client: HttpClient = HttpClient.
         Result.Unavailable(e.message ?: e::class.simpleName ?: "unreachable")
     }
 
+    /** The spool's remaining weight in grams, or null when Spoolman can't say (unreachable, unknown spool). */
+    fun remainingOf(spoolmanId: String): Double? = try {
+        org.json.JSONObject(get("/api/v1/spool/${spoolmanId.removePrefix("spoolman:").toInt()}")).optDouble("remaining_weight").takeIf { it.isFinite() }
+    } catch (e: Exception) { null }
+
     /** Records [grams] used from spool [spoolmanId] (the number in "spoolman:5" or just "5"). The caller keeps track of what it already sent: this adds every time. */
     fun recordUse(spoolmanId: String, grams: Double): UseResult = try {
         val id = spoolmanId.removePrefix("spoolman:").toInt()

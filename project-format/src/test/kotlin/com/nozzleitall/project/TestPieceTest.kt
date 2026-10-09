@@ -77,17 +77,19 @@ class TestPieceTest {
         println("TP wrote cosmos_bands.3mf ${bytes.size} bytes, ${back.objects[0].mesh.triangles.size / 3} triangles, est changes ${ColorCost.estimateChanges(back.objects[0].mesh, 1)}")
     }
 
-    /** ForgeMatter scale test: the same four-band block, 48 x 48 x 60 mm, big enough that each colour uses well over 20 g (the scale resolves it). */
+    /** ForgeMatter scale test: the four-band block at SCALE_DIMS (default 68x68x64 mm), sized so each colour uses well over 20 g (the owner's first 48x48x60 slice gave 11-12 g per colour). */
     @Test fun writeScaleTestFile() {
         val out = System.getenv("SCALE_OUT"); assumeTrue(out != null)
         File(out).mkdirs()
-        val project = Project3mf(listOf(ModelObject(1, "bands_xl", TestPiece.bands(48, 48, 60, 4), filament = 1)),
+        val (w, d, h) = (System.getenv("SCALE_DIMS") ?: "68x68x64").split('x').map { it.toInt() }
+        val name = "cosmos_bands_${w}x${d}x$h"
+        val project = Project3mf(listOf(ModelObject(1, name, TestPiece.bands(w, d, h, 4), filament = 1)),
             filaments = colours.mapIndexed { i, c -> SourceFilament(i + 1, c, "PLA", null) })
         val bytes = ThreeMf.write(project, ExportOptions.SLICER_HANDOFF)
-        File(out, "cosmos_bands_xl.3mf").writeBytes(bytes)
+        File(out, "$name.3mf").writeBytes(bytes)
         val back = ThreeMf.read(java.io.ByteArrayInputStream(bytes))
         assertEquals(project.objects[0].mesh.paint!!.map { if (it == Paint.whole(1)) null else it }, back.objects[0].mesh.paint!!.toList())
-        println("TP wrote cosmos_bands_xl.3mf ${bytes.size} bytes, ${back.objects[0].mesh.triangles.size / 3} triangles, est changes ${ColorCost.estimateChanges(back.objects[0].mesh, 1)}")
+        println("TP wrote $name.3mf ${bytes.size} bytes, ${back.objects[0].mesh.triangles.size / 3} triangles, est changes ${ColorCost.estimateChanges(back.objects[0].mesh, 1)}")
     }
 
     /** Synthetic corpus for estimator validation (written when E7_OUT is set): patterns that stress per-layer colour counts differently. */

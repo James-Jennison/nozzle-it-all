@@ -1,5 +1,6 @@
 package com.nozzleitall.desktop.loop
 
+import com.nozzleitall.printer.PrinterState
 import com.nozzleitall.printer.PrinterStatus
 import net.jamesjennison.klippercompanion.AfcLaneWeights
 import net.jamesjennison.klippercompanion.LaneWeight
@@ -56,9 +57,10 @@ class RunRecorder(private val store: LedgerStore, private val currentFile: File)
     }
 
     /** Ends the run in progress with [after]; null when none is in progress. The entries are in the store whether or not Spoolman is reachable. */
-    fun finish(after: List<LaneWeight>): List<LedgerEntry>? {
+    fun finish(after: List<LaneWeight>, completed: Boolean = true): List<LedgerEntry>? {
         val run = current() ?: return null
-        val entries = LedgerBuilder.build(run.id, run.planGPerTool, AfcLaneWeights.usage(run.before, after), run.spoolIdByTool)
+        // A print that was cancelled or failed did not consume its plan: book only what the lanes measured (no plan fallback).
+        val entries = LedgerBuilder.build(run.id, if (completed) run.planGPerTool else emptyList(), AfcLaneWeights.usage(run.before, after), run.spoolIdByTool)
         store.record(run.id, run.name, entries)
         currentFile.delete()
         return entries
@@ -66,4 +68,19 @@ class RunRecorder(private val store: LedgerStore, private val currentFile: File)
 
     /** Drops a run that never printed (cancelled before it started). */
     fun abandon() { currentFile.delete() }
+}
+
+/** When a run starts and ends, from what the printer reports. Pure, so it is tested without a printer. */
+object RunTracker {
+    enum class Action { NONE, BEGIN, FINISH_COMPLETED, FINISH_ABORTED }
+
+    /** [ourFileKey]: the (sanitised) name of the plate this app sent; a job whose file name contains it is ours. */
+    fun decide(state: PrinterState, jobFileName: String?, ourFileKey: String?, runInProgress: Boolean): Action {
+        return when {
+            state.isActiveJob && !runInProgress && ourFileKey != null && jobFileName?.contains(ourFileKey) == true -> Action.BEGIN
+            runInProgress && (state == PrinterState.FINISHED || state == PrinterState.READY) -> Action.FINISH_COMPLETED
+            runInProgress && (state == PrinterState.CANCELLED || state == PrinterState.ERROR) -> Action.FINISH_ABORTED
+            else -> Action.NONE // still printing, or the printer is unreachable / starting / unknown: wait, never guess
+        }
+    }
 }

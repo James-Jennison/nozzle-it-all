@@ -761,6 +761,41 @@ class PrepareState(private val app: AppState) {
         return com.nozzleitall.desktop.loop.LoopCheck.check(plateItems(), materials(), inventory, slotTagUids = tags, gramsPerTool = grams)
     }
 
+    // The ledger: what each print really drew from each spool (RunRecorder / LedgerStore), sent to Spoolman once (LedgerWriter).
+    val ledger by lazy { com.nozzleitall.desktop.loop.LedgerStore(File(app.paths.data, "ledger.json")) }
+    val recorder by lazy { com.nozzleitall.desktop.loop.RunRecorder(ledger, File(app.paths.data, "run-current.json")) }
+    var ledgerNote by mutableStateOf<String?>(null); private set
+    val recording get() = recorder.current() != null
+
+    /** Follows the chosen printer's status: starts a run when it reports this plate printing, finishes it when it stops, then flushes to Spoolman. */
+    suspend fun trackRun(status: PrinterStatus) {
+        val key = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60)
+        val action = com.nozzleitall.desktop.loop.RunTracker.decide(status.state, status.job?.fileName, key, recorder.current() != null)
+        val lanes = com.nozzleitall.desktop.loop.LaneWeightsExt.fromStatus(status)
+        when (action) {
+            com.nozzleitall.desktop.loop.RunTracker.Action.BEGIN -> {
+                val check = loopCheck()
+                val plan = gramsFor?.second.orEmpty()
+                val spools = check?.binding?.bindings?.associate { it.tool to it.spool.id }.orEmpty()
+                val run = withContext(Dispatchers.IO) { recorder.begin("$key-${System.currentTimeMillis()}", name, plan, spools, lanes) }
+                ledgerNote = if (run == null) "This printer doesn't report per-lane weights, so this print isn't recorded." else "Recording this print's filament use."
+            }
+            com.nozzleitall.desktop.loop.RunTracker.Action.FINISH_COMPLETED, com.nozzleitall.desktop.loop.RunTracker.Action.FINISH_ABORTED -> {
+                val entries = withContext(Dispatchers.IO) { recorder.finish(lanes, completed = action == com.nozzleitall.desktop.loop.RunTracker.Action.FINISH_COMPLETED) }
+                if (entries != null) ledgerNote = "Recorded ${entries.size} spool${if (entries.size == 1) "" else "s"}${if (action == com.nozzleitall.desktop.loop.RunTracker.Action.FINISH_ABORTED) " (the print did not finish)" else ""}."
+            }
+            com.nozzleitall.desktop.loop.RunTracker.Action.NONE -> {}
+        }
+        if (action != com.nozzleitall.desktop.loop.RunTracker.Action.NONE || ledger.entries().any { it.state == com.nozzleitall.desktop.loop.WriteState.PENDING }) flushLedger()
+    }
+
+    private suspend fun flushLedger() {
+        if (spoolmanUrl.isBlank()) return
+        val r = withContext(Dispatchers.IO) { com.nozzleitall.desktop.loop.LedgerWriter.flush(ledger, com.nozzleitall.desktop.loop.SpoolmanHttp(spoolmanUrl)) }
+        if (r.written > 0) ledgerNote = "Recorded ${r.written} spool${if (r.written == 1) "" else "s"} in Spoolman."
+        if (r.needsReview > 0) ledgerNote = "${r.needsReview} spool record${if (r.needsReview == 1) "" else "s"} need a look: Spoolman changed meanwhile."
+    }
+
     /** The plate as geometry + paint only (no profile, no palette), which Orca-family and Prusa slicers open without replacing the user's own settings. */
     fun exportForAnotherSlicer(target: File) {
         val tmp = File(target.parentFile, target.name + ".part")

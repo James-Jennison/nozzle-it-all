@@ -477,6 +477,8 @@ private fun SendPanel(state: AppState) {
     val canSend = check?.canSend != false
     LoopCheckPanel(p, check)
     val status = entry.status.value
+    LaunchedEffect(status) { p.trackRun(status) }
+    p.ledgerNote?.let { Txt(it, Nz.type.bodySmall, c.textMuted) }
     val remoteName = p.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60) + ".gcode"
     when {
         // Everything below follows what this printer's adapter reports; nothing depends on who made it.

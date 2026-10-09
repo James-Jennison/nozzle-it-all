@@ -56,4 +56,26 @@ class RunRecorderTest {
         assertEquals(1, w.size); assertEquals(807.5, w[0].weightG, 0.0); assertEquals(0, w[0].tool); assertEquals(53.7, w[0].odometerMm!!, 0.0)
         assertTrue(LaneWeightsExt.fromStatus(null).isEmpty())
     }
+
+    @Test fun anAbortedPrintBooksOnlyWhatTheLanesMeasured() {
+        val r = recorder(); r.begin("run-6", "x", plan, spools, lanes(1000.0, 1000.0, 1000.0, 1000.0))
+        val e = r.finish(lanes(1000.0, 1000.0, 1000.0, 1000.0), completed = false)!!
+        assertTrue("nothing drawn, nothing booked (no plan fallback)", e.isEmpty())
+        r.begin("run-7", "x", plan, spools, lanes(1000.0, 1000.0, 1000.0, 1000.0))
+        val part = r.finish(lanes(996.5, 1000.0, 1000.0, 1000.0), completed = false)!!
+        assertEquals(1, part.size); assertEquals(3.5, part[0].grams, 1e-9); assertEquals(LedgerSource.PRINTER_LANE_WEIGHT, part[0].basis)
+    }
+
+    @Test fun trackerDecidesFromWhatThePrinterReports() {
+        fun d(st: PrinterState, file: String?, run: Boolean) = RunTracker.decide(st, file, "bands_68b", run)
+        assertEquals(RunTracker.Action.BEGIN, d(PrinterState.PRINTING, "nozzle/bands_68b.gcode", false))
+        assertEquals(RunTracker.Action.NONE, d(PrinterState.PRINTING, "someone_elses.gcode", false))
+        assertEquals(RunTracker.Action.NONE, d(PrinterState.PRINTING, "nozzle/bands_68b.gcode", true))
+        assertEquals(RunTracker.Action.NONE, d(PrinterState.PAUSED, "nozzle/bands_68b.gcode", true))
+        assertEquals(RunTracker.Action.FINISH_COMPLETED, d(PrinterState.FINISHED, null, true))
+        assertEquals(RunTracker.Action.FINISH_ABORTED, d(PrinterState.CANCELLED, null, true))
+        assertEquals(RunTracker.Action.FINISH_ABORTED, d(PrinterState.ERROR, null, true))
+        for (unknown in listOf(PrinterState.OFFLINE, PrinterState.CONNECTING, PrinterState.STARTING, PrinterState.UNKNOWN)) assertEquals("never guess on $unknown", RunTracker.Action.NONE, d(unknown, null, true))
+        assertEquals(RunTracker.Action.NONE, RunTracker.decide(PrinterState.PRINTING, "x.gcode", null, false))
+    }
 }

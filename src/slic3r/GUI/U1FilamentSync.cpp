@@ -459,7 +459,7 @@ CatalogPresetResult catalog_preset(PresetBundle& bundle, const FilamentProfileRe
     const std::string   selected_printer_name = selected_printer ? selected_printer->name : bundle.printers.get_edited_preset().name;
     // A preset made for a brand a filament changer reports is named "<brand> <material> @<printer>": the same
     // filament made earlier for another printer is not a clash, only one for this printer is.
-    const bool brand_only = s_lane_sync && record.id.empty();
+    const bool brand_only = record.id.empty();
     const auto name_exists = [&](const std::string& candidate) {
         return std::any_of(bundle.filaments.get_presets().begin(), bundle.filaments.get_presets().end(), [&](const Preset& preset) {
             return brand_only ? boost::iequals(preset.name, candidate + " @" + selected_printer_name) : boost::iequals(preset_base_name(preset.name), candidate);
@@ -499,8 +499,9 @@ CatalogPresetResult catalog_preset(PresetBundle& bundle, const FilamentProfileRe
         notes += "; Snapmaker U1 reported " + (reported.from_tag ? std::string("RFID") : std::string("printer setting"));
     // A preset made for a brand a filament changer's lane reports: its settings are the generic ones of the
     // material; only the brand comes from the printer.
-    if (s_lane_sync && record.id.empty())
-        notes = "Made from the generic preset for a brand the printer's filament changer reports";
+    if (record.id.empty())
+        notes = s_lane_sync ? "Made from the generic preset for a brand the printer's filament changer reports" :
+                              "Made from the generic preset for a brand the printer reports for a toolhead";
     if (!reported.vendor.empty())
         notes += "; vendor " + reported.vendor;
     if (!reported.type.empty())
@@ -1263,7 +1264,12 @@ public:
             presets += format_wxstr(_L("T%1%: %2% %3% -> %4%"), int(t), from_u8(m_slots[t].vendor), from_u8(m_slots[t].type),
                                     made ? from_u8(to_make[t]) : preset != nullptr ? from_u8(preset->label(false)) : _L("chosen after confirming"));
             // What kind of match that is, so that a guess does not read as what the printer said.
-            if (!made && preset != nullptr) {
+            if (made) {
+                presets += " " + _L("(made from the generic preset when you synchronize)");
+                if (const std::vector<const Preset*> elsewhere = presets_for_other_printers(bundle, m_slots[t]); !elsewhere.empty())
+                    // TRN %1% is a printer's name
+                    presets += " " + format_wxstr(_L("(you have one for %1%: tick the first box below to use a copy of it instead)"), from_u8(printer_of_preset(*elsewhere.front())));
+            } else if (preset != nullptr) {
                 const U1PresetFit fit = u1_preset_fit(*preset, m_slots[t]);
                 if (fit == U1PresetFit::Closest)
                     presets += " " + _L("(closest match of that brand)");
@@ -2507,12 +2513,14 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
     // Nothing changes before the user has seen what would change and said so.
     if (Plater* plater = wxGetApp().plater())
         plater->update_all_plate_thumbnails(true); // the plate pictures the dialog recolors
-    // A slot of a filament changer whose brand the printer reports, with no preset of that brand for the material:
-    // one is made from the generic preset of the material when the sync is applied, so that the project names the
-    // filament by its brand. (A toolhead's brand without a preset goes through the mapping dialog as before.)
+    // A slot of a filament changer, or a toolhead, whose brand the printer reports, with no preset of that brand for
+    // the material that fits this printer: one is made from the generic preset of the material when the sync is
+    // applied, so that the project names the filament by its brand and not as "Generic". The dialog names it before
+    // anything is applied. (The Owner, of the Carbon's slots: "I want them identified as other than Generic"; and of
+    // the U1's toolheads, where this was first left out: "Why does Gryddle still show up as Generic?")
     std::vector<std::optional<FilamentProfileRecord>> brand_preset(slots.size());
     std::vector<std::string>                          to_make(slots.size());
-    for (size_t i = 0; s_lane_sync && i < slots.size(); ++i) {
+    for (size_t i = 0; i < slots.size(); ++i) {
         const std::string material = canonical_material(slots[i].type, slots[i].sub_type);
         if (!slots[i].present || slots[i].vendor.empty() || boost::iequals(slots[i].vendor, "Generic") || material.empty() || automatic[i].empty() || from_memory[i])
             continue; // nothing to make a brand preset from, or the person already chose a preset for this spool's tag

@@ -138,7 +138,16 @@ U1PresetFit u1_preset_fit(const Preset& preset, const U1ReportedFilament& report
     std::string       named   = vendor + " " + boost::trim_copy(reported.type);
     if (!boost::trim_copy(reported.sub_type).empty() && !boost::iequals(reported.sub_type, "none") && !boost::iequals(reported.sub_type, reported.type))
         named += " " + boost::trim_copy(reported.sub_type);
-    return boost::iequals(product, named) ? U1PresetFit::Exact : U1PresetFit::Closest;
+    // Compared by their letters, digits and plus signs alone: "PLA-Basic" is the "PLA Basic" a printer reports, and
+    // "PLA+" is not "PLA".
+    const auto plain = [](const std::string& text) {
+        std::string out;
+        for (const unsigned char ch : text)
+            if (std::isalnum(ch) || ch == '+')
+                out += char(std::tolower(ch));
+        return out;
+    };
+    return plain(product) == plain(named) ? U1PresetFit::Exact : U1PresetFit::Closest;
 }
 
 bool u1_current_preset_matches_reported_material(const Preset& preset, const U1ReportedFilament& reported)
@@ -2530,7 +2539,7 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
         if (!slots[i].present || brand.empty() || boost::iequals(brand, "Generic") || boost::iequals(brand, "none") || material.empty() || automatic[i].empty() || from_memory[i])
             continue; // nothing to make a brand preset from, or the person already chose a preset for this spool's tag
         const Preset* chosen = preset_named(bundle, automatic[i]);
-        if (chosen != nullptr && boost::iequals(chosen->config.opt_string("filament_vendor", 0u), slots[i].vendor))
+        if (chosen != nullptr && boost::iequals(chosen->config.opt_string("filament_vendor", 0u), brand))
             continue;
         FilamentProfileRecord record;
         record.brand    = brand;

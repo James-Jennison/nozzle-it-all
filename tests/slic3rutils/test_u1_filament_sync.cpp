@@ -72,6 +72,11 @@ TEST_CASE("The sync says whether a chosen preset is the reported product, anothe
     CHECK(u1_preset_fit(filament_preset("Elegoo PLA @System", "Elegoo", true), reported("ELEGOO", "PLA")) == U1PresetFit::Exact);
     CHECK(u1_preset_fit(filament_preset("Snapmaker PLA SnapSpeed @U1", "Snapmaker", true), reported("Snapmaker", "PLA", "SnapSpeed")) == U1PresetFit::Exact);
     CHECK(u1_preset_fit(filament_preset("Snapmaker PLA @U1", "Snapmaker", true), reported("Snapmaker", "PLA", "SnapSpeed")) == U1PresetFit::Closest);
+    // As a real U1 reports tagged spools: brand, material and the subtype "Basic". A preset that writes the product
+    // with a hyphen is that product; one with a plus sign is another.
+    CHECK(u1_preset_fit(filament_preset("eSUN PLA-Basic @System", "eSUN", true), reported("eSUN", "PLA", "Basic")) == U1PresetFit::Exact);
+    CHECK(u1_preset_fit(filament_preset("Elegoo PLA Basic @System", "Elegoo", true), reported("ELEGOO", "PLA", "Basic")) == U1PresetFit::Exact);
+    CHECK(u1_preset_fit(filament_preset("SUNLU PLA+ @System", "SUNLU", true), reported("SUNLU", "PLA", "Basic")) == U1PresetFit::Closest);
     // No preset of the brand fits the printer: what is left is another brand's.
     CHECK(u1_preset_fit(filament_preset("Generic PLA @U1", "Generic", true), reported("Gryddle", "PLA")) == U1PresetFit::OtherBrand);
     // A report that names no brand asked for none.

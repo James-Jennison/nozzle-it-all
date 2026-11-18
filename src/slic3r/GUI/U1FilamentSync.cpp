@@ -1267,8 +1267,8 @@ public:
             if (made) {
                 presets += " " + _L("(made from the generic preset when you synchronize)");
                 if (const std::vector<const Preset*> elsewhere = presets_for_other_printers(bundle, m_slots[t]); !elsewhere.empty())
-                    // TRN %1% is a printer's name
-                    presets += " " + format_wxstr(_L("(you have one for %1%: tick the first box below to use a copy of it instead)"), from_u8(printer_of_preset(*elsewhere.front())));
+                    // TRN a line of its own under a toolhead's line; %1% is a printer's name
+                    presets += "\n      " + format_wxstr(_L("You have one for %1%: tick the first box below to use a copy of it instead."), from_u8(printer_of_preset(*elsewhere.front())));
             } else if (preset != nullptr) {
                 const U1PresetFit fit = u1_preset_fit(*preset, m_slots[t]);
                 if (fit == U1PresetFit::Closest)
@@ -1278,8 +1278,8 @@ public:
                     // TRN %1% is a filament brand
                     presets += " " + (elsewhere.empty() ? format_wxstr(_L("(no %1% preset fits this printer)"), from_u8(m_slots[t].vendor)) :
                                                           // TRN %1% is a filament brand, %2% a printer's name
-                                                          format_wxstr(_L("(no %1% preset fits this printer; you have one for %2%: tick the first box below to use a copy of it)"),
-                                                                       from_u8(m_slots[t].vendor), from_u8(printer_of_preset(*elsewhere.front()))));
+                                                          format_wxstr(_L("(no %1% preset fits this printer)"), from_u8(m_slots[t].vendor)) + "\n      " +
+                                                              format_wxstr(_L("You have one for %1%: tick the first box below to use a copy of it."), from_u8(printer_of_preset(*elsewhere.front()))));
                 }
             }
             presets += "\n";
@@ -1287,6 +1287,8 @@ public:
         presets.Trim();
         auto* preset_lines = new wxStaticText(this, wxID_ANY, presets);
         preset_lines->SetForegroundColour(NIATheme::text_muted(dark));
+        // No wider than the dialog's other texts: a long preset or printer name is carried over to the next line.
+        preset_lines->Wrap(52 * em);
         root->Add(preset_lines, 0, wxLEFT | wxRIGHT, em);
         m_choose_presets = option(root, (s_lane_sync ? _L("Let me choose the filament preset for each slot.") : _L("Let me choose the filament preset for each toolhead.")), !all_known);
         if (!all_known)

@@ -699,7 +699,12 @@ wxString copy_differences(const PresetBundle& bundle, const Preset& source, cons
     for (const auto& [key, label] : keys) {
         if (!source.config.has(key) || !generic->config.has(key))
             continue;
-        const std::string mine = source.config.opt_serialize(key), here = generic->config.opt_serialize(key);
+        // A preset can hold a value for each variant of a nozzle ("220,220"): the first is the one compared and shown.
+        const auto first = [](std::string value) {
+            const size_t comma = value.find(',');
+            return comma == std::string::npos ? value : value.substr(0, comma);
+        };
+        const std::string mine = first(source.config.opt_serialize(key)), here = first(generic->config.opt_serialize(key));
         if (mine == here)
             continue;
         // TRN one setting of a filament preset: its name, its value in the preset to copy, its value in this printer's generic preset

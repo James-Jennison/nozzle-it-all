@@ -18,6 +18,7 @@
 #include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/trim.hpp>
+#include <boost/filesystem.hpp>
 #include <boost/format.hpp>
 #include <boost/log/trivial.hpp>
 #include <nlohmann/json.hpp>
@@ -441,6 +442,18 @@ std::string canonical_material(const std::string& type, const std::string& sub_t
     return filament_profile_base_material(record);
 }
 
+// Whether every one of these presets has its file. Cloning a preset adds it to the collection and writes its file,
+// and does not say when the file could not be written (a folder that cannot be written to, a full disk): the preset
+// would then be used by the project and be gone at the next start.
+bool presets_are_on_disk(PresetBundle& bundle, const std::vector<std::string>& names)
+{
+    return std::all_of(names.begin(), names.end(), [&bundle](const std::string& name) {
+        const Preset*             preset = preset_named(bundle, name);
+        boost::system::error_code ec;
+        return preset != nullptr && !preset->file.empty() && boost::filesystem::exists(preset->file, ec);
+    });
+}
+
 struct CatalogPresetResult
 {
     std::string preset_name;
@@ -562,6 +575,15 @@ CatalogPresetResult catalog_preset(PresetBundle& bundle, const FilamentProfileRe
     // compatibility refresh fails after clone_presets_for_filament writes.
     transaction_created_presets.insert(transaction_created_presets.end(), created_preset_names.begin(),
                                        created_preset_names.end());
+    if (!presets_are_on_disk(bundle, created_preset_names)) {
+        for (auto it = created_preset_names.rbegin(); it != created_preset_names.rend(); ++it) {
+            bundle.filaments.delete_preset(*it, true);
+            transaction_created_presets.erase(std::remove(transaction_created_presets.begin(), transaction_created_presets.end(), *it),
+                                              transaction_created_presets.end());
+        }
+        error = "The preset could not be written to your presets folder.";
+        return {};
+    }
     bundle.update_compatible(PresetSelectCompatibleType::Always);
     for (const Preset& preset : bundle.filaments.get_presets())
         if (preset.is_user() && preset.is_compatible && existing_user_presets.count(preset.name) == 0 &&
@@ -667,6 +689,11 @@ CatalogPresetResult copied_preset(PresetBundle& bundle, const std::string& sourc
     }
     std::vector<std::string> created = written();
     transaction_created_presets.insert(transaction_created_presets.end(), created.begin(), created.end());
+    if (!presets_are_on_disk(bundle, created)) {
+        take_back(created);
+        error = "The copy could not be written to your presets folder.";
+        return {};
+    }
     bundle.update_compatible(PresetSelectCompatibleType::Always);
     for (const Preset& preset : bundle.filaments.get_presets())
         if (preset.is_user() && preset.is_compatible && before.count(preset.name) == 0 && boost::iequals(preset_base_name(preset.name), name))

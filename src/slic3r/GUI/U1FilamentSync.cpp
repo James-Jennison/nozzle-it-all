@@ -1617,6 +1617,17 @@ public:
                 row.control->Append(_L("Keep current project slot"));
                 row.choices.push_back({{}, std::nullopt, true});
             }
+            // The user's own presets of this brand that were made for another printer: offered as a copy for this one,
+            // ahead of the long list of presets, where it can be found.
+            for (const Preset* other : presets_for_other_printers(bundle, slot)) {
+                const std::string from = printer_of_preset(*other);
+                // TRN %1% is a filament preset's name, %2% the printer it was made for
+                row.control->Append(from.empty() ? format_wxstr(_L("%1% — a copy of yours for another printer"), from_u8(preset_base_name(other->name))) :
+                                                   format_wxstr(_L("%1% — a copy of yours for %2%"), from_u8(preset_base_name(other->name)), from_u8(from)));
+                MappingChoice copy;
+                copy.copy_of = other->name;
+                row.choices.push_back(std::move(copy));
+            }
             int exact = wxNOT_FOUND;
             std::uint64_t exact_rank = 0;
             for (const Preset& preset : bundle.filaments.get_presets()) {
@@ -1636,16 +1647,6 @@ public:
                         exact_rank = rank;
                     }
                 }
-            }
-            // The user's own presets of this brand that were made for another printer: offered as a copy for this one.
-            for (const Preset* other : presets_for_other_printers(bundle, slot)) {
-                const std::string from = printer_of_preset(*other);
-                // TRN %1% is a filament preset's name, %2% the printer it was made for
-                row.control->Append(from.empty() ? format_wxstr(_L("%1% — a copy of yours for another printer"), from_u8(preset_base_name(other->name))) :
-                                                   format_wxstr(_L("%1% — a copy of yours for %2%"), from_u8(preset_base_name(other->name)), from_u8(from)));
-                MappingChoice copy;
-                copy.copy_of = other->name;
-                row.choices.push_back(std::move(copy));
             }
             // A project slot that already fits the reported material is the starting point; a toolhead
             // with nothing fitting waits for a choice.

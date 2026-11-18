@@ -676,6 +676,41 @@ CatalogPresetResult copied_preset(PresetBundle& bundle, const std::string& sourc
     return {};
 }
 
+// What of a preset made for another printer differs from this printer's generic preset of the material, in the
+// settings a user would look at first, so that a copy is not taken unseen. Empty when there is no generic preset to
+// compare with.
+wxString copy_differences(const PresetBundle& bundle, const Preset& source, const std::string& material)
+{
+    const Preset* generic = nullptr;
+    for (const Preset& preset : bundle.filaments.get_presets())
+        if (preset.is_system && preset.is_compatible && boost::iequals(preset_base_name(preset.name), "Generic " + material)) {
+            generic = &preset;
+            break;
+        }
+    if (generic == nullptr)
+        return {};
+    static const std::pair<const char*, const char*> keys[] = {{"nozzle_temperature", L("nozzle temperature")},
+                                                                 {"nozzle_temperature_initial_layer", L("first layer's nozzle temperature")},
+                                                                 {"hot_plate_temp", L("bed temperature")},
+                                                                 {"filament_flow_ratio", L("flow ratio")},
+                                                                 {"filament_max_volumetric_speed", L("largest flow")},
+                                                                 {"fan_max_speed", L("largest fan speed")}};
+    wxString differs;
+    for (const auto& [key, label] : keys) {
+        if (!source.config.has(key) || !generic->config.has(key))
+            continue;
+        const std::string mine = source.config.opt_serialize(key), here = generic->config.opt_serialize(key);
+        if (mine == here)
+            continue;
+        // TRN one setting of a filament preset: its name, its value in the preset to copy, its value in this printer's generic preset
+        differs += (differs.empty() ? wxString() : wxString("; ")) + format_wxstr(_L("%1% %2% (here %3%)"), _(label), from_u8(mine), from_u8(here));
+    }
+    // TRN %1% is a preset's name, such as "Generic PLA"
+    return differs.empty() ? format_wxstr(_L("Its main settings are the same as this printer's %1%."), from_u8(preset_base_name(generic->name))) :
+                             // TRN %1% is a preset's name, such as "Generic PLA"; %2% a list of settings that differ
+                             format_wxstr(_L("Its settings that differ from this printer's %1%: %2%."), from_u8(preset_base_name(generic->name)), differs);
+}
+
 struct MappingChoice
 {
     std::string preset_name;
@@ -1013,6 +1048,9 @@ struct SyncChoice
     bool add_unused{false};
     bool merge_same{true};
     bool choose_presets{false};
+    // Per toolhead: the user's preset for another printer that a copy for this printer is to be made from, when
+    // the user ticked that for the toolhead; empty otherwise.
+    std::vector<std::string> copy_of;
 };
 
 // The project slots that hold ordinary filaments, in order. Mixed filaments normally follow them, but a
@@ -1263,6 +1301,8 @@ public:
         // The preset each loaded toolhead's filament gets.
         wxString presets;
         bool     all_known = true;
+        // Toolheads whose brand the user has a preset of, made for another printer: each gets a box to use a copy.
+        std::vector<std::pair<size_t, std::string>> copies;
         for (size_t t = 0; t < m_slots.size(); ++t) {
             if (!m_slots[t].present)
                 continue;
@@ -1276,8 +1316,7 @@ public:
             if (made) {
                 presets += " " + _L("(made from the generic preset when you synchronize)");
                 if (const std::vector<const Preset*> elsewhere = presets_for_other_printers(bundle, m_slots[t]); !elsewhere.empty())
-                    // TRN a line of its own under a toolhead's line; %1% is a printer's name
-                    presets += "\n      " + format_wxstr(_L("You have one for %1%: tick the first box below to use a copy of it instead."), from_u8(printer_of_preset(*elsewhere.front())));
+                    copies.emplace_back(t, elsewhere.front()->name);
             } else if (preset != nullptr) {
                 const U1PresetFit fit = u1_preset_fit(*preset, m_slots[t]);
                 if (fit == U1PresetFit::Closest)
@@ -1285,10 +1324,9 @@ public:
                 else if (fit == U1PresetFit::OtherBrand) {
                     const std::vector<const Preset*> elsewhere = presets_for_other_printers(bundle, m_slots[t]);
                     // TRN %1% is a filament brand
-                    presets += " " + (elsewhere.empty() ? format_wxstr(_L("(no %1% preset fits this printer)"), from_u8(m_slots[t].vendor)) :
-                                                          // TRN %1% is a filament brand, %2% a printer's name
-                                                          format_wxstr(_L("(no %1% preset fits this printer)"), from_u8(m_slots[t].vendor)) + "\n      " +
-                                                              format_wxstr(_L("You have one for %1%: tick the first box below to use a copy of it."), from_u8(printer_of_preset(*elsewhere.front()))));
+                    presets += " " + format_wxstr(_L("(no %1% preset fits this printer)"), from_u8(m_slots[t].vendor));
+                    if (!elsewhere.empty())
+                        copies.emplace_back(t, elsewhere.front()->name);
                 }
             }
             presets += "\n";
@@ -1299,6 +1337,23 @@ public:
         // No wider than the dialog's other texts: a long preset or printer name is carried over to the next line.
         preset_lines->Wrap(52 * em);
         root->Add(preset_lines, 0, wxLEFT | wxRIGHT, em);
+        // The copy is offered here, where the choice is seen, with what of it differs from this printer's generic preset.
+        m_copy_of.assign(m_slots.size(), {nullptr, std::string()});
+        for (const auto& [t, source_name] : copies) {
+            const Preset* source = preset_named(bundle, source_name);
+            if (source == nullptr)
+                continue;
+            const std::string from = printer_of_preset(*source);
+            // TRN %1% is a filament preset's name, %2% the printer it was made for, %3% a toolhead's number
+            ::CheckBox* box = option(root, format_wxstr(s_lane_sync ? _L("Use a copy of your %1% from %2% for slot T%3%") : _L("Use a copy of your %1% from %2% for toolhead T%3%"),
+                                                        from_u8(preset_base_name(source->name)), from_u8(from.empty() ? std::string("another printer") : from), int(t)), false);
+            m_copy_of[t] = {box, source_name};
+            auto* differs = new wxStaticText(this, wxID_ANY, _L("Its settings were made for that printer.") + " " +
+                                                                 copy_differences(bundle, *source, canonical_material(m_slots[t].type, m_slots[t].sub_type)));
+            differs->SetForegroundColour(NIATheme::text_muted(dark));
+            differs->Wrap(49 * em);
+            root->Add(differs, 0, wxLEFT | wxRIGHT, 3 * em);
+        }
         m_choose_presets = option(root, (s_lane_sync ? _L("Let me choose the filament preset for each slot.") : _L("Let me choose the filament preset for each toolhead.")), !all_known);
         if (!all_known)
             m_choose_presets->Disable(); // a toolhead without a known preset is always asked about
@@ -1353,6 +1408,10 @@ public:
         result.add_unused     = m_mode_mapping && m_can_add && m_add_unused->GetValue();
         result.merge_same     = m_mode_mapping && m_can_merge && m_merge_same->GetValue();
         result.choose_presets = m_choose_presets->GetValue();
+        result.copy_of.assign(m_slots.size(), std::string());
+        for (size_t t = 0; t < m_copy_of.size() && t < m_slots.size(); ++t)
+            if (m_copy_of[t].first != nullptr && m_copy_of[t].first->GetValue())
+                result.copy_of[t] = m_copy_of[t].second;
         for (size_t i = 0; i < m_combos.size(); ++i)
             result.toolhead_for_filament.push_back(toolhead_of(i));
         return result;
@@ -1551,6 +1610,7 @@ private:
     wxStaticBitmap*                m_picture_after{nullptr};
     ::ComboBox*                    m_plate_combo{nullptr};
     ::CheckBox*                    m_choose_presets{nullptr};
+    std::vector<std::pair<::CheckBox*, std::string>> m_copy_of; // per toolhead: the box that asks for a copy, and the preset to copy
     ::CheckBox*                    m_add_unused{nullptr};
     ::CheckBox*                    m_merge_same{nullptr};
     std::vector<::ComboBox*>       m_combos;
@@ -2615,12 +2675,32 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
         if (remembered_any && !tag_memory.save(SpoolTags::memory_path()))
             BOOST_LOG_TRIVIAL(warning) << "Sync filaments: the choice for a spool's tag could not be kept";
     } else {
-        if (!apply([&](size_t i) { return std::optional<MappingChoice>(MappingChoice{brand_preset[i] ? std::string() : automatic[i], brand_preset[i], false}); },
-                   target, count))
+        // A toolhead for which the user asked for a copy of their own preset gets that, in place of a preset made
+        // from the generic one or picked for it.
+        const auto copy_wanted = [&choice](size_t i) { return i < choice.copy_of.size() && !choice.copy_of[i].empty(); };
+        if (!apply([&](size_t i) {
+                    if (copy_wanted(i)) {
+                        MappingChoice copy;
+                        copy.copy_of = choice.copy_of[i];
+                        return std::optional<MappingChoice>(std::move(copy));
+                    }
+                    return std::optional<MappingChoice>(MappingChoice{brand_preset[i] ? std::string() : automatic[i], brand_preset[i], false});
+                },
+                target, count))
             return false;
+        // The copies made, or found already made.
+        for (size_t i = 0; i < slots.size(); ++i)
+            if (copy_wanted(i)) {
+                const std::string name = preset_base_name(choice.copy_of[i]);
+                for (const Preset& preset : bundle.filaments.get_presets())
+                    if (preset.is_compatible && boost::iequals(preset_base_name(preset.name), name)) {
+                        applied[i] = preset.name;
+                        break;
+                    }
+            }
         // The presets made, or found already made, under their brands.
         for (size_t i = 0; i < slots.size(); ++i)
-            if (brand_preset[i])
+            if (brand_preset[i] && !copy_wanted(i))
                 for (const Preset& preset : bundle.filaments.get_presets())
                     if (preset.is_compatible && boost::iequals(preset_base_name(preset.name), to_make[i]) && u1_catalog_preset_matches_record(preset, *brand_preset[i])) {
                         applied[i] = preset.name;
@@ -2648,7 +2728,15 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
         // A slot about to be added whose brand has no preset yet gets one now (the slots mapped above got theirs
         // when the mapping was applied). Where that fails the slot is added with the preset picked for it.
         for (size_t i = 0; i < slots.size(); ++i)
-            if (slots[i].present && brand_preset[i] && !needs_review && std::find(target.begin(), target.end(), int(i)) == target.end()) {
+            if (slots[i].present && !needs_review && i < choice.copy_of.size() && !choice.copy_of[i].empty() && std::find(target.begin(), target.end(), int(i)) == target.end()) {
+                // The copy the user asked for, for a slot that is added and was not mapped.
+                std::vector<std::string> made;
+                std::string              make_error;
+                if (const CatalogPresetResult result = copied_preset(bundle, choice.copy_of[i], made, make_error); !result.preset_name.empty())
+                    applied[i] = result.preset_name;
+                else
+                    BOOST_LOG_TRIVIAL(warning) << "Sync filaments: no copy made for slot " << i << ": " << make_error;
+            } else if (slots[i].present && brand_preset[i] && !needs_review && std::find(target.begin(), target.end(), int(i)) == target.end()) {
                 std::vector<std::string> made;
                 std::string              make_error;
                 if (const CatalogPresetResult result = catalog_preset(bundle, *brand_preset[i], slots[i], made, make_error); !result.preset_name.empty())

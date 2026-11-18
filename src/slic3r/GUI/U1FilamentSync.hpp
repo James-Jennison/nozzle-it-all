@@ -89,6 +89,13 @@ std::uint64_t u1_filament_preset_rank(const Preset& preset, const std::string& v
 /// RFID-tagged Generic reports always require an explicit user choice.
 bool u1_preset_matches_reported_identity(const Preset& preset, const U1ReportedFilament& reported);
 
+/// How well a preset fits what a printer reports for a toolhead or slot, for telling the user what the
+/// sync chose: the product the printer names; another product of that brand (the printer named only the
+/// brand and the material, or no preset has that product's name); or a preset of another brand, which is
+/// what is left when this printer has none of the reported brand.
+enum class U1PresetFit { Exact, Closest, OtherBrand };
+U1PresetFit u1_preset_fit(const Preset& preset, const U1ReportedFilament& reported);
+
 /// True when keeping the current project slot is safe for a loaded U1
 /// toolhead: the preset is compatible and its base material matches the
 /// printer report. Missing or ambiguous report material requires a choice.

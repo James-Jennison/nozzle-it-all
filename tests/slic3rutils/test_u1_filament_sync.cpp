@@ -55,6 +55,30 @@ TEST_CASE("U1 physical filament capacity is limited to its four toolheads", "[U1
     REQUIRE(u1_physical_filament_capacity(future_model) == 0);
 }
 
+TEST_CASE("The sync says whether a chosen preset is the reported product, another of its brand, or another brand", "[U1FilamentSync]")
+{
+    const auto reported = [](const char* vendor, const char* type, const char* sub_type = "") {
+        U1ReportedFilament r;
+        r.present  = true;
+        r.vendor   = vendor;
+        r.type     = type;
+        r.sub_type = sub_type;
+        return r;
+    };
+    // The printer names only brand and material; the library has a product of that brand with a longer name.
+    CHECK(u1_preset_fit(filament_preset("SUNLU PLA+ @System", "SUNLU", true), reported("SUNLU", "PLA")) == U1PresetFit::Closest);
+    CHECK(u1_preset_fit(filament_preset("Elegoo PLA Basic @System", "Elegoo", true), reported("ELEGOO", "PLA")) == U1PresetFit::Closest);
+    // The product as named, whatever the case of the brand, with and without a subtype.
+    CHECK(u1_preset_fit(filament_preset("Elegoo PLA @System", "Elegoo", true), reported("ELEGOO", "PLA")) == U1PresetFit::Exact);
+    CHECK(u1_preset_fit(filament_preset("Snapmaker PLA SnapSpeed @U1", "Snapmaker", true), reported("Snapmaker", "PLA", "SnapSpeed")) == U1PresetFit::Exact);
+    CHECK(u1_preset_fit(filament_preset("Snapmaker PLA @U1", "Snapmaker", true), reported("Snapmaker", "PLA", "SnapSpeed")) == U1PresetFit::Closest);
+    // No preset of the brand fits the printer: what is left is another brand's.
+    CHECK(u1_preset_fit(filament_preset("Generic PLA @U1", "Generic", true), reported("Gryddle", "PLA")) == U1PresetFit::OtherBrand);
+    // A report that names no brand asked for none.
+    CHECK(u1_preset_fit(filament_preset("Generic PLA @U1", "Generic", true), reported("", "PLA")) == U1PresetFit::Exact);
+    CHECK(u1_preset_fit(filament_preset("Generic PLA @U1", "Generic", true), reported("Generic", "PLA")) == U1PresetFit::Exact);
+}
+
 TEST_CASE("U1 filament matching ranks identity ahead of visibility", "[U1FilamentSync]")
 {
     const Preset exact_hidden      = filament_preset("Snapmaker PLA @U1", "Snapmaker", false);

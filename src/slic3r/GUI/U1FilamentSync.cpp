@@ -123,6 +123,24 @@ bool u1_preset_matches_reported_identity(const Preset& preset, const U1ReportedF
     return !reported.from_tag || !boost::iequals(preset_vendor, "Generic");
 }
 
+U1PresetFit u1_preset_fit(const Preset& preset, const U1ReportedFilament& reported)
+{
+    const std::string vendor        = boost::trim_copy(reported.vendor);
+    const std::string preset_vendor = preset.config.opt_string("filament_vendor", 0u);
+    // A report that names no brand, or says "Generic", asks for no brand: whatever fits the material is what was asked.
+    if (vendor.empty() || boost::iequals(vendor, "none") || boost::iequals(vendor, "Generic"))
+        return U1PresetFit::Exact;
+    if (!boost::iequals(preset_vendor, vendor))
+        return U1PresetFit::OtherBrand;
+    // The product as the printer names it: brand, material and, when it gives one, the subtype.
+    const size_t      at      = preset.name.find(" @");
+    const std::string product = boost::trim_copy(at == std::string::npos ? preset.name : preset.name.substr(0, at));
+    std::string       named   = vendor + " " + boost::trim_copy(reported.type);
+    if (!boost::trim_copy(reported.sub_type).empty() && !boost::iequals(reported.sub_type, "none") && !boost::iequals(reported.sub_type, reported.type))
+        named += " " + boost::trim_copy(reported.sub_type);
+    return boost::iequals(product, named) ? U1PresetFit::Exact : U1PresetFit::Closest;
+}
+
 bool u1_current_preset_matches_reported_material(const Preset& preset, const U1ReportedFilament& reported)
 {
     FilamentProfileRecord report_record;
@@ -549,11 +567,111 @@ CatalogPresetResult catalog_preset(PresetBundle& bundle, const FilamentProfileRe
     return {};
 }
 
+// The user's own presets of the reported brand and material that were made for another printer: this printer has
+// none of that brand, and a copy of one of these is a better start than a generic preset. Not offered when a
+// preset of the same name already fits this printer.
+std::vector<const Preset*> presets_for_other_printers(const PresetBundle& bundle, const Slot& slot)
+{
+    std::vector<const Preset*> out;
+    const std::string material = canonical_material(slot.type, slot.sub_type);
+    const std::string vendor   = boost::trim_copy(slot.vendor);
+    if (material.empty() || vendor.empty() || boost::iequals(vendor, "none") || boost::iequals(vendor, "Generic"))
+        return out;
+    for (const Preset& preset : bundle.filaments.get_presets()) {
+        if (!preset.is_user() || preset.is_compatible || preset.is_default || !boost::iequals(preset.config.opt_string("filament_vendor", 0u), vendor) ||
+            !boost::iequals(canonical_material(preset.config.opt_string("filament_type", 0u)), material))
+            continue;
+        const std::string name = preset_base_name(preset.name);
+        const bool        here = std::any_of(bundle.filaments.get_presets().begin(), bundle.filaments.get_presets().end(), [&name](const Preset& other) {
+            return other.is_compatible && boost::iequals(preset_base_name(other.name), name);
+        });
+        const bool listed = std::any_of(out.begin(), out.end(), [&name](const Preset* other) { return boost::iequals(preset_base_name(other->name), name); });
+        if (!here && !listed)
+            out.push_back(&preset);
+    }
+    return out;
+}
+
+// The printer a preset was made for, as its name says it ("... @<printer>"), for telling the user where a copy comes from.
+std::string printer_of_preset(const Preset& preset)
+{
+    const auto* printers = preset.config.option<ConfigOptionStrings>("compatible_printers");
+    if (printers != nullptr && !printers->values.empty())
+        return printers->values.front();
+    const size_t at = preset.name.find(" @");
+    return at == std::string::npos ? std::string() : preset.name.substr(at + 2);
+}
+
+// A copy, for the selected printer, of a preset the user made for another printer. Its settings are the source's as
+// they are; its notes say where it comes from and that they were set for that printer. As catalog_preset(), every
+// preset written is registered with the caller's transaction before anything later can throw.
+CatalogPresetResult copied_preset(PresetBundle& bundle, const std::string& source_name, std::vector<std::string>& transaction_created_presets, std::string& error)
+{
+    const Preset* source = preset_named(bundle, source_name);
+    if (source == nullptr || !source->is_user()) {
+        error = "The preset to copy is no longer there.";
+        return {};
+    }
+    const std::string name = preset_base_name(source->name);
+    for (const Preset& preset : bundle.filaments.get_presets())
+        if (preset.is_compatible && boost::iequals(preset_base_name(preset.name), name))
+            return {preset.name, {}};
+    const Preset* const printer      = bundle.printers.get_preset_base(bundle.printers.get_edited_preset());
+    const std::string   printer_name = printer ? printer->name : bundle.printers.get_edited_preset().name;
+    if (preset_named(bundle, name + " @" + printer_name) != nullptr) {
+        error = "A preset of that name exists for this printer and does not fit it.";
+        return {};
+    }
+    const std::string from = printer_of_preset(*source);
+    DynamicConfig     overrides;
+    overrides.set_key_value("filament_vendor", new ConfigOptionStrings({source->config.opt_string("filament_vendor", 0u)}));
+    overrides.set_key_value("filament_type", new ConfigOptionStrings({source->config.opt_string("filament_type", 0u)}));
+    overrides.set_key_value("filament_notes", new ConfigOptionStrings({"Copied from \"" + source->name + "\"" + (from.empty() ? std::string() : ", a preset made for " + from) +
+                                                                       ". Its temperatures, flow and cooling were set for that printer: check them for this one."}));
+    overrides.set_key_value("compatible_printers", new ConfigOptionStrings({printer_name}));
+    std::set<std::string> before;
+    for (const Preset& preset : bundle.filaments.get_presets())
+        if (preset.is_user())
+            before.insert(preset.name);
+    const auto written = [&] {
+        std::vector<std::string> names;
+        for (const Preset& preset : bundle.filaments.get_presets())
+            if (preset.is_user() && before.count(preset.name) == 0)
+                names.push_back(preset.name);
+        return names;
+    };
+    const auto take_back = [&](const std::vector<std::string>& names) {
+        for (auto it = names.rbegin(); it != names.rend(); ++it) {
+            bundle.filaments.delete_preset(*it, true);
+            transaction_created_presets.erase(std::remove(transaction_created_presets.begin(), transaction_created_presets.end(), *it), transaction_created_presets.end());
+        }
+    };
+    std::vector<std::string> failures;
+    // The source is looked up again by the cloning, which may move the collection's presets: its name is what is kept.
+    if (!bundle.filaments.clone_presets_for_filament(source, failures, name, new_user_filament_id(name), overrides, printer_name)) {
+        const std::vector<std::string> partial = written();
+        transaction_created_presets.insert(transaction_created_presets.end(), partial.begin(), partial.end());
+        take_back(partial);
+        error = failures.empty() ? "The copy could not be saved." : "The copy could not be saved: " + failures.front();
+        return {};
+    }
+    std::vector<std::string> created = written();
+    transaction_created_presets.insert(transaction_created_presets.end(), created.begin(), created.end());
+    bundle.update_compatible(PresetSelectCompatibleType::Always);
+    for (const Preset& preset : bundle.filaments.get_presets())
+        if (preset.is_user() && preset.is_compatible && before.count(preset.name) == 0 && boost::iequals(preset_base_name(preset.name), name))
+            return {preset.name, std::move(created)};
+    error = "The copy was saved but does not fit this printer.";
+    take_back(created);
+    return {};
+}
+
 struct MappingChoice
 {
     std::string preset_name;
     std::optional<FilamentProfileRecord> catalog;
     bool keep_current{false};
+    std::string copy_of; // the user's preset for another printer that a copy for this printer is made from
 };
 
 struct MappingRow
@@ -1143,8 +1261,22 @@ public:
             all_known            = all_known && (preset != nullptr || made);
             // TRN toolhead number, what the printer reports there (vendor, material), then the preset chosen for it
             presets += format_wxstr(_L("T%1%: %2% %3% -> %4%"), int(t), from_u8(m_slots[t].vendor), from_u8(m_slots[t].type),
-                                    made ? from_u8(to_make[t]) : preset != nullptr ? from_u8(preset->label(false)) : _L("chosen after confirming")) +
-                       "\n";
+                                    made ? from_u8(to_make[t]) : preset != nullptr ? from_u8(preset->label(false)) : _L("chosen after confirming"));
+            // What kind of match that is, so that a guess does not read as what the printer said.
+            if (!made && preset != nullptr) {
+                const U1PresetFit fit = u1_preset_fit(*preset, m_slots[t]);
+                if (fit == U1PresetFit::Closest)
+                    presets += " " + _L("(closest match of that brand)");
+                else if (fit == U1PresetFit::OtherBrand) {
+                    const std::vector<const Preset*> elsewhere = presets_for_other_printers(bundle, m_slots[t]);
+                    // TRN %1% is a filament brand
+                    presets += " " + (elsewhere.empty() ? format_wxstr(_L("(no %1% preset fits this printer)"), from_u8(m_slots[t].vendor)) :
+                                                          // TRN %1% is a filament brand, %2% a printer's name
+                                                          format_wxstr(_L("(no %1% preset fits this printer; you have one for %2%: tick the first box below to use a copy of it)"),
+                                                                       from_u8(m_slots[t].vendor), from_u8(printer_of_preset(*elsewhere.front()))));
+                }
+            }
+            presets += "\n";
         }
         presets.Trim();
         auto* preset_lines = new wxStaticText(this, wxID_ANY, presets);
@@ -1497,6 +1629,16 @@ public:
                     }
                 }
             }
+            // The user's own presets of this brand that were made for another printer: offered as a copy for this one.
+            for (const Preset* other : presets_for_other_printers(bundle, slot)) {
+                const std::string from = printer_of_preset(*other);
+                // TRN %1% is a filament preset's name, %2% the printer it was made for
+                row.control->Append(from.empty() ? format_wxstr(_L("%1% — a copy of yours for another printer"), from_u8(preset_base_name(other->name))) :
+                                                   format_wxstr(_L("%1% — a copy of yours for %2%"), from_u8(preset_base_name(other->name)), from_u8(from)));
+                MappingChoice copy;
+                copy.copy_of = other->name;
+                row.choices.push_back(std::move(copy));
+            }
             // A project slot that already fits the reported material is the starting point; a toolhead
             // with nothing fitting waits for a choice.
             row.control->SetSelection(row.choices.size() > 1 && row.choices[1].keep_current ? 1 : 0);
@@ -1588,7 +1730,7 @@ public:
         if (selected <= 0 || size_t(selected) >= row.choices.size())
             return std::nullopt;
         const MappingChoice& choice = row.choices[size_t(selected)];
-        if (choice.preset_name.empty() && !choice.catalog && !choice.keep_current)
+        if (choice.preset_name.empty() && !choice.catalog && !choice.keep_current && choice.copy_of.empty())
             return std::nullopt;
         return choice;
     }
@@ -2203,8 +2345,9 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
                 continue;
             }
             std::string create_error;
-            const CatalogPresetResult result = choice->catalog ? catalog_preset(bundle, *choice->catalog, slots[i], created_presets, create_error)
-                                                                : CatalogPresetResult{};
+            const CatalogPresetResult result = choice->catalog           ? catalog_preset(bundle, *choice->catalog, slots[i], created_presets, create_error) :
+                                               !choice->copy_of.empty() ? copied_preset(bundle, choice->copy_of, created_presets, create_error) :
+                                                                          CatalogPresetResult{};
             if (result.preset_name.empty())
                 throw std::runtime_error((boost::format("The filament preset for toolhead T%1% could not be prepared. %2%") %
                                           i % create_error)

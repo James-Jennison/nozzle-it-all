@@ -2525,13 +2525,15 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
     std::vector<std::string>                          to_make(slots.size());
     for (size_t i = 0; i < slots.size(); ++i) {
         const std::string material = canonical_material(slots[i].type, slots[i].sub_type);
-        if (!slots[i].present || slots[i].vendor.empty() || boost::iequals(slots[i].vendor, "Generic") || material.empty() || automatic[i].empty() || from_memory[i])
+        // "none" is what a printer says where no brand is set: like an empty brand and "Generic", it names none.
+        const std::string brand = boost::trim_copy(slots[i].vendor);
+        if (!slots[i].present || brand.empty() || boost::iequals(brand, "Generic") || boost::iequals(brand, "none") || material.empty() || automatic[i].empty() || from_memory[i])
             continue; // nothing to make a brand preset from, or the person already chose a preset for this spool's tag
         const Preset* chosen = preset_named(bundle, automatic[i]);
         if (chosen != nullptr && boost::iequals(chosen->config.opt_string("filament_vendor", 0u), slots[i].vendor))
             continue;
         FilamentProfileRecord record;
-        record.brand    = slots[i].vendor;
+        record.brand    = brand;
         record.material = material;
         // The made preset is a copy of the material's generic one (catalog_preset); without that one there is nothing
         // to copy, and the slot keeps the preset picked for it.

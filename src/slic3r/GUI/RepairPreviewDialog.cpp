@@ -70,7 +70,14 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     sizer->Add(btns, 0, wxEXPAND);
 
     SetSizerAndFit(sizer);
+    // Not in the middle, where the repaired model stands on the plate: at the left of the main window, over
+    // the sidebar, so that the model can be seen while the choice is made. (Under Wayland a window cannot be
+    // placed by the app and it comes up where the desktop puts it.)
     CenterOnParent();
+    if (wxWindow* frame = wxGetApp().mainframe) {
+        const wxPoint origin = frame->GetScreenPosition();
+        Move(origin.x + FromDIP(24), origin.y + FromDIP(150));
+    }
     wxGetApp().UpdateDlgDarkUI(this);
 }
 

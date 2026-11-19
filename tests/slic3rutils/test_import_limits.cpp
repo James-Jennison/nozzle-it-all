@@ -9,6 +9,13 @@
 
 #include <miniz.h>
 
+#include "libslic3r/Config.hpp"
+#include "libslic3r/Format/ProjectStrategy.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/Preset.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/Semver.hpp"
 #include "slic3r/Utils/ImportLimits.hpp"
 
 using namespace Slic3r;
@@ -81,8 +88,12 @@ TEST_CASE("A 3MF is told by who wrote it", "[ImportLimits]")
         const fs::path f = write_3mf(tmp.dir / "o.3mf", {{MODEL, model_xml(" <metadata name=\"Application\">BambuStudio-2.5.0</metadata>\n <metadata name=\"OrcaSlicer\">2.5.0</metadata>\n")}, {SETTINGS, "{}"}});
         CHECK(ImportLimits::kind_of(f) == Kind::None);
     }
-    SECTION("An older OrcaSlicer that only named itself") {
+    SECTION("An older OrcaSlicer that only named itself is handled by the loader as Bambu Studio's files are") {
         const fs::path f = write_3mf(tmp.dir / "o.3mf", {{MODEL, model_xml(" <metadata name=\"Application\">OrcaSlicer-2.1.0</metadata>\n")}});
+        CHECK(ImportLimits::kind_of(f) == Kind::ThreeMfBambu);
+    }
+    SECTION("A writer named past the part of the file that is read: nothing is said") {
+        const fs::path f = write_3mf(tmp.dir / "far.3mf", {{MODEL, model_xml(" <!-- " + std::string(300 * 1024, 'x') + " -->\n <metadata name=\"Application\">PrusaSlicer-2.8.0</metadata>\n")}});
         CHECK(ImportLimits::kind_of(f) == Kind::None);
     }
     SECTION("No writer named and no settings") {
@@ -143,4 +154,97 @@ TEST_CASE("Switching kinds off adds their names once", "[ImportLimits]")
     CHECK(ImportLimits::hide("stl,obj", {}) == "stl,obj");
     CHECK(ImportLimits::hide("", {Kind::None}) == "");
     CHECK(ImportLimits::hide("3mf_prusa", {Kind::ThreeMfBambu, Kind::ThreeMfOther}) == "3mf_prusa,3mf_bambu,3mf_other");
+}
+
+namespace {
+
+// A 20 mm cube as a plain core 3MF model part, with the given lines after the opening <model> tag.
+std::string cube_model_xml(const std::string& after_model_tag)
+{
+    static const int v[8][3] = {{0,0,0},{20,0,0},{20,20,0},{0,20,0},{0,0,20},{20,0,20},{20,20,20},{0,20,20}};
+    static const int t[12][3] = {{0,2,1},{0,3,2},{4,5,6},{4,6,7},{0,1,5},{0,5,4},{1,2,6},{1,6,5},{2,3,7},{2,7,6},{3,0,4},{3,4,7}};
+    std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n";
+    xml += after_model_tag;
+    xml += " <resources>\n  <object id=\"1\" type=\"model\">\n   <mesh>\n    <vertices>\n";
+    for (const auto& p : v)
+        xml += "     <vertex x=\"" + std::to_string(p[0]) + "\" y=\"" + std::to_string(p[1]) + "\" z=\"" + std::to_string(p[2]) + "\"/>\n";
+    xml += "    </vertices>\n    <triangles>\n";
+    for (const auto& p : t)
+        xml += "     <triangle v1=\"" + std::to_string(p[0]) + "\" v2=\"" + std::to_string(p[1]) + "\" v3=\"" + std::to_string(p[2]) + "\"/>\n";
+    xml += "    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build>\n  <item objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 100 100 0\"/>\n </build>\n</model>\n";
+    return xml;
+}
+
+fs::path write_cube_3mf(const fs::path& path, const std::string& after_model_tag)
+{
+    return write_3mf(path, {
+        {"[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n <Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>\n</Types>\n"},
+        {"_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n <Relationship Target=\"/3D/3dmodel.model\" Id=\"rel-1\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>\n</Relationships>\n"},
+        {MODEL, cube_model_xml(after_model_tag)}});
+}
+
+// How the loader itself classes the file, by loading it.
+En3mfType loaded_as(const fs::path& path)
+{
+    DynamicPrintConfig        config;
+    ConfigSubstitutionContext substitutions(ForwardCompatibilitySubstitutionRule::Enable);
+    PlateDataPtrs             plates;
+    std::vector<Preset*>      presets;
+    Semver                    version;
+    En3mfType                 type = En3mfType::From_BBS;
+    Model model = Model::read_from_archive(path.string(), &config, &substitutions, type, LoadStrategy::LoadModel | LoadStrategy::LoadConfig, &plates, &presets, &version);
+    release_PlateData_list(plates);
+    for (Preset* preset : presets)
+        delete preset;
+    return type;
+}
+
+std::string meta(const std::string& name, const std::string& value) { return " <metadata name=\"" + name + "\">" + value + "</metadata>\n"; }
+
+} // namespace
+
+// The window names a 3MF's writer from a quick look at the file; the loader decides for itself as it loads. The
+// two are separate code, so they are held against each other here: whatever the window would say of a file must
+// be what the loader then does with it, and where the quick look cannot know, it says nothing.
+TEST_CASE("What is said of a 3MF agrees with how the loader classes it", "[ImportLimits][Loader]")
+{
+    TempDir tmp;
+    struct Case { const char* name; std::string after_model_tag; };
+    const std::string far_in(300 * 1024, 'x'); // pushes the metadata past the part of the file the quick look reads
+    const std::vector<Case> cases = {
+        {"prusa",               meta("Application", "PrusaSlicer-2.8.1")},
+        {"prusa-alpha",         meta("Application", "PrusaSlicer-2.9.0-alpha1+linux")},
+        {"prusa-mentioned",     meta("Application", "Converted from PrusaSlicer by a tool")},
+        {"bambu-new",           meta("Application", "BambuStudio-02.04.00.70")},
+        {"bambu-old",           meta("Application", "BambuStudio-01.09.00.00")},
+        {"orca-marked",         meta("Application", "BambuStudio-2.5.0") + meta("OrcaSlicer", "2.5.0")},
+        {"orca-named",          meta("Application", "OrcaSlicer-2.1.0")},
+        {"orca-mark-not-a-version", meta("Application", "BambuStudio-2.5.0") + meta("OrcaSlicer", "yes")},
+        {"cad",                 meta("Application", "Fusion 360")},
+        {"none",                meta("Title", "Bracket")},
+        {"bambu-lowercase",     meta("Application", "bambustudio-02.04.00.70")},
+        {"bambu-not-at-start",  meta("Application", "Made with BambuStudio-02.04.00.70")},
+        {"bambu-far-in",        " <!-- " + far_in + " -->\n" + meta("Application", "BambuStudio-02.04.00.70")},
+        {"prusa-far-in",        " <!-- " + far_in + " -->\n" + meta("Application", "PrusaSlicer-2.8.1")},
+    };
+    for (const Case& c : cases) {
+        const fs::path  file = write_cube_3mf(tmp.dir / (std::string(c.name) + ".3mf"), c.after_model_tag);
+        const Kind      said = ImportLimits::kind_of(file);
+        En3mfType       loaded = En3mfType::From_BBS;
+        REQUIRE_NOTHROW(loaded = loaded_as(file));
+        INFO("file " << c.name << ": said as kind " << int(said) << ", loaded as type " << int(loaded));
+        switch (said) {
+        case Kind::ThreeMfPrusa: CHECK(loaded == En3mfType::From_Prusa); break;
+        case Kind::ThreeMfBambu: CHECK(loaded == En3mfType::From_BBS); break;
+        case Kind::ThreeMfOther: CHECK(loaded == En3mfType::From_Other); break;
+        case Kind::None:         break; // nothing is said, so nothing can be untrue
+        default:                 FAIL("a 3MF was given a kind that is not a 3MF's");
+        }
+        // And the other way: what the loader treats as another slicer's file is said, unless the writer's name
+        // lies past the part of the file that is read.
+        const bool far = std::string(c.name).find("far-in") != std::string::npos;
+        if (loaded == En3mfType::From_Prusa && !far) CHECK(said == Kind::ThreeMfPrusa);
+        if (loaded == En3mfType::From_BBS && !far)   CHECK(said == Kind::ThreeMfBambu);
+        if (far)                                     CHECK(said == Kind::None);
+    }
 }

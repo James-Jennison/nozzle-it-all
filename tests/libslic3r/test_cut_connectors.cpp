@@ -3,6 +3,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -79,7 +80,8 @@ struct CutResult
 
 // Cuts the cube with one connector placed the way the cut gizmo places it on the given plane:
 // a plug sits on the upper side of the plane, a dowel is doubled and centred on it.
-CutResult cut_cube_with_connector(const Transform3d& cut_matrix, CutConnectorType type, float depth, float depth_tolerance, float radius_tolerance = 0.f)
+CutResult cut_cube_with_connector(const Transform3d& cut_matrix, CutConnectorType type, float depth, float depth_tolerance, float radius_tolerance = 0.f,
+                                  const indexed_triangle_set& unit_shape = its_make_cylinder(1., 1.))
 {
     Model        model;
     ModelObject* object = add_centred_cube(model);
@@ -92,7 +94,7 @@ CutResult cut_cube_with_connector(const Transform3d& cut_matrix, CutConnectorTyp
     const float height   = is_dowel ? 2.f * depth : depth;
     const Vec3d pos      = cut_trafo.get_offset() + (is_dowel ? Vec3d::Zero() : Vec3d(0.5 * static_cast<double>(height) * normal));
 
-    ModelVolume* connector = object->add_volume(TriangleMesh(its_make_cylinder(1., 1.)), ModelVolumeType::NEGATIVE_VOLUME);
+    ModelVolume* connector = object->add_volume(TriangleMesh(unit_shape), ModelVolumeType::NEGATIVE_VOLUME);
     connector->set_transformation(Geometry::translation_transform(pos) * rotation * Geometry::scale_transform(Vec3d(2., 2., static_cast<double>(height))));
     connector->cut_info = { type, radius_tolerance, depth_tolerance };
 
@@ -249,4 +251,90 @@ TEST_CASE("A tapered plug is said to be tapered and a negative tolerance counts 
     CHECK_THAT(fit.gap_end, WithinAbs(0., 1e-9));
     CHECK_THAT(fit.hole_width, WithinAbs(5., 1e-6));
     CHECK_THAT(fit.hole_depth, WithinAbs(4., 1e-6));
+}
+
+namespace {
+// The largest distance from the axis among a unit shape's corners at a height, i.e. half its width there.
+double half_width_at(const indexed_triangle_set& its, double z)
+{
+    double r = 0.;
+    for (const stl_vertex& v : its.vertices)
+        if (std::abs(double(v.z()) - z) < 1e-4)
+            r = std::max(r, std::hypot(double(v.x()), double(v.y())));
+    return r;
+}
+} // namespace
+
+// The tool makes a plug of four shapes (the corners of each on a circle of the set size) and of two styles. The
+// figures do not name the shape, so they must hold for each: the hole is the plug's shape made larger.
+TEST_CASE("The fit figures hold for every shape and style of plug the tool makes", "[CutConnectors][Fit]")
+{
+    const int   sides            = GENERATE(3, 4, 6, 360);
+    const auto  style            = GENERATE(CutConnectorStyle::Prism, CutConnectorStyle::Frustum);
+    const float depth            = 3.f;
+    const float depth_tolerance  = 0.2f;
+    const float radius_tolerance = GENERATE(0.f, 0.15f);
+
+    // As GLGizmoCut3D::get_connector_mesh makes them.
+    const indexed_triangle_set shape = style == CutConnectorStyle::Prism ? its_make_cylinder(1., 1., 2. * PI / sides) : its_make_frustum(1., 1., 2. * PI / sides);
+    const CutResult result = cut_cube_with_connector(Transform3d::Identity(), CutConnectorType::Plug, depth, depth_tolerance, radius_tolerance, shape);
+
+    CutConnector connector;
+    connector.attribs          = CutConnectorAttributes(CutConnectorType::Plug, style, CutConnectorShape::Circle);
+    connector.radius           = 2.f;
+    connector.height           = depth;
+    connector.radius_tolerance = radius_tolerance;
+    connector.height_tolerance = depth_tolerance;
+    const ConnectorFit fit = connector_fit(connector);
+
+    CHECK_THAT(fit.piece_length, WithinAbs(result.lower.peg_height, EPS));
+    CHECK_THAT(fit.hole_depth, WithinAbs(result.upper.hole_depth, EPS));
+    CHECK_THAT(fit.gap_end, WithinAbs(result.upper.hole_depth - result.lower.peg_height, EPS));
+    // Along one axis a polygon is narrower than across its corners, by the same factor for plug and hole.
+    REQUIRE(result.lower.peg_width > 0.);
+    CHECK_THAT(result.upper.hole_width / result.lower.peg_width, WithinAbs(fit.hole_width / fit.piece_width, 1e-4));
+    // Across the corners: the size the tool is given, and the size plus the tolerance on each side.
+    CHECK_THAT(fit.piece_width, WithinAbs(2. * 2. * half_width_at(shape, 0.), 1e-4));
+    CHECK_THAT(fit.gap_side, WithinAbs(0.5 * (fit.hole_width - fit.piece_width), 1e-9));
+    // The far end: a tapered plug is half as wide there, a prism as wide as at its base.
+    CHECK(fit.tapered == (style == CutConnectorStyle::Frustum));
+    CHECK_THAT(fit.tip_width, WithinAbs(2. * 2. * half_width_at(shape, 1.), 1e-4));
+}
+
+// The Fit panel draws a snap from three widths: at its base, at its bulge half way up and at its tip.
+TEST_CASE("The fit figures of a snap match the outline of the snap the tool makes", "[CutConnectors][Fit]")
+{
+    const float bulge = GENERATE(0.05f, 0.15f, 0.5f);
+    const float space = 0.3f;
+    const indexed_triangle_set snap = its_make_snap(1., 1., space, bulge); // as GLGizmoCut3D::get_connector_mesh makes it
+
+    CutConnector connector;
+    connector.attribs = CutConnectorAttributes(CutConnectorType::Snap, CutConnectorStyle::Prism, CutConnectorShape::Circle);
+    connector.radius  = 2.f;
+    connector.height  = 5.f;
+    const ConnectorFit fit = connector_fit(connector, bulge);
+
+    CHECK_FALSE(fit.tapered);
+    CHECK_THAT(fit.piece_width, WithinAbs(2. * 2. * half_width_at(snap, 0.), 1e-4));
+    CHECK_THAT(fit.bulge_width, WithinAbs(2. * 2. * half_width_at(snap, 0.5), 1e-4));
+    CHECK_THAT(fit.tip_width, WithinAbs(2. * 2. * half_width_at(snap, 1.), 1e-4));
+    CHECK_THAT(fit.piece_length, WithinAbs(5., 1e-9));
+}
+
+TEST_CASE("A dowel is said as the tool makes it: a prism, doubled, with a hole in each part", "[CutConnectors][Fit]")
+{
+    CutConnector connector;
+    connector.attribs          = CutConnectorAttributes(CutConnectorType::Dowel, CutConnectorStyle::Prism, CutConnectorShape::Hexagon);
+    connector.radius           = 1.5f;
+    connector.height           = 4.f;
+    connector.radius_tolerance = 0.1f;
+    connector.height_tolerance = 0.3f;
+    const ConnectorFit fit = connector_fit(connector);
+    CHECK(fit.holes == 2);
+    CHECK_FALSE(fit.tapered);
+    CHECK_THAT(fit.piece_length, WithinAbs(8., 1e-6));
+    CHECK_THAT(fit.hole_depth, WithinAbs(4.15, 1e-6));
+    CHECK_THAT(fit.gap_end, WithinAbs(0.15, 1e-6));
+    CHECK_THAT(fit.tip_width, WithinAbs(fit.piece_width, 1e-9));
+    CHECK_THAT(fit.hole_width, WithinAbs(3.2, 1e-6));
 }

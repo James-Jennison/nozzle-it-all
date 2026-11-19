@@ -20,7 +20,8 @@ enum class Kind {
 };
 
 // Who wrote a 3MF, read from the head of its model part the way the loader classifies it.
-// Kind::None for this app's and OrcaSlicer's own files, and when the file cannot be read (the loader then says why).
+// Kind::None for this app's and OrcaSlicer's own files, when the file cannot be read (the loader then says why),
+// and when the part of the file that was read names no writer while the file goes on beyond it.
 Kind kind_of_3mf(const boost::filesystem::path& path);
 
 // The kind of a file by its extension, a 3MF by who wrote it.

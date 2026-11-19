@@ -12,6 +12,7 @@
 
 #include "libslic3r/miniz_extension.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
+#include "libslic3r/Semver.hpp"
 #include "slic3r/GUI/I18N.hpp"
 
 namespace Slic3r { namespace ImportLimits {
@@ -21,8 +22,10 @@ namespace {
 // The metadata of a 3MF stands at the head of its model part, before the meshes. This much of it is read.
 constexpr size_t HEAD_BYTES = 256 * 1024;
 
-std::string read_head(mz_zip_archive& archive, const char* name)
+// `whole` tells whether the part was read to its end.
+std::string read_head(mz_zip_archive& archive, const char* name, bool& whole)
 {
+    whole = false;
     const int index = mz_zip_reader_locate_file(&archive, name, nullptr, 0);
     if (index < 0)
         return {};
@@ -33,6 +36,8 @@ std::string read_head(mz_zip_archive& archive, const char* name)
     const size_t got = mz_zip_reader_extract_iter_read(iter, head.data(), head.size());
     mz_zip_reader_extract_iter_free(iter);
     head.resize(got);
+    mz_zip_archive_file_stat stat;
+    whole = mz_zip_reader_file_stat(&archive, mz_uint(index), &stat) && stat.m_uncomp_size <= got;
     return head;
 }
 
@@ -61,7 +66,8 @@ Kind kind_of_3mf(const boost::filesystem::path& path)
     if (!open_zip_reader(&archive, path.string()))
         return Kind::None;
 
-    const std::string head          = read_head(archive, "3D/3dmodel.model");
+    bool              whole         = false;
+    const std::string head          = read_head(archive, "3D/3dmodel.model", whole);
     const bool        has_sub_rels  = mz_zip_reader_locate_file(&archive, "3D/_rels/3dmodel.model.rels", nullptr, 0) >= 0;
     const bool        has_settings  = mz_zip_reader_locate_file(&archive, "Metadata/project_settings.config", nullptr, 0) >= 0;
     close_zip_reader(&archive);
@@ -69,18 +75,25 @@ Kind kind_of_3mf(const boost::filesystem::path& path)
         return Kind::None;
 
     const std::string application = metadata(head, "Application");
+    const std::string orca_mark   = metadata(head, "OrcaSlicer");
+    // Nothing about the writer in the part read, and the part goes on beyond it: the writer may be named
+    // further in, so nothing is said about the file rather than something that may be untrue.
+    if (!whole && application.empty() && orca_mark.empty() && head.find(ORCA_PUBLISHED_CONFIG_TAG) == std::string::npos)
+        return Kind::None;
 
     // The loader takes a file for PrusaSlicer's when it has no part relationships and names PrusaSlicer as its writer.
     if (!has_sub_rels && application.find("PrusaSlicer") != std::string::npos)
         return Kind::ThreeMfPrusa;
-    // OrcaSlicer, and this app with it, marks its files with its own version. Up to 2.3.2 it did not, and named
-    // BambuStudio as the writer the way Bambu Studio does, so those two cannot be told apart and share a kind.
-    if (!metadata(head, "OrcaSlicer").empty() || boost::starts_with(application, "OrcaSlicer-"))
+    // OrcaSlicer, and this app with it, marks its files with its own version, and the loader takes a file for
+    // OrcaSlicer's own when that mark reads as a version. Up to 2.3.2 it wrote no mark and named BambuStudio
+    // (earlier still, itself) as the writer, which the loader handles as it does Bambu Studio's files; the two
+    // cannot be told apart and share a kind.
+    if (Semver::parse(orca_mark))
         return Kind::None;
     // A file published without its writer's name still carries settings this app reads.
     if (head.find(ORCA_PUBLISHED_CONFIG_TAG) != std::string::npos)
         return Kind::None;
-    if (boost::starts_with(application, "BambuStudio-"))
+    if (boost::starts_with(application, "BambuStudio-") || boost::starts_with(application, "OrcaSlicer-"))
         return Kind::ThreeMfBambu;
     return has_settings ? Kind::None : Kind::ThreeMfOther;
 }
@@ -148,8 +161,8 @@ std::vector<std::string> statements(Kind kind, bool step_precision_asked)
         return { L("The shapes are brought in. The print, filament and printer settings in the file are not."),
                  L("The settings chosen in this app are used instead.") };
     case Kind::ThreeMfBambu:
-        return { L("The shapes are brought in. If the file is opened as a project, its settings are read where this app has the same setting."),
-                 L("A setting this app does not know is left out, and no message says which.") };
+        return { L("The shapes are brought in. The file may also carry print settings."),
+                 L("Those are read only if you open the file as a project, and then only where this app has the same setting. A setting this app does not know is left out, and no message says which.") };
     case Kind::ThreeMfOther:
         return { L("The shapes are brought in. The file has no print settings this app reads, so the settings chosen in this app are used.") };
     case Kind::None:

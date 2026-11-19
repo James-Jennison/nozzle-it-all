@@ -2527,7 +2527,8 @@ void GLGizmoCut3D::render_fit_panel(const ImVec2& main_pos, const ImVec2& main_s
 {
     // Beside the tool's window, not in it: that window cannot be scrolled or moved, and anything added to it
     // moves its buttons down, out of view on a short canvas with large text. To its left where there is room,
-    // else under it.
+    // else under it. Its width is known from its last frame; in its first it is taken to fit at the left.
+    // It takes the mouse like any tool window, so a click on it places no connector on the part behind it.
     const float gap = 6.f * m_parent.get_gizmos_manager().get_layout_scale();
     if (main_pos.x - gap - m_fit_panel_width >= 0.f)
         ImGui::SetNextWindowPos(ImVec2(main_pos.x - gap, main_pos.y), ImGuiCond_Always, ImVec2(1.f, 0.f));
@@ -2600,28 +2601,32 @@ void GLGizmoCut3D::render_connector_fit()
 
         draw->AddRectFilled(ImVec2(left, top), ImVec2(left + solid_w, top + solid_h), col_solid);
 
-        // Half widths at the cut face and at the far end; a tapered piece and its hole narrow to half.
-        const float taper     = fit.tapered ? 0.5f : 1.f;
+        // Half widths at the cut face and at the far end. A tapered plug's hole narrows as the plug does; a
+        // snap's hole is a plain cylinder.
         const float hole_top  = 0.5f * float(fit.hole_width) * px;
-        const float hole_end  = hole_top * taper;
+        const float hole_end  = fit.tapered ? 0.5f * hole_top : hole_top;
         const float hole_h    = float(fit.hole_depth) * px;
         const float piece_top = 0.5f * float(fit.piece_width) * px;
-        const float piece_end = piece_top * taper;
+        const float piece_end = 0.5f * float(fit.tip_width) * px;
         const float piece_h   = float(in_hole) * px;
 
         draw->AddQuadFilled(ImVec2(mid - hole_top, top), ImVec2(mid + hole_top, top),
                             ImVec2(mid + hole_end, top + hole_h), ImVec2(mid - hole_end, top + hole_h), col_hole);
         if (is_snap) {
-            // A snap is base wide at the face, bulges at half its height and ends half as wide.
+            // A snap is base wide at the face, bulges at half its length and ends at its tip width.
             const float bulge = 0.5f * float(fit.bulge_width) * px;
             const ImVec2 pts[6] = { ImVec2(mid - piece_top, top), ImVec2(mid + piece_top, top),
-                                    ImVec2(mid + bulge, top + 0.5f * piece_h), ImVec2(mid + 0.5f * piece_top, top + piece_h),
-                                    ImVec2(mid - 0.5f * piece_top, top + piece_h), ImVec2(mid - bulge, top + 0.5f * piece_h) };
+                                    ImVec2(mid + bulge, top + 0.5f * piece_h), ImVec2(mid + piece_end, top + piece_h),
+                                    ImVec2(mid - piece_end, top + piece_h), ImVec2(mid - bulge, top + 0.5f * piece_h) };
             draw->AddConvexPolyFilled(pts, 6, col_piece);
         } else
             draw->AddQuadFilled(ImVec2(mid - piece_top, top), ImVec2(mid + piece_top, top),
                                 ImVec2(mid + piece_end, top + piece_h), ImVec2(mid - piece_end, top + piece_h), col_piece);
     }
+
+    else
+        // The figures below stand without it; said so that a missing drawing is not taken for a fault.
+        ImGui::TextUnformatted(_u8L("There is no room here to draw the section.").c_str());
 
     const auto mm = [this](double v) { return format(float(v), 2); };
 

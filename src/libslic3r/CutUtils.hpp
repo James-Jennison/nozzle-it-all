@@ -25,13 +25,16 @@ struct ConnectorFit
     double hole_depth   = 0.; // into the part from its cut face; a dowel has one such hole in each part
     double gap_side     = 0.; // between piece and hole wall, on each side
     double gap_end      = 0.; // between the piece's end and the bottom of a hole
-    double bulge_width  = 0.; // snap only: across the bulge, which is wider than the hole when it holds
+    double bulge_width  = 0.; // snap only: across the bulge at half the snap's length, wider than the hole when it holds
+    double tip_width    = 0.; // across the piece at its far end: half its width for a tapered plug and for a snap
     int    holes        = 1;  // 2 for a dowel
-    bool   tapered      = false; // the piece narrows to half its width at the tip, and so does the hole
+    bool   tapered      = false; // a plug that narrows to half its width at the tip; its hole narrows with it
 };
 
 // `connector` is one as the cut tool keeps it while it is being edited, before the cut doubles a dowel's
 // length and moves a plug off the plane. `snap_bulge_proportion` is the tool's bulge setting, used for a snap.
+// The shape (circle, triangle, square, hexagon) does not enter: Size is the width across the shape's corners for
+// all of them, and the hole is the same shape made larger by the tolerance. The tool offers a dowel as a prism only.
 ConnectorFit connector_fit(const CutConnector& connector, float snap_bulge_proportion = 0.f);
 
 enum class ModelObjectCutAttribute : int { KeepUpper, KeepLower, KeepAsParts, FlipUpper, FlipLower, PlaceOnCutUpper, PlaceOnCutLower, CreateDowels, InvalidateCutInfo, KeepPaint };

@@ -80,10 +80,15 @@ ConnectorFit connector_fit(const CutConnector& connector, float snap_bulge_propo
         fit.hole_depth   = height + height_tolerance;
         fit.gap_end      = height_tolerance;
     }
-    if (is_snap)
+    // The meshes these stand for: its_make_snap (base r, bulge (1 + bulge) r at half height, tip r / 2),
+    // its_make_frustum (base r, tip r / 2) and its_make_cylinder.
+    if (is_snap) {
         fit.bulge_width = 2. * (1. + double(snap_bulge_proportion)) * radius;
-    else
-        fit.tapered = connector.attribs.style == CutConnectorStyle::Frustum;
+        fit.tip_width   = radius;
+    } else {
+        fit.tapered   = !is_dowel && connector.attribs.style == CutConnectorStyle::Frustum;
+        fit.tip_width = fit.tapered ? radius : fit.piece_width;
+    }
     return fit;
 }
 

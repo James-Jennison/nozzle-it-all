@@ -1,5 +1,7 @@
 #pragma once
 
+#include <set>
+#include <string>
 #include <vector>
 
 #include <boost/filesystem/path.hpp>
@@ -30,8 +32,9 @@ private:
 
 // Shows the dialog for those of `paths` whose kind has something to say and has not been switched off,
 // and remembers a ticked "do not show again". False when the person gave the import up.
-// `said_prusa`, when given, is set if the dialog was shown for a PrusaSlicer 3MF and answered with Import:
-// the loader then leaves out its own message that only the geometry is loaded, which the dialog has just said.
-bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths, bool* said_prusa = nullptr);
+// `said_prusa`, when given, receives the PrusaSlicer 3MFs among `paths` that the dialog was shown for and that
+// were answered with Import: for those files, and no others, the loader leaves out its own message that only
+// the geometry is loaded, which the dialog has just said. It is emptied first.
+bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths, std::set<std::string>* said_prusa = nullptr);
 
 }} // namespace Slic3r::GUI

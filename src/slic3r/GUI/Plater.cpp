@@ -7549,9 +7549,12 @@ struct Plater::priv
 
     // BBS: backup & restore
     using LoadProgressCallback = std::function<bool(int, const wxString&)>;
-    // True while files are loaded for which the before-import window has just said that a PrusaSlicer 3MF
-    // brings its shapes only; the loader's own message saying the same is then left out.
-    bool m_prusa_limits_said{ false };
+    // The PrusaSlicer 3MFs for which the before-import window has just said that they bring their shapes
+    // only. For these files, while they are loaded, the loader's own message saying the same is left out.
+    std::set<std::string> m_prusa_limits_said;
+    // True while a caller that has asked about a whole group of files itself (those picked out of a ZIP
+    // archive) hands them on to load_files(const wxArrayString&), which would otherwise ask again.
+    bool m_import_limits_said_by_caller{ false };
 
     std::vector<size_t> load_files(const std::vector<fs::path>& input_files,
                                    LoadStrategy strategy,
@@ -9415,7 +9418,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     const bool is_bambu_studio_project = en_3mf_file_type == En3mfType::From_BBS && file_version > Semver(2, 3, 2);
                     if (en_3mf_file_type == En3mfType::From_Prusa) {
                         // do not reset the model config
-                        skip_project_config(load_type != LoadType::LoadGeometry && !m_prusa_limits_said ? msg_unsupported_geometry : wxString());
+                        skip_project_config(load_type != LoadType::LoadGeometry && m_prusa_limits_said.count(path.string()) == 0 ? msg_unsupported_geometry : wxString());
                     }
                     else if (en_3mf_file_type == En3mfType::From_Orca) {
                         // OrcaSlicer file (has OrcaSlicer tag) - compare file_version with SoftFever_VERSION
@@ -16295,22 +16298,28 @@ void Plater::load_project(wxString const& filename2,
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << "filename is: " << filename2 << "and originfile is: " << originfile;
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__;
     auto filename = filename2;
-    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said = false; });
+    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said.clear(); });
     auto check = [&filename, &originfile, this] (bool yes_or_no) {
-        if (!yes_or_no && !wxGetApp().check_and_save_current_preset_changes(_L("Load project"),
-                _L("Some presets are modified.")))
-            return false;
         // The file is the person's choice when it comes from the picker here or is named with no origin given, as
         // from the list of recent files. A file from Add or a drop ("<loadall>") has had its say already, and a
         // restore or a silent load is not an import.
-        const bool by_person = filename.empty() || originfile == "-";
+        // A project written by another slicer: what is not taken from it is said before the current one is
+        // closed, and for a file already named before the question about changed presets, so that giving the
+        // import up leaves those as they are. With the picker the file is only known after that question.
+        const auto said = [this](const wxString& name) { return confirm_import_limits(this, {into_path(name)}, &p->m_prusa_limits_said); };
+        if (!filename.empty() && originfile == "-" && !said(filename)) {
+            filename.clear();
+            return false;
+        }
+        if (!yes_or_no && !wxGetApp().check_and_save_current_preset_changes(_L("Load project"),
+                _L("Some presets are modified.")))
+            return false;
         if (filename.empty()) {
             // Ask user for a project file name.
             wxGetApp().load_project(this, filename);
+            if (!filename.empty() && !said(filename))
+                filename.clear();
         }
-        // A project written by another slicer: say what is not taken from it before the current one is closed.
-        if (by_person && !filename.empty() && !confirm_import_limits(this, {into_path(filename)}, &p->m_prusa_limits_said))
-            filename.clear();
         return !filename.empty();
     };
 
@@ -16803,10 +16812,16 @@ bool Plater::add_model(bool imperial_units, std::string fname)
 
         for (const auto& file : input_files)
             paths.emplace_back(into_path(file));
+
+        // Files the person picked (File > Import): say what their kinds leave out before anything is loaded.
+        // A file named by the caller is one of the app's own, for a calibration, and is not asked about.
+        if (!confirm_import_limits(this, paths, &p->m_prusa_limits_said))
+            return false;
     }
     else {
         paths.emplace_back(fname);
     }
+    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said.clear(); });
 
     std::string snapshot_label;
     assert(! paths.empty());
@@ -18705,6 +18720,22 @@ bool Plater::preview_zip_archive(const boost::filesystem::path& archive_path)
         return false;
     }
 
+    // The files picked out of the archive: what their kinds leave out is said once, for all of them, before
+    // any is loaded. Given up, the unpacked copies are removed as they are after a load.
+    {
+        std::vector<fs::path> picked = project_paths;
+        picked.insert(picked.end(), non_project_paths.begin(), non_project_paths.end());
+        if (!confirm_import_limits(this, picked, &p->m_prusa_limits_said)) {
+            for (const fs::path& path : picked) {
+                boost::system::error_code ec;
+                fs::remove(path, ec);
+            }
+            return false;
+        }
+    }
+    p->m_import_limits_said_by_caller = true;
+    ScopeGuard limits_said_guard([this]() { p->m_import_limits_said_by_caller = false; p->m_prusa_limits_said.clear(); });
+
     // 1 project file and some models - behave like drag n drop of 3mf and then load models
     if (project_paths.size() == 1)
     {
@@ -18946,14 +18977,17 @@ bool Plater::load_files(const wxArrayString& filenames)
         return true;
     }
 
-    // Dropped model files: say what their kinds leave out before anything is loaded.
-    if (!confirm_import_limits(this, normal_paths, &p->m_prusa_limits_said)) return false;
-    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said = false; });
-
     if (!gcode_paths.empty()) {
         show_info(this, _L("G-code files and models cannot be loaded together!"), _L("G-code loading"));
         return false;
     }
+
+    // Dropped model files: say what their kinds leave out before anything is loaded. Not when the caller has
+    // asked about them already, together with others.
+    if (!p->m_import_limits_said_by_caller) {
+        if (!confirm_import_limits(this, normal_paths, &p->m_prusa_limits_said)) return false;
+    }
+    ScopeGuard limits_said_guard([this]() { if (!p->m_import_limits_said_by_caller) p->m_prusa_limits_said.clear(); });
 
     //// searches for project files
     //for (std::vector<fs::path>::const_reverse_iterator it = normal_paths.rbegin(); it != normal_paths.rend(); ++it) {
@@ -19168,7 +19202,7 @@ void Plater::add_file()
 
     // Say what these kinds of file leave out before anything is loaded; the person may give the import up.
     if (!confirm_import_limits(this, paths, &p->m_prusa_limits_said)) return;
-    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said = false; });
+    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said.clear(); });
 
     std::string snapshot_label;
     assert(!paths.empty());

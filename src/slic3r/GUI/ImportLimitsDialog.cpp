@@ -109,10 +109,10 @@ void ImportLimitsDialog::on_dpi_changed(const wxRect&)
     Refresh();
 }
 
-bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths, bool* said_prusa)
+bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths, std::set<std::string>* said_prusa)
 {
     if (said_prusa != nullptr)
-        *said_prusa = false;
+        said_prusa->clear();
     AppConfig* config = wxGetApp().app_config;
     if (!config->get_bool("show_import_limits"))
         return true;
@@ -136,8 +136,11 @@ bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem
         config->save();
     }
     BOOST_LOG_TRIVIAL(info) << "import limits: " << shown << " -> import" << (dlg.hide_from_now_on() ? ", not shown again for these" : "");
-    if (said_prusa != nullptr)
-        *said_prusa = std::find(kinds.begin(), kinds.end(), ImportLimits::Kind::ThreeMfPrusa) != kinds.end();
+    // Only when that kind was among those shown: a kind that is switched off was not said.
+    if (said_prusa != nullptr && std::find(kinds.begin(), kinds.end(), ImportLimits::Kind::ThreeMfPrusa) != kinds.end())
+        for (const boost::filesystem::path& path : paths)
+            if (ImportLimits::kind_of(path) == ImportLimits::Kind::ThreeMfPrusa)
+                said_prusa->insert(path.string());
     return true;
 }
 

@@ -112,6 +112,7 @@
 
 #include "slic3r/GUI/Gizmos/GLGizmoPainterBase.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoAiPaint.hpp"
+#include "slic3r/Utils/U1JobJournal.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
 #include "slic3r/Utils/MacDarkMode.hpp"
 #include "slic3r/plugin/PluginManager.hpp"
@@ -10946,13 +10947,60 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
     imgui.end();
 }
 
+// What the job records say about the plates of the open project. The records are files, so they are read
+// again only every few seconds, and at once when another project is opened. Main thread only.
+static const std::vector<U1Jobs::PlateProgress>& plate_progress_now(const std::string& project)
+{
+    static std::vector<U1Jobs::PlateProgress>    progress;
+    static std::string                           of_project;
+    static std::chrono::steady_clock::time_point read_at;
+    static bool                                  read = false;
+    const auto now = std::chrono::steady_clock::now();
+    if (!read || project != of_project || now - read_at > std::chrono::seconds(3)) {
+        progress   = project.empty() ? std::vector<U1Jobs::PlateProgress>() : U1Jobs::plate_progress(U1Jobs::load_all(), project);
+        of_project = project;
+        read_at    = now;
+        read       = true;
+    }
+    return progress;
+}
+
 void GLCanvas3D::_render_plate_switcher()
 {
     Plater*        plater      = wxGetApp().plater();
     PartPlateList& plate_list  = plater->get_partplate_list();
     const int      plate_count = plate_list.get_plate_count();
-    if (!_hides_inactive_plates() || plate_count < 2 || m_gizmos.get_current_type() != GLGizmosManager::Undefined)
+    // Shown in Prepare whenever the project has more than one plate, whether or not the other plates are hidden.
+    if (m_canvas_type != ECanvasType::CanvasView3D || m_design_canvas || plate_count < 2 || m_gizmos.get_current_type() != GLGizmosManager::Undefined) {
+        m_plate_overview_open = false;
         return;
+    }
+
+    // Prints are counted for a project that is a file: a job records the file it was sent from.
+    std::string project;
+    {
+        const wxString            file = plater->get_project_filename(".3mf");
+        boost::system::error_code ec;
+        if (!file.empty() && boost::filesystem::exists(into_path(file), ec))
+            project = into_u8(file);
+    }
+    const std::vector<U1Jobs::PlateProgress>& progress = plate_progress_now(project);
+    auto progress_of = [&progress](int plate) {
+        for (const U1Jobs::PlateProgress& one : progress)
+            if (one.plate == plate)
+                return one;
+        return U1Jobs::PlateProgress();
+    };
+    // How far a plate is prepared, in the words of the overview.
+    auto prepared = [plater](PartPlate* plate) {
+        if (plate->empty())
+            return _u8L("Empty");
+        if (!plate->can_slice() || plater->sidebar().has_broken_mixed_filament(plate))
+            return _u8L("Cannot be sliced");
+        if (plate->is_slice_result_valid())
+            return plate->is_slice_result_ready_for_print() ? _u8L("Sliced") : _u8L("Slicing failed");
+        return _u8L("Not sliced");
+    };
 
     // The thumbnails are the ones of the Preview plate toolbar.
     const unsigned version = plater->plate_toolbar_image_version();
@@ -10980,7 +11028,8 @@ void GLCanvas3D::_render_plate_switcher()
     const float   rounding  = 4.f * sc;
     const float   scrollbar = PLATE_TOOLBAR_SCROLLBAR * sc;
     const float   top       = std::max(m_main_toolbar.get_height(), m_gizmos.get_scaled_total_height()) + CANVAS_TOOLBAR_MARGIN * sc;
-    const float   content_h = plate_count * (btn_size.y + spacing) - spacing + 2.f * padding.y;
+    const float   head_h    = ImGui::GetFrameHeight();
+    const float   content_h = head_h + spacing + plate_count * (btn_size.y + spacing) - spacing + 2.f * padding.y;
     const float   max_h     = std::max(btn_size.y + 2.f * padding.y, float(get_canvas_size().get_height()) - top - (canvas_corner_height() + CANVAS_TOOLBAR_MARGIN) * sc);
     // As in the Preview plate toolbar, the scrollbar shows only while the mouse is over the column.
     const bool    scroll    = m_plate_switcher_scrollbar && content_h > max_h;
@@ -11000,6 +11049,21 @@ void GLCanvas3D::_render_plate_switcher()
     imgui.set_next_window_size(btn_size.x + 2.f * padding.x + (scroll ? scrollbar : 0.f), std::min(content_h, max_h), ImGuiCond_Always);
     imgui.begin(std::string("##PlateSwitcher"), ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar |
                                                 ImGuiWindowFlags_NoCollapse | (scroll ? 0 : ImGuiWindowFlags_NoScrollbar));
+
+    const ImVec2 strip_pos  = ImGui::GetWindowPos();
+    const float  strip_w    = ImGui::GetWindowWidth();
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, rounding);
+    ImGui::PushStyleColor(ImGuiCol_Text, text_color);
+    ImGui::PushStyleColor(ImGuiCol_Button, m_plate_overview_open ? hover : ImVec4(0.f, 0.f, 0.f, 0.f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);
+    // TRN A short button above the column of plates; it opens a table of all plates.
+    if (ImGui::Button((_u8L("Plates") + "##overview").c_str(), ImVec2(btn_size.x, head_h)))
+        m_plate_overview_open = !m_plate_overview_open;
+    if (ImGui::IsItemHovered())
+        imgui.tooltip(_u8L("Show how far each plate is prepared and printed"), ImGui::GetFontSize() * 20.f);
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar();
 
     const int curr_plate = plate_list.get_curr_plate_index();
     ImDrawList*  draw_list = ImGui::GetWindowDrawList();
@@ -11027,6 +11091,24 @@ void GLCanvas3D::_render_plate_switcher()
         }
         draw_list->AddText(pos + ImVec2(4.f, 2.f) * sc, ImGui::GetColorU32(plate->empty() ? empty_color : text_color), std::to_string(i + 1).c_str());
 
+        // What has become of this plate's prints: a ring while one prints, the number the printer finished at
+        // the lower left, and the number a person accepted, in green, at the lower right.
+        const U1Jobs::PlateProgress done = progress_of(i + 1);
+        auto pill = [draw_list, sc](const ImVec2& at, bool right, const std::string& text, ImU32 fill, ImU32 ink) {
+            const ImVec2 text_size = ImGui::CalcTextSize(text.c_str());
+            const ImVec2 pad       = ImVec2(5.f, 1.f) * sc;
+            const ImVec2 size      = text_size + pad * 2.f;
+            const ImVec2 from      = right ? ImVec2(at.x - size.x, at.y - size.y) : ImVec2(at.x, at.y - size.y);
+            draw_list->AddRectFilled(from, from + size, fill, size.y * .5f);
+            draw_list->AddText(from + pad, ink, text.c_str());
+        };
+        if (done.printed > 0)
+            pill(pos + ImVec2(3.f * sc, btn_size.y - 3.f * sc), false, std::to_string(done.printed), m_is_dark ? IM_COL32(70, 70, 76, 235) : IM_COL32(96, 96, 102, 235), IM_COL32_WHITE);
+        if (done.accepted > 0)
+            pill(pos + ImVec2(btn_size.x - 3.f * sc, btn_size.y - 3.f * sc), true, std::to_string(done.accepted), IM_COL32(38, 142, 78, 245), IM_COL32_WHITE);
+        if (done.printing > 0)
+            draw_list->AddCircle(pos + ImVec2(btn_size.x - 11.f * sc, 11.f * sc), 5.f * sc, ImGui::GetColorU32(ImGuiWrapper::COL_ORCA), 0, 2.5f * sc);
+
         if (clicked && !current)
             plater->CallAfter([i]() {
                 wxGetApp().plater()->select_plate(i);
@@ -11034,12 +11116,116 @@ void GLCanvas3D::_render_plate_switcher()
             });
         if (hovered) {
             const std::string name = plate->get_plate_name();
-            imgui.tooltip(_u8L("Plate") + " " + std::to_string(i + 1) + (name.empty() ? "" : " (" + name + ")"), ImGui::GetFontSize() * 20.f);
+            std::string       tip  = _u8L("Plate") + " " + std::to_string(i + 1) + (name.empty() ? "" : " (" + name + ")") + "\n" + prepared(plate);
+            if (done.printing > 0)
+                tip += "\n" + _u8L("Printing now");
+            if (done.printed > 0)
+                // TRN %1% is a count of prints.
+                tip += "\n" + into_u8(format_wxstr(_L_PLURAL("The printer finished %1% print", "The printer finished %1% prints", done.printed), done.printed));
+            if (done.accepted > 0)
+                tip += "\n" + into_u8(format_wxstr(_L_PLURAL("You accepted %1% print", "You accepted %1% prints", done.accepted), done.accepted));
+            imgui.tooltip(tip, ImGui::GetFontSize() * 20.f);
         }
     }
 
     m_plate_switcher_scrollbar = plate_toolbar_keeps_scrollbar(scroll, scrollbar);
     imgui.end();
+
+    if (m_plate_overview_open) {
+        // The overview: one row per plate, beside the strip.
+        ImGui::PushStyleColor(ImGuiCol_Text, text_color);
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8.f, 3.f) * sc);
+        imgui.set_next_window_pos(strip_pos.x + strip_w + spacing, strip_pos.y, ImGuiCond_Always, 0.f, 0.f);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.f, 0.f), ImVec2(std::max(200.f * sc, float(get_canvas_size().get_width()) - strip_pos.x - strip_w - 2.f * spacing), max_h));
+        imgui.begin(std::string("##PlateOverview"), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+                                                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+        const bool can_send = plater->can_send_plates_one_by_one();
+        auto       ready    = [](PartPlate* plate) { return !plate->empty() && plate->is_slice_result_valid() && plate->is_slice_result_ready_for_print(); };
+        for (auto it = m_plate_ticks.begin(); it != m_plate_ticks.end();)
+            it = *it >= plate_count || !ready(plate_list.get_plate(*it)) ? m_plate_ticks.erase(it) : std::next(it);
+        if (ImGui::BeginTable("##plates", can_send ? 7 : 6, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+            if (can_send)
+                // TRN Column heading: a tick box per plate, for the plates to be printed.
+                ImGui::TableSetupColumn(_u8L("Print").c_str());
+            ImGui::TableSetupColumn(_u8L("Plate").c_str());
+            ImGui::TableSetupColumn(_u8L("Prepared").c_str());
+            // TRN Column headings of a table of plates: prints in progress, prints the printer finished,
+            // prints the person accepted, and prints the person judged partial or failed.
+            ImGui::TableSetupColumn(_u8L("Printing").c_str());
+            ImGui::TableSetupColumn(_u8L("Printed").c_str());
+            ImGui::TableSetupColumn(_u8L("Accepted").c_str());
+            ImGui::TableSetupColumn(_u8L("Not good").c_str());
+            ImGui::TableHeadersRow();
+            auto number = [](int value) { ImGui::TextUnformatted(value > 0 ? std::to_string(value).c_str() : "-"); };
+            for (int i = 0; i < plate_count; ++i) {
+                PartPlate*                  plate = plate_list.get_plate(i);
+                const U1Jobs::PlateProgress done  = progress_of(i + 1);
+                const std::string           name  = plate->get_plate_name();
+                ImGui::TableNextRow();
+                ImGui::PushID(i);
+                if (can_send) {
+                    ImGui::TableNextColumn();
+                    bool       ticked   = m_plate_ticks.count(i) != 0;
+                    const bool sendable = ready(plate);
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(1.f, 1.f) * sc);
+                    ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !sendable);
+                    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, sendable ? 1.f : .4f);
+                    if (ImGui::Checkbox("##print", &ticked) && sendable) {
+                        if (ticked)
+                            m_plate_ticks.insert(i);
+                        else
+                            m_plate_ticks.erase(i);
+                    }
+                    ImGui::PopStyleVar(2);
+                    ImGui::PopItemFlag();
+                    if (!sendable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                        imgui.tooltip(_u8L("Slice this plate to print it"), ImGui::GetFontSize() * 20.f);
+                }
+                ImGui::TableNextColumn();
+                if (ImGui::Selectable((std::to_string(i + 1) + (name.empty() ? "" : "  " + name)).c_str(), i == curr_plate) && i != curr_plate)
+                    plater->CallAfter([i]() {
+                        wxGetApp().plater()->select_plate(i);
+                        wxGetApp().plater()->deselect_all();
+                    });
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(prepared(plate).c_str());
+                ImGui::TableNextColumn();
+                number(done.printing);
+                ImGui::TableNextColumn();
+                number(done.printed);
+                ImGui::TableNextColumn();
+                number(done.accepted);
+                ImGui::TableNextColumn();
+                number(done.rejected);
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        if (can_send) {
+            const int  ticks = int(m_plate_ticks.size());
+            const bool busy  = m_process != nullptr && m_process->running();
+            // TRN %1% is a count of plates. The button opens the print window for each ticked plate in turn.
+            const wxString label = ticks == 0 ? _L("Print ticked plates") : format_wxstr(_L_PLURAL("Print %1% plate", "Print %1% plates", ticks), ticks);
+            if (imgui.button(label, ImVec2(0.f, 0.f), ticks > 0 && !busy)) {
+                const std::vector<int> plates(m_plate_ticks.begin(), m_plate_ticks.end());
+                m_plate_ticks.clear();
+                plater->CallAfter([plates]() { wxGetApp().plater()->send_plates_one_by_one(plates); });
+            }
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.f * sc);
+            ImGui::TextUnformatted(_u8L("Each plate gets its own print window, its own checks and its own job.").c_str());
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(ImGui::GetItemRectSize().x, 260.f * sc));
+        if (project.empty())
+            ImGui::TextUnformatted(_u8L("Save the project to have its prints counted here.").c_str());
+        else
+            ImGui::TextUnformatted(_u8L("Printed is what the printer reported. Accepted is your own result, set in the printer's job list.").c_str());
+        ImGui::PopTextWrapPos();
+        imgui.end();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+    }
+
     ImGui::PopStyleColor(5);
     ImGui::PopStyleVar(5);
 }

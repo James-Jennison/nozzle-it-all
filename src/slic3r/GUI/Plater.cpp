@@ -7313,6 +7313,9 @@ struct Plater::priv
     //BBS: add a flag to ignore cancel event
     bool m_ignore_event{false};
     bool m_slice_all{false};
+    // Plates still to be sent by send_plates_one_by_one, next first.
+    std::vector<int> m_plates_to_send;
+    void send_next_plate();
     bool m_is_slicing {false};
     // Missing-plugin set signatures (sorted full refs joined by '\n'), one per notification. They
     // gate plugin-load re-validation and avoid needlessly recreating the notification when the set
@@ -13462,6 +13465,20 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
 
     // Reset the "export G-code path" name, so that the automatic background processing will be enabled again.
     this->background_process.reset_export();
+    // Plates sent one by one: the next plate's turn comes when this one's file has been handed over.
+    if (!m_plates_to_send.empty()) {
+        if (evt.error() || evt.cancelled()) {
+            m_plates_to_send.clear();
+            wxGetApp().CallAfter([] {
+                if (!wxGetApp().is_closing())
+                    show_error(static_cast<wxWindow *>(wxGetApp().mainframe), _L("The remaining plates were not sent."), false);
+            });
+        } else
+            wxGetApp().CallAfter([] {
+                if (!wxGetApp().is_closing() && wxGetApp().plater() != nullptr)
+                    wxGetApp().plater()->p->send_next_plate();
+            });
+    }
     // This bool stops showing export finished notification even when process_completed_with_error is false
     bool has_error = false;
     std::string lifecycle_error_msg;
@@ -21721,6 +21738,51 @@ void Plater::start_queued_u1_job(const std::string &queue_id)
     upload_job.switch_to_device_tab    = dlg.start_print();
     upload_job.native_device_tab       = true;
     wxGetApp().printhost_job_queue().enqueue(std::move(upload_job));
+}
+
+bool Plater::can_send_plates_one_by_one() const
+{
+    // The printers reached through the network plug-in or a printer agent have a window of their own for this.
+    return !wxGetApp().preset_bundle->use_bbl_network() && !wxGetApp().app_config->get_bool("use_printer_agents") && !is_gcode_3mf() &&
+           p->printer_technology == ptFFF;
+}
+
+void Plater::send_plates_one_by_one(std::vector<int> plates)
+{
+    if (!can_send_plates_one_by_one() || !p->m_plates_to_send.empty())
+        return;
+    std::sort(plates.begin(), plates.end());
+    plates.erase(std::unique(plates.begin(), plates.end()), plates.end());
+    p->m_plates_to_send = std::move(plates);
+    p->send_next_plate();
+}
+
+void Plater::priv::send_next_plate()
+{
+    while (!m_plates_to_send.empty()) {
+        if (background_process.running() || background_process.is_export_scheduled() || background_process.is_upload_scheduled())
+            return; // its turn comes when the work in hand is done
+        const int index = m_plates_to_send.front();
+        m_plates_to_send.erase(m_plates_to_send.begin());
+        PartPlate *plate = index >= 0 && index < partplate_list.get_plate_count() ? partplate_list.get_plate(index) : nullptr;
+        if (plate == nullptr || plate->empty() || !plate->is_slice_result_valid() || !plate->is_slice_result_ready_for_print()) {
+            // TRN %1% is a plate's number.
+            show_error(q, format_wxstr(_L("Plate %1% is not sliced, so no job was made for it."), index + 1), false);
+            continue;
+        }
+        if (partplate_list.get_curr_plate_index() != index)
+            q->select_plate(index);
+        if (partplate_list.get_curr_plate_index() != index || background_process.get_current_plate() != plate) {
+            m_plates_to_send.clear();
+            show_error(q, format_wxstr(_L("Plate %1% could not be opened, so it and the plates after it were not sent."), index + 1), false);
+            return;
+        }
+        q->send_gcode_legacy(PLATE_CURRENT_IDX, nullptr);
+        if (background_process.is_upload_scheduled() && !background_process.running()) {
+            m_plates_to_send.clear();
+            return;
+        }
+    }
 }
 
 void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)

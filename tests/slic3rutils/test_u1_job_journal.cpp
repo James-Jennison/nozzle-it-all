@@ -833,3 +833,50 @@ TEST_CASE("A job's record keeps the digest of the file as it was handed over", "
     CHECK(read->source_sha256 == std::string(64, 'b'));
     CHECK(read->sha256 == SHA);
 }
+
+TEST_CASE("Plates of a project count what the printer reported apart from what a person judged", "[U1Jobs][Plates]")
+{
+    const std::string project = "/home/someone/models/toys.3mf";
+    auto job = [&project](int plate, U1Jobs::State state, const std::string &assessment, const std::string &of = {}) {
+        U1Jobs::Job made       = new_job();
+        made.origin.project    = of.empty() ? project : of;
+        made.origin.plate      = plate;
+        made.state             = state;
+        made.assessment        = assessment;
+        return made;
+    };
+    const std::vector<U1Jobs::Job> jobs = {
+        job(2, U1Jobs::State::Completed, "success"),
+        job(2, U1Jobs::State::Completed, ""),
+        job(2, U1Jobs::State::Completed, "failed"),
+        job(2, U1Jobs::State::Printing, ""),
+        job(1, U1Jobs::State::Cancelled, "partial"),
+        job(1, U1Jobs::State::Failed, ""),
+        job(1, U1Jobs::State::Uploaded, ""),
+        job(1, U1Jobs::State::Held, ""),
+        job(3, U1Jobs::State::Completed, "success", "/home/someone/models/other.3mf"),
+        job(0, U1Jobs::State::Completed, "success"),
+    };
+    const std::vector<U1Jobs::PlateProgress> plates = U1Jobs::plate_progress(jobs, project);
+    REQUIRE(plates.size() == 2);
+    CHECK(plates[0].plate == 1);
+    CHECK(plates[0].waiting == 2);
+    CHECK(plates[0].stopped == 2);
+    CHECK(plates[0].printed == 0);
+    CHECK(plates[0].accepted == 0);
+    CHECK(plates[0].rejected == 1);
+    CHECK(plates[1].plate == 2);
+    CHECK(plates[1].printing == 1);
+    CHECK(plates[1].printed == 3);
+    CHECK(plates[1].accepted == 1);
+    CHECK(plates[1].rejected == 1);
+    CHECK(plates[1].stopped == 0);
+}
+
+TEST_CASE("A project never saved has no plate counts", "[U1Jobs][Plates]")
+{
+    U1Jobs::Job made  = new_job();
+    made.origin.plate = 1;
+    made.state        = U1Jobs::State::Completed;
+    CHECK(U1Jobs::plate_progress({made}, "").empty());
+}

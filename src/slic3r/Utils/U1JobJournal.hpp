@@ -146,6 +146,23 @@ std::optional<Job> find(const std::string &printer, const std::string &reported_
 /// Jobs recorded as printing: the ones whose outcome is still to be read from the printer.
 std::vector<Job> printing();
 
+/// What the jobs say about one plate of a project. What the machine reported and what a person judged are
+/// counted apart: a print the printer finished is not thereby one a person accepted.
+struct PlateProgress
+{
+    int plate    = 0; ///< 1-based
+    int waiting  = 0; ///< sent and not printing yet, or its Start not settled
+    int printing = 0;
+    int printed  = 0; ///< the printer reported the print complete
+    int stopped  = 0; ///< cancelled, or failed on the printer or on the way to it
+    int accepted = 0; ///< a person judged the print a success
+    int rejected = 0; ///< a person judged it partial or failed
+};
+/// Per plate of the project file *project*, in plate order, counted over *jobs*. Jobs of other projects, of
+/// a project never saved and of an unknown plate are left out; so are all jobs when *project* is empty.
+/// A job is counted on the plate number it was sent from.
+std::vector<PlateProgress> plate_progress(const std::vector<Job> &jobs, const std::string &project);
+
 /// What a printer's own record says about a job.
 struct PrinterRecord
 {

@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <ctime>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <set>
 
@@ -406,6 +407,34 @@ std::optional<Job> find(const std::string &printer, const std::string &reported_
         if (is_job_file(job, reported_filename) && same_printer(job.printer, printer))
             found = std::move(job);
     return found;
+}
+
+std::vector<PlateProgress> plate_progress(const std::vector<Job> &jobs, const std::string &project)
+{
+    std::map<int, PlateProgress> plates;
+    if (project.empty())
+        return {};
+    for (const Job &job : jobs) {
+        if (job.origin.project != project || job.origin.plate <= 0)
+            continue;
+        PlateProgress &plate = plates[job.origin.plate];
+        plate.plate          = job.origin.plate;
+        switch (job.state) {
+        case State::Printing: ++plate.printing; break;
+        case State::Completed: ++plate.printed; break;
+        case State::Cancelled:
+        case State::Failed: ++plate.stopped; break;
+        default: ++plate.waiting; break;
+        }
+        if (job.assessment == "success")
+            ++plate.accepted;
+        else if (job.assessment == "partial" || job.assessment == "failed")
+            ++plate.rejected;
+    }
+    std::vector<PlateProgress> out;
+    for (const auto &entry : plates)
+        out.push_back(entry.second);
+    return out;
 }
 
 std::vector<Job> printing()

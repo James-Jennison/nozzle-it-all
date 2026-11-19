@@ -633,6 +633,11 @@ public:
     /// "Review and Start" for a file waiting in the queue: the checked send for the printer it waits for.
     void start_queued_u1_job(const std::string &queue_id);
     void send_gcode_legacy(int plate_idx = -1, Export3mfProgressFn proFn = nullptr);
+    /// True when the plates of the project can be sent one after another, each as a job of its own.
+    bool can_send_plates_one_by_one() const;
+    /// Sends the sliced plates among *plates* (0-based) one after another. Each goes through the same send as
+    /// "Print plate": its own window, its own checks and its own job; cancelling one leaves that plate out.
+    void send_plates_one_by_one(std::vector<int> plates);
     int export_config_3mf(int plate_idx = -1, Export3mfProgressFn proFn = nullptr);
     //BBS jump to nonitor after print job finished
     void send_calibration_job_finished(wxCommandEvent &evt);

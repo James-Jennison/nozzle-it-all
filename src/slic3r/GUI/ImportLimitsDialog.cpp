@@ -55,15 +55,15 @@ ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<Impor
 
         auto* head = new Label(this, Label::Head_14, _L(ImportLimits::heading(kind)));
         content->Add(head, 0, wxTOP, FromDIP(10));
-        auto* which = new Label(this, Label::Body_12, files, LB_AUTO_WRAP);
+        // Wrapped here and now, not by the label as it is laid out: the dialog's size is then known before it
+        // is shown, which placing it on the screen needs.
+        auto* which = new Label(this, Label::Body_12, files);
         which->SetForegroundColour(wxColour("#6B6B6B"));
-        which->SetMinSize(wxSize(wrap, -1));
-        which->SetMaxSize(wxSize(wrap, -1));
+        which->Wrap(wrap);
         content->Add(which, 0, wxTOP, FromDIP(2));
         for (const std::string& line : ImportLimits::statements(kind, step_precision_asked)) {
-            auto* text = new Label(this, Label::Body_14, _L(line), LB_AUTO_WRAP);
-            text->SetMinSize(wxSize(wrap, -1));
-            text->SetMaxSize(wxSize(wrap, -1));
+            auto* text = new Label(this, Label::Body_14, _L(line));
+            text->Wrap(wrap);
             content->Add(text, 0, wxTOP, FromDIP(6));
         }
     }
@@ -91,8 +91,8 @@ ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<Impor
         const int   index = wxDisplay::GetFromWindow(GetParent() ? GetParent() : this);
         const wxRect area = wxDisplay(index == wxNOT_FOUND ? 0u : unsigned(index)).GetClientArea();
         wxRect       rect = GetRect();
-        // The size known here is without the title bar, and wrapped lines can still add to the height.
-        rect.height += FromDIP(60);
+        // The size known here is without the title bar the window manager adds.
+        rect.height += FromDIP(40);
         rect.x = std::max(area.x, std::min(rect.x, area.GetRight() - rect.width + 1));
         rect.y = std::max(area.y, std::min(rect.y, area.GetBottom() - rect.height + 1));
         if (rect.GetPosition() != GetPosition())

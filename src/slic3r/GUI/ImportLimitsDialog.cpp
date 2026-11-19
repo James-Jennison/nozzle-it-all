@@ -95,8 +95,10 @@ void ImportLimitsDialog::on_dpi_changed(const wxRect&)
     Refresh();
 }
 
-bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths)
+bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths, bool* said_prusa)
 {
+    if (said_prusa != nullptr)
+        *said_prusa = false;
     AppConfig* config = wxGetApp().app_config;
     if (!config->get_bool("show_import_limits"))
         return true;
@@ -120,6 +122,8 @@ bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem
         config->save();
     }
     BOOST_LOG_TRIVIAL(info) << "import limits: " << shown << " -> import" << (dlg.hide_from_now_on() ? ", not shown again for these" : "");
+    if (said_prusa != nullptr)
+        *said_prusa = std::find(kinds.begin(), kinds.end(), ImportLimits::Kind::ThreeMfPrusa) != kinds.end();
     return true;
 }
 

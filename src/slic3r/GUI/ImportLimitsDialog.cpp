@@ -107,8 +107,10 @@ bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem
     ImportLimitsDialog dlg(parent, kinds, paths, step_asked);
     if (dlg.ShowModal() != wxID_OK)
         return false;
-    if (dlg.hide_from_now_on())
+    if (dlg.hide_from_now_on()) {
         config->set(HIDDEN_KEY, ImportLimits::hide(hidden, kinds));
+        config->save();
+    }
     return true;
 }
 

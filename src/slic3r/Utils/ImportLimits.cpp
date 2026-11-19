@@ -73,7 +73,8 @@ Kind kind_of_3mf(const boost::filesystem::path& path)
     // The loader takes a file for PrusaSlicer's when it has no part relationships and names PrusaSlicer as its writer.
     if (!has_sub_rels && application.find("PrusaSlicer") != std::string::npos)
         return Kind::ThreeMfPrusa;
-    // OrcaSlicer, and this app with it, marks its files with its own version; older ones only name it as the writer.
+    // OrcaSlicer, and this app with it, marks its files with its own version. Up to 2.3.2 it did not, and named
+    // BambuStudio as the writer the way Bambu Studio does, so those two cannot be told apart and share a kind.
     if (!metadata(head, "OrcaSlicer").empty() || boost::starts_with(application, "OrcaSlicer-"))
         return Kind::None;
     // A file published without its writer's name still carries settings this app reads.
@@ -119,7 +120,7 @@ std::string heading(Kind kind)
     case Kind::Obj:          return "OBJ";
     case Kind::Step:         return "STEP";
     case Kind::ThreeMfPrusa: return L("3MF written by PrusaSlicer");
-    case Kind::ThreeMfBambu: return L("3MF written by Bambu Studio");
+    case Kind::ThreeMfBambu: return L("3MF written by Bambu Studio, or by OrcaSlicer up to 2.3.2");
     case Kind::ThreeMfOther: return L("3MF without a slicer's settings");
     case Kind::None:         break;
     }
@@ -148,7 +149,7 @@ std::vector<std::string> statements(Kind kind, bool step_precision_asked)
                  L("The settings chosen in this app are used instead.") };
     case Kind::ThreeMfBambu:
         return { L("The shapes are brought in. If the file is opened as a project, its settings are read where this app has the same setting."),
-                 L("A setting this app does not know is left out. Those are written to the log, not shown.") };
+                 L("A setting this app does not know is left out, and no message says which.") };
     case Kind::ThreeMfOther:
         return { L("The shapes are brought in. The file has no print settings this app reads, so the settings chosen in this app are used.") };
     case Kind::None:

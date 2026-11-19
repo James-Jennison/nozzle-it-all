@@ -15,7 +15,7 @@ enum class Kind {
     Obj,
     Step,
     ThreeMfPrusa,  // written by PrusaSlicer
-    ThreeMfBambu,  // written by Bambu Studio
+    ThreeMfBambu,  // written by Bambu Studio, or by an OrcaSlicer that did not yet mark its files
     ThreeMfOther   // a 3MF with no slicer's settings in it
 };
 

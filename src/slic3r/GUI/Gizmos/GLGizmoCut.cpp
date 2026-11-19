@@ -2555,7 +2555,7 @@ void GLGizmoCut3D::render_connector_fit()
     {
         const float  f_scale  = m_parent.get_gizmos_manager().get_layout_scale();
         const float  canvas_w = m_label_width + m_editing_window_width;
-        const float  canvas_h = 86.f * f_scale;
+        const float  canvas_h = 132.f * f_scale;
         const ImVec2 origin   = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(canvas_w, canvas_h));
         ImDrawList*  draw     = ImGui::GetWindowDrawList();

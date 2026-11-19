@@ -97,6 +97,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CloneDialog.hpp
     GUI/ImportLimitsDialog.cpp
     GUI/ImportLimitsDialog.hpp
+    GUI/RepairPreviewDialog.cpp
+    GUI/RepairPreviewDialog.hpp
     GUI/ConfigManipulation.cpp
     GUI/ConfigManipulation.hpp
     GUI/ConfigValueFormatter.cpp
@@ -865,6 +867,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SpoolJobs.hpp
     Utils/ImportLimits.cpp
     Utils/ImportLimits.hpp
+    Utils/MeshRepairSummary.cpp
+    Utils/MeshRepairSummary.hpp
     Utils/U1JobJournal.cpp
     Utils/U1JobJournal.hpp
     Utils/U1JobWatcher.cpp

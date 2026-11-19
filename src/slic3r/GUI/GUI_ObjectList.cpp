@@ -3,6 +3,8 @@
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/LifecycleEvents.hpp"
 #include "GUI_ObjectList.hpp"
+#include "RepairPreviewDialog.hpp"
+#include "slic3r/Utils/MeshRepairSummary.hpp"
 #include "GUI_Factories.hpp"
 //#include "GUI_ObjectLayers.hpp"
 #include "GUI_App.hpp"
@@ -6439,6 +6441,33 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
     if (obj_idxs.empty() || !wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager().check_gizmos_closed_except(GLGizmosManager::Undefined))
         return;
 
+    // The repair is worked out and put on the plate inside one undo step. It counts as kept only when the person
+    // says so, having seen what it changed; otherwise that one step is taken back.
+    std::vector<MeshRepairSummary> repaired;
+    repair_through_cgal(obj_idxs, vol_idxs, repaired);
+    if (repaired.empty())
+        return;
+    auto plater = wxGetApp().plater();
+    std::string shown;
+    for (const MeshRepairSummary &model : repaired)
+        for (const MeshRepairRow &row : model.rows)
+            if (row.changed)
+                shown += (shown.empty() ? "" : "; ") + row.what + " " + row.before + " -> " + row.after;
+    BOOST_LOG_TRIVIAL(info) << "repair preview: shown for " << repaired.size() << " model(s): " << (shown.empty() ? "no figure differs" : shown);
+    RepairPreviewDialog dlg(plater, repaired);
+    if (dlg.ShowModal() == wxID_OK) {
+        BOOST_LOG_TRIVIAL(info) << "repair preview: kept";
+        return;
+    }
+    BOOST_LOG_TRIVIAL(info) << "repair preview: discarded";
+    plater->undo();
+    plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::PrintInfoShortNotificationLevel,
+                                                          _u8L("The repair was discarded. The model is as it was."));
+}
+
+void ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std::vector<int> &vol_idxs, std::vector<MeshRepairSummary> &repaired)
+{
+
     //          model_name
     std::vector<std::string>                           succes_models;
     //                   model_name     failing reason
@@ -6485,12 +6514,24 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
 
         auto count_painted = [mo]() { return std::count_if(mo->volumes.begin(), mo->volumes.end(), [](const ModelVolume *mv) { return mv->is_any_painted(); }); };
         const auto  painted_before = count_painted();
+        // The figures of what is about to be repaired: the one part, or all the object's parts together.
+        auto mesh_stats = [mo, vol_idx]() {
+            TriangleMeshStats stats;
+            for (int i = 0; i < int(mo->volumes.size()); ++i)
+                if (vol_idx < 0 || i == vol_idx)
+                    stats = stats.merge(mo->volumes[i]->mesh().stats());
+            return stats;
+        };
+        const TriangleMeshStats stats_before = mesh_stats();
         std::string res;
         bool        modified = false;
         if (!fix_model_with_cgal_gui(*mo, vol_idx, progress_dlg, msg, res, keep_painting, &modified))
             return false;
 
         if (modified) {
+            MeshRepairSummary summary = summarize_mesh_repair(model_name, stats_before, mesh_stats());
+            summary.painting_removed  = count_painted() < painted_before;
+            repaired.push_back(std::move(summary));
             painting_removed = painting_removed || count_painted() < painted_before;
             mo->ensure_on_bed();
             plater->changed_mesh(obj_idx);

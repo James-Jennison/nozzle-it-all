@@ -1,4 +1,5 @@
 #include "GLGizmoSimplify.hpp"
+#include "slic3r/Utils/MeshRepairSummary.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
@@ -274,6 +275,11 @@ void GLGizmoSimplify::on_render_input_window(float x, float y, float bottom_limi
 
     size_t orig_triangle_count = m_volume->mesh().its.indices.size();
     m_imgui->text_colored(ImVec4(0.42f, 0.42f, 0.42f, 1.00f), std::to_string(orig_triangle_count));
+    // The size that many triangles come to as a file, for the detail to be weighed against it.
+    const auto file_size = [](size_t triangles) { return GUI::format(_u8L("about %1% MB as an STL file"), Slic3r::format("%1$.2f", binary_stl_megabytes(triangles))); };
+    ImGui::NewLine();
+    ImGui::SameLine(text_left_width + space_size);
+    m_imgui->text_colored(ImVec4(0.42f, 0.42f, 0.42f, 1.00f), file_size(orig_triangle_count));
 
     ImGui::Separator();
 
@@ -357,6 +363,9 @@ void GLGizmoSimplify::on_render_input_window(float x, float y, float bottom_limi
     ImGui::NewLine();
     ImGui::SameLine(bottom_left_width + space_size);
     ImGui::TextUnformatted(GUI::format(_L_PLURAL("%1% triangle", "%1% triangles", m_configuration.wanted_count), m_configuration.wanted_count).c_str());
+    ImGui::NewLine();
+    ImGui::SameLine(bottom_left_width + space_size);
+    ImGui::TextUnformatted(file_size(m_configuration.wanted_count).c_str());
     m_imgui->disabled_end(); // use_count
 
     m_imgui->bbl_checkbox(_L("Show wireframe").c_str(), m_show_wireframe);

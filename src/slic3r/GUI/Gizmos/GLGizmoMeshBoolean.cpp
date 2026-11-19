@@ -1,5 +1,11 @@
 #include "GLGizmoMeshBoolean.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
+#include "slic3r/GUI/GLShader.hpp"
+#include "slic3r/GUI/GLModel.hpp"
+#include "slic3r/GUI/format.hpp"
+#include "libslic3r/format.hpp"
+#include <glad/gl.h>
+#include <boost/log/trivial.hpp>
 #include "slic3r/GUI/Shortcuts.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -153,6 +159,7 @@ void GLGizmoMeshBoolean::on_render()
     ModelObject* curr_mo = m_parent.get_selection().get_model()->objects[m_parent.get_selection().get_object_idx()];
     if (last_mo != curr_mo) {
         last_mo = curr_mo;
+        discard_preview();
         m_src.reset();
         m_tool.reset();
         m_operation_mode = MeshBooleanOperation::Union;
@@ -180,11 +187,13 @@ void GLGizmoMeshBoolean::on_render()
     ColorRGB tool_color = {0.0f, 150.0f / 255.0f, 136.0f / 255.0f};
     m_parent.get_selection().render_bounding_box(src_bb, src_color, m_parent.get_scale());
     m_parent.get_selection().render_bounding_box(tool_bb, tool_color, m_parent.get_scale());
+    render_preview();
 }
 
 void GLGizmoMeshBoolean::on_set_state()
 {
     if (m_state == EState::On) {
+        discard_preview();
         m_src.reset();
         m_tool.reset();
         bool m_diff_delete_input = false;
@@ -193,6 +202,7 @@ void GLGizmoMeshBoolean::on_set_state()
         m_selecting_state = MeshBooleanSelectingState::SelectSource;
     }
     else if (m_state == EState::Off) {
+        discard_preview();
         m_src.reset();
         m_tool.reset();
         bool m_diff_delete_input = false;
@@ -377,64 +387,40 @@ void GLGizmoMeshBoolean::on_render_input_window(float x, float y, float bottom_l
     }
 
     bool enable_button = m_src.mv && m_tool.mv;
-    if (m_operation_mode == MeshBooleanOperation::Union)
-    {
-        if (operate_button(_L("Union") + "##btn", enable_button)) {
-            TriangleMesh temp_src_mesh = m_src.mv->mesh();
-            temp_src_mesh.transform(m_src.trafo);
-            TriangleMesh temp_tool_mesh = m_tool.mv->mesh();
-            temp_tool_mesh.transform(m_tool.trafo);
-            std::vector<TriangleMesh> temp_mesh_resuls;
-            Slic3r::MeshBoolean::mcut::make_boolean(temp_src_mesh, temp_tool_mesh, temp_mesh_resuls, "UNION");
-            if (temp_mesh_resuls.size() != 0) {
-                // For union, we want to keep paint from both meshes
-                std::vector<std::optional<TriangleSelector::SavedPainting>> saved_paintings{m_src.save_painting(), m_tool.save_painting()};
-                generate_new_volume(true, *temp_mesh_resuls.begin(), saved_paintings);
-                wxGetApp().notification_manager()->close_plater_warning_notification(warning_text);
-            }
-            else {
-                wxGetApp().notification_manager()->push_plater_warning_notification(warning_text);
-            }
-        }
-    }
-    else if (m_operation_mode == MeshBooleanOperation::Difference) {
+    // A preview belongs to the parts and the operation it was worked out for.
+    if (m_preview && (m_preview->src != m_src.mv || m_preview->tool != m_tool.mv || m_preview->operation != m_operation_mode))
+        discard_preview();
+
+    if (m_operation_mode == MeshBooleanOperation::Difference)
         m_imgui->bbl_checkbox(_L("Delete input"), m_diff_delete_input);
-        if (operate_button(_L("Difference") + "##btn", enable_button)) {
-            TriangleMesh temp_src_mesh = m_src.mv->mesh();
-            temp_src_mesh.transform(m_src.trafo);
-            TriangleMesh temp_tool_mesh = m_tool.mv->mesh();
-            temp_tool_mesh.transform(m_tool.trafo);
-            std::vector<TriangleMesh> temp_mesh_resuls;
-            Slic3r::MeshBoolean::mcut::make_boolean(temp_src_mesh, temp_tool_mesh, temp_mesh_resuls, "A_NOT_B");
-            if (temp_mesh_resuls.size() != 0) {
-                // For diff, we only need paint from src
-                std::vector<std::optional<TriangleSelector::SavedPainting>> saved_paintings{m_src.save_painting()};
-                generate_new_volume(m_diff_delete_input, *temp_mesh_resuls.begin(), saved_paintings);
-                wxGetApp().notification_manager()->close_plater_warning_notification(warning_text);
-            }
-            else {
-                wxGetApp().notification_manager()->push_plater_warning_notification(warning_text);
-            }
-        }
-    }
-    else if (m_operation_mode == MeshBooleanOperation::Intersection){
+    else if (m_operation_mode == MeshBooleanOperation::Intersection)
         m_imgui->bbl_checkbox(_L("Delete input"), m_inter_delete_input);
-        if (operate_button(_L("Intersection") + "##btn", enable_button)) {
-            TriangleMesh temp_src_mesh = m_src.mv->mesh();
-            temp_src_mesh.transform(m_src.trafo);
-            TriangleMesh temp_tool_mesh = m_tool.mv->mesh();
-            temp_tool_mesh.transform(m_tool.trafo);
-            std::vector<TriangleMesh> temp_mesh_resuls;
-            Slic3r::MeshBoolean::mcut::make_boolean(temp_src_mesh, temp_tool_mesh, temp_mesh_resuls, "INTERSECTION");
-            if (temp_mesh_resuls.size() != 0) {
-                // For intersection, we want to keep paint from both meshes
-                std::vector<std::optional<TriangleSelector::SavedPainting>> saved_paintings{m_src.save_painting(), m_tool.save_painting()};
-                generate_new_volume(m_inter_delete_input, *temp_mesh_resuls.begin(), saved_paintings);
-                wxGetApp().notification_manager()->close_plater_warning_notification(warning_text);
-            }
-            else {
-                wxGetApp().notification_manager()->push_plater_warning_notification(warning_text);
-            }
+
+    if (!m_preview) {
+        // The operation is worked out and shown first; the model is changed only by Keep.
+        if (operate_button(_L("Preview") + "##btn", enable_button))
+            make_preview();
+    } else {
+        ImGui::Separator();
+        const float wrap_at = ImGui::GetCursorPosX() + std::max(float(max_cap_length + select_btn_length) * 2.f, 320.f * currt_scale);
+        ImGui::PushTextWrapPos(wrap_at);
+        const auto number = [](double v) { return Slic3r::format("%1$.2f", v); };
+        m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, _L("Preview"));
+        ImGui::TextUnformatted(_u8L("The result is shown in place of the two parts. Nothing is changed until you keep it.").c_str());
+        ImGui::TextUnformatted(GUI::format(_u8L("Result: %1% triangles, %2% mm³"), m_preview->triangles, number(m_preview->volume)).c_str());
+        ImGui::TextUnformatted(GUI::format(_u8L("Part 1: %1% triangles, %2% mm³"), m_preview->src_triangles, number(m_preview->src_volume)).c_str());
+        ImGui::TextUnformatted(GUI::format(_u8L("Part 2: %1% triangles, %2% mm³"), m_preview->tool_triangles, number(m_preview->tool_volume)).c_str());
+        const bool tool_goes = m_preview->operation == MeshBooleanOperation::Union ||
+                               (m_preview->operation == MeshBooleanOperation::Difference ? m_diff_delete_input : m_inter_delete_input);
+        ImGui::TextUnformatted((tool_goes ? _u8L("Kept, the result takes the place of both parts.")
+                                          : _u8L("Kept, the result takes the place of part 1; part 2 stays as it is.")).c_str());
+        ImGui::PopTextWrapPos();
+        if (m_imgui->button((_L("Keep") + "##keep_preview").c_str()))
+            keep_preview();
+        ImGui::SameLine();
+        if (m_preview && m_imgui->button((_L("Discard") + "##discard_preview").c_str())) {
+            BOOST_LOG_TRIVIAL(info) << "boolean preview: discarded";
+            discard_preview();
         }
     }
 
@@ -456,6 +442,7 @@ void GLGizmoMeshBoolean::on_render_input_window(float x, float y, float bottom_l
 
 void GLGizmoMeshBoolean::on_load(cereal::BinaryInputArchive &ar)
 {
+    discard_preview(); // Undo or Redo with the tool open: the parts it was worked out from may be others now
     ar(m_enable, m_operation_mode, m_selecting_state, m_diff_delete_input, m_inter_delete_input, m_src, m_tool);
     ModelObject *curr_model_object = m_c->selection_info() ? m_c->selection_info()->model_object() : nullptr;
     m_src.mv = curr_model_object == nullptr ? nullptr : m_src.volume_idx < 0 ? nullptr : curr_model_object->volumes[m_src.volume_idx];
@@ -465,6 +452,118 @@ void GLGizmoMeshBoolean::on_load(cereal::BinaryInputArchive &ar)
 void GLGizmoMeshBoolean::on_save(cereal::BinaryOutputArchive &ar) const
 {
     ar(m_enable, m_operation_mode, m_selecting_state, m_diff_delete_input, m_inter_delete_input, m_src, m_tool);
+}
+
+void GLGizmoMeshBoolean::make_preview()
+{
+    discard_preview();
+    if (m_src.mv == nullptr || m_tool.mv == nullptr)
+        return;
+    const char* operation = m_operation_mode == MeshBooleanOperation::Union ? "UNION" :
+                            m_operation_mode == MeshBooleanOperation::Difference ? "A_NOT_B" :
+                            m_operation_mode == MeshBooleanOperation::Intersection ? "INTERSECTION" : nullptr;
+    if (operation == nullptr)
+        return;
+
+    TriangleMesh src_mesh = m_src.mv->mesh();
+    src_mesh.transform(m_src.trafo);
+    TriangleMesh tool_mesh = m_tool.mv->mesh();
+    tool_mesh.transform(m_tool.trafo);
+    std::vector<TriangleMesh> results;
+    Slic3r::MeshBoolean::mcut::make_boolean(src_mesh, tool_mesh, results, operation);
+    if (results.empty() || results.front().empty()) {
+        wxGetApp().notification_manager()->push_plater_warning_notification(warning_text);
+        return;
+    }
+    wxGetApp().notification_manager()->close_plater_warning_notification(warning_text);
+
+    Preview preview;
+    preview.operation      = m_operation_mode;
+    preview.src            = m_src.mv;
+    preview.tool           = m_tool.mv;
+    preview.src_triangles  = src_mesh.its.indices.size();
+    preview.tool_triangles = tool_mesh.its.indices.size();
+    preview.src_volume     = src_mesh.volume();
+    preview.tool_volume    = tool_mesh.volume();
+    preview.mesh           = std::move(results.front());
+    preview.triangles      = preview.mesh.its.indices.size();
+    preview.volume         = preview.mesh.volume();
+    m_preview              = std::move(preview);
+
+    m_preview_model.reset();
+    m_preview_model.init_from(m_preview->mesh.its);
+    // In the colour of the part it will take the place of.
+    const Selection& selection = m_parent.get_selection();
+    for (unsigned int i : selection.get_volume_idxs())
+        if (const GLVolume* volume = selection.get_volume(i); volume->volume_idx() == m_src.volume_idx)
+            m_preview_model.set_color(volume->color);
+
+    // The two parts step aside for it.
+    const ModelObject* mo       = m_c->selection_info()->model_object();
+    const int          instance = m_c->selection_info()->get_active_instance();
+    m_parent.toggle_model_objects_visibility(false, mo, instance, m_src.mv);
+    m_parent.toggle_model_objects_visibility(false, mo, instance, m_tool.mv);
+
+    // The figures shown, once for each preview, in a fixed form that is not translated.
+    const std::string figures = Slic3r::format("boolean preview: %1% result %2% triangles %3$.3f mm3; part 1 %4% triangles %5$.3f mm3; part 2 %6% triangles %7$.3f mm3",
+        operation, m_preview->triangles, m_preview->volume, m_preview->src_triangles, m_preview->src_volume, m_preview->tool_triangles, m_preview->tool_volume);
+    BOOST_LOG_TRIVIAL(info) << figures;
+    m_parent.set_as_dirty();
+}
+
+void GLGizmoMeshBoolean::discard_preview()
+{
+    if (!m_preview)
+        return;
+    m_preview.reset();
+    m_preview_model.reset();
+    // The object's parts are shown again; the other instances stay hidden as the tool has them.
+    if (m_c && m_c->selection_info() && m_c->selection_info()->model_object() != nullptr)
+        m_parent.toggle_model_objects_visibility(true, m_c->selection_info()->model_object(), m_c->selection_info()->get_active_instance());
+    m_parent.set_as_dirty();
+}
+
+void GLGizmoMeshBoolean::keep_preview()
+{
+    if (!m_preview || m_preview->src != m_src.mv || m_preview->tool != m_tool.mv || m_preview->operation != m_operation_mode)
+        return;
+    TriangleMesh mesh = std::move(m_preview->mesh);
+    const MeshBooleanOperation operation = m_preview->operation;
+    discard_preview(); // the parts are shown again before the model is changed
+
+    // Paint is kept from both parts for a union and an intersection, from part 1 for a difference.
+    std::vector<std::optional<TriangleSelector::SavedPainting>> saved_paintings{m_src.save_painting()};
+    if (operation != MeshBooleanOperation::Difference)
+        saved_paintings.push_back(m_tool.save_painting());
+    const bool delete_input = operation == MeshBooleanOperation::Union ||
+                              (operation == MeshBooleanOperation::Difference ? m_diff_delete_input : m_inter_delete_input);
+    BOOST_LOG_TRIVIAL(info) << "boolean preview: kept";
+    generate_new_volume(delete_input, mesh, saved_paintings);
+}
+
+void GLGizmoMeshBoolean::render_preview()
+{
+    if (!m_preview || !m_preview_model.is_initialized())
+        return;
+    const Selection& selection = m_parent.get_selection();
+    if (selection.get_volume_idxs().empty())
+        return;
+    // The result is in the object's coordinates: placed as the object's active instance is.
+    const Transform3d trafo_matrix = selection.get_first_volume()->get_instance_transformation().get_matrix();
+    auto* shader = wxGetApp().get_shader("gouraud_light");
+    if (shader == nullptr)
+        return;
+    glsafe(::glEnable(GL_DEPTH_TEST));
+    shader->start_using();
+    const Camera&      camera            = wxGetApp().plater()->get_camera();
+    const Transform3d& view_matrix       = camera.get_view_matrix();
+    const Transform3d  view_model_matrix = view_matrix * trafo_matrix;
+    shader->set_uniform("view_model_matrix", view_model_matrix);
+    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
+    const Matrix3d view_normal_matrix = view_matrix.matrix().block(0, 0, 3, 3) * trafo_matrix.matrix().block(0, 0, 3, 3).inverse().transpose();
+    shader->set_uniform("view_normal_matrix", view_normal_matrix);
+    m_preview_model.render();
+    shader->stop_using();
 }
 
 void GLGizmoMeshBoolean::generate_new_volume(const bool delete_input, TriangleMesh& mesh_result, const std::vector<std::optional<TriangleSelector::SavedPainting>>& saved_paintings) {

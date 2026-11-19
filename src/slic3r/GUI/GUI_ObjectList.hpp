@@ -1,6 +1,7 @@
 #ifndef slic3r_GUI_ObjectList_hpp_
 #define slic3r_GUI_ObjectList_hpp_
 
+#include "slic3r/Utils/MeshRepairSummary.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <functional>
@@ -471,6 +472,8 @@ public:
     // Fixes every object on the selected plate, or on all plates.
     void fix_all_through_cgal(bool all_plates);
     void fix_through_cgal(const std::vector<int> &obj_idxs, const std::vector<int> &vol_idxs);
+    // The repair itself, inside one undo step: what it did to each model it changed is added to `repaired`.
+    void repair_through_cgal(const std::vector<int> &obj_idxs, const std::vector<int> &vol_idxs, std::vector<MeshRepairSummary> &repaired);
     void simplify();
     void smooth_mesh();
     void update_item_error_icon(const int obj_idx, int vol_idx) const ;

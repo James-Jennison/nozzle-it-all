@@ -9,6 +9,7 @@
 #include <string>
 #include <wx/event.h>
 #include "libslic3r/TriangleMesh.hpp"
+#include "slic3r/GUI/GLModel.hpp"
 #include <vector>
 
 namespace Slic3r {
@@ -96,6 +97,27 @@ private:
     VolumeInfo m_tool;
 
     void generate_new_volume(bool delete_input, TriangleMesh& mesh_result, const std::vector<std::optional<TriangleSelector::SavedPainting>>& saved_paintings);
+
+    // The result of an operation, worked out and shown in place of its two parts before it is kept. Nothing in
+    // the model is changed while it is shown; Keep makes the change, Discard and every change of the choice of
+    // parts or of operation drop it.
+    struct Preview
+    {
+        TriangleMesh         mesh;      // in the object's own coordinates, as it would be added to the object
+        MeshBooleanOperation operation{ MeshBooleanOperation::Undef };
+        const ModelVolume*   src{ nullptr };
+        const ModelVolume*   tool{ nullptr };
+        size_t               triangles{ 0 }, src_triangles{ 0 }, tool_triangles{ 0 };
+        double               volume{ 0. }, src_volume{ 0. }, tool_volume{ 0. };
+    };
+    std::optional<Preview> m_preview;
+    GLModel                m_preview_model;
+    std::string            m_preview_logged; // the figures as last written to the log
+
+    void make_preview();
+    void keep_preview();
+    void discard_preview();
+    void render_preview();
 };
 
 } // namespace GUI

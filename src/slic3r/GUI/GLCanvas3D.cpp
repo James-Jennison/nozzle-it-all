@@ -10956,16 +10956,17 @@ static const std::vector<U1Jobs::PlateProgress>& plate_progress_now(const std::s
     static std::chrono::steady_clock::time_point read_at;
     static bool                                  read = false;
     static long long                             changed = -1;
+    static unsigned long long                    generation = 0;
     const auto now = std::chrono::steady_clock::now();
     if (!read || project != of_project || now - read_at > std::chrono::seconds(3)) {
-        // Every few seconds the folder is asked when it last changed; the records are read only if it did.
-        // The folder's time is kept in whole seconds, so a change in the last few seconds is read again: a second
-        // change within the same second as the first would otherwise be missed.
-        const long long changed_now = project.empty() ? 0 : U1Jobs::journal_changed_ms();
-        const long long wall_now    = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        if (!read || project != of_project || changed_now != changed || wall_now - changed_now < 6000)
+        // Every few seconds: the records are read only if this app wrote one since (a count kept by the
+        // journal) or their folder's time changed (which also sees another running copy of the app).
+        const long long          changed_now    = project.empty() ? 0 : U1Jobs::journal_changed_ms();
+        const unsigned long long generation_now = U1Jobs::journal_generation();
+        if (!read || project != of_project || changed_now != changed || generation_now != generation)
             progress = project.empty() ? std::vector<U1Jobs::PlateProgress>() : U1Jobs::plate_progress(U1Jobs::load_all(), project);
         changed    = changed_now;
+        generation = generation_now;
         of_project = project;
         read_at    = now;
         read       = true;
@@ -11066,7 +11067,9 @@ void GLCanvas3D::_render_plate_switcher()
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);
     // TRN A short button above the column of plates; it opens a table of all plates.
-    if (ImGui::Button((_u8L("Plates") + "##overview").c_str(), ImVec2(btn_size.x, head_h)))
+    // With plates waiting to be sent, their number stands on the button, so it shows without the table open.
+    const int plates_waiting = plater->plates_left_to_send();
+    if (ImGui::Button((_u8L("Plates") + (plates_waiting > 0 ? " (" + std::to_string(plates_waiting) + ")" : std::string()) + "##overview").c_str(), ImVec2(btn_size.x, head_h)))
         m_plate_overview_open = !m_plate_overview_open;
     if (ImGui::IsItemHovered())
         imgui.tooltip(_u8L("Show how far each plate is prepared and printed"), ImGui::GetFontSize() * 20.f);
@@ -11242,12 +11245,14 @@ void GLCanvas3D::_render_plate_switcher()
             }
             ImGui::EndTable();
         }
+        if (!can_send)
+            ImGui::TextUnformatted(_u8L("Sending ticked plates one by one is not offered for this printer.").c_str());
         if (can_send) {
             const int  ticks = int(m_plate_ticks.size());
             const bool busy  = m_process != nullptr && m_process->running();
             // TRN %1% is a count of plates. The button opens the print window for each ticked plate in turn.
             const wxString label = ticks == 0 ? _L("Print ticked plates") : format_wxstr(_L_PLURAL("Print %1% plate", "Print %1% plates", ticks), ticks);
-            const bool enabled = ticks > 0 && !busy && left_to_send == 0;
+            const bool enabled = ticks > 0 && !busy && !plater->sending_plates();
             ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !enabled);
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, enabled ? 1.f : .4f);
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));

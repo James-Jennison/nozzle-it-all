@@ -640,6 +640,8 @@ public:
     void send_plates_one_by_one(std::vector<int> plates);
     /// How many of those plates have still to get their window; 0 when none are being sent.
     int plates_left_to_send() const;
+    /// True from the pressing of the button until the last of those plates has been handed over or given up.
+    bool sending_plates() const;
     /// Gives up the plates that have not had their window yet. A plate already handed over is not recalled.
     void stop_sending_plates();
     int export_config_3mf(int plate_idx = -1, Export3mfProgressFn proFn = nullptr);

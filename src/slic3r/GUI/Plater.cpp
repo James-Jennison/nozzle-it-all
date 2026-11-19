@@ -7322,12 +7322,18 @@ struct Plater::priv
         const PartPlate *plate;
     };
     std::vector<PlateTurn> m_plates_to_send;
-    bool             m_plates_awaiting_export{false}; // a plate's file is with the background process
+    // Set only by send_next_plate() when a plate's upload is scheduled and the background process runs it.
+    // While it is set send_next_plate() starts nothing, so the next run to complete is that plate's.
+    bool             m_plates_awaiting_export{false};
+    int              m_plates_waited_ms{0};           // how long the next plate has waited for a send to end
+    bool             m_plates_wait_told{false};
     bool             m_plates_in_send{false};         // a plate's window is open
     wxTimer          m_plates_timer;
     bool             m_plates_timer_bound{false};
     void send_next_plate();
-    void stop_sending_plates();
+    // Gives the waiting plates up. With *tell*, a notice says how many were not sent: for every way of
+    // giving them up that is not the user's own press of the button for it.
+    void stop_sending_plates(bool tell = false);
     // Looks again after *ms*: the plate before must be off this computer before the next one's window opens.
     void send_next_plate_later(int ms);
     bool m_is_slicing {false};
@@ -10924,7 +10930,7 @@ void Plater::priv::delete_all_objects_from_model()
 
 void Plater::priv::reset(bool apply_presets_change, bool reload_presets)
 {
-    stop_sending_plates(); // plates asked for in the project being closed are not sent from the next one
+    stop_sending_plates(true); // plates asked for in the project being closed are not sent from the next one
     // TakeSnapshot below and load_current_presets() further down each re-evaluate the
     // aggregate dirty flag against a baseline that hasn't been reset yet, so they can toggle
     // is_dirty() back and forth several times before it settles; coalesce those into one event.
@@ -13034,9 +13040,12 @@ void Plater::priv::on_select_bed_type(wxCommandEvent &evt)
 
 void Plater::priv::on_select_preset(wxCommandEvent &evt)
 {
-    stop_sending_plates(); // the plates were asked for with the presets as they were
     PlaterPresetComboBox* combo = static_cast<PlaterPresetComboBox*>(evt.GetEventObject());
     Preset::Type preset_type    = combo->get_type();
+    // Plates waiting to be sent were asked for with the printer as it was. Another filament or process
+    // preset makes their slices invalid, and each plate says so itself when its turn comes.
+    if (preset_type == Preset::TYPE_PRINTER)
+        stop_sending_plates(true);
 
     // Under OSX: in case of use of a same names written in different case (like "ENDER" and "Ender"),
     // m_presets_choice->GetSelection() will return first item, because search in PopupListCtrl is case-insensitive.
@@ -13453,7 +13462,7 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     if (m_ignore_event)
     {
         m_ignore_event = false;
-        stop_sending_plates(); // a run that is not followed to its end cannot carry the plates on
+        stop_sending_plates(true); // a run that is not followed to its end cannot carry the plates on
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": ignore this event %1%") % evt.status();
         return;
     }
@@ -21779,14 +21788,27 @@ void Plater::send_plates_one_by_one(std::vector<int> plates)
 
 int Plater::plates_left_to_send() const { return int(p->m_plates_to_send.size()); }
 
+bool Plater::sending_plates() const { return !p->m_plates_to_send.empty() || p->m_plates_awaiting_export || p->m_plates_in_send; }
+
 void Plater::stop_sending_plates() { p->stop_sending_plates(); }
 
-void Plater::priv::stop_sending_plates()
+void Plater::priv::stop_sending_plates(bool tell)
 {
+    // m_plates_in_send is left alone: it says a window is open, and is cleared when that window returns.
+    const int left = int(m_plates_to_send.size());
     m_plates_to_send.clear();
     m_plates_awaiting_export = false;
+    m_plates_waited_ms       = 0;
+    m_plates_wait_told       = false;
     if (m_plates_timer_bound)
         m_plates_timer.Stop();
+    if (tell && left > 0 && !wxGetApp().is_closing() && notification_manager != nullptr) {
+        BOOST_LOG_TRIVIAL(info) << "plates: " << left << " waiting to be sent were given up";
+        // TRN %1% is a count of plates.
+        notification_manager->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::WarningNotificationLevel,
+                                                into_u8(format_wxstr(_L_PLURAL("%1% plate that was waiting to be sent was not sent.",
+                                                                               "%1% plates that were waiting to be sent were not sent.", left), left)));
+    }
 }
 
 void Plater::priv::send_next_plate_later(int ms)
@@ -21811,14 +21833,27 @@ void Plater::priv::send_next_plate()
         // send to other printers than the selected one, so the next plate waits until nothing is being sent
         // and the background process has nothing in hand (a slice the user started meanwhile included).
         if (background_process.running() || background_process.is_export_scheduled() || background_process.is_upload_scheduled() || U1Jobs::sending_any()) {
+            // A send that does not end holds the plates back for as long: after half a minute a notice says
+            // so, once, and where they can be given up.
+            m_plates_waited_ms += 1000;
+            if (m_plates_waited_ms >= 30000 && !m_plates_wait_told && notification_manager != nullptr) {
+                m_plates_wait_told = true;
+                BOOST_LOG_TRIVIAL(info) << "plates: still waiting after " << m_plates_waited_ms / 1000 << " s";
+                notification_manager->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::RegularNotificationLevel,
+                                                        _u8L("A plate is waiting for its print window until the job before it has been sent. "
+                                                             "To give it up, open Plates in Prepare."));
+            }
             send_next_plate_later(1000);
             return;
         }
+        m_plates_waited_ms = 0;
+        m_plates_wait_told = false;
         const PlateTurn turn  = m_plates_to_send.front();
         const int       index = turn.index;
         m_plates_to_send.erase(m_plates_to_send.begin());
         PartPlate *plate = index >= 0 && index < partplate_list.get_plate_count() ? partplate_list.get_plate(index) : nullptr;
         if (plate == nullptr || plate != turn.plate) {
+            // A backstop: adding, deleting, copying or moving a plate gives the waiting plates up at once.
             stop_sending_plates();
             show_error(q, format_wxstr(_L("The plates of the project have changed, so plate %1% and the plates after it were not sent."), index + 1), false);
             return;
@@ -24454,6 +24489,7 @@ int Plater::select_plate_by_hover_id(int hover_id, bool right_click, bool isModi
     } else if ((action == 7) && (!right_click)) {
         // move plate to the front
         take_snapshot("move plate to the front");
+        p->stop_sending_plates(true);
         ret = p->partplate_list.move_plate_to_index(plate_index,0);
         p->partplate_list.update_slice_context_to_current_plate(p->background_process);
         p->preview->update_gcode_result(p->partplate_list.get_current_slice_result());
@@ -24532,6 +24568,7 @@ int Plater::add_plate()
 {
     if (!p->can_add_plate())
         return -1;
+    p->stop_sending_plates(true); // the plates are no longer the ones that were ticked
     take_snapshot("add partplate");
     int new_plate = p->partplate_list.create_plate();
     if (new_plate < 0)
@@ -24551,6 +24588,7 @@ int Plater::duplicate_plate(int plate_index)
     if (plate_index == -1)
         index = p->partplate_list.get_curr_plate_index();
 
+    p->stop_sending_plates(true);
     ret = p->partplate_list.duplicate_plate(index);
 
     //need to call update
@@ -24566,6 +24604,7 @@ int Plater::delete_plate(int plate_index)
     if (plate_index == -1)
         index = p->partplate_list.get_curr_plate_index();
 
+    p->stop_sending_plates(true);
     take_snapshot("delete partplate");
     ret = p->partplate_list.delete_plate(index);
 

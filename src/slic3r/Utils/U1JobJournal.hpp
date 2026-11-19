@@ -161,6 +161,9 @@ struct PlateProgress
 /// When the folder of job records last changed (a record written, added or removed), in milliseconds;
 /// 0 while there is none. For a reader that keeps what it read until something changes.
 long long journal_changed_ms();
+/// Goes up with every record this process writes. With journal_changed_ms(), which also sees another
+/// process's writes, it tells a reader that what it read may be out of date.
+unsigned long long journal_generation();
 /// Per plate of the project file *project*, in plate order, counted over *jobs*. Jobs of other projects, of
 /// a project never saved and of an unknown plate are left out; so are all jobs when *project* is empty.
 /// A job is counted on the plate number it was sent from.

@@ -13,6 +13,7 @@
 #include <boost/uuid/uuid_io.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <chrono>
@@ -43,6 +44,7 @@ namespace fs = boost::filesystem;
 std::mutex s_mutex;
 // Printers this process is sending to right now.
 std::mutex            s_sending_mutex;
+std::atomic<unsigned long long> s_generation{0};
 std::set<std::string> s_sending;
 fs::path              s_test_dir;
 
@@ -233,6 +235,7 @@ bool write_durably(const fs::path &target, const std::string &text)
         fs::remove(tmp, ec);
         return false;
     }
+    ++s_generation;
     // The record may now be newer on disk than in memory. Callers treat that as "not written" and
     // send nothing, and a record that says a Start was sent holds the printer: both are the safe side.
     return sync_directory(target.parent_path());
@@ -408,6 +411,8 @@ std::optional<Job> find(const std::string &printer, const std::string &reported_
             found = std::move(job);
     return found;
 }
+
+unsigned long long journal_generation() { return s_generation.load(); }
 
 long long journal_changed_ms()
 {

@@ -908,3 +908,15 @@ TEST_CASE("No job is being sent while no send holds a printer", "[U1Jobs][Plates
 {
     CHECK_FALSE(U1Jobs::sending_any());
 }
+
+TEST_CASE("Every record written moves the journal's count on", "[U1Jobs][Plates]")
+{
+    ScratchJournal           scratch;
+    const unsigned long long before = U1Jobs::journal_generation();
+    U1Jobs::Job              job    = new_job();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Uploading));
+    const unsigned long long after_one = U1Jobs::journal_generation();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Verifying));
+    CHECK(after_one > before);
+    CHECK(U1Jobs::journal_generation() > after_one);
+}

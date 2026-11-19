@@ -21740,7 +21740,7 @@ void Plater::start_queued_u1_job(const std::string &queue_id)
     wxGetApp().printhost_job_queue().enqueue(std::move(upload_job));
 }
 
-bool Plater::can_send_plates_one_by_one() const
+bool Plater::can_send_plates_one_by_one()
 {
     // The printers reached through the network plug-in or a printer agent have a window of their own for this.
     return !wxGetApp().preset_bundle->use_bbl_network() && !wxGetApp().app_config->get_bool("use_printer_agents") && !is_gcode_3mf() &&

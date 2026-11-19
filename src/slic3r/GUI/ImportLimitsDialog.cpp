@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <string>
 
+#include <boost/log/trivial.hpp>
+
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/string.h>
@@ -103,14 +105,21 @@ bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem
     if (kinds.empty())
         return true;
 
+    // The kinds shown and the answer go to the log; file names do not.
+    const std::string shown = ImportLimits::hide("", kinds);
+    BOOST_LOG_TRIVIAL(info) << "import limits: shown for " << shown;
+
     const bool step_asked = config->get_bool("enable_step_mesh_setting");
     ImportLimitsDialog dlg(parent, kinds, paths, step_asked);
-    if (dlg.ShowModal() != wxID_OK)
+    if (dlg.ShowModal() != wxID_OK) {
+        BOOST_LOG_TRIVIAL(info) << "import limits: " << shown << " -> given up";
         return false;
+    }
     if (dlg.hide_from_now_on()) {
         config->set(HIDDEN_KEY, ImportLimits::hide(hidden, kinds));
         config->save();
     }
+    BOOST_LOG_TRIVIAL(info) << "import limits: " << shown << " -> import" << (dlg.hide_from_now_on() ? ", not shown again for these" : "");
     return true;
 }
 

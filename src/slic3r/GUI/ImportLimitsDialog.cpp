@@ -1,0 +1,115 @@
+#include "ImportLimitsDialog.hpp"
+
+#include <algorithm>
+#include <string>
+
+#include <wx/sizer.h>
+#include <wx/stattext.h>
+#include <wx/string.h>
+#include <wx/window.h>
+
+#include "libslic3r/AppConfig.hpp"
+#include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/format.hpp"
+#include "slic3r/GUI/Widgets/Button.hpp"
+#include "slic3r/GUI/Widgets/CheckBox.hpp"
+#include "slic3r/GUI/Widgets/DialogButtons.hpp"
+#include "slic3r/GUI/Widgets/Label.hpp"
+
+namespace Slic3r { namespace GUI {
+
+namespace {
+// The app setting that lists the kinds of file this window is no longer shown for.
+const char* const HIDDEN_KEY = "import_limits_hidden";
+}
+
+ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<ImportLimits::Kind>& kinds, const std::vector<boost::filesystem::path>& paths, bool step_precision_asked)
+    : DPIDialog(parent ? parent : static_cast<wxWindow*>(wxGetApp().mainframe), wxID_ANY, _L("Before importing"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
+{
+    SetBackgroundColour(*wxWHITE);
+    SetFont(Label::Body_14);
+
+    const int wrap = FromDIP(460);
+    auto* sizer   = new wxBoxSizer(wxVERTICAL);
+    auto* content = new wxBoxSizer(wxVERTICAL);
+
+    for (ImportLimits::Kind kind : kinds) {
+        // The files of this kind, by name; more than three are counted, not listed.
+        std::vector<wxString> names;
+        for (const boost::filesystem::path& path : paths)
+            if (ImportLimits::kind_of(path) == kind)
+                names.push_back(from_path(path.filename()));
+        wxString files;
+        for (size_t i = 0; i < names.size() && i < 3; ++i)
+            files += (i == 0 ? "" : ", ") + names[i];
+        if (names.size() > 3)
+            // TRN %1% is a list of file names, %2% a count of further files
+            files = format_wxstr(_L_PLURAL("%1% and %2% more file", "%1% and %2% more files", names.size() - 3), files, names.size() - 3);
+
+        auto* head = new Label(this, Label::Head_14, _L(ImportLimits::heading(kind)));
+        content->Add(head, 0, wxTOP, FromDIP(10));
+        auto* which = new Label(this, Label::Body_12, files, LB_AUTO_WRAP);
+        which->SetForegroundColour(wxColour("#6B6B6B"));
+        which->SetMinSize(wxSize(wrap, -1));
+        which->SetMaxSize(wxSize(wrap, -1));
+        content->Add(which, 0, wxTOP, FromDIP(2));
+        for (const std::string& line : ImportLimits::statements(kind, step_precision_asked)) {
+            auto* text = new Label(this, Label::Body_14, _L(line), LB_AUTO_WRAP);
+            text->SetMinSize(wxSize(wrap, -1));
+            text->SetMaxSize(wxSize(wrap, -1));
+            content->Add(text, 0, wxTOP, FromDIP(6));
+        }
+    }
+
+    auto* hide_row = new wxBoxSizer(wxHORIZONTAL);
+    m_hide = new ::CheckBox(this);
+    hide_row->Add(m_hide, 0, wxALIGN_CENTER_VERTICAL);
+    auto* hide_label = new Label(this, Label::Body_13, kinds.size() == 1 ? _L("Do not show this again for this kind of file") : _L("Do not show this again for these kinds of file"));
+    hide_label->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& e) { m_hide->SetValue(!m_hide->GetValue()); e.Skip(); });
+    hide_row->Add(hide_label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
+    content->Add(hide_row, 0, wxTOP, FromDIP(16));
+
+    sizer->Add(content, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(20));
+
+    auto* btns = new DialogButtons(this, {"OK", "Cancel"});
+    btns->GetOK()->SetLabel(_L("Import"));
+    btns->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { EndModal(wxID_OK); });
+    btns->GetCANCEL()->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { EndModal(wxID_CANCEL); });
+    sizer->Add(btns, 0, wxEXPAND);
+
+    SetSizerAndFit(sizer);
+    CenterOnParent();
+    wxGetApp().UpdateDlgDarkUI(this);
+}
+
+bool ImportLimitsDialog::hide_from_now_on() const { return m_hide != nullptr && m_hide->GetValue(); }
+
+void ImportLimitsDialog::on_dpi_changed(const wxRect&)
+{
+    GetSizer()->SetSizeHints(this);
+    Refresh();
+}
+
+bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths)
+{
+    AppConfig* config = wxGetApp().app_config;
+    if (!config->get_bool("show_import_limits"))
+        return true;
+    const std::string hidden = config->get(HIDDEN_KEY);
+    const std::vector<ImportLimits::Kind> kinds = ImportLimits::kinds_to_show(paths, hidden);
+    if (kinds.empty())
+        return true;
+
+    const bool step_asked = config->get_bool("enable_step_mesh_setting");
+    ImportLimitsDialog dlg(parent, kinds, paths, step_asked);
+    if (dlg.ShowModal() != wxID_OK)
+        return false;
+    if (dlg.hide_from_now_on())
+        config->set(HIDDEN_KEY, ImportLimits::hide(hidden, kinds));
+    return true;
+}
+
+}} // namespace Slic3r::GUI

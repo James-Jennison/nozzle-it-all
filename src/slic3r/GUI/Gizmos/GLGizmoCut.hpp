@@ -308,6 +308,10 @@ protected:
     void select_all_connectors();
     void apply_selected_connectors(std::function<void(size_t idx)> apply_fn);
     void render_connectors_input_window(CutConnectors &connectors, float x, float y, float bottom_limit);
+    // What the connector settings come to: a section through piece and hole, and the gaps between them in figures.
+    void render_connector_fit();
+    // The same for a tongue and groove.
+    void render_groove_fit();
     void render_build_size();
     void reset_cut_plane();
     void set_connectors_editing(bool connectors_editing);

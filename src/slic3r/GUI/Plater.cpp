@@ -309,6 +309,7 @@
 #include "../Utils/Http.hpp"
 #include "../Utils/OrcaCloudServiceAgent.hpp"
 #include "StepMeshDialog.hpp"
+#include "ImportLimitsDialog.hpp"
 #include "FilamentMapDialog.hpp"
 #include "CloneDialog.hpp"
 #include "PurgeModeDialog.hpp"
@@ -16297,6 +16298,9 @@ void Plater::load_project(wxString const& filename2,
         if (filename.empty()) {
             // Ask user for a project file name.
             wxGetApp().load_project(this, filename);
+            // A project written by another slicer: say what is not taken from it before the current one is closed.
+            if (!filename.empty() && !confirm_import_limits(this, {into_path(filename)}))
+                filename.clear();
         }
         return !filename.empty();
     };
@@ -18933,6 +18937,9 @@ bool Plater::load_files(const wxArrayString& filenames)
         return true;
     }
 
+    // Dropped model files: say what their kinds leave out before anything is loaded.
+    if (!confirm_import_limits(this, normal_paths)) return false;
+
     if (!gcode_paths.empty()) {
         show_info(this, _L("G-code files and models cannot be loaded together!"), _L("G-code loading"));
         return false;
@@ -19148,6 +19155,9 @@ void Plater::add_file()
 
     std::vector<fs::path> paths;
     for (const auto &file : input_files) paths.emplace_back(into_path(file));
+
+    // Say what these kinds of file leave out before anything is loaded; the person may give the import up.
+    if (!confirm_import_limits(this, paths)) return;
 
     std::string snapshot_label;
     assert(!paths.empty());

@@ -56,6 +56,37 @@ static void apply_tolerance(ModelVolume* vol)
     vol->set_scaling_factor(sf);
 }
 
+ConnectorFit connector_fit(const CutConnector& connector, float snap_bulge_proportion)
+{
+    const double radius           = double(connector.radius);
+    const double height           = double(connector.height);
+    const double radius_tolerance = std::max(0., double(connector.radius_tolerance));
+    const double height_tolerance = std::max(0., double(connector.height_tolerance));
+    const bool   is_dowel         = connector.attribs.type == CutConnectorType::Dowel;
+    const bool   is_snap          = connector.attribs.type == CutConnectorType::Snap;
+
+    ConnectorFit fit;
+    fit.piece_width = 2. * radius;
+    fit.hole_width  = 2. * (radius + radius_tolerance);
+    fit.gap_side    = radius_tolerance;
+    if (is_dowel) {
+        // The cut tool doubles a prism dowel, so that the set depth is what goes into each part.
+        fit.piece_length = connector.attribs.style == CutConnectorStyle::Prism ? 2. * height : height;
+        fit.hole_depth   = 0.5 * (fit.piece_length + height_tolerance);
+        fit.gap_end      = 0.5 * height_tolerance;
+        fit.holes        = 2;
+    } else {
+        fit.piece_length = height;
+        fit.hole_depth   = height + height_tolerance;
+        fit.gap_end      = height_tolerance;
+    }
+    if (is_snap)
+        fit.bulge_width = 2. * (1. + double(snap_bulge_proportion)) * radius;
+    else
+        fit.tapered = connector.attribs.style == CutConnectorStyle::Frustum;
+    return fit;
+}
+
 static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelVolume* src_volume, const Transform3d& cut_matrix, const std::string& suffix = {}, ModelVolumeType type = ModelVolumeType::MODEL_PART)
 {
     if (mesh.empty())

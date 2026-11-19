@@ -691,6 +691,10 @@ void AppConfig::set_defaults()
     if (get("enable_step_mesh_setting").empty()) {
         set_bool("enable_step_mesh_setting", true);
     }
+    // Before a model file is loaded, say what its kind of file cannot carry.
+    if (get("show_import_limits").empty()) {
+        set_bool("show_import_limits", true);
+    }
     // Migrate legacy misspelled keys (linear_defletion/angle_defletion) to the corrected spelling.
     if (get("linear_deflection").empty() && !get("linear_defletion").empty())
         set("linear_deflection", get("linear_defletion"));

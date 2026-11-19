@@ -95,6 +95,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CameraUtils.hpp
     GUI/CloneDialog.cpp
     GUI/CloneDialog.hpp
+    GUI/ImportLimitsDialog.cpp
+    GUI/ImportLimitsDialog.hpp
     GUI/ConfigManipulation.cpp
     GUI/ConfigManipulation.hpp
     GUI/ConfigValueFormatter.cpp
@@ -861,6 +863,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/PrinterDiscovery.hpp
     Utils/SpoolJobs.cpp
     Utils/SpoolJobs.hpp
+    Utils/ImportLimits.cpp
+    Utils/ImportLimits.hpp
     Utils/U1JobJournal.cpp
     Utils/U1JobJournal.hpp
     Utils/U1JobWatcher.cpp

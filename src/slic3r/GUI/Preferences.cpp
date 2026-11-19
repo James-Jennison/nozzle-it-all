@@ -1094,6 +1094,9 @@ wxBoxSizer *PreferencesDialog::create_item_checkbox(wxString title, wxString too
      //// save config
     checkbox->Bind(wxEVT_TOGGLEBUTTON, [this, checkbox, param](wxCommandEvent &e) {
         app_config->set_bool(param, checkbox->GetValue());
+        // Switching the import statement back on also forgets the kinds of file it was switched off for.
+        if (param == "show_import_limits" && checkbox->GetValue())
+            app_config->set("import_limits_hidden", "");
         app_config->save();
 
         if (param == "sync_user_preset") {
@@ -2009,6 +2012,12 @@ void PreferencesDialog::create_items()
         _L("Show options when importing STEP file"), _L("If enabled, a parameter settings dialog will appear during STEP file import."), 
         "enable_step_mesh_setting", wxEmptyString, "import_export#dont-show-again"
     );
+    auto item_import_limits = create_item_checkbox(
+        _L("Say what a file cannot carry before importing it"),
+        _L("If enabled, a window before an import says what the kind of file leaves out, such as colours, units or settings.\nSwitching this on also brings the window back for the kinds of file it was switched off for."),
+        "show_import_limits");
+    g_sizer->Add(item_import_limits);
+
     g_sizer->Add(item_step_dialog);
 
     auto item_step_linear      = create_item_decimal_input(_L("STEP importing: linear deflection"), "mm", _L("Linear deflection used when meshing imported STEP files.\nSmaller values produce higher-quality meshes but increase processing time.\nUsed as the default in the import dialog, or directly when the import dialog is disabled.\nDefault: 0.003 mm."), "linear_deflection", 0.001, 0.1, 3);

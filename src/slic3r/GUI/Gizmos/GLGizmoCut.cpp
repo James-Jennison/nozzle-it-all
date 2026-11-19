@@ -2501,6 +2501,8 @@ void GLGizmoCut3D::render_connectors_input_window(CutConnectors &connectors, flo
         render_snap_specific_input(_u8L("Space"), _L("Space proportion related to radius"), m_snap_space_proportion, 0.3f, 10.f, 50.f);
     }
 
+    render_connector_fit();
+
     ImGui::Separator();
 
     render_tooltip_button(x, y);
@@ -2521,6 +2523,128 @@ void GLGizmoCut3D::render_connectors_input_window(CutConnectors &connectors, flo
     }
 
     ImGui::PopStyleVar(1); // ImGuiStyleVar_FramePadding
+}
+
+void GLGizmoCut3D::render_connector_fit()
+{
+    ImGui::Separator();
+    m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, _L("Fit"));
+
+    const float wrap_at = ImGui::GetCursorPosX() + m_label_width + m_editing_window_width;
+    ImGui::PushTextWrapPos(wrap_at);
+    ScopeGuard wrap_guard([]() { ImGui::PopTextWrapPos(); });
+
+    // A negative value is the window's mark for "the selected connectors differ in this".
+    if (m_connector_size <= 0.f || m_connector_depth_ratio <= 0.f || m_connector_size_tolerance < 0.f || m_connector_depth_ratio_tolerance < 0.f) {
+        ImGui::TextUnformatted(_u8L("The selected connectors differ in size or tolerance. Select one to see its fit.").c_str());
+        return;
+    }
+
+    CutConnector connector;
+    connector.attribs          = CutConnectorAttributes(CutConnectorType(m_connector_type), CutConnectorStyle(m_connector_style), CutConnectorShape(m_connector_shape_id));
+    connector.radius           = 0.5f * m_connector_size;
+    connector.height           = m_connector_depth_ratio;
+    connector.radius_tolerance = 0.5f * m_connector_size_tolerance;
+    connector.height_tolerance = m_connector_depth_ratio_tolerance;
+    const ConnectorFit fit      = connector_fit(connector, m_snap_bulge_proportion);
+    const bool         is_dowel = connector.attribs.type == CutConnectorType::Dowel;
+    const bool         is_snap  = connector.attribs.type == CutConnectorType::Snap;
+
+    // A section through one hole with its piece in it, to scale: the part's solid, the hole cut into it from
+    // the cut face at the top, and the piece standing in the hole.
+    {
+        const float  f_scale  = m_parent.get_gizmos_manager().get_layout_scale();
+        const float  canvas_w = m_label_width + m_editing_window_width;
+        const float  canvas_h = 86.f * f_scale;
+        const ImVec2 origin   = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(canvas_w, canvas_h));
+        ImDrawList*  draw     = ImGui::GetWindowDrawList();
+
+        const double in_hole = is_dowel ? 0.5 * fit.piece_length : fit.piece_length; // how much of the piece is in this hole
+        const float  margin  = 8.f * f_scale;
+        const double mm_w    = std::max(fit.hole_width, fit.bulge_width) * 1.6;
+        const double mm_h    = fit.hole_depth * 1.25;
+        const float  px      = float(std::min((canvas_w - 2.f * margin) / mm_w, (canvas_h - 2.f * margin) / mm_h));
+        const float  solid_w = float(mm_w) * px;
+        const float  solid_h = float(mm_h) * px;
+        const float  left    = origin.x + 0.5f * (canvas_w - solid_w);
+        const float  top     = origin.y + margin;
+        const float  mid     = left + 0.5f * solid_w;
+
+        const ImU32 col_solid = ImGui::GetColorU32(m_is_dark_mode ? ImVec4(0.42f, 0.42f, 0.45f, 1.f) : ImVec4(0.72f, 0.72f, 0.75f, 1.f));
+        const ImU32 col_hole  = ImGui::GetColorU32(ImGuiCol_WindowBg);
+        const ImU32 col_piece = ImGui::GetColorU32(ImGuiWrapper::COL_ORCA);
+
+        draw->AddRectFilled(ImVec2(left, top), ImVec2(left + solid_w, top + solid_h), col_solid);
+
+        // Half widths at the cut face and at the far end; a tapered piece and its hole narrow to half.
+        const float taper     = fit.tapered ? 0.5f : 1.f;
+        const float hole_top  = 0.5f * float(fit.hole_width) * px;
+        const float hole_end  = hole_top * taper;
+        const float hole_h    = float(fit.hole_depth) * px;
+        const float piece_top = 0.5f * float(fit.piece_width) * px;
+        const float piece_end = piece_top * taper;
+        const float piece_h   = float(in_hole) * px;
+
+        draw->AddQuadFilled(ImVec2(mid - hole_top, top), ImVec2(mid + hole_top, top),
+                            ImVec2(mid + hole_end, top + hole_h), ImVec2(mid - hole_end, top + hole_h), col_hole);
+        if (is_snap) {
+            // A snap is base wide at the face, bulges at half its height and ends half as wide.
+            const float bulge = 0.5f * float(fit.bulge_width) * px;
+            const ImVec2 pts[6] = { ImVec2(mid - piece_top, top), ImVec2(mid + piece_top, top),
+                                    ImVec2(mid + bulge, top + 0.5f * piece_h), ImVec2(mid + 0.5f * piece_top, top + piece_h),
+                                    ImVec2(mid - 0.5f * piece_top, top + piece_h), ImVec2(mid - bulge, top + 0.5f * piece_h) };
+            draw->AddConvexPolyFilled(pts, 6, col_piece);
+        } else
+            draw->AddQuadFilled(ImVec2(mid - piece_top, top), ImVec2(mid + piece_top, top),
+                                ImVec2(mid + piece_end, top + piece_h), ImVec2(mid - piece_end, top + piece_h), col_piece);
+    }
+
+    const auto mm = [this](double v) { return format(float(v), 2); };
+
+    std::string piece, hole, gap;
+    if (is_dowel) {
+        // TRN the %1% and %2% are lengths in mm, already formatted
+        piece = GUI::format(_u8L("Dowel: %1% mm across, %2% mm long"), mm(fit.piece_width), mm(fit.piece_length));
+        hole  = GUI::format(_u8L("A hole in each part: %1% mm across, %2% mm deep"), mm(fit.hole_width), mm(fit.hole_depth));
+        gap   = GUI::format(_u8L("Gap: %1% mm on each side, %2% mm at each end"), mm(fit.gap_side), mm(fit.gap_end));
+    } else {
+        piece = is_snap ? GUI::format(_u8L("Snap: %1% mm across at its base, %2% mm long"), mm(fit.piece_width), mm(fit.piece_length))
+                        : GUI::format(_u8L("Plug: %1% mm across, %2% mm long"), mm(fit.piece_width), mm(fit.piece_length));
+        hole  = GUI::format(_u8L("Hole: %1% mm across, %2% mm deep"), mm(fit.hole_width), mm(fit.hole_depth));
+        gap   = GUI::format(_u8L("Gap: %1% mm on each side, %2% mm at the end"), mm(fit.gap_side), mm(fit.gap_end));
+    }
+    ImGui::TextUnformatted(piece.c_str());
+    ImGui::TextUnformatted(hole.c_str());
+    ImGui::TextUnformatted(gap.c_str());
+
+    if (fit.tapered)
+        ImGui::TextUnformatted(_u8L("Plug and hole both narrow to half this width at the tip, and the gap with them.").c_str());
+
+    if (is_snap) {
+        const double hold = 0.5 * (fit.bulge_width - fit.hole_width);
+        if (hold > 0.)
+            ImGui::TextUnformatted(GUI::format(_u8L("Bulge: %1% mm across, %2% mm wider than the hole on each side. It has to give by that much to go in."),
+                                               mm(fit.bulge_width), mm(hold)).c_str());
+        else
+            m_imgui->text_colored(ImGuiWrapper::COL_WARNING, GUI::format(_u8L("Bulge: %1% mm across, which is not wider than the hole, so it will not hold."), mm(fit.bulge_width)));
+    } else if (fit.gap_side <= 0.)
+        m_imgui->text_colored(ImGuiWrapper::COL_WARNING, is_dowel ? _u8L("No gap at the sides: dowel and holes are made the same width.")
+                                                                 : _u8L("No gap at the sides: plug and hole are made the same width."));
+}
+
+void GLGizmoCut3D::render_groove_fit()
+{
+    // The cut makes the tongue smaller than the groove: narrower by the width tolerance, half on each flank,
+    // and shorter by the depth tolerance (see Cut::perform_with_groove).
+    const auto mm = [this](double v) { return format(float(v), 2); };
+    const float wrap_at = ImGui::GetCursorPosX() + m_label_width + m_editing_window_width;
+    ImGui::PushTextWrapPos(wrap_at);
+    ImGui::TextUnformatted(GUI::format(_u8L("Fit: the tongue is made %1% mm narrower than the groove, %2% mm on each side measured along the cut, and %3% mm shorter."),
+                                       mm(m_groove.width_tolerance), mm(0.5 * m_groove.width_tolerance), mm(m_groove.depth_tolerance)).c_str());
+    if (m_groove.width_tolerance <= 0.f)
+        m_imgui->text_colored(ImGuiWrapper::COL_WARNING, _u8L("No gap at the sides: tongue and groove are made the same width."));
+    ImGui::PopTextWrapPos();
 }
 
 void GLGizmoCut3D::render_build_size()
@@ -2951,6 +3075,7 @@ void GLGizmoCut3D::render_cut_plane_input_window(CutConnectors &connectors, floa
             render_groove_two_float_input(m_labels_map["Width"], m_groove.width, m_groove.width_init, m_groove.width_tolerance);
             render_groove_angle_input(m_labels_map["Flap Angle"], m_groove.flaps_angle, m_groove.flaps_angle_init, 30.f, 120.f);
             render_groove_angle_input(m_labels_map["Groove Angle"], m_groove.angle, m_groove.angle_init, 0.f, 15.f);
+            render_groove_fit();
 
             ImGui::Spacing();
             m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, m_labels_map["Multiple"] + ": ");

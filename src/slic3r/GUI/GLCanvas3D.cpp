@@ -11242,11 +11242,11 @@ void GLCanvas3D::_render_plate_switcher()
                 m_plate_ticks.clear();
                 plater->CallAfter([plates]() { wxGetApp().plater()->send_plates_one_by_one(plates); });
             }
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.f * sc);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 26.f);
             ImGui::TextUnformatted(_u8L("Each plate gets its own print window, its own checks and its own job.").c_str());
             ImGui::PopTextWrapPos();
         }
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(ImGui::GetItemRectSize().x, 260.f * sc));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 26.f);
         if (project.empty())
             ImGui::TextUnformatted(_u8L("Save the project to have its prints counted here.").c_str());
         else

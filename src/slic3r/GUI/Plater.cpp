@@ -16296,17 +16296,21 @@ void Plater::load_project(wxString const& filename2,
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__;
     auto filename = filename2;
     ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said = false; });
-    auto check = [&filename, this] (bool yes_or_no) {
+    auto check = [&filename, &originfile, this] (bool yes_or_no) {
         if (!yes_or_no && !wxGetApp().check_and_save_current_preset_changes(_L("Load project"),
                 _L("Some presets are modified.")))
             return false;
+        // The file is the person's choice when it comes from the picker here or is named with no origin given, as
+        // from the list of recent files. A file from Add or a drop ("<loadall>") has had its say already, and a
+        // restore or a silent load is not an import.
+        const bool by_person = filename.empty() || originfile == "-";
         if (filename.empty()) {
             // Ask user for a project file name.
             wxGetApp().load_project(this, filename);
-            // A project written by another slicer: say what is not taken from it before the current one is closed.
-            if (!filename.empty() && !confirm_import_limits(this, {into_path(filename)}, &p->m_prusa_limits_said))
-                filename.clear();
         }
+        // A project written by another slicer: say what is not taken from it before the current one is closed.
+        if (by_person && !filename.empty() && !confirm_import_limits(this, {into_path(filename)}, &p->m_prusa_limits_said))
+            filename.clear();
         return !filename.empty();
     };
 

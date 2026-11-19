@@ -91,6 +91,8 @@ ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<Impor
         const int   index = wxDisplay::GetFromWindow(GetParent() ? GetParent() : this);
         const wxRect area = wxDisplay(index == wxNOT_FOUND ? 0u : unsigned(index)).GetClientArea();
         wxRect       rect = GetRect();
+        // The size known here is without the title bar, and wrapped lines can still add to the height.
+        rect.height += FromDIP(60);
         rect.x = std::max(area.x, std::min(rect.x, area.GetRight() - rect.width + 1));
         rect.y = std::max(area.y, std::min(rect.y, area.GetBottom() - rect.height + 1));
         if (rect.GetPosition() != GetPosition())

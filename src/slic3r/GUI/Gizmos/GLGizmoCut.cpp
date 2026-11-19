@@ -2501,8 +2501,6 @@ void GLGizmoCut3D::render_connectors_input_window(CutConnectors &connectors, flo
         render_snap_specific_input(_u8L("Space"), _L("Space proportion related to radius"), m_snap_space_proportion, 0.3f, 10.f, 50.f);
     }
 
-    render_connector_fit();
-
     ImGui::Separator();
 
     render_tooltip_button(x, y);
@@ -2525,10 +2523,31 @@ void GLGizmoCut3D::render_connectors_input_window(CutConnectors &connectors, flo
     ImGui::PopStyleVar(1); // ImGuiStyleVar_FramePadding
 }
 
+void GLGizmoCut3D::render_fit_panel(const ImVec2& main_pos, const ImVec2& main_size)
+{
+    // Beside the tool's window, not in it: that window cannot be scrolled or moved, and anything added to it
+    // moves its buttons down, out of view on a short canvas with large text. To its left where there is room,
+    // else under it.
+    const float gap = 6.f * m_parent.get_gizmos_manager().get_layout_scale();
+    if (main_pos.x - gap - m_fit_panel_width >= 0.f)
+        ImGui::SetNextWindowPos(ImVec2(main_pos.x - gap, main_pos.y), ImGuiCond_Always, ImVec2(1.f, 0.f));
+    else
+        ImGui::SetNextWindowPos(ImVec2(main_pos.x, main_pos.y + main_size.y + gap), ImGuiCond_Always, ImVec2(0.f, 0.f));
+    m_imgui->begin(std::string("##cut_fit"), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
+                                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoFocusOnAppearing);
+    if (ImGui::IsWindowAppearing())
+        m_imgui->set_requires_extra_frame(); // a window that sizes itself to its content is right from its second frame
+    m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, _L("Fit"));
+    if (m_connectors_editing)
+        render_connector_fit();
+    else
+        render_groove_fit();
+    m_fit_panel_width = ImGui::GetWindowWidth();
+    m_imgui->end();
+}
+
 void GLGizmoCut3D::render_connector_fit()
 {
-    ImGui::Separator();
-    m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, _L("Fit"));
 
     const float wrap_at = ImGui::GetCursorPosX() + m_label_width + m_editing_window_width;
     ImGui::PushTextWrapPos(wrap_at);
@@ -2551,11 +2570,11 @@ void GLGizmoCut3D::render_connector_fit()
     const bool         is_snap  = connector.attribs.type == CutConnectorType::Snap;
 
     // A section through one hole with its piece in it, to scale: the part's solid, the hole cut into it from
-    // the cut face at the top, and the piece standing in the hole. This window cannot be scrolled or moved, so
-    // the drawing takes only the room that is left above what still has to come under it (the figures, a note or
-    // warning that may wrap, and the row with the Confirm button), and is left out where there is none.
+    // the cut face at the top, and the piece standing in the hole. The panel cannot be scrolled, so the drawing
+    // takes only the room that is left above the lines under it (the figures and a note or warning that may
+    // wrap), and is left out where there is none.
     const float f_scale  = m_parent.get_gizmos_manager().get_layout_scale();
-    const float below    = 6.f * ImGui::GetTextLineHeightWithSpacing() + 2.f * ImGui::GetFrameHeightWithSpacing();
+    const float below    = 6.f * ImGui::GetTextLineHeightWithSpacing();
     const float room     = ImGui::GetIO().DisplaySize.y - ImGui::GetCursorScreenPos().y - below;
     const float canvas_h = std::min(132.f * f_scale, room);
     if (canvas_h >= 56.f * f_scale) {
@@ -2644,7 +2663,7 @@ void GLGizmoCut3D::render_groove_fit()
     const auto mm = [this](double v) { return format(float(v), 2); };
     const float wrap_at = ImGui::GetCursorPosX() + m_label_width + m_editing_window_width;
     ImGui::PushTextWrapPos(wrap_at);
-    ImGui::TextUnformatted(GUI::format(_u8L("Fit: the tongue is made %1% mm narrower than the groove, %2% mm on each side measured along the cut, and %3% mm shorter."),
+    ImGui::TextUnformatted(GUI::format(_u8L("The tongue is made %1% mm narrower than the groove, %2% mm on each side measured along the cut, and %3% mm shorter."),
                                        mm(m_groove.width_tolerance), mm(0.5 * m_groove.width_tolerance), mm(m_groove.depth_tolerance)).c_str());
     if (m_groove.width_tolerance <= 0.f)
         m_imgui->text_colored(ImGuiWrapper::COL_WARNING, _u8L("No gap at the sides: tongue and groove are made the same width."));
@@ -3079,7 +3098,6 @@ void GLGizmoCut3D::render_cut_plane_input_window(CutConnectors &connectors, floa
             render_groove_two_float_input(m_labels_map["Width"], m_groove.width, m_groove.width_init, m_groove.width_tolerance);
             render_groove_angle_input(m_labels_map["Flap Angle"], m_groove.flaps_angle, m_groove.flaps_angle_init, 30.f, 120.f);
             render_groove_angle_input(m_labels_map["Groove Angle"], m_groove.angle, m_groove.angle_init, 0.f, 15.f);
-            render_groove_fit();
 
             ImGui::Spacing();
             m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, m_labels_map["Multiple"] + ": ");
@@ -3333,7 +3351,13 @@ void GLGizmoCut3D::on_render_input_window(float x, float y, float bottom_limit)
 
     render_input_window_warning();
 
+    const ImVec2 main_pos  = ImGui::GetWindowPos();
+    const ImVec2 main_size = ImGui::GetWindowSize();
+
     GizmoImguiEnd();
+
+    if (m_connectors_editing || CutMode(m_mode) == CutMode::cutTongueAndGroove)
+        render_fit_panel(main_pos, main_size);
 
     // Orca
     ImGuiWrapper::pop_toolbar_style();

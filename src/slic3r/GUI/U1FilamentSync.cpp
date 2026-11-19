@@ -19,6 +19,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/trim.hpp>
 #include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <boost/format.hpp>
 #include <boost/log/trivial.hpp>
 #include <nlohmann/json.hpp>
@@ -442,15 +443,19 @@ std::string canonical_material(const std::string& type, const std::string& sub_t
     return filament_profile_base_material(record);
 }
 
-// Whether every one of these presets has its file. Cloning a preset adds it to the collection and writes its file,
+// Whether every one of these presets has its file, whole. Cloning a preset adds it to the collection and writes its file,
 // and does not say when the file could not be written (a folder that cannot be written to, a full disk): the preset
 // would then be used by the project and be gone at the next start.
 bool presets_are_on_disk(PresetBundle& bundle, const std::vector<std::string>& names)
 {
     return std::all_of(names.begin(), names.end(), [&bundle](const std::string& name) {
-        const Preset*             preset = preset_named(bundle, name);
-        boost::system::error_code ec;
-        return preset != nullptr && !preset->file.empty() && boost::filesystem::exists(preset->file, ec);
+        const Preset* preset = preset_named(bundle, name);
+        if (preset == nullptr || preset->file.empty())
+            return false;
+        // There, and whole: it reads as a document that names this preset. A file cut short (a full disk) does not.
+        boost::nowide::ifstream in(preset->file);
+        const nlohmann::json    doc = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json(nlohmann::json::value_t::discarded);
+        return doc.is_object() && doc.contains("name") && doc["name"].is_string() && doc["name"].get<std::string>() == name;
     });
 }
 
@@ -718,12 +723,16 @@ wxString copy_differences(const PresetBundle& bundle, const Preset& source, cons
         return {};
     static const std::pair<const char*, const char*> keys[] = {{"nozzle_temperature", L("nozzle temperature")},
                                                                  {"nozzle_temperature_initial_layer", L("first layer's nozzle temperature")},
-                                                                 {"hot_plate_temp", L("bed temperature")},
+                                                                 {"", L("bed temperature")}, // of the plate in use, see below
                                                                  {"filament_flow_ratio", L("flow ratio")},
                                                                  {"filament_max_volumetric_speed", L("largest flow")},
                                                                  {"fan_max_speed", L("largest fan speed")}};
+    // The bed temperature that counts is the one of the plate the project is set to.
+    const auto*       plate   = bundle.project_config.option<ConfigOptionEnum<BedType>>("curr_bed_type");
+    const std::string bed_key = get_bed_temp_key(plate != nullptr ? plate->value : btPEI);
     wxString differs;
-    for (const auto& [key, label] : keys) {
+    for (const auto& [named, label] : keys) {
+        const std::string key = *named == '\0' ? bed_key : std::string(named);
         if (!source.config.has(key) || !generic->config.has(key))
             continue;
         // A preset can hold a value for each variant of a nozzle ("220,220"): the first is the one compared and shown.
@@ -2759,6 +2768,7 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
     if (choice.mapping && choice.add_unused && bundle.num_mixed_filaments() == 0) {
         // A slot about to be added whose brand has no preset yet gets one now (the slots mapped above got theirs
         // when the mapping was applied). Where that fails the slot is added with the preset picked for it.
+        wxString copies_not_made;
         for (size_t i = 0; i < slots.size(); ++i)
             if (slots[i].present && !needs_review && i < choice.copy_of.size() && !choice.copy_of[i].empty() && std::find(target.begin(), target.end(), int(i)) == target.end()) {
                 // The copy the user asked for, for a slot that is added and was not mapped.
@@ -2766,8 +2776,14 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
                 std::string              make_error;
                 if (const CatalogPresetResult result = copied_preset(bundle, choice.copy_of[i], made, make_error); !result.preset_name.empty())
                     applied[i] = result.preset_name;
-                else
+                else {
+                    // The user asked for this copy: they are told that it was not made, and why. The slot is added
+                    // with the preset picked for it, as when no copy was asked for.
                     BOOST_LOG_TRIVIAL(warning) << "Sync filaments: no copy made for slot " << i << ": " << make_error;
+                    copies_not_made += (copies_not_made.empty() ? wxString() : wxString("\n")) +
+                                       // TRN %1% is a toolhead's or slot's number, %2% a preset's name, %3% the reason
+                                       format_wxstr(_L("T%1%: the copy of %2% could not be made. %3%"), int(i), from_u8(preset_base_name(choice.copy_of[i])), from_u8(make_error));
+                }
             } else if (slots[i].present && brand_preset[i] && !needs_review && std::find(target.begin(), target.end(), int(i)) == target.end()) {
                 std::vector<std::string> made;
                 std::string              make_error;
@@ -2786,6 +2802,8 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
         // preset the filament was created with.
         if (added)
             wxGetApp().sidebar().update_all_preset_comboboxes();
+        if (!copies_not_made.empty())
+            MessageDialog(parent, copies_not_made + "\n\n" + _L("Those filaments were added with the preset the sync picked for them."), _L("Sync filaments"), wxOK | wxICON_WARNING).ShowModal();
     }
 
     // What the project holds now, for the record of a sync.

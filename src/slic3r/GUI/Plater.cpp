@@ -7259,29 +7259,7 @@ enum ExportingStatus{
 // Plater / private
 namespace {
 
-// Marks kept on files while they are being loaded, each owned by the hand-over that set it: it takes its own
-// marks away when it ends, however it ends, and leaves another's alone. Loads can nest (a modal window lets a
-// drop or a second instance's hand-over in while one is under way), so no mark is a flag for "the load".
-class PathMarks
-{
-public:
-    explicit PathMarks(std::multiset<std::string>& marks) : m_marks(marks) {}
-    PathMarks(const PathMarks&) = delete;
-    PathMarks& operator=(const PathMarks&) = delete;
-    ~PathMarks()
-    {
-        for (const std::string& path : m_mine) {
-            const auto it = m_marks.find(path);
-            if (it != m_marks.end())
-                m_marks.erase(it);
-        }
-    }
-    void add(const std::string& path) { m_marks.insert(path); m_mine.push_back(path); }
-
-private:
-    std::multiset<std::string>& m_marks;
-    std::vector<std::string>    m_mine;
-};
+using ImportLimits::PathMarks;
 
 // Says what the kinds of `paths` leave out (confirm_import_limits) and marks the PrusaSlicer 3MFs it spoke of,
 // for the loader to leave its own message about them out. False when the person gave the import up.

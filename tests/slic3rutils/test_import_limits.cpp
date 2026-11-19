@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <fstream>
+#include <memory>
+#include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -268,4 +271,48 @@ TEST_CASE("What is said of a 3MF agrees with how the loader classes it", "[Impor
         if (loaded == En3mfType::From_BBS)   CHECK(said == Kind::ThreeMfBambu);
         if (loaded == En3mfType::From_Orca)  CHECK(said == Kind::None);
     }
+}
+
+// The marks that keep a file from being spoken of twice belong to the hand-over that set them.
+TEST_CASE("A hand-over takes away its own marks and no other's, however it ends", "[ImportLimits][Marks]")
+{
+    std::multiset<std::string> marks;
+    {
+        ImportLimits::PathMarks outer(marks);
+        outer.add("a.3mf");
+        outer.add("b.3mf");
+        CHECK(marks.count("a.3mf") == 1);
+        {
+            // A second hand-over comes in while the first is still loading, with one file in common.
+            ImportLimits::PathMarks inner(marks);
+            inner.add("b.3mf");
+            inner.add("c.3mf");
+            CHECK(marks.count("b.3mf") == 2);
+            CHECK(marks.count("c.3mf") == 1);
+        }
+        // The second has ended: its marks are gone, the first's are all still there.
+        CHECK(marks.count("a.3mf") == 1);
+        CHECK(marks.count("b.3mf") == 1);
+        CHECK(marks.count("c.3mf") == 0);
+        // An inner hand-over that ends by an exception takes its marks with it too.
+        try {
+            ImportLimits::PathMarks thrown(marks);
+            thrown.add("d.3mf");
+            throw std::runtime_error("the load failed");
+        } catch (const std::runtime_error&) {
+        }
+        CHECK(marks.count("d.3mf") == 0);
+        CHECK(marks.size() == 2);
+    }
+    CHECK(marks.empty());
+
+    // The inner one outliving the outer one (ended out of order) still leaves nothing behind.
+    auto first  = std::make_unique<ImportLimits::PathMarks>(marks);
+    auto second = std::make_unique<ImportLimits::PathMarks>(marks);
+    first->add("x.3mf");
+    second->add("x.3mf");
+    first.reset();
+    CHECK(marks.count("x.3mf") == 1);
+    second.reset();
+    CHECK(marks.empty());
 }

@@ -10959,8 +10959,11 @@ static const std::vector<U1Jobs::PlateProgress>& plate_progress_now(const std::s
     const auto now = std::chrono::steady_clock::now();
     if (!read || project != of_project || now - read_at > std::chrono::seconds(3)) {
         // Every few seconds the folder is asked when it last changed; the records are read only if it did.
+        // The folder's time is kept in whole seconds, so a change in the last few seconds is read again: a second
+        // change within the same second as the first would otherwise be missed.
         const long long changed_now = project.empty() ? 0 : U1Jobs::journal_changed_ms();
-        if (!read || project != of_project || changed_now != changed)
+        const long long wall_now    = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        if (!read || project != of_project || changed_now != changed || wall_now - changed_now < 6000)
             progress = project.empty() ? std::vector<U1Jobs::PlateProgress>() : U1Jobs::plate_progress(U1Jobs::load_all(), project);
         changed    = changed_now;
         of_project = project;

@@ -11133,12 +11133,31 @@ void GLCanvas3D::_render_plate_switcher()
 
     if (m_plate_overview_open) {
         // The overview: one row per plate, beside the strip.
+        const ImVec4 accent = ImGuiWrapper::COL_ORCA;
+        const ImVec4 faint  = m_is_dark ? ImVec4(1.f, 1.f, 1.f, .08f) : ImVec4(0.f, 0.f, 0.f, .06f);
         ImGui::PushStyleColor(ImGuiCol_Text, text_color);
+        ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, faint);
+        ImGui::PushStyleColor(ImGuiCol_TableRowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
+        ImGui::PushStyleColor(ImGuiCol_TableRowBgAlt, ImVec4(0.f, 0.f, 0.f, 0.f));
+        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(accent.x, accent.y, accent.z, .25f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(accent.x, accent.y, accent.z, .15f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(accent.x, accent.y, accent.z, .35f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, faint);
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(accent.x, accent.y, accent.z, .25f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(accent.x, accent.y, accent.z, .35f));
+        ImGui::PushStyleColor(ImGuiCol_CheckMark, accent);
+        ImGui::PushStyleColor(ImGuiCol_Button, accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGuiWrapper::COL_ORCA_HOVER);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGuiWrapper::COL_ORCA_HOVER);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, rounding);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8.f, 3.f) * sc);
         imgui.set_next_window_pos(strip_pos.x + strip_w + spacing, strip_pos.y, ImGuiCond_Always, 0.f, 0.f);
         ImGui::SetNextWindowSizeConstraints(ImVec2(0.f, 0.f), ImVec2(std::max(200.f * sc, float(get_canvas_size().get_width()) - strip_pos.x - strip_w - 2.f * spacing), max_h));
         imgui.begin(std::string("##PlateOverview"), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
                                                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+        if (ImGui::IsWindowAppearing())
+            imgui.set_requires_extra_frame(); // a window that sizes itself is not drawn in its first frame
         const bool can_send = plater->can_send_plates_one_by_one();
         auto       ready    = [](PartPlate* plate) { return !plate->empty() && plate->is_slice_result_valid() && plate->is_slice_result_ready_for_print(); };
         for (auto it = m_plate_ticks.begin(); it != m_plate_ticks.end();)
@@ -11206,7 +11225,15 @@ void GLCanvas3D::_render_plate_switcher()
             const bool busy  = m_process != nullptr && m_process->running();
             // TRN %1% is a count of plates. The button opens the print window for each ticked plate in turn.
             const wxString label = ticks == 0 ? _L("Print ticked plates") : format_wxstr(_L_PLURAL("Print %1% plate", "Print %1% plates", ticks), ticks);
-            if (imgui.button(label, ImVec2(0.f, 0.f), ticks > 0 && !busy)) {
+            const bool enabled = ticks > 0 && !busy;
+            ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !enabled);
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, enabled ? 1.f : .4f);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
+            const bool pressed = ImGui::Button((into_u8(label) + "##send").c_str());
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+            ImGui::PopItemFlag();
+            if (pressed && enabled) {
                 const std::vector<int> plates(m_plate_ticks.begin(), m_plate_ticks.end());
                 m_plate_ticks.clear();
                 plater->CallAfter([plates]() { wxGetApp().plater()->send_plates_one_by_one(plates); });
@@ -11222,8 +11249,8 @@ void GLCanvas3D::_render_plate_switcher()
             ImGui::TextUnformatted(_u8L("Printed is what the printer reported. Accepted is your own result, set in the printer's job list.").c_str());
         ImGui::PopTextWrapPos();
         imgui.end();
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(14);
     }
 
     ImGui::PopStyleColor(5);

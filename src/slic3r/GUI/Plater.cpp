@@ -7315,7 +7315,11 @@ struct Plater::priv
     bool m_slice_all{false};
     // Plates still to be sent by send_plates_one_by_one, next first.
     std::vector<int> m_plates_to_send;
+    wxTimer          m_plates_timer;
+    bool             m_plates_timer_bound{false};
     void send_next_plate();
+    // Looks again after *ms*: the plate before must be off this computer before the next one's window opens.
+    void send_next_plate_later(int ms);
     bool m_is_slicing {false};
     // Missing-plugin set signatures (sorted full refs joined by '\n'), one per notification. They
     // gate plugin-load re-validation and avoid needlessly recreating the notification when the set
@@ -13474,10 +13478,7 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
                     show_error(static_cast<wxWindow *>(wxGetApp().mainframe), _L("The remaining plates were not sent."), false);
             });
         } else
-            wxGetApp().CallAfter([] {
-                if (!wxGetApp().is_closing() && wxGetApp().plater() != nullptr)
-                    wxGetApp().plater()->p->send_next_plate();
-            });
+            send_next_plate_later(2000); // the upload queue takes the file a moment after this
     }
     // This bool stops showing export finished notification even when process_completed_with_error is false
     bool has_error = false;
@@ -21757,11 +21758,29 @@ void Plater::send_plates_one_by_one(std::vector<int> plates)
     p->send_next_plate();
 }
 
+void Plater::priv::send_next_plate_later(int ms)
+{
+    if (!m_plates_timer_bound) {
+        m_plates_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent &) {
+            if (!wxGetApp().is_closing())
+                send_next_plate();
+        });
+        m_plates_timer_bound = true;
+    }
+    m_plates_timer.StartOnce(ms);
+}
+
 void Plater::priv::send_next_plate()
 {
     while (!m_plates_to_send.empty()) {
         if (background_process.running() || background_process.is_export_scheduled() || background_process.is_upload_scheduled())
             return; // its turn comes when the work in hand is done
+        // The checked send refuses a printer that a job is still being sent to, so the next plate waits for that.
+        const std::string host = wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("print_host");
+        if (!host.empty() && U1Jobs::sending_now(host)) {
+            send_next_plate_later(1000);
+            return;
+        }
         const int index = m_plates_to_send.front();
         m_plates_to_send.erase(m_plates_to_send.begin());
         PartPlate *plate = index >= 0 && index < partplate_list.get_plate_count() ? partplate_list.get_plate(index) : nullptr;

@@ -2806,6 +2806,22 @@ bool sync_from_slots(wxWindow* parent, std::vector<Slot> slots, const wxString& 
             MessageDialog(parent, copies_not_made + "\n\n" + _L("Those filaments were added with the preset the sync picked for them."), _L("Sync filaments"), wxOK | wxICON_WARNING).ShowModal();
     }
 
+    // A copy the user asked for, for a toolhead that no filament of the project prints from and that was not added:
+    // none was made, and the user is told so, since the box they ticked did nothing.
+    if (!choice.choose_presets) {
+        wxString unused;
+        for (size_t i = 0; i < slots.size() && i < choice.copy_of.size(); ++i)
+            if (!choice.copy_of[i].empty() && slots[i].present && std::find(target.begin(), target.end(), int(i)) == target.end() &&
+                std::none_of(bundle.filament_presets.begin(), bundle.filament_presets.end(), [&](const std::string& name) {
+                    const Preset* preset = preset_named(bundle, name);
+                    return preset != nullptr && preset->is_user() && boost::iequals(preset_base_name(name), preset_base_name(choice.copy_of[i]));
+                }))
+                // TRN %1% is a toolhead's or slot's number, %2% a preset's name
+                unused += (unused.empty() ? wxString() : wxString("\n")) + format_wxstr(_L("T%1%: no copy of %2% was made, because no filament of the project is set to print from it."), int(i), from_u8(preset_base_name(choice.copy_of[i])));
+        if (!unused.empty())
+            MessageDialog(parent, unused, _L("Sync filaments"), wxOK | wxICON_INFORMATION).ShowModal();
+    }
+
     // What the project holds now, for the record of a sync.
     {
         std::string now;

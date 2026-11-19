@@ -10210,7 +10210,11 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
     new_scale /= get_scale();
     // Only a canvas with toolbars to fit sets the shared size: a collapse button alone (the Design
     // tab's canvas) always fits at the largest.
-    if (items_cnt > collapse_toolbar.get_visible_items_cnt() && fabs(new_scale - scale) > 0.05) // scale is changed by 5% and more
+    // The size follows the canvas when it is off by 5% and more. Too large by less than that still leaves the
+    // last buttons past the canvas edge (the assembly view's, at the right end), so a toolbar that does not fit
+    // is made smaller from 1% on; the size is kept in whole per cent, which keeps this from running on.
+    const bool does_not_fit = scale - new_scale > 0.01f;
+    if (items_cnt > collapse_toolbar.get_visible_items_cnt() && (does_not_fit || fabs(new_scale - scale) > 0.05))
         wxGetApp().set_auto_toolbar_icon_scale(new_scale);
 }
 

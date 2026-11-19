@@ -11162,14 +11162,16 @@ void GLCanvas3D::_render_plate_switcher()
         auto       ready    = [](PartPlate* plate) { return !plate->empty() && plate->is_slice_result_valid() && plate->is_slice_result_ready_for_print(); };
         for (auto it = m_plate_ticks.begin(); it != m_plate_ticks.end();)
             it = *it >= plate_count || !ready(plate_list.get_plate(*it)) ? m_plate_ticks.erase(it) : std::next(it);
-        if (ImGui::BeginTable("##plates", can_send ? 7 : 6, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        if (ImGui::BeginTable("##plates", can_send ? 8 : 7, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
             if (can_send)
                 // TRN Column heading: a tick box per plate, for the plates to be printed.
                 ImGui::TableSetupColumn(_u8L("Print").c_str());
             ImGui::TableSetupColumn(_u8L("Plate").c_str());
             ImGui::TableSetupColumn(_u8L("Prepared").c_str());
-            // TRN Column headings of a table of plates: prints in progress, prints the printer finished,
-            // prints the person accepted, and prints the person judged partial or failed.
+            // TRN Column headings of a table of plates: jobs sent to a printer that have not begun to print,
+            // prints in progress, prints the printer finished, prints the person accepted, and prints the
+            // person judged partial or failed.
+            ImGui::TableSetupColumn(_u8L("Sent").c_str());
             ImGui::TableSetupColumn(_u8L("Printing").c_str());
             ImGui::TableSetupColumn(_u8L("Printed").c_str());
             ImGui::TableSetupColumn(_u8L("Accepted").c_str());
@@ -11208,6 +11210,8 @@ void GLCanvas3D::_render_plate_switcher()
                     });
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(prepared(plate).c_str());
+                ImGui::TableNextColumn();
+                number(done.waiting);
                 ImGui::TableNextColumn();
                 number(done.printing);
                 ImGui::TableNextColumn();

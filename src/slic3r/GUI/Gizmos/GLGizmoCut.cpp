@@ -2551,11 +2551,15 @@ void GLGizmoCut3D::render_connector_fit()
     const bool         is_snap  = connector.attribs.type == CutConnectorType::Snap;
 
     // A section through one hole with its piece in it, to scale: the part's solid, the hole cut into it from
-    // the cut face at the top, and the piece standing in the hole.
-    {
-        const float  f_scale  = m_parent.get_gizmos_manager().get_layout_scale();
+    // the cut face at the top, and the piece standing in the hole. This window cannot be scrolled or moved, so
+    // the drawing takes only the room that is left above what still has to come under it (the figures, a note or
+    // warning that may wrap, and the row with the Confirm button), and is left out where there is none.
+    const float f_scale  = m_parent.get_gizmos_manager().get_layout_scale();
+    const float below    = 6.f * ImGui::GetTextLineHeightWithSpacing() + 2.f * ImGui::GetFrameHeightWithSpacing();
+    const float room     = ImGui::GetIO().DisplaySize.y - ImGui::GetCursorScreenPos().y - below;
+    const float canvas_h = std::min(132.f * f_scale, room);
+    if (canvas_h >= 56.f * f_scale) {
         const float  canvas_w = m_label_width + m_editing_window_width;
-        const float  canvas_h = 132.f * f_scale;
         const ImVec2 origin   = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(canvas_w, canvas_h));
         ImDrawList*  draw     = ImGui::GetWindowDrawList();

@@ -5,6 +5,8 @@
 
 #include <boost/log/trivial.hpp>
 
+#include <wx/display.h>
+#include <wx/gdicmn.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/string.h>
@@ -84,6 +86,16 @@ ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<Impor
 
     SetSizerAndFit(sizer);
     CenterOnParent();
+    // The main window can be larger than the screen it is on; the dialog is then moved back onto the screen.
+    {
+        const int   index = wxDisplay::GetFromWindow(GetParent() ? GetParent() : this);
+        const wxRect area = wxDisplay(index == wxNOT_FOUND ? 0u : unsigned(index)).GetClientArea();
+        wxRect       rect = GetRect();
+        rect.x = std::max(area.x, std::min(rect.x, area.GetRight() - rect.width + 1));
+        rect.y = std::max(area.y, std::min(rect.y, area.GetBottom() - rect.height + 1));
+        if (rect.GetPosition() != GetPosition())
+            Move(rect.GetPosition());
+    }
     wxGetApp().UpdateDlgDarkUI(this);
 }
 

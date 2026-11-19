@@ -2529,27 +2529,35 @@ void GLGizmoCut3D::render_fit_panel(const ImVec2& main_pos, const ImVec2& main_s
     // moves its buttons down, out of view on a short canvas with large text. To its left where there is room,
     // else under it. Its width is known from its last frame; in its first it is taken to fit at the left.
     // It takes the mouse like any tool window, so a click on it places no connector on the part behind it.
-    const float gap = 6.f * m_parent.get_gizmos_manager().get_layout_scale();
-    if (main_pos.x - gap - m_fit_panel_width >= 0.f)
+    const float f_scale = m_parent.get_gizmos_manager().get_layout_scale();
+    const float gap     = 6.f * f_scale;
+    const bool  beside  = main_pos.x - gap - m_fit_panel_width >= 0.f;
+    if (beside)
         ImGui::SetNextWindowPos(ImVec2(main_pos.x - gap, main_pos.y), ImGuiCond_Always, ImVec2(1.f, 0.f));
     else
         ImGui::SetNextWindowPos(ImVec2(main_pos.x, main_pos.y + main_size.y + gap), ImGuiCond_Always, ImVec2(0.f, 0.f));
+    // The section is drawn only beside the tool's window, and there only as high as the canvas leaves room above
+    // the lines that come under it. Under the tool's window the panel is kept to its figures: the foot of the
+    // canvas is where the app's notification cards stand, and a short panel stays clear of them.
+    const float line_h         = ImGui::GetTextLineHeightWithSpacing();
+    const float room           = ImGui::GetIO().DisplaySize.y - main_pos.y - 7.f * line_h; // a heading and six lines
+    const float section_height = beside && m_connectors_editing && room >= 56.f * f_scale ? std::min(132.f * f_scale, room) : 0.f;
     m_imgui->begin(std::string("##cut_fit"), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
                                              ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoFocusOnAppearing);
     if (ImGui::IsWindowAppearing())
         m_imgui->set_requires_extra_frame(); // a window that sizes itself to its content is right from its second frame
-    m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, _L("Fit"));
+    // Said in the heading, so that a missing drawing is not taken for a fault and costs no line of its own.
+    m_imgui->text_colored(ImGuiWrapper::COL_ORANGE_LIGHT, !m_connectors_editing || section_height > 0.f ? _L("Fit") : _L("Fit (no room here for the drawing)"));
     if (m_connectors_editing)
-        render_connector_fit();
+        render_connector_fit(section_height);
     else
         render_groove_fit();
     m_fit_panel_width = ImGui::GetWindowWidth();
     m_imgui->end();
 }
 
-void GLGizmoCut3D::render_connector_fit()
+void GLGizmoCut3D::render_connector_fit(float section_height)
 {
-
     const float wrap_at = ImGui::GetCursorPosX() + m_label_width + m_editing_window_width;
     ImGui::PushTextWrapPos(wrap_at);
     ScopeGuard wrap_guard([]() { ImGui::PopTextWrapPos(); });
@@ -2571,14 +2579,10 @@ void GLGizmoCut3D::render_connector_fit()
     const bool         is_snap  = connector.attribs.type == CutConnectorType::Snap;
 
     // A section through one hole with its piece in it, to scale: the part's solid, the hole cut into it from
-    // the cut face at the top, and the piece standing in the hole. The panel cannot be scrolled, so the drawing
-    // takes only the room that is left above the lines under it (the figures and a note or warning that may
-    // wrap), and is left out where there is none.
+    // the cut face at the top, and the piece standing in the hole.
     const float f_scale  = m_parent.get_gizmos_manager().get_layout_scale();
-    const float below    = 6.f * ImGui::GetTextLineHeightWithSpacing();
-    const float room     = ImGui::GetIO().DisplaySize.y - ImGui::GetCursorScreenPos().y - below;
-    const float canvas_h = std::min(132.f * f_scale, room);
-    if (canvas_h >= 56.f * f_scale) {
+    const float canvas_h = section_height;
+    if (canvas_h > 0.f) {
         const float  canvas_w = m_label_width + m_editing_window_width;
         const ImVec2 origin   = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(canvas_w, canvas_h));
@@ -2624,11 +2628,19 @@ void GLGizmoCut3D::render_connector_fit()
                                 ImVec2(mid + piece_end, top + piece_h), ImVec2(mid - piece_end, top + piece_h), col_piece);
     }
 
-    else
-        // The figures below stand without it; said so that a missing drawing is not taken for a fault.
-        ImGui::TextUnformatted(_u8L("There is no room here to draw the section.").c_str());
 
     const auto mm = [this](double v) { return format(float(v), 2); };
+
+    // The figures also go to the log, once for each set shown, in a fixed form that is not translated.
+    {
+        const std::string figures = Slic3r::format("cut fit: %1% %2% piece %3% x %4% hole %5% x %6% gap %7% / %8% bulge %9% tip %10% holes %11%",
+            is_dowel ? "dowel" : is_snap ? "snap" : "plug", fit.tapered ? "tapered" : "straight", mm(fit.piece_width), mm(fit.piece_length),
+            mm(fit.hole_width), mm(fit.hole_depth), mm(fit.gap_side), mm(fit.gap_end), mm(fit.bulge_width), mm(fit.tip_width), fit.holes);
+        if (figures != m_fit_logged) {
+            m_fit_logged = figures;
+            BOOST_LOG_TRIVIAL(info) << figures;
+        }
+    }
 
     std::string piece, hole, gap;
     if (is_dowel) {

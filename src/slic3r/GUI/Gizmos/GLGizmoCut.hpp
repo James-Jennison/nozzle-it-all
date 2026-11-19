@@ -310,11 +310,12 @@ protected:
     void render_connectors_input_window(CutConnectors &connectors, float x, float y, float bottom_limit);
     // The Fit panel, set beside the tool's window: what the connector or groove settings come to.
     void render_fit_panel(const ImVec2& main_pos, const ImVec2& main_size);
-    // A section through piece and hole, and the gaps between them in figures.
-    void render_connector_fit();
+    // The gaps between piece and hole in figures and, with `section_height` above zero, a section through them.
+    void render_connector_fit(float section_height);
     // The same in words for a tongue and groove.
     void render_groove_fit();
     float m_fit_panel_width{ 0.f }; // as last drawn, to tell whether it fits to the left of the tool's window
+    std::string m_fit_logged;       // the figures as last written to the log, so that each set is written once
     void render_build_size();
     void reset_cut_plane();
     void set_connectors_editing(bool connectors_editing);

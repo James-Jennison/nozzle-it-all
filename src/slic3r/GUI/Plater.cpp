@@ -7257,6 +7257,46 @@ enum ExportingStatus{
 };
 
 // Plater / private
+namespace {
+
+// Marks kept on files while they are being loaded, each owned by the hand-over that set it: it takes its own
+// marks away when it ends, however it ends, and leaves another's alone. Loads can nest (a modal window lets a
+// drop or a second instance's hand-over in while one is under way), so no mark is a flag for "the load".
+class PathMarks
+{
+public:
+    explicit PathMarks(std::multiset<std::string>& marks) : m_marks(marks) {}
+    PathMarks(const PathMarks&) = delete;
+    PathMarks& operator=(const PathMarks&) = delete;
+    ~PathMarks()
+    {
+        for (const std::string& path : m_mine) {
+            const auto it = m_marks.find(path);
+            if (it != m_marks.end())
+                m_marks.erase(it);
+        }
+    }
+    void add(const std::string& path) { m_marks.insert(path); m_mine.push_back(path); }
+
+private:
+    std::multiset<std::string>& m_marks;
+    std::vector<std::string>    m_mine;
+};
+
+// Says what the kinds of `paths` leave out (confirm_import_limits) and marks the PrusaSlicer 3MFs it spoke of,
+// for the loader to leave its own message about them out. False when the person gave the import up.
+bool ask_import_limits(wxWindow* parent, const std::vector<fs::path>& paths, PathMarks& said_prusa)
+{
+    std::set<std::string> said;
+    if (!confirm_import_limits(parent, paths, &said))
+        return false;
+    for (const std::string& path : said)
+        said_prusa.add(path);
+    return true;
+}
+
+} // namespace
+
 struct Plater::priv
 {
     // PIMPL back pointer ("Q-Pointer")
@@ -7551,10 +7591,11 @@ struct Plater::priv
     using LoadProgressCallback = std::function<bool(int, const wxString&)>;
     // The PrusaSlicer 3MFs for which the before-import window has just said that they bring their shapes
     // only. For these files, while they are loaded, the loader's own message saying the same is left out.
-    std::set<std::string> m_prusa_limits_said;
-    // True while a caller that has asked about a whole group of files itself (those picked out of a ZIP
-    // archive) hands them on to load_files(const wxArrayString&), which would otherwise ask again.
-    bool m_import_limits_said_by_caller{ false };
+    std::multiset<std::string> m_prusa_limits_said;
+    // The files a caller has asked about itself, as a group (those picked out of a ZIP archive), while it hands
+    // them on to load_files(const wxArrayString&): that asks about every file but these.
+    std::multiset<std::string> m_import_limits_asked;
+    // Both are filled and emptied through PathMarks, file by file, by the hand-over that owns the mark.
 
     std::vector<size_t> load_files(const std::vector<fs::path>& input_files,
                                    LoadStrategy strategy,
@@ -16298,15 +16339,15 @@ void Plater::load_project(wxString const& filename2,
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << "filename is: " << filename2 << "and originfile is: " << originfile;
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__;
     auto filename = filename2;
-    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said.clear(); });
-    auto check = [&filename, &originfile, this] (bool yes_or_no) {
+    PathMarks said_prusa(p->m_prusa_limits_said);
+    auto check = [&filename, &originfile, &said_prusa, this] (bool yes_or_no) {
         // The file is the person's choice when it comes from the picker here or is named with no origin given, as
         // from the list of recent files. A file from Add or a drop ("<loadall>") has had its say already, and a
         // restore or a silent load is not an import.
         // A project written by another slicer: what is not taken from it is said before the current one is
         // closed, and for a file already named before the question about changed presets, so that giving the
         // import up leaves those as they are. With the picker the file is only known after that question.
-        const auto said = [this](const wxString& name) { return confirm_import_limits(this, {into_path(name)}, &p->m_prusa_limits_said); };
+        const auto said = [this, &said_prusa](const wxString& name) { return ask_import_limits(this, {into_path(name)}, said_prusa); };
         if (!filename.empty() && originfile == "-" && !said(filename)) {
             filename.clear();
             return false;
@@ -16803,6 +16844,7 @@ bool Plater::up_to_date(bool saved, bool backup)
 bool Plater::add_model(bool imperial_units, std::string fname)
 {
     wxArrayString input_files;
+    PathMarks     said_prusa(p->m_prusa_limits_said);
 
     std::vector<fs::path> paths;
     if (fname.empty()) {
@@ -16815,13 +16857,12 @@ bool Plater::add_model(bool imperial_units, std::string fname)
 
         // Files the person picked (File > Import): say what their kinds leave out before anything is loaded.
         // A file named by the caller is one of the app's own, for a calibration, and is not asked about.
-        if (!confirm_import_limits(this, paths, &p->m_prusa_limits_said))
+        if (!ask_import_limits(this, paths, said_prusa))
             return false;
     }
     else {
         paths.emplace_back(fname);
     }
-    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said.clear(); });
 
     std::string snapshot_label;
     assert(! paths.empty());
@@ -18722,19 +18763,21 @@ bool Plater::preview_zip_archive(const boost::filesystem::path& archive_path)
 
     // The files picked out of the archive: what their kinds leave out is said once, for all of them, before
     // any is loaded. Given up, the unpacked copies are removed as they are after a load.
+    PathMarks said_prusa(p->m_prusa_limits_said), asked(p->m_import_limits_asked);
     {
         std::vector<fs::path> picked = project_paths;
         picked.insert(picked.end(), non_project_paths.begin(), non_project_paths.end());
-        if (!confirm_import_limits(this, picked, &p->m_prusa_limits_said)) {
+        if (!ask_import_limits(this, picked, said_prusa)) {
             for (const fs::path& path : picked) {
                 boost::system::error_code ec;
                 fs::remove(path, ec);
             }
             return false;
         }
+        // Asked about: marked so, file by file, for load_files(const wxArrayString&) below not to ask again.
+        for (const fs::path& path : picked)
+            asked.add(path.string());
     }
-    p->m_import_limits_said_by_caller = true;
-    ScopeGuard limits_said_guard([this]() { p->m_import_limits_said_by_caller = false; p->m_prusa_limits_said.clear(); });
 
     // 1 project file and some models - behave like drag n drop of 3mf and then load models
     if (project_paths.size() == 1)
@@ -18982,12 +19025,17 @@ bool Plater::load_files(const wxArrayString& filenames)
         return false;
     }
 
-    // Dropped model files: say what their kinds leave out before anything is loaded. Not when the caller has
-    // asked about them already, together with others.
-    if (!p->m_import_limits_said_by_caller) {
-        if (!confirm_import_limits(this, normal_paths, &p->m_prusa_limits_said)) return false;
+    // Dropped model files: say what their kinds leave out before anything is loaded. Not for a file the caller
+    // has asked about already, together with others (those picked out of a ZIP archive); every other file is
+    // asked about, also one that comes in while such a group is being loaded.
+    PathMarks said_prusa(p->m_prusa_limits_said);
+    {
+        std::vector<fs::path> to_ask;
+        for (const fs::path& path : normal_paths)
+            if (p->m_import_limits_asked.count(path.string()) == 0)
+                to_ask.push_back(path);
+        if (!ask_import_limits(this, to_ask, said_prusa)) return false;
     }
-    ScopeGuard limits_said_guard([this]() { if (!p->m_import_limits_said_by_caller) p->m_prusa_limits_said.clear(); });
 
     //// searches for project files
     //for (std::vector<fs::path>::const_reverse_iterator it = normal_paths.rbegin(); it != normal_paths.rend(); ++it) {
@@ -19201,8 +19249,8 @@ void Plater::add_file()
     for (const auto &file : input_files) paths.emplace_back(into_path(file));
 
     // Say what these kinds of file leave out before anything is loaded; the person may give the import up.
-    if (!confirm_import_limits(this, paths, &p->m_prusa_limits_said)) return;
-    ScopeGuard limits_said_guard([this]() { p->m_prusa_limits_said.clear(); });
+    PathMarks said_prusa(p->m_prusa_limits_said);
+    if (!ask_import_limits(this, paths, said_prusa)) return;
 
     std::string snapshot_label;
     assert(!paths.empty());

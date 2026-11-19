@@ -338,3 +338,58 @@ TEST_CASE("A dowel is said as the tool makes it: a prism, doubled, with a hole i
     CHECK_THAT(fit.tip_width, WithinAbs(fit.piece_width, 1e-9));
     CHECK_THAT(fit.hole_width, WithinAbs(3.2, 1e-6));
 }
+
+TEST_CASE("The fit figures of a dowel hold for every shape the tool makes", "[CutConnectors][Fit]")
+{
+    const int   sides            = GENERATE(3, 4, 6, 360);
+    const float depth            = 3.f;
+    const float depth_tolerance  = 0.2f;
+    const float radius_tolerance = GENERATE(0.f, 0.15f);
+
+    const indexed_triangle_set shape = its_make_cylinder(1., 1., 2. * PI / sides);
+    const CutResult result = cut_cube_with_connector(Transform3d::Identity(), CutConnectorType::Dowel, depth, depth_tolerance, radius_tolerance, shape);
+
+    CutConnector connector;
+    connector.attribs          = CutConnectorAttributes(CutConnectorType::Dowel, CutConnectorStyle::Prism, CutConnectorShape::Circle);
+    connector.radius           = 2.f;
+    connector.height           = depth; // as edited: the tool doubles it at the cut
+    connector.radius_tolerance = radius_tolerance;
+    connector.height_tolerance = depth_tolerance;
+    const ConnectorFit fit = connector_fit(connector);
+
+    CHECK_THAT(fit.piece_length, WithinAbs(result.dowel_length, EPS));
+    CHECK_THAT(fit.hole_depth, WithinAbs(result.upper.hole_depth, EPS));
+    CHECK_THAT(fit.hole_depth, WithinAbs(result.lower.hole_depth, EPS));
+    CHECK_THAT(2. * fit.gap_end, WithinAbs(result.upper.hole_depth + result.lower.hole_depth - result.dowel_length, EPS));
+    REQUIRE(result.dowel_width > 0.);
+    CHECK_THAT(result.upper.hole_width / result.dowel_width, WithinAbs(fit.hole_width / fit.piece_width, 1e-4));
+    CHECK_THAT(result.lower.hole_width / result.dowel_width, WithinAbs(fit.hole_width / fit.piece_width, 1e-4));
+    CHECK_THAT(fit.piece_width, WithinAbs(2. * 2. * half_width_at(shape, 0.), 1e-4));
+}
+
+// A snap taken through the cut itself: the piece left on the one part and the hole made in the other.
+TEST_CASE("A cut with a snap makes the piece and the hole the fit figures give", "[CutConnectors][Fit]")
+{
+    const float bulge            = GENERATE(0.15f, 0.4f);
+    const float depth            = 4.f;
+    const float depth_tolerance  = 0.1f;
+    const float radius_tolerance = GENERATE(0.f, 0.1f);
+
+    const indexed_triangle_set snap = its_make_snap(1., 1., 0.3f, bulge);
+    const CutResult result = cut_cube_with_connector(Transform3d::Identity(), CutConnectorType::Snap, depth, depth_tolerance, radius_tolerance, snap);
+
+    CutConnector connector;
+    connector.attribs          = CutConnectorAttributes(CutConnectorType::Snap, CutConnectorStyle::Prism, CutConnectorShape::Circle);
+    connector.radius           = 2.f;
+    connector.height           = depth;
+    connector.radius_tolerance = radius_tolerance;
+    connector.height_tolerance = depth_tolerance;
+    const ConnectorFit fit = connector_fit(connector, bulge);
+
+    // The piece is the snap as made, widest at its bulge; its hole is a plain round one.
+    CHECK_THAT(fit.piece_length, WithinAbs(result.lower.peg_height, EPS));
+    CHECK_THAT(fit.bulge_width, WithinAbs(result.lower.peg_width, 1e-3));
+    CHECK_THAT(fit.hole_width, WithinAbs(result.upper.hole_width, 2e-3));
+    CHECK_THAT(fit.hole_depth, WithinAbs(result.upper.hole_depth, EPS));
+    CHECK_THAT(fit.gap_end, WithinAbs(result.upper.hole_depth - result.lower.peg_height, EPS));
+}

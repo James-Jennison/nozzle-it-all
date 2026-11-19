@@ -92,9 +92,11 @@ TEST_CASE("A 3MF is told by who wrote it", "[ImportLimits]")
         const fs::path f = write_3mf(tmp.dir / "o.3mf", {{MODEL, model_xml(" <metadata name=\"Application\">OrcaSlicer-2.1.0</metadata>\n")}});
         CHECK(ImportLimits::kind_of(f) == Kind::ThreeMfBambu);
     }
-    SECTION("A writer named past the part of the file that is read: nothing is said") {
-        const fs::path f = write_3mf(tmp.dir / "far.3mf", {{MODEL, model_xml(" <!-- " + std::string(300 * 1024, 'x') + " -->\n <metadata name=\"Application\">PrusaSlicer-2.8.0</metadata>\n")}});
-        CHECK(ImportLimits::kind_of(f) == Kind::None);
+    SECTION("A writer named far into the model part is still found: the part is read to its end") {
+        const fs::path f = write_3mf(tmp.dir / "far.3mf", {{MODEL, model_xml(" <!-- " + std::string(3 * 1024 * 1024, 'x') + " -->\n <metadata name=\"Application\">PrusaSlicer-2.8.0</metadata>\n")}});
+        CHECK(ImportLimits::kind_of(f) == Kind::ThreeMfPrusa);
+        const fs::path g = write_3mf(tmp.dir / "far-b.3mf", {{MODEL, model_xml(" <!-- " + std::string(3 * 1024 * 1024 + 517, 'y') + " -->\n <metadata name=\"Application\">BambuStudio-02.04.00.70</metadata>\n")}});
+        CHECK(ImportLimits::kind_of(g) == Kind::ThreeMfBambu);
     }
     SECTION("No writer named and no settings") {
         const fs::path f = write_3mf(tmp.dir / "c.3mf", {{MODEL, model_xml(" <metadata name=\"Title\">Bracket</metadata>\n")}});
@@ -158,8 +160,9 @@ TEST_CASE("Switching kinds off adds their names once", "[ImportLimits]")
 
 namespace {
 
-// A 20 mm cube as a plain core 3MF model part, with the given lines after the opening <model> tag.
-std::string cube_model_xml(const std::string& after_model_tag)
+// A 20 mm cube as a plain core 3MF model part, with the given lines after the opening <model> tag and, out of
+// the order the format asks for but read by the loader all the same, after the resources.
+std::string cube_model_xml(const std::string& after_model_tag, const std::string& after_resources = {})
 {
     static const int v[8][3] = {{0,0,0},{20,0,0},{20,20,0},{0,20,0},{0,0,20},{20,0,20},{20,20,20},{0,20,20}};
     static const int t[12][3] = {{0,2,1},{0,3,2},{4,5,6},{4,6,7},{0,1,5},{0,5,4},{1,2,6},{1,6,5},{2,3,7},{2,7,6},{3,0,4},{3,4,7}};
@@ -171,17 +174,17 @@ std::string cube_model_xml(const std::string& after_model_tag)
     xml += "    </vertices>\n    <triangles>\n";
     for (const auto& p : t)
         xml += "     <triangle v1=\"" + std::to_string(p[0]) + "\" v2=\"" + std::to_string(p[1]) + "\" v3=\"" + std::to_string(p[2]) + "\"/>\n";
-    xml += "    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build>\n  <item objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 100 100 0\"/>\n </build>\n</model>\n";
+    xml += "    </triangles>\n   </mesh>\n  </object>\n </resources>\n" + after_resources + " <build>\n  <item objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 100 100 0\"/>\n </build>\n</model>\n";
     return xml;
 }
 
 // `with_part_relationships` adds the entry by which the loader tells a file in parts; PrusaSlicer writes none.
-fs::path write_cube_3mf(const fs::path& path, const std::string& after_model_tag, bool with_part_relationships = false)
+fs::path write_cube_3mf(const fs::path& path, const std::string& after_model_tag, bool with_part_relationships = false, const std::string& after_resources = {})
 {
     std::vector<std::pair<std::string, std::string>> entries = {
         {"[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n <Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>\n</Types>\n"},
         {"_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n <Relationship Target=\"/3D/3dmodel.model\" Id=\"rel-1\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>\n</Relationships>\n"},
-        {MODEL, cube_model_xml(after_model_tag)}};
+        {MODEL, cube_model_xml(after_model_tag, after_resources)}};
     if (with_part_relationships)
         entries.emplace_back(SUB_RELS, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n</Relationships>\n");
     return write_3mf(path, entries);
@@ -213,8 +216,8 @@ std::string meta(const std::string& name, const std::string& value) { return " <
 TEST_CASE("What is said of a 3MF agrees with how the loader classes it", "[ImportLimits][Loader]")
 {
     TempDir tmp;
-    struct Case { const char* name; std::string after_model_tag; bool with_part_relationships = false; };
-    const std::string far_in(300 * 1024, 'x'); // pushes the metadata past the part of the file the quick look reads
+    struct Case { const char* name; std::string after_model_tag; bool with_part_relationships = false; std::string after_resources = {}; };
+    const std::string far_in(2 * 1024 * 1024 + 333, 'x'); // pushes what follows it beyond the first pieces the model part is read in
     const std::vector<Case> cases = {
         {"prusa",               meta("Application", "PrusaSlicer-2.8.1")},
         {"prusa-alpha",         meta("Application", "PrusaSlicer-2.9.0-alpha1+linux")},
@@ -234,9 +237,20 @@ TEST_CASE("What is said of a 3MF agrees with how the loader classes it", "[Impor
         {"bambu-not-at-start",  meta("Application", "Made with BambuStudio-02.04.00.70")},
         {"bambu-far-in",        " <!-- " + far_in + " -->\n" + meta("Application", "BambuStudio-02.04.00.70")},
         {"prusa-far-in",        " <!-- " + far_in + " -->\n" + meta("Application", "PrusaSlicer-2.8.1")},
+        // The writer named at the head, and the mark that makes the file OrcaSlicer's own far behind it.
+        {"orca-mark-far-in",    meta("Application", "BambuStudio-2.5.0") + " <!-- " + far_in + " -->\n" + meta("OrcaSlicer", "2.5.0")},
+        {"orca-mark-far-in-parts", meta("Application", "BambuStudio-2.5.0") + " <!-- " + far_in + " -->\n" + meta("OrcaSlicer", "2.5.0"), true},
+        // Entries out of place, written with the other kind of quote, or more than once.
+        {"bambu-after-resources", meta("Title", "Bracket"), false, meta("Application", "BambuStudio-02.04.00.70")},
+        {"orca-mark-after-resources", meta("Application", "BambuStudio-2.5.0"), false, meta("OrcaSlicer", "2.5.0")},
+        {"bambu-single-quotes", " <metadata name='Application'>BambuStudio-02.04.00.70</metadata>\n"},
+        {"bambu-second-entry",  meta("Application", "Fusion 360") + meta("Application", "BambuStudio-02.04.00.70")},
+        {"prusa-lower-case",    meta("Application", "prusaslicer-2.8.1")},
+        {"prusa-after-another", meta("Application", "Fusion 360") + meta("Description", "sliced before with PrusaSlicer")},
+        {"published",           meta("orca_published_config", "layer_height = 0.2")},
     };
     for (const Case& c : cases) {
-        const fs::path  file = write_cube_3mf(tmp.dir / (std::string(c.name) + ".3mf"), c.after_model_tag, c.with_part_relationships);
+        const fs::path  file = write_cube_3mf(tmp.dir / (std::string(c.name) + ".3mf"), c.after_model_tag, c.with_part_relationships, c.after_resources);
         const Kind      said = ImportLimits::kind_of(file);
         En3mfType       loaded = En3mfType::From_BBS;
         REQUIRE_NOTHROW(loaded = loaded_as(file));
@@ -248,11 +262,10 @@ TEST_CASE("What is said of a 3MF agrees with how the loader classes it", "[Impor
         case Kind::None:         break; // nothing is said, so nothing can be untrue
         default:                 FAIL("a 3MF was given a kind that is not a 3MF's");
         }
-        // And the other way: what the loader treats as another slicer's file is said, unless the writer's name
-        // lies past the part of the file that is read.
-        const bool far = std::string(c.name).find("far-in") != std::string::npos;
-        if (loaded == En3mfType::From_Prusa && !far) CHECK(said == Kind::ThreeMfPrusa);
-        if (loaded == En3mfType::From_BBS && !far)   CHECK(said == Kind::ThreeMfBambu);
-        if (far)                                     CHECK(said == Kind::None);
+        // And the other way: what the loader treats as another slicer's file is said as that, wherever in the
+        // model part its writer is named, and what it treats as this app's own is not spoken of.
+        if (loaded == En3mfType::From_Prusa) CHECK(said == Kind::ThreeMfPrusa);
+        if (loaded == En3mfType::From_BBS)   CHECK(said == Kind::ThreeMfBambu);
+        if (loaded == En3mfType::From_Orca)  CHECK(said == Kind::None);
     }
 }

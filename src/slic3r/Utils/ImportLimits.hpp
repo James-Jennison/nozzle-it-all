@@ -6,7 +6,7 @@
 #include <boost/filesystem/path.hpp>
 
 // What a model file cannot carry, or what this app does not take from it, said before the file is loaded.
-// Nothing here loads a model: a 3MF is only opened far enough to read who wrote it.
+// Nothing here loads a model: a 3MF's model part is read through for the entries that name its writer.
 namespace Slic3r { namespace ImportLimits {
 
 enum class Kind {
@@ -19,9 +19,9 @@ enum class Kind {
     ThreeMfOther   // a 3MF with no slicer's settings in it
 };
 
-// Who wrote a 3MF, read from the head of its model part the way the loader classifies it.
-// Kind::None for this app's and OrcaSlicer's own files, when the file cannot be read (the loader then says why),
-// and when the part of the file that was read names no writer while the file goes on beyond it.
+// Who wrote a 3MF, by the rules the loader classes it by: PrusaSlicer's by the loader's own check, the rest
+// from the writer's entries in its model part, which is read through to its end without loading a mesh.
+// Kind::None for this app's and OrcaSlicer's own files and when the file cannot be read (the loader then says why).
 Kind kind_of_3mf(const boost::filesystem::path& path);
 
 // The kind of a file by its extension, a 3MF by who wrote it.

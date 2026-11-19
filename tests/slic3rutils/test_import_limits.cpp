@@ -175,12 +175,16 @@ std::string cube_model_xml(const std::string& after_model_tag)
     return xml;
 }
 
-fs::path write_cube_3mf(const fs::path& path, const std::string& after_model_tag)
+// `with_part_relationships` adds the entry by which the loader tells a file in parts; PrusaSlicer writes none.
+fs::path write_cube_3mf(const fs::path& path, const std::string& after_model_tag, bool with_part_relationships = false)
 {
-    return write_3mf(path, {
+    std::vector<std::pair<std::string, std::string>> entries = {
         {"[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n <Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>\n</Types>\n"},
         {"_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n <Relationship Target=\"/3D/3dmodel.model\" Id=\"rel-1\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>\n</Relationships>\n"},
-        {MODEL, cube_model_xml(after_model_tag)}});
+        {MODEL, cube_model_xml(after_model_tag)}};
+    if (with_part_relationships)
+        entries.emplace_back(SUB_RELS, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n</Relationships>\n");
+    return write_3mf(path, entries);
 }
 
 // How the loader itself classes the file, by loading it.
@@ -209,12 +213,16 @@ std::string meta(const std::string& name, const std::string& value) { return " <
 TEST_CASE("What is said of a 3MF agrees with how the loader classes it", "[ImportLimits][Loader]")
 {
     TempDir tmp;
-    struct Case { const char* name; std::string after_model_tag; };
+    struct Case { const char* name; std::string after_model_tag; bool with_part_relationships = false; };
     const std::string far_in(300 * 1024, 'x'); // pushes the metadata past the part of the file the quick look reads
     const std::vector<Case> cases = {
         {"prusa",               meta("Application", "PrusaSlicer-2.8.1")},
         {"prusa-alpha",         meta("Application", "PrusaSlicer-2.9.0-alpha1+linux")},
         {"prusa-mentioned",     meta("Application", "Converted from PrusaSlicer by a tool")},
+        // Named as PrusaSlicer's but in parts: the loader does not take it for PrusaSlicer's, and neither does the window.
+        {"prusa-in-parts",      meta("Application", "PrusaSlicer-2.8.1"), true},
+        {"bambu-in-parts",      meta("Application", "BambuStudio-02.04.00.70"), true},
+        {"none-in-parts",       meta("Title", "Bracket"), true},
         {"bambu-new",           meta("Application", "BambuStudio-02.04.00.70")},
         {"bambu-old",           meta("Application", "BambuStudio-01.09.00.00")},
         {"orca-marked",         meta("Application", "BambuStudio-2.5.0") + meta("OrcaSlicer", "2.5.0")},
@@ -228,7 +236,7 @@ TEST_CASE("What is said of a 3MF agrees with how the loader classes it", "[Impor
         {"prusa-far-in",        " <!-- " + far_in + " -->\n" + meta("Application", "PrusaSlicer-2.8.1")},
     };
     for (const Case& c : cases) {
-        const fs::path  file = write_cube_3mf(tmp.dir / (std::string(c.name) + ".3mf"), c.after_model_tag);
+        const fs::path  file = write_cube_3mf(tmp.dir / (std::string(c.name) + ".3mf"), c.after_model_tag, c.with_part_relationships);
         const Kind      said = ImportLimits::kind_of(file);
         En3mfType       loaded = En3mfType::From_BBS;
         REQUIRE_NOTHROW(loaded = loaded_as(file));

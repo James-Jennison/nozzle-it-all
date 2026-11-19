@@ -638,6 +638,10 @@ public:
     /// Sends the sliced plates among *plates* (0-based) one after another. Each goes through the same send as
     /// "Print plate": its own window, its own checks and its own job; cancelling one leaves that plate out.
     void send_plates_one_by_one(std::vector<int> plates);
+    /// How many of those plates have still to get their window; 0 when none are being sent.
+    int plates_left_to_send() const;
+    /// Gives up the plates that have not had their window yet. A plate already handed over is not recalled.
+    void stop_sending_plates();
     int export_config_3mf(int plate_idx = -1, Export3mfProgressFn proFn = nullptr);
     //BBS jump to nonitor after print job finished
     void send_calibration_job_finished(wxCommandEvent &evt);

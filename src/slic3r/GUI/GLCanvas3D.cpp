@@ -10955,9 +10955,14 @@ static const std::vector<U1Jobs::PlateProgress>& plate_progress_now(const std::s
     static std::string                           of_project;
     static std::chrono::steady_clock::time_point read_at;
     static bool                                  read = false;
+    static long long                             changed = -1;
     const auto now = std::chrono::steady_clock::now();
     if (!read || project != of_project || now - read_at > std::chrono::seconds(3)) {
-        progress   = project.empty() ? std::vector<U1Jobs::PlateProgress>() : U1Jobs::plate_progress(U1Jobs::load_all(), project);
+        // Every few seconds the folder is asked when it last changed; the records are read only if it did.
+        const long long changed_now = project.empty() ? 0 : U1Jobs::journal_changed_ms();
+        if (!read || project != of_project || changed_now != changed)
+            progress = project.empty() ? std::vector<U1Jobs::PlateProgress>() : U1Jobs::plate_progress(U1Jobs::load_all(), project);
+        changed    = changed_now;
         of_project = project;
         read_at    = now;
         read       = true;
@@ -11160,9 +11165,15 @@ void GLCanvas3D::_render_plate_switcher()
             imgui.set_requires_extra_frame(); // a window that sizes itself is not drawn in its first frame
         const bool can_send = plater->can_send_plates_one_by_one();
         auto       ready    = [](PartPlate* plate) { return !plate->empty() && plate->is_slice_result_valid() && plate->is_slice_result_ready_for_print(); };
-        for (auto it = m_plate_ticks.begin(); it != m_plate_ticks.end();)
-            it = *it >= plate_count || !ready(plate_list.get_plate(*it)) ? m_plate_ticks.erase(it) : std::next(it);
-        if (ImGui::BeginTable("##plates", can_send ? 8 : 7, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        // A tick stays with its plate: one whose plate is gone or no longer sliced is dropped.
+        for (auto it = m_plate_ticks.begin(); it != m_plate_ticks.end();) {
+            bool keep = false;
+            for (int i = 0; i < plate_count && !keep; ++i)
+                keep = plate_list.get_plate(i) == *it && ready(plate_list.get_plate(i));
+            it = keep ? std::next(it) : m_plate_ticks.erase(it);
+        }
+        const int left_to_send = plater->plates_left_to_send();
+        if (ImGui::BeginTable("##plates", can_send ? 9 : 8, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
             if (can_send)
                 // TRN Column heading: a tick box per plate, for the plates to be printed.
                 ImGui::TableSetupColumn(_u8L("Print").c_str());
@@ -11174,6 +11185,8 @@ void GLCanvas3D::_render_plate_switcher()
             ImGui::TableSetupColumn(_u8L("Sent").c_str());
             ImGui::TableSetupColumn(_u8L("Printing").c_str());
             ImGui::TableSetupColumn(_u8L("Printed").c_str());
+            // TRN Column heading: prints that were cancelled or failed.
+            ImGui::TableSetupColumn(_u8L("Stopped").c_str());
             ImGui::TableSetupColumn(_u8L("Accepted").c_str());
             ImGui::TableSetupColumn(_u8L("Not good").c_str());
             ImGui::TableHeadersRow();
@@ -11186,16 +11199,16 @@ void GLCanvas3D::_render_plate_switcher()
                 ImGui::PushID(i);
                 if (can_send) {
                     ImGui::TableNextColumn();
-                    bool       ticked   = m_plate_ticks.count(i) != 0;
+                    bool       ticked   = m_plate_ticks.count(plate) != 0;
                     const bool sendable = ready(plate);
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(1.f, 1.f) * sc);
                     ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !sendable);
                     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, sendable ? 1.f : .4f);
                     if (ImGui::Checkbox("##print", &ticked) && sendable) {
                         if (ticked)
-                            m_plate_ticks.insert(i);
+                            m_plate_ticks.insert(plate);
                         else
-                            m_plate_ticks.erase(i);
+                            m_plate_ticks.erase(plate);
                     }
                     ImGui::PopStyleVar(2);
                     ImGui::PopItemFlag();
@@ -11217,6 +11230,8 @@ void GLCanvas3D::_render_plate_switcher()
                 ImGui::TableNextColumn();
                 number(done.printed);
                 ImGui::TableNextColumn();
+                number(done.stopped);
+                ImGui::TableNextColumn();
                 number(done.accepted);
                 ImGui::TableNextColumn();
                 number(done.rejected);
@@ -11229,7 +11244,7 @@ void GLCanvas3D::_render_plate_switcher()
             const bool busy  = m_process != nullptr && m_process->running();
             // TRN %1% is a count of plates. The button opens the print window for each ticked plate in turn.
             const wxString label = ticks == 0 ? _L("Print ticked plates") : format_wxstr(_L_PLURAL("Print %1% plate", "Print %1% plates", ticks), ticks);
-            const bool enabled = ticks > 0 && !busy;
+            const bool enabled = ticks > 0 && !busy && left_to_send == 0;
             ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !enabled);
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, enabled ? 1.f : .4f);
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
@@ -11238,12 +11253,25 @@ void GLCanvas3D::_render_plate_switcher()
             ImGui::PopStyleVar();
             ImGui::PopItemFlag();
             if (pressed && enabled) {
-                const std::vector<int> plates(m_plate_ticks.begin(), m_plate_ticks.end());
+                std::vector<int> plates;
+                for (int i = 0; i < plate_count; ++i)
+                    if (m_plate_ticks.count(plate_list.get_plate(i)) != 0)
+                        plates.push_back(i);
                 m_plate_ticks.clear();
                 plater->CallAfter([plates]() { wxGetApp().plater()->send_plates_one_by_one(plates); });
             }
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 26.f);
-            ImGui::TextUnformatted(_u8L("Each plate gets its own print window, its own checks and its own job.").c_str());
+            if (left_to_send > 0) {
+                // TRN %1% is a count of plates waiting for their turn to be sent.
+                ImGui::TextUnformatted(into_u8(format_wxstr(_L_PLURAL("%1% plate is waiting for its print window.", "%1% plates are waiting for their print windows.", left_to_send), left_to_send)).c_str());
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
+                // TRN A button that gives up the plates that have not been sent yet.
+                const bool stop = ImGui::Button((_u8L("Do not send them") + "##stop").c_str());
+                ImGui::PopStyleColor();
+                if (stop)
+                    plater->CallAfter([]() { wxGetApp().plater()->stop_sending_plates(); });
+            }
+            ImGui::TextUnformatted(_u8L("Each plate gets its own print window and its own job, one after another.").c_str());
             ImGui::PopTextWrapPos();
         }
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 26.f);

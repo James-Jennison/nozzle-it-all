@@ -880,3 +880,31 @@ TEST_CASE("A project never saved has no plate counts", "[U1Jobs][Plates]")
     made.state        = U1Jobs::State::Completed;
     CHECK(U1Jobs::plate_progress({made}, "").empty());
 }
+
+TEST_CASE("A person's verdict on a plate's print is counted whatever the printer reported", "[U1Jobs][Plates]")
+{
+    // The two are kept apart on purpose: a print the printer called cancelled can still be one the person accepts.
+    U1Jobs::Job made    = new_job();
+    made.origin.project = "/home/someone/models/toys.3mf";
+    made.origin.plate   = 1;
+    made.state          = U1Jobs::State::Cancelled;
+    made.assessment     = "success";
+    const std::vector<U1Jobs::PlateProgress> plates = U1Jobs::plate_progress({made}, made.origin.project);
+    REQUIRE(plates.size() == 1);
+    CHECK(plates[0].stopped == 1);
+    CHECK(plates[0].printed == 0);
+    CHECK(plates[0].accepted == 1);
+}
+
+TEST_CASE("The folder of job records says when it last changed", "[U1Jobs][Plates]")
+{
+    ScratchJournal scratch;
+    U1Jobs::Job    job = new_job();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Uploading));
+    CHECK(U1Jobs::journal_changed_ms() > 0);
+}
+
+TEST_CASE("No job is being sent while no send holds a printer", "[U1Jobs][Plates]")
+{
+    CHECK_FALSE(U1Jobs::sending_any());
+}

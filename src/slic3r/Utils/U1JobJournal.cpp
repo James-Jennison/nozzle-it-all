@@ -409,6 +409,13 @@ std::optional<Job> find(const std::string &printer, const std::string &reported_
     return found;
 }
 
+long long journal_changed_ms()
+{
+    boost::system::error_code ec;
+    const std::time_t         changed = fs::last_write_time(journal_dir(), ec);
+    return ec ? 0 : static_cast<long long>(changed) * 1000;
+}
+
 std::vector<PlateProgress> plate_progress(const std::vector<Job> &jobs, const std::string &project)
 {
     std::map<int, PlateProgress> plates;
@@ -793,6 +800,12 @@ PrinterLock::~PrinterLock()
     } catch (const std::exception &) {}
     std::lock_guard<std::mutex> lock(s_sending_mutex);
     s_sending.erase(m_key);
+}
+
+bool sending_any()
+{
+    std::lock_guard<std::mutex> lock(s_sending_mutex);
+    return !s_sending.empty();
 }
 
 bool sending_now(const std::string &printer)

@@ -158,6 +158,9 @@ struct PlateProgress
     int accepted = 0; ///< a person judged the print a success
     int rejected = 0; ///< a person judged it partial or failed
 };
+/// When the folder of job records last changed (a record written, added or removed), in milliseconds;
+/// 0 while there is none. For a reader that keeps what it read until something changes.
+long long journal_changed_ms();
 /// Per plate of the project file *project*, in plate order, counted over *jobs*. Jobs of other projects, of
 /// a project never saved and of an unknown plate are left out; so are all jobs when *project* is empty.
 /// A job is counted on the plate number it was sent from.
@@ -242,6 +245,8 @@ private:
 };
 /// True while this process holds the lock for *printer*.
 bool sending_now(const std::string &printer);
+/// True while this process is sending a job to any printer.
+bool sending_any();
 
 // ---------------------------------------------------------------------------
 // The queue

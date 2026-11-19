@@ -671,7 +671,7 @@ private:
     unsigned m_plate_switcher_version{ unsigned(-1) };
     bool     m_plate_switcher_scrollbar{ false };
     bool     m_plate_overview_open{ false }; // the table of plates beside the switcher
-    std::set<int> m_plate_ticks;             // plates ticked there to be printed, 0-based
+    std::set<const void*> m_plate_ticks;     // plates ticked there to be printed, by the plate itself: a tick never moves to another plate
     mutable GLToolbar m_assemble_view_toolbar;
     mutable IMReturnToolbar m_return_toolbar;
     mutable Vec2i32 m_canvas_toolbar_pos = {140, 5};

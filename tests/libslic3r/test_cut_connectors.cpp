@@ -205,7 +205,7 @@ TEST_CASE("The fit figures of a plug match the plug and hole the cut makes", "[C
     CHECK_THAT(fit.hole_width, WithinAbs(result.upper.hole_width, WIDTH_EPS));
     CHECK_THAT(fit.gap_side, WithinAbs(0.5 * (result.upper.hole_width - result.lower.peg_width), WIDTH_EPS));
     if (type == CutConnectorType::Snap)
-        CHECK_THAT(fit.bulge_width, WithinAbs(4.6, 1e-6));
+        CHECK_THAT(fit.bulge_width, WithinAbs(4. * 1.3 / 1.15, 1e-6)); // held against the mesh in the snap's own case below
     else
         CHECK(fit.bulge_width == 0.);
 }

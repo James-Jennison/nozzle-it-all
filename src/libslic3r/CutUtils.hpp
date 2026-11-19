@@ -25,7 +25,7 @@ struct ConnectorFit
     double hole_depth   = 0.; // into the part from its cut face; a dowel has one such hole in each part
     double gap_side     = 0.; // between piece and hole wall, on each side
     double gap_end      = 0.; // between the piece's end and the bottom of a hole
-    double bulge_width  = 0.; // snap only: across the bulge at half the snap's length, wider than the hole when it holds
+    double bulge_width  = 0.; // snap only: across the bulge where it is widest, at half the snap's length; wider than the hole when it holds
     double tip_width    = 0.; // across the piece at its far end: half its width for a tapered plug and for a snap
     int    holes        = 1;  // 2 for a dowel
     bool   tapered      = false; // a plug that narrows to half its width at the tip; its hole narrows with it

@@ -554,7 +554,8 @@ void Preview::update_layers_slider_mode()
 // of them chosen in the object list. -1 with several and none of them chosen.
 static int timeline_object_at(double z_bottom, double z_top, double* object_top)
 {
-    const Print& print = wxGetApp().plater()->fff_print();
+    // The plate shown has its own print; it is the one the preview was made from.
+    const Print& print = wxGetApp().plater()->get_partplate_list().get_current_fff_print();
     const Model& model = wxGetApp().plater()->model();
     const double z_mid = 0.5 * (z_bottom + z_top);
     std::vector<std::pair<int, double>> reached;
@@ -589,7 +590,7 @@ static void update_layer_timeline(IMSlider* slider, const CustomGCode::Info& tic
     std::vector<IMSlider::ZMark> marks;
     std::string                  logged;
     if (wxGetApp().is_editor()) {
-        const Print& print = wxGetApp().plater()->fff_print();
+        const Print& print = wxGetApp().plater()->get_partplate_list().get_current_fff_print();
         const double first_layer_height = print.config().initial_layer_print_height.value;
         for (const PrintObject* object : print.objects()) {
             const ModelObject* model_object = object->model_object();

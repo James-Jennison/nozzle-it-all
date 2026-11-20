@@ -317,15 +317,15 @@ wxString U1LanPrintHost::get_test_failed_msg(wxString &msg) const
                                                                        _L("Could not reach the Snapmaker U1 on the local network"), msg);
 }
 
-bool U1LanPrintHost::other_print_running(U1Jobs::Job &job, const std::string &last_state, const std::string &last_file, ErrorFn &error_fn)
+bool U1LanPrintHost::other_print_running(U1Jobs::Job &job, const U1Jobs::OtherPrintWatch &watch, ErrorFn &error_fn)
 {
-    if (U1Jobs::unconfirmed_start_state(job, last_state, last_file) != U1Jobs::State::OtherPrint)
+    if (watch.verdict() != U1Jobs::State::OtherPrint)
         return false;
-    const std::string other = U1Jobs::file_leaf(last_file);
+    const std::string other = U1Jobs::file_leaf(watch.file);
     U1Jobs::save(job, U1Jobs::State::OtherPrint,
                  "The Start was sent, and the printer is running another file (" + other + "), not this job's. This job did not start. The Start was not sent again.");
-    error_fn(GUI::format_wxstr(_L("This job did not start: the printer is running another print (%1%), started from somewhere else at about the same moment. "
-                                  "The Start was not sent again.\n\nThe file is on the printer. Send it again when the printer is free."),
+    error_fn(GUI::format_wxstr(_L("This job did not start: the printer is running another print (%1%). The Start was not sent again.\n\n"
+                                  "The file is on the printer. Send it again when the printer is free."),
                                GUI::from_u8(other)));
     return true;
 }
@@ -767,7 +767,8 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
         // Moonraker's own Start answers "ok" once the file is selected, whatever the file's first commands
         // then do (a start G-code the firmware answers with a shutdown, for one). The job counts as printing
         // only once the printer itself reports this job's file as the one it is running.
-        std::string seen = "no answer", last_state, last_file;
+        std::string             seen = "no answer";
+        U1Jobs::OtherPrintWatch other;
         const auto  watch_until = std::chrono::steady_clock::now() + std::chrono::seconds(START_CONFIRM_SECONDS);
         for (;;) {
             const nlohmann::json now   = query_status(m_base_url);
@@ -777,13 +778,12 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
                 return true;
             }
             seen = state.empty() ? "no answer" : state;
-            last_state = state;
-            last_file  = stats_string(now, "filename");
+            other.saw(job, state, stats_string(now, "filename"));
             if (std::chrono::steady_clock::now() >= watch_until)
                 break;
             std::this_thread::sleep_for(std::chrono::seconds(1));
         }
-        if (other_print_running(job, last_state, last_file, error_fn))
+        if (other_print_running(job, other, error_fn))
             return false;
         U1Jobs::save(job, U1Jobs::State::Held, "The printer accepted the Start but did not report this job's file as running (it reported: " + seen + "). The Start was not sent again.");
         error_fn(GUI::format_wxstr(_L("The printer accepted the Start, but it does not report that it is printing this file, and the Start was not sent again. The printer reports: %1%.\n\n"
@@ -805,12 +805,13 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
 
     // The Start may or may not have run. It is never sent again: the printer's own state decides.
     U1Jobs::save(job, U1Jobs::State::StartUnconfirmed, "The Start was sent and no reply came back: " + GUI::into_u8(detail));
-    std::string seen, last_state, last_file;
+    std::string             seen, read_file;
+    U1Jobs::OtherPrintWatch other;
     // Bounded by the clock, not by a count of reads: a printer that stops answering makes each read slow.
     const auto watch_until = std::chrono::steady_clock::now() + std::chrono::seconds(RECONCILE_SECONDS);
     while (std::chrono::steady_clock::now() < watch_until) {
-        const std::string state = reconcile(job, m_base_url, &last_file);
-        last_state = state;
+        const std::string state = reconcile(job, m_base_url, &read_file);
+        other.saw(job, state, read_file); // the state and the file of one and the same read
         if (!state.empty())
             seen = state;
         if (job.state == U1Jobs::State::Printing) {
@@ -819,7 +820,7 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
         }
         std::this_thread::sleep_for(std::chrono::seconds(1));
     }
-    if (other_print_running(job, last_state, last_file, error_fn))
+    if (other_print_running(job, other, error_fn))
         return false;
     U1Jobs::save(job, U1Jobs::State::Held, "The Start reply was lost and the printer does not show this job. The Start was not sent again.");
     error_fn(GUI::format_wxstr(_L("The printer did not confirm the Start, and it was not sent again (%1%). The printer reports: %2%.\n\n"

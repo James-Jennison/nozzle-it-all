@@ -1000,19 +1000,44 @@ TEST_CASE("A job whose Start lost to another print is told apart from a held one
     REQUIRE(U1Jobs::save(job, U1Jobs::State::Starting));
     const std::string other = "gcodes/someone-elses-benchy.gcode";
 
-    SECTION("only a printer that is running another file says so")
+    const auto verdict = [&job](std::initializer_list<std::pair<const char *, std::string>> reads) {
+        U1Jobs::OtherPrintWatch watch;
+        for (const auto &read : reads)
+            watch.saw(job, read.first, read.second);
+        return watch.verdict();
+    };
+
+    SECTION("only the same other file running on the last three reads says so")
     {
-        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", other) == U1Jobs::State::OtherPrint);
-        CHECK(U1Jobs::unconfirmed_start_state(job, "paused", other) == U1Jobs::State::OtherPrint);
-        // Its own file is never "another print", with or without the folder.
-        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", job.remote_path) == U1Jobs::State::Held);
-        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", "gcodes/" + job.remote_path) == U1Jobs::State::Held);
-        // A printer that is not running anything, does not answer, or names no file leaves it to a person.
-        for (const char *state : {"standby", "complete", "cancelled", "error", "", "PRINTING"})
-            CHECK(U1Jobs::unconfirmed_start_state(job, state, other) == U1Jobs::State::Held);
-        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", "") == U1Jobs::State::Held);
+        CHECK(verdict({{"printing", other}, {"printing", other}, {"printing", other}}) == U1Jobs::State::OtherPrint);
+        CHECK(verdict({{"standby", ""}, {"", ""}, {"printing", other}, {"paused", other}, {"printing", other}}) == U1Jobs::State::OtherPrint);
+        // Too few reads, or not the last ones.
+        CHECK(verdict({{"printing", other}, {"printing", other}}) == U1Jobs::State::Held);
+        CHECK(verdict({{"printing", other}, {"printing", other}, {"printing", other}, {"complete", other}}) == U1Jobs::State::Held);
+        CHECK(verdict({{"printing", other}, {"printing", other}, {"printing", other}, {"", ""}}) == U1Jobs::State::Held);
+        // A read in between that says otherwise starts the count again.
+        CHECK(verdict({{"printing", other}, {"printing", other}, {"standby", other}, {"printing", other}, {"printing", other}}) == U1Jobs::State::Held);
+        // Two different other files are not one print.
+        CHECK(verdict({{"printing", other}, {"printing", other}, {"printing", "gcodes/a-third.gcode"}}) == U1Jobs::State::Held);
+        // Its own file is never "another print", with or without the folder; nor is a read with no file name.
+        CHECK(verdict({{"printing", job.remote_path}, {"printing", job.remote_path}, {"printing", job.remote_path}}) == U1Jobs::State::Held);
+        CHECK(verdict({{"printing", "gcodes/" + job.remote_path}, {"printing", other}, {"printing", other}}) == U1Jobs::State::Held);
+        CHECK(verdict({{"printing", ""}, {"printing", ""}, {"printing", ""}}) == U1Jobs::State::Held);
+        CHECK(verdict({{"PRINTING", other}, {"PRINTING", other}, {"PRINTING", other}}) == U1Jobs::State::Held);
+        CHECK(verdict({}) == U1Jobs::State::Held);
         CHECK(U1Jobs::file_leaf(other) == "someone-elses-benchy.gcode");
         CHECK(U1Jobs::file_leaf("plain.gcode") == "plain.gcode");
+    }
+
+    SECTION("on a plate it counts as stopped on the way, not as waiting")
+    {
+        job.origin.project = "/tmp/p.3mf";
+        job.origin.plate   = 2;
+        job.state          = U1Jobs::State::OtherPrint;
+        const auto plates = U1Jobs::plate_progress({job}, "/tmp/p.3mf");
+        REQUIRE(plates.size() == 1);
+        CHECK(plates.front().stopped == 1);
+        CHECK(plates.front().waiting == 0);
     }
 
     SECTION("it does not hold the printer, is kept under its own name, and is read back")

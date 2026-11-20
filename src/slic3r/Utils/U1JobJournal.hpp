@@ -130,11 +130,23 @@ std::string remote_name(const std::string &requested, const std::string &sha256,
 /// True when *reported* (print_stats.filename) is this job's file. Moonraker
 /// may report the path with or without its folder.
 bool        is_job_file(const Job &job, const std::string &reported);
-/// What a job is recorded as when its Start was sent and the wait for its own file to show as running has ended
-/// without it. *last_state* and *last_filename* are print_stats from the last read of that wait, and of no later
-/// one: OtherPrint only when the printer was then printing or paused on a file that is not this job's, otherwise
-/// Held. Hours later the same reading would say nothing, because this job could have run and ended in between.
-State       unconfirmed_start_state(const Job &job, const std::string &last_state, const std::string &last_filename);
+/// How many reads in a row, the last of them the last read of the wait, must show the same other file running.
+constexpr int OTHER_PRINT_READS = 3;
+/// Kept through the wait that directly follows a Start, one saw() for each read of the printer in order. It tells
+/// what a job whose own file never showed as running is recorded as when that wait ends: OtherPrint only when the
+/// last OTHER_PRINT_READS reads all showed the printer printing or paused on one and the same file that is not
+/// this job's; otherwise Held. One read is not enough: a printer can name the file of its last print for a moment
+/// while a new one takes hold. A read with no answer, with another state, with no file name or with this job's
+/// own file starts the count again. It is for that wait only: hours later the same readings would say nothing,
+/// because this job could have run and ended in between. And it is for printers that refuse a Start while they
+/// print (the Snapmaker U1, Klipper through Moonraker); a printer that queues a Start must not be judged by it.
+struct OtherPrintWatch
+{
+    std::string file;
+    int         reads = 0;
+    void  saw(const Job &job, const std::string &state, const std::string &filename);
+    State verdict() const { return reads >= OTHER_PRINT_READS ? State::OtherPrint : State::Held; }
+};
 /// The other file's name for a person to read: without its folder.
 std::string file_leaf(const std::string &reported);
 

@@ -369,18 +369,22 @@ bool is_job_file(const Job &job, const std::string &reported)
 {
     if (reported.empty() || job.remote_path.empty())
         return false;
-    const auto leaf = [](const std::string &path) {
-        const auto slash = path.find_last_of('/');
-        return slash == std::string::npos ? path : path.substr(slash + 1);
-    };
     // The name is unique to the job, so matching the leaf cannot pick up another job.
-    return reported == job.remote_path || leaf(reported) == leaf(job.remote_path);
+    return reported == job.remote_path || file_leaf(reported) == file_leaf(job.remote_path);
 }
 
-State unconfirmed_start_state(const Job &job, const std::string &last_state, const std::string &last_filename)
+void OtherPrintWatch::saw(const Job &job, const std::string &state, const std::string &filename)
 {
-    const bool running = last_state == "printing" || last_state == "paused";
-    return running && !last_filename.empty() && !is_job_file(job, last_filename) ? State::OtherPrint : State::Held;
+    const bool other = (state == "printing" || state == "paused") && !filename.empty() && !is_job_file(job, filename);
+    if (!other) {
+        file.clear();
+        reads = 0;
+    } else if (filename == file) {
+        ++reads;
+    } else {
+        file  = filename;
+        reads = 1;
+    }
 }
 
 std::string file_leaf(const std::string &reported)
@@ -448,7 +452,8 @@ std::vector<PlateProgress> plate_progress(const std::vector<Job> &jobs, const st
         case State::Printing: ++plate.printing; break;
         case State::Completed: ++plate.printed; break;
         case State::Cancelled:
-        case State::Failed: ++plate.stopped; break;
+        case State::Failed:
+        case State::OtherPrint: ++plate.stopped; break; // lost on the way to the printer: not waiting, the plate is to be sent again
         default: ++plate.waiting; break;
         }
         if (job.assessment == "success")

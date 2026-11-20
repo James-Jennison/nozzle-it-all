@@ -103,8 +103,8 @@ public:
     /// Reads the printer once for a job whose Start outcome is open. Marks the
     /// job Printing when the printer is running this job's own file. Returns the
     /// printer's print state ("printing", "standby", ...), empty when unreachable.
-    /// Records the job as OtherPrint and tells the person, when the last read of the wait says so. False when it does not.
-    static bool other_print_running(U1Jobs::Job &job, const std::string &last_state, const std::string &last_file, ErrorFn &error_fn);
+    /// Records the job as OtherPrint and tells the person, when the reads at the end of the wait say so. False when they do not.
+    static bool other_print_running(U1Jobs::Job &job, const U1Jobs::OtherPrintWatch &watch, ErrorFn &error_fn);
     /// *seen_file*, when given, receives the file the printer reported in the same read.
     static std::string reconcile(U1Jobs::Job &job, const std::string &base_url, std::string *seen_file = nullptr);
     /// The refusal as a sentence for the user.

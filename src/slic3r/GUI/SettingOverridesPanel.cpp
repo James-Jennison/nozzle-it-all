@@ -118,9 +118,12 @@ void SettingOverridesPanel::fill_rows()
         };
         wxStaticText* name = cell(row.label, Label::Body_13, text_clr, 0);
         grid->Add(name, 1, wxEXPAND | wxALIGN_CENTER_VERTICAL);
-        grid->Add(cell(row.here, Label::Head_13, text_clr, value_w), 0, wxALIGN_CENTER_VERTICAL);
-        grid->Add(cell(row.otherwise, Label::Body_13, faint_clr, FromDIP(k_other_width)), 0, wxALIGN_CENTER_VERTICAL);
-        row_h = std::max(row_h, name->GetMinSize().y);
+        wxStaticText* here  = cell(row.here, Label::Head_13, text_clr, value_w);
+        wxStaticText* other = cell(row.otherwise, Label::Body_13, faint_clr, FromDIP(k_other_width));
+        grid->Add(here, 0, wxALIGN_CENTER_VERTICAL);
+        grid->Add(other, 0, wxALIGN_CENTER_VERTICAL);
+        // A row is as high as its highest cell; the heavier type of the value may be the higher one.
+        row_h = std::max({row_h, name->GetMinSize().y, here->GetMinSize().y, other->GetMinSize().y});
     }
 
     m_list->SetSizer(grid);

@@ -113,3 +113,26 @@ TEST_CASE("Of a per-variant setting only the elements that are set are listed", 
     CHECK_FALSE(find(of_two, "outer_wall_speed#0")->differs_in_selection);
     CHECK(find(of_two, "outer_wall_speed#1")->differs_in_selection);
 }
+
+TEST_CASE("An element the object's setting has no place for falls back to the process", "[SettingOverrides]")
+{
+    // A project made for another printer can hold more per-variant values on a part than on its object.
+    DynamicPrintConfig object;
+    object.set_key_value("outer_wall_speed", new ConfigOptionFloatsNullable({80.}));
+    DynamicPrintConfig part;
+    part.set_key_value("outer_wall_speed", new ConfigOptionFloatsNullable({55., ConfigOptionFloatsNullable::nil_value(), 60.}));
+
+    const auto list = list_setting_overrides({&part}, k_keys, &object);
+    REQUIRE(list.size() == 2);
+    CHECK(find(list, "outer_wall_speed#0")->inherited_from_object);
+    REQUIRE(find(list, "outer_wall_speed#2") != nullptr);
+    CHECK_FALSE(find(list, "outer_wall_speed#2")->inherited_from_object);
+
+    // Two parts of unequal length: the element only one of them holds is not the same in both.
+    DynamicPrintConfig shorter;
+    shorter.set_key_value("outer_wall_speed", new ConfigOptionFloatsNullable({55.}));
+    const auto of_two = list_setting_overrides({&shorter, &part}, k_keys, nullptr);
+    REQUIRE(of_two.size() == 2);
+    CHECK_FALSE(find(of_two, "outer_wall_speed#0")->differs_in_selection);
+    CHECK(find(of_two, "outer_wall_speed#2")->differs_in_selection);
+}

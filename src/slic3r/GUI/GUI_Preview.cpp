@@ -53,6 +53,7 @@
 #include "slic3r/GUI/ObjectDataViewModel.hpp"
 #include "slic3r/GUI/ParamsPanel.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/GUI/GUI.hpp"
 #include "slic3r/Utils/LayerTimeline.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include <utility>

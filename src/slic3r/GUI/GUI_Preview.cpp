@@ -667,14 +667,32 @@ static void update_layer_timeline(IMSlider* slider, const CustomGCode::Info& tic
                           _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Variable layer height"));
                 return;
             }
-            // The tool works on the model, so the view changes to it; the object is chosen there and the tool opened.
+            // The tool works on the model, so the view changes to it. The object is chosen there once the view has
+            // changed, and the tool opened once the choice has gone round: each is put off to the next turn.
             wxGetApp().mainframe->select_tab(wxString(TAB_ID_PREPARE));
             plater->select_view_3D("3D");
-            wxGetApp().obj_list()->select_item(wxGetApp().obj_list()->GetModel()->GetItemById(obj_idx));
-            GLCanvas3D* canvas = plater->canvas3D();
-            if (canvas != nullptr && !canvas->is_layers_editing_enabled() && plater->can_layers_editing())
-                canvas->force_main_toolbar_left_action(canvas->get_main_toolbar_item_id("layersediting"));
             BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height tool asked for object " << obj_idx;
+            wxGetApp().CallAfter([obj_idx] {
+                Plater* plater = wxGetApp().is_closing() ? nullptr : wxGetApp().plater();
+                GLCanvas3D* canvas = plater == nullptr ? nullptr : plater->canvas3D();
+                if (canvas == nullptr || obj_idx >= int(plater->model().objects.size()))
+                    return;
+                Selection& selection = canvas->get_selection();
+                selection.clear();
+                selection.add_object(static_cast<unsigned int>(obj_idx));
+                wxGetApp().obj_list()->update_selections();
+                canvas->set_as_dirty();
+                wxGetApp().CallAfter([] {
+                    Plater* plater = wxGetApp().is_closing() ? nullptr : wxGetApp().plater();
+                    GLCanvas3D* canvas = plater == nullptr ? nullptr : plater->canvas3D();
+                    if (canvas == nullptr)
+                        return;
+                    const bool open = canvas->is_layers_editing_enabled();
+                    if (!open && plater->can_layers_editing())
+                        canvas->force_main_toolbar_left_action(canvas->get_main_toolbar_item_id("layersediting"));
+                    BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height tool " << (open || plater->can_layers_editing() ? "opened" : "not available for this object");
+                });
+            });
         });
     });
 

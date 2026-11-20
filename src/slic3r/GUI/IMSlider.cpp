@@ -1567,6 +1567,9 @@ void IMSlider::render_add_menu()
     if (m_show_menu) {
         ImGui::OpenPopup("slider_add_menu_popup");
         m_show_menu = false;
+        // Once for each time the menu comes up: what it lets be set, and why not.
+        BOOST_LOG_TRIVIAL(info) << "layer slider: menu opened; events " << (m_draw_mode == dmSequentialFffPrint ? "cannot be set (objects printed one after another)" :
+                                   Slic3r::gcode_commands(gcode(PausePrint)).empty() ? "can be set, a pause cannot (no pause G-code)" : "can be set");
     }
     if (ImGui::BeginPopup("slider_add_menu_popup", ImGuiWindowFlags_NoMove)) {
         bool menu_item_enable = m_draw_mode != dmSequentialFffPrint;

@@ -4,6 +4,7 @@
 #include "libslic3r/Utils.hpp"
 
 #include <boost/algorithm/string.hpp>
+#include <string_view>
 #include <boost/filesystem.hpp>
 #include <boost/interprocess/sync/file_lock.hpp>
 #include <boost/log/trivial.hpp>
@@ -831,30 +832,34 @@ GcodeFacts read_gcode_facts(const fs::path &file)
     bool                    in_event = false; // the lines of a layer event are being collected
     int                     event_lines = 0;
     while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        // A layer event: the slicer writes its marker, then what the event runs, then an empty line. A file written
-        // before that empty line was certain has the object's or the feature's own comment next.
+        // The layer events are read from the line without its carriage return, if it has one; the line itself, from
+        // which the commands are read below, is left as it is.
+        const std::string_view text = !line.empty() && line.back() == '\r' ? std::string_view(line).substr(0, line.size() - 1) : std::string_view(line);
+        // A layer event: the slicer writes its marker, then what the event runs. A pause is followed by an empty line;
+        // a custom G-code by the object's or the feature's own comment, unless its text ends in an empty line itself.
         if (in_event) {
-            if (line.empty() || ++event_lines > 64 || boost::starts_with(line, "; printing object") || boost::starts_with(line, "EXCLUDE_OBJECT_START") ||
-                boost::starts_with(line, ";TYPE:") || boost::starts_with(line, "; FEATURE: "))
+            const bool over = ++event_lines > 64;
+            if (text.empty() || over || boost::starts_with(text, "; printing object") || boost::starts_with(text, "EXCLUDE_OBJECT_START") ||
+                boost::starts_with(text, ";TYPE:") || boost::starts_with(text, "; FEATURE: ")) {
                 in_event = false;
-            else
-                facts.layer_events.back().gcode += line + "\n";
+                if (over)
+                    facts.layer_events.back().cut_short = true;
+            } else
+                facts.layer_events.back().gcode += std::string(text) + "\n";
         }
         // The slicer has two sets of markers: one for the printers of the family it came from, one for all others.
-        if (line == "; CHANGE_LAYER" || line == ";LAYER_CHANGE")
+        if (text == "; CHANGE_LAYER" || text == ";LAYER_CHANGE")
             ++layer;
-        else if (boost::starts_with(line, "; Z_HEIGHT: ") || boost::starts_with(line, ";Z:")) {
+        else if (boost::starts_with(text, "; Z_HEIGHT: ") || boost::starts_with(text, ";Z:")) {
             try {
-                z = std::stod(line.substr(line[1] == 'Z' ? 3 : 12));
+                z = std::stod(std::string(text.substr(text[1] == 'Z' ? 3 : 12)));
             } catch (const std::exception &) {}
-        } else if (line == "; PAUSE_PRINTING" || line == ";PAUSE_PRINT" || line == "; CUSTOM_GCODE" || line == ";CUSTOM_GCODE") {
+        } else if (text == "; PAUSE_PRINTING" || text == ";PAUSE_PRINT" || text == "; CUSTOM_GCODE" || text == ";CUSTOM_GCODE") {
             if (facts.layer_events.size() >= 256)
                 facts.layer_events_complete = false;
             else {
                 GcodeFacts::LayerEvent event;
-                event.pause = line == "; PAUSE_PRINTING" || line == ";PAUSE_PRINT";
+                event.pause = text == "; PAUSE_PRINTING" || text == ";PAUSE_PRINT";
                 event.layer = layer;
                 event.z     = z;
                 facts.layer_events.push_back(std::move(event));

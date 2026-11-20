@@ -103,3 +103,64 @@ TEST_CASE("A plain code the printer does not list is unknown, an extended comman
     CHECK(both.not_listed == std::vector<std::string>{"M400", "PARK_FOR_INSERT"});
     CHECK(both.not_listed_extended == std::vector<std::string>{"PARK_FOR_INSERT"});
 }
+
+TEST_CASE("A line number before a command is not the command", "[LayerTimeline]")
+{
+    CHECK(gcode_commands("N12 G1 X0\nn13 M600 ; pause\nN14\n") == std::vector<std::string>{"G1", "M600"});
+    // A word that only begins like a line number is a command.
+    CHECK(gcode_commands("NOZZLE_CLEAN\n") == std::vector<std::string>{"NOZZLE_CLEAN"});
+}
+
+TEST_CASE("The range for a layer is the one it lies in, or one that fits between its neighbours", "[LayerTimeline]")
+{
+    // An object 20 high with ranges 0 to 2 and 10 to 12; layers 0.2 high; no range under 0.1.
+    const std::vector<TimelineSpan> ranges = {{0., 2.}, {10., 12.}};
+
+    const RangeForLayer inside = range_for_layer(ranges, 0.45, 0.65, 20., 0.1);
+    CHECK(inside.found);
+    CHECK_THAT(inside.range.z_low, WithinAbs(0., 1e-9));
+    CHECK_THAT(inside.range.z_high, WithinAbs(2., 1e-9));
+
+    // Between the two: from the layer's bottom up to where the next range begins.
+    const RangeForLayer between = range_for_layer(ranges, 5.05, 5.25, 20., 0.1);
+    CHECK_FALSE(between.found);
+    CHECK(between.possible);
+    CHECK(between.position == 1);
+    CHECK_THAT(between.range.z_low, WithinAbs(5.05, 1e-9));
+    CHECK_THAT(between.range.z_high, WithinAbs(10., 1e-9));
+
+    // A layer whose middle is exactly where a range ends: the new range begins where that one ends, not inside it.
+    const RangeForLayer boundary = range_for_layer(ranges, 1.9, 2.1, 20., 0.1);
+    CHECK_FALSE(boundary.found);
+    CHECK(boundary.possible);
+    CHECK_THAT(boundary.range.z_low, WithinAbs(2., 1e-9));
+    CHECK_THAT(boundary.range.z_high, WithinAbs(10., 1e-9));
+
+    // Above the last range: up to the object's top and no further, though the layer's own top lies above it.
+    const RangeForLayer above = range_for_layer(ranges, 19.85, 20.05, 20., 0.1);
+    CHECK(above.possible);
+    CHECK(above.position == 2);
+    CHECK_THAT(above.range.z_low, WithinAbs(19.85, 1e-9));
+    CHECK_THAT(above.range.z_high, WithinAbs(20., 1e-9));
+}
+
+TEST_CASE("No range is offered where less than the least height is left", "[LayerTimeline]")
+{
+    // A range begins 0.05 above the layer's middle: nothing of the least height fits under it.
+    const std::vector<TimelineSpan> ranges = {{0., 2.}, {2.05, 4.}};
+    const RangeForLayer squeezed = range_for_layer(ranges, 1.95, 2.05, 20., 0.1);
+    CHECK_FALSE(squeezed.found);
+    CHECK_FALSE(squeezed.possible);
+
+    // A layer wholly above the object.
+    const RangeForLayer over = range_for_layer({}, 20.05, 20.25, 20., 0.1);
+    CHECK_FALSE(over.found);
+    CHECK_FALSE(over.possible);
+
+    // No ranges yet: from the layer's bottom to the object's top.
+    const RangeForLayer first = range_for_layer({}, 8.05, 8.25, 20., 0.1);
+    CHECK(first.possible);
+    CHECK(first.position == 0);
+    CHECK_THAT(first.range.z_low, WithinAbs(8.05, 1e-9));
+    CHECK_THAT(first.range.z_high, WithinAbs(20., 1e-9));
+}

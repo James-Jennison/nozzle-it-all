@@ -956,3 +956,38 @@ TEST_CASE("The pauses and custom G-code of a file are read with their layer, hei
     CHECK(other.layer_events[1].layer == 3);
     CHECK(other.layer_events[1].gcode == "M400\nPARK_FOR_INSERT\n");
 }
+
+TEST_CASE("A file with carriage returns gives the same layer events, and its commands are read as before", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    const std::string lf = ";LAYER_CHANGE\n;Z:0.25\nG1 X1\n;LAYER_CHANGE\n;Z:0.45\n;PAUSE_PRINT\nM600\n\n;CUSTOM_GCODE\nPARK_FOR_INSERT\n; printing object A id:0 copy 0\nG1 X2\n";
+    std::string       crlf;
+    for (const char c : lf)
+        crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
+    scratch.write("lf.gcode", lf);
+    scratch.write("crlf.gcode", crlf);
+    const auto plain  = U1Jobs::read_gcode_facts(scratch.dir / "lf.gcode");
+    const auto dos    = U1Jobs::read_gcode_facts(scratch.dir / "crlf.gcode");
+    REQUIRE(plain.layer_events.size() == 2);
+    REQUIRE(dos.layer_events.size() == 2);
+    CHECK(dos.layer_events[0].gcode == "M600\n");
+    CHECK(dos.layer_events[0].layer == 2);
+    CHECK(dos.layer_events[1].gcode == "PARK_FOR_INSERT\n");
+    // Every command of the file with line feeds is a command of the other too.
+    for (const std::string &command : plain.commands)
+        CHECK(dos.commands.count(command) == 1);
+}
+
+TEST_CASE("An event that runs on past the lines read of it is marked as cut short", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    std::string    text = ";LAYER_CHANGE\n;Z:0.25\n;CUSTOM_GCODE\n";
+    for (int i = 0; i < 70; ++i)
+        text += "G4 P1\n";
+    text += "\n;CUSTOM_GCODE\nG4 P1\n\n";
+    scratch.write("long.gcode", text);
+    const auto facts = U1Jobs::read_gcode_facts(scratch.dir / "long.gcode");
+    REQUIRE(facts.layer_events.size() == 2);
+    CHECK(facts.layer_events[0].cut_short);
+    CHECK_FALSE(facts.layer_events[1].cut_short);
+}

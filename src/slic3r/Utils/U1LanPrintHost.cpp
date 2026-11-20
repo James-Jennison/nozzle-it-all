@@ -27,6 +27,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
+#include <mutex>
+#include <set>
 #include <functional>
 #include <random>
 #include <thread>
@@ -51,12 +54,29 @@ constexpr size_t READBACK_CHUNK = 4 * 1024 * 1024;
 
 // The commands the printer's firmware names (Klipper's help: its extended commands and macros), upper case; none
 // when the printer does not answer or answers something else.
+// The list is the firmware's own and does not change while a window is up: once a printer has given it, it is kept
+// for ten minutes and not asked for again at each read. A printer that gives none is asked again, for no longer than
+// HELP_TIMEOUT_S each time: the read is made where the status read is made, with the window waiting.
+constexpr long HELP_TIMEOUT_S = 2;
 std::optional<std::set<std::string>> query_known_commands(const std::string &base_url)
 {
+    struct Kept
+    {
+        std::chrono::steady_clock::time_point at;
+        std::set<std::string>                 commands;
+    };
+    static std::mutex                  kept_mutex;
+    static std::map<std::string, Kept> kept;
+    {
+        std::lock_guard<std::mutex> lock(kept_mutex);
+        const auto                  it = kept.find(base_url);
+        if (it != kept.end() && std::chrono::steady_clock::now() - it->second.at < std::chrono::minutes(10))
+            return it->second.commands;
+    }
     std::optional<std::set<std::string>> commands;
     Http::get(base_url + "/printer/gcode/help")
-        .timeout_connect(QUERY_TIMEOUT_S)
-        .timeout_max(QUERY_TIMEOUT_S)
+        .timeout_connect(HELP_TIMEOUT_S)
+        .timeout_max(HELP_TIMEOUT_S)
         .on_complete([&](std::string body, unsigned) {
             const auto doc = nlohmann::json::parse(body, nullptr, false);
             if (doc.is_discarded() || !doc.is_object() || !doc.contains("result") || !doc["result"].is_object() || doc["result"].empty())
@@ -67,6 +87,10 @@ std::optional<std::set<std::string>> query_known_commands(const std::string &bas
         })
         .on_error([](std::string, std::string, unsigned) {})
         .perform_sync();
+    if (commands) {
+        std::lock_guard<std::mutex> lock(kept_mutex);
+        kept[base_url] = Kept{std::chrono::steady_clock::now(), *commands};
+    }
     return commands;
 }
 
@@ -332,19 +356,23 @@ std::vector<U1LanPrintHost::ReadinessRead::EventLine> U1LanPrintHost::describe_e
                                              GUI::format_wxstr(_L("Custom G-code at the start of layer %1% (%2% mm)"), event.layer, wxString::Format("%.2f", event.z));
         ReadinessRead::EventLine line;
         line.support = verdict.support;
+        // Each line says what was found and no more: that the printer lists a command does not say what its macro
+        // does, and a command it does not list is, by the firmware's own rule, answered with an error and not run.
         if (verdict.nothing_written)
-            line.text = event.pause ? GUI::format_wxstr(_L("%1%: nothing is in the file for it. The printer preset this was sliced with has no pause G-code, so the print will not pause there."), where) :
-                                      GUI::format_wxstr(_L("%1%: nothing is in the file for it, so nothing will happen there."), where);
+            line.text = event.pause ? GUI::format_wxstr(_L("%1%: no command is in the file for it. The printer preset this was sliced with has no pause G-code, so the print will not pause there."), where) :
+                                      GUI::format_wxstr(_L("%1%: no command is in the file for it, so nothing will happen there."), where);
         else if (!verdict.printer_asked)
             // TRN %1% is "Pause at the start of layer 12 (2.40 mm)", %2% the G-code commands it runs.
-            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer did not give its list of commands, so whether it runs them is not known."), where, join(verdict.commands));
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer did not give its list of commands, so whether it knows them is not known."), where, join(verdict.commands));
         else if (verdict.support == LayerEventSupport::Supported)
-            line.text = GUI::format_wxstr(_L("%1%: runs %2%, which the printer lists among its commands."), where, join(verdict.commands));
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer lists this among its commands; what it then does is not checked here."), where, join(verdict.commands));
         else if (verdict.support == LayerEventSupport::Unsupported)
             // TRN %3% is the commands the printer does not list.
-            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer does not list %3% among its commands, so it will most likely answer with an error there."), where, join(verdict.commands), join(verdict.not_listed_extended));
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer does not list %3% among its commands. A printer answers a command it does not know with an error and does not run it."), where, join(verdict.commands), join(verdict.not_listed_extended));
         else
-            line.text = GUI::format_wxstr(_L("%1%: runs %2%. %3% is not in the printer's list, which does not name every plain G and M code; whether the printer runs it is not known."), where, join(verdict.commands), join(verdict.not_listed));
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. %3% is not in the printer's list, which does not name every plain G and M code; whether the printer knows it is not known."), where, join(verdict.commands), join(verdict.not_listed));
+        if (event.cut_short)
+            line.text += " " + _L("Only its first 64 lines were read.");
         lines.push_back(std::move(line));
     }
     if (!facts.layer_events_complete) {

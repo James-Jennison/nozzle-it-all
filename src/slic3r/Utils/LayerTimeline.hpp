@@ -29,6 +29,21 @@ struct TimelineLayer
 // height the process gives first layers. Neighbouring layers are joined into one stretch.
 std::vector<TimelineSpan> varied_height_spans(const std::vector<TimelineLayer>& layers, double layer_height, double first_layer_height);
 
+// For a layer between z_bottom and z_top of an object that reaches up to object_top, with the height ranges the object
+// already has (each bottom to top, in rising order, not overlapping):
+// - the range the layer's middle lies in, if any (found = true);
+// - else the range that can be added for it: from the layer's bottom, or from the top of a range that reaches into
+//   the layer, up to the next range above or the object's top. It overlaps no range and does not pass the object.
+//   possible is false when that leaves less than min_height.
+struct RangeForLayer
+{
+    bool         found { false };
+    bool         possible { false };
+    TimelineSpan range;
+    int          position { 0 }; // how many of the object's ranges lie under it
+};
+RangeForLayer range_for_layer(const std::vector<TimelineSpan>& ranges, double z_bottom, double z_top, double object_top, double min_height);
+
 enum class LayerEventKind { Pause, Template, Custom };
 
 enum class LayerEventSupport {

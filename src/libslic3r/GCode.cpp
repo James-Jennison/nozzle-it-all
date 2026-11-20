@@ -5772,10 +5772,6 @@ namespace ProcessLayer
                         gcode += gcodegen.placeholder_parser_process("template_custom_gcode", config.template_custom_gcode, current_extruder_id);
                     else                                        // custom Gcode
                         gcode += custom_gcode->extra;
-                    // What the event runs ends its last line, so that the empty line written next closes the event's
-                    // block as it does for a pause: what reads the file can tell where the event's commands end.
-                    if (!gcode.empty() && gcode.back() != '\n')
-                        gcode += "\n";
 
                 }
                 gcode += "\n";

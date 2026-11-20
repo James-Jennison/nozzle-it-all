@@ -308,6 +308,7 @@ struct GcodeFacts
         int         layer = 0;     ///< the layer it stands in, counted from 1: the slicer writes it after that layer's own marker
         double      z     = 0.;    ///< the height the file gave last before it, mm
         std::string gcode;         ///< what the file runs for it; empty when the slicer wrote nothing
+        bool        cut_short = false; ///< it ran on past the 64 lines that are read of one event
     };
     std::vector<LayerEvent> layer_events;
     /// False when the file held more such events than are kept.

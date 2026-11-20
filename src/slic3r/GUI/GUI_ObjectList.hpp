@@ -406,7 +406,8 @@ public:
     void add_layer_range_after_current(const t_layer_height_range current_range);
     // From the preview's layer slider: for the layer between z_bottom and z_top of an object, choose the height range
     // the layer lies in, or add one that starts at the layer's bottom and reaches the next range or object_top,
-    // then show it in the Objects view. Returns whether a range was added.
+    // then show it in the Objects view. A new range overlaps no other and does not pass the object's top
+    // (range_for_layer). Returns false when there is neither a range at the layer nor room for one.
     bool select_or_add_layer_range_at(int obj_idx, double z_bottom, double z_top, double object_top);
     wxString can_add_new_range_after_current( t_layer_height_range current_range);
     void add_layer_item (const t_layer_height_range& range,

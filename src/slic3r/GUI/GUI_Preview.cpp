@@ -639,43 +639,59 @@ static void update_layer_timeline(IMSlider* slider, const CustomGCode::Info& tic
         slider->SetLayerHeightAction(nullptr);
         return;
     }
-    // Both are called while a frame is drawn: the work is put off, and done only if the app still runs.
-    slider->SetHeightRangeAction([](double z_bottom, double z_top) {
-        wxGetApp().CallAfter([z_bottom, z_top] {
+    // Both are called while a frame is drawn. The object the layer belongs to is settled then and held by its id; the
+    // work is put off, and done only if the app still runs and the project still has that object.
+    auto index_of = [](const ObjectID& id) {
+        const Model& model = wxGetApp().plater()->model();
+        const auto   it    = std::find_if(model.objects.begin(), model.objects.end(), [&id](const ModelObject* object) { return object->id() == id; });
+        return it == model.objects.end() ? -1 : int(it - model.objects.begin());
+    };
+    auto none_at = [](int found, double z_top, const wxString& title) {
+        BOOST_LOG_TRIVIAL(info) << "layer timeline: " << into_u8(title) << " asked, " << (found == -2 ? "no object at " : "no single object at ") << z_top;
+        wxGetApp().CallAfter([found, title] {
+            if (!wxGetApp().is_closing())
+                show_info(wxGetApp().mainframe, found == -2 ? _L("No object of the project is printed at this height.") :
+                          _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), title);
+        });
+    };
+    slider->SetHeightRangeAction([index_of, none_at](double z_bottom, double z_top) {
+        double    object_top = 0.;
+        const int found      = timeline_object_at(z_bottom, z_top, &object_top);
+        if (found < 0)
+            return none_at(found, z_top, _L("Height range"));
+        const ObjectID id = wxGetApp().plater()->model().objects[size_t(found)]->id();
+        wxGetApp().CallAfter([index_of, id, z_bottom, z_top, object_top] {
             if (wxGetApp().is_closing() || wxGetApp().plater() == nullptr)
                 return;
-            double    object_top = 0.;
-            const int obj_idx    = timeline_object_at(z_bottom, z_top, &object_top);
-            if (obj_idx < 0) {
-                BOOST_LOG_TRIVIAL(info) << "layer timeline: height range asked, " << (obj_idx == -2 ? "no object at " : "no single object at ") << z_top;
-                show_info(wxGetApp().mainframe, obj_idx == -2 ? _L("No object of the project is printed at this height.") :
-                          _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Height range"));
+            const int obj_idx = index_of(id);
+            if (obj_idx < 0)
                 return;
-            }
-            wxGetApp().obj_list()->select_or_add_layer_range_at(obj_idx, z_bottom, z_top, object_top);
+            if (!wxGetApp().obj_list()->select_or_add_layer_range_at(obj_idx, z_bottom, z_top, object_top))
+                show_info(wxGetApp().mainframe, _L("There is no room for a height range at this layer: the ranges around it leave less than the least layer height, or the layer lies above the object."), _L("Height range"));
         });
     });
-    slider->SetLayerHeightAction([](double z_bottom, double z_top) {
-        wxGetApp().CallAfter([z_bottom, z_top] {
+    slider->SetLayerHeightAction([index_of, none_at](double z_bottom, double z_top) {
+        const int found = timeline_object_at(z_bottom, z_top, nullptr);
+        if (found < 0)
+            return none_at(found, z_top, _L("Variable layer height"));
+        const ObjectID id = wxGetApp().plater()->model().objects[size_t(found)]->id();
+        wxGetApp().CallAfter([index_of, id] {
             if (wxGetApp().is_closing() || wxGetApp().plater() == nullptr)
                 return;
             Plater*   plater  = wxGetApp().plater();
-            const int obj_idx = timeline_object_at(z_bottom, z_top, nullptr);
-            if (obj_idx < 0) {
-                BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height asked, " << (obj_idx == -2 ? "no object at " : "no single object at ") << z_top;
-                show_info(wxGetApp().mainframe, obj_idx == -2 ? _L("No object of the project is printed at this height.") :
-                          _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Variable layer height"));
+            const int obj_idx = index_of(id);
+            if (obj_idx < 0)
                 return;
-            }
             // The tool works on the model, so the view changes to it. The object is chosen there once the view has
             // changed, and the tool opened once the choice has gone round: each is put off to the next turn.
             wxGetApp().mainframe->select_tab(wxString(TAB_ID_PREPARE));
             plater->select_view_3D("3D");
             BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height tool asked for object " << obj_idx;
-            wxGetApp().CallAfter([obj_idx] {
+            wxGetApp().CallAfter([index_of, id] {
                 Plater* plater = wxGetApp().is_closing() ? nullptr : wxGetApp().plater();
                 GLCanvas3D* canvas = plater == nullptr ? nullptr : plater->canvas3D();
-                if (canvas == nullptr || obj_idx >= int(plater->model().objects.size()))
+                const int   obj_idx = canvas == nullptr ? -1 : index_of(id);
+                if (obj_idx < 0)
                     return;
                 Selection& selection = canvas->get_selection();
                 selection.clear();

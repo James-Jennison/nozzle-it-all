@@ -57,6 +57,7 @@
 #include "libslic3r/LocalesUtils.hpp"
 #include <exception>
 #include "slic3r/GUI/ParamsPanel.hpp"
+#include "slic3r/Utils/LayerTimeline.hpp"
 #include "slic3r/GUI/GUI_ObjectLayers.hpp"
 #include <map>
 #include <set>
@@ -4877,55 +4878,41 @@ bool ObjectList::select_or_add_layer_range_at(const int obj_idx, const double z_
 {
     if (obj_idx < 0 || m_objects == nullptr || size_t(obj_idx) >= m_objects->size())
         return false;
-    auto&        ranges = object(obj_idx)->layer_config_ranges;
-    const double z_mid  = 0.5 * (z_bottom + z_top);
+    auto& ranges = object(obj_idx)->layer_config_ranges;
 
-    bool                 found = false;
-    t_layer_height_range chosen { 0., 0. };
-    double               next_low = object_top; // where the range above the layer begins, if any
-    int                  position = 0;          // how many ranges lie under the layer
-    for (const auto& item : ranges) {
-        const t_layer_height_range& range = item.first;
-        if (range.first <= z_mid && z_mid < range.second) {
-            chosen = range;
-            found  = true;
-            break;
-        }
-        if (range.first > z_mid) {
-            next_low = std::min(next_low, range.first);
-            break;
-        }
-        ++position;
+    std::vector<TimelineSpan> spans;
+    spans.reserve(ranges.size());
+    for (const auto& item : ranges)
+        spans.push_back({item.first.first, item.first.second});
+    const RangeForLayer at = range_for_layer(spans, z_bottom, z_top, object_top, get_min_layer_height(0));
+    if (!at.found && !at.possible) {
+        BOOST_LOG_TRIVIAL(info) << "layer timeline: no room for a height range at " << z_bottom << " to " << z_top << " of object " << obj_idx;
+        return false;
     }
+    const t_layer_height_range chosen { at.range.z_low, at.range.z_high };
 
     const wxDataViewItem obj_item    = m_objects_model->GetItemById(obj_idx);
     wxDataViewItem       layers_item = m_objects_model->GetLayerRootItem(obj_item);
-    bool                 added       = false;
-    if (!found) {
-        const double top = std::max(next_low, z_top);
-        if (top - z_bottom < get_min_layer_height(0) - EPSILON)
-            return false;
+    if (!at.found) {
         take_snapshot("Add height range");
-        chosen = { z_bottom, top };
         ranges[chosen].assign_config(get_default_layer_config(obj_idx));
         if (!layers_item.IsOk())
             // The root item brings an item for every range the object has.
             layers_item = add_layer_root_item(obj_item);
         else
-            add_layer_item(chosen, layers_item, position);
-        added = true;
+            add_layer_item(chosen, layers_item, at.position);
         BOOST_LOG_TRIVIAL(info) << "layer timeline: height range " << chosen.first << " to " << chosen.second << " added to object " << obj_idx;
         changed_object(obj_idx);
     }
     if (!layers_item.IsOk())
-        return added;
+        return true;
 
     Expand(obj_item);
     Expand(layers_item);
     wxGetApp().params_panel()->switch_to_object();
     select_item(m_objects_model->GetItemByLayerRange(obj_idx, chosen));
     BOOST_LOG_TRIVIAL(info) << "layer timeline: height range " << chosen.first << " to " << chosen.second << " of object " << obj_idx << " chosen";
-    return added;
+    return true;
 }
 
 // Returning an empty string means that the layer could be added after the current layer.

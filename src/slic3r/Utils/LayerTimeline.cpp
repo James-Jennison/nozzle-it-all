@@ -34,6 +34,31 @@ std::vector<TimelineSpan> varied_height_spans(const std::vector<TimelineLayer>& 
     return spans;
 }
 
+RangeForLayer range_for_layer(const std::vector<TimelineSpan>& ranges, double z_bottom, double z_top, double object_top, double min_height)
+{
+    RangeForLayer result;
+    const double  z_mid  = 0.5 * (z_bottom + z_top);
+    double        bottom = z_bottom;
+    double        top    = object_top;
+    for (const TimelineSpan& range : ranges) {
+        if (range.z_low <= z_mid && z_mid < range.z_high) {
+            result.found = true;
+            result.range = range;
+            return result;
+        }
+        if (range.z_low > z_mid) {
+            top = std::min(top, range.z_low);
+            break;
+        }
+        // A range under the layer's middle: the new one begins no lower than it ends.
+        bottom = std::max(bottom, range.z_high);
+        ++result.position;
+    }
+    result.range    = {bottom, top};
+    result.possible = top - bottom >= min_height - k_height_tolerance;
+    return result;
+}
+
 std::vector<std::string> gcode_commands(const std::string& gcode)
 {
     std::vector<std::string> commands;
@@ -52,7 +77,16 @@ std::vector<std::string> gcode_commands(const std::string& gcode)
         while (end < line.size() && !std::isspace(static_cast<unsigned char>(line[end])) && line[end] != '{')
             ++end;
         std::string word = line.substr(begin, end - begin);
-        // A line number in front of the command (N12 G1 ...) is not the command.
+        // A line number in front of the command (N12 G1 ...) is not the command: the word after it is.
+        if (word.size() > 1 && (word[0] == 'N' || word[0] == 'n') && std::all_of(word.begin() + 1, word.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
+            begin = end;
+            while (begin < line.size() && std::isspace(static_cast<unsigned char>(line[begin])))
+                ++begin;
+            end = begin;
+            while (end < line.size() && !std::isspace(static_cast<unsigned char>(line[end])) && line[end] != '{')
+                ++end;
+            word = line.substr(begin, end - begin);
+        }
         std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return char(std::toupper(c)); });
         if (word.empty())
             continue;

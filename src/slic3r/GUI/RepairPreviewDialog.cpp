@@ -27,7 +27,6 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     SetBackgroundColour(*wxWHITE);
     SetFont(Label::Body_14);
 
-    const int wrap = FromDIP(440);
     auto* sizer   = new wxBoxSizer(wxVERTICAL);
     auto* content = new wxBoxSizer(wxVERTICAL);
 
@@ -37,7 +36,7 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
                                                    format_wxstr(_L_PLURAL("%1% repaired model is on the plate behind this window. This is what the repair changed.",
                                                                           "%1% repaired models are on the plate behind this window. This is what the repair changed for each of them; scroll to see them all.",
                                                                           repaired.size()), repaired.size()));
-    intro->Wrap(wrap);
+    m_wrapped.push_back(intro);
     content->Add(intro, 0, wxTOP, FromDIP(10));
 
     // The models, one under the other. With many of them the list scrolls, so that the window and its two
@@ -49,6 +48,12 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
 
     for (const MeshRepairSummary& model : repaired) {
         models->Add(new Label(list, Label::Head_14, from_u8(model.name)), 0, wxTOP, FromDIP(12));
+        if (model.parts > 1) {
+            // The figures of a model of several parts are those of all its parts together.
+            auto* together = new Label(list, Label::Body_13, format_wxstr(_L_PLURAL("%1% part, counted together", "%1% parts, counted together", model.parts), model.parts));
+            together->SetForegroundColour(wxColour("#6B6B6B"));
+            models->Add(together, 0, wxTOP, FromDIP(2));
+        }
         auto* grid = new wxFlexGridSizer(3, FromDIP(4), FromDIP(18));
         const auto cell = [list, grid](const wxString& text, bool strong, const wxColour* colour = nullptr) {
             auto* label = new Label(list, strong ? Label::Head_13 : Label::Body_13, text);
@@ -69,23 +74,18 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
         models->Add(grid, 0, wxTOP, FromDIP(4));
         if (model.painting_removed) {
             auto* note = new Label(list, Label::Body_13, _L("The paint on this model did not fit the repaired surface and is removed with the repair."));
-            note->Wrap(wrap);
+            m_wrapped.push_back(note);
             models->Add(note, 0, wxTOP, FromDIP(6));
         }
     }
     list->SetSizer(models);
-    // As tall as its models up to a limit, then scrolling; wide enough for its rows and a scroll bar.
-    const wxSize all_models = models->GetMinSize();
-    const int    tallest    = FromDIP(300);
-    list->SetMinSize(wxSize(all_models.x + (all_models.y > tallest ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, this) + FromDIP(4) : 0), std::min(all_models.y, tallest)));
-    // The scroll bar stands there whenever there is more than is shown, not only under the pointer.
-    list->ShowScrollbars(wxSHOW_SB_NEVER, all_models.y > tallest ? wxSHOW_SB_ALWAYS : wxSHOW_SB_NEVER);
-    list->FitInside();
+    m_list = list;
     content->Add(list, 1, wxEXPAND);
 
     auto* outro = new Label(this, Label::Body_13, _L_PLURAL("Discarding puts the model back exactly as it was.", "Discarding puts the models back exactly as they were.", repaired.size()));
-    outro->Wrap(wrap);
+    m_wrapped.push_back(outro);
     content->Add(outro, 0, wxTOP, FromDIP(14));
+    wrap_and_size_list();
 
     sizer->Add(content, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(20));
 
@@ -118,8 +118,23 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     wxGetApp().UpdateDlgDarkUI(this);
 }
 
+void RepairPreviewDialog::wrap_and_size_list()
+{
+    for (Label* label : m_wrapped)
+        label->Wrap(FromDIP(440));
+    // As tall as its models up to a limit, then scrolling; wide enough for its rows and a scroll bar.
+    m_list->SetScrollRate(0, FromDIP(12));
+    const wxSize all_models = m_list->GetSizer()->GetMinSize();
+    const int    tallest    = FromDIP(300);
+    m_list->SetMinSize(wxSize(all_models.x + (all_models.y > tallest ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, this) + FromDIP(4) : 0), std::min(all_models.y, tallest)));
+    // The scroll bar stands there whenever there is more than is shown, not only under the pointer.
+    m_list->ShowScrollbars(wxSHOW_SB_NEVER, all_models.y > tallest ? wxSHOW_SB_ALWAYS : wxSHOW_SB_NEVER);
+    m_list->FitInside();
+}
+
 void RepairPreviewDialog::on_dpi_changed(const wxRect&)
 {
+    wrap_and_size_list();
     GetSizer()->SetSizeHints(this);
     Refresh();
 }

@@ -6,6 +6,7 @@
 #include "libslic3r/Model.hpp"
 #include "libslic3r/ObjectID.hpp"
 #include "libslic3r/Point.hpp"
+#include <memory>
 #include <optional>
 #include <string>
 #include <wx/event.h>
@@ -108,13 +109,15 @@ private:
         MeshBooleanOperation operation{ MeshBooleanOperation::Undef };
         // What it was worked out from, by identity and by value, so that it can be held against the model as
         // the model is now: the object and the two parts by their ids, the parts' places in the object and
-        // their matrices. No pointer into the model is kept to be followed.
+        // their matrices, and the two meshes themselves (shared with the parts: a part whose mesh is changed gets
+        // another one, and one held here cannot be freed and its address used again). No pointer into the model
+        // is kept.
         ObjectID             object_id, src_id, tool_id;
         int                  src_idx{ -1 }, tool_idx{ -1 };
         Transform3d          src_matrix{ Transform3d::Identity() }, tool_matrix{ Transform3d::Identity() };
-        // Whose parts were hidden for it. Only ever compared with the model's own pointers, never followed.
-        const ModelObject*   hidden_object{ nullptr };
-        int                  hidden_instance{ -1 };
+        std::shared_ptr<const TriangleMesh> src_mesh, tool_mesh;
+        // The instance of that object whose two parts were hidden for it; the object is found again by its id.
+        int                  instance{ -1 };
         size_t               triangles{ 0 }, src_triangles{ 0 }, tool_triangles{ 0 };
         double               volume{ 0. }, src_volume{ 0. }, tool_volume{ 0. };
     };

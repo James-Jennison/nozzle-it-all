@@ -461,18 +461,17 @@ bool GLGizmoMeshBoolean::preview_is_current() const
     if (!m_preview || m_preview->operation != m_operation_mode || m_c == nullptr || m_c->selection_info() == nullptr)
         return false;
     const ModelObject* mo = m_c->selection_info()->model_object();
-    if (mo == nullptr || mo->id() != m_preview->object_id || m_c->selection_info()->get_active_instance() != m_preview->hidden_instance)
+    if (mo == nullptr || mo->id() != m_preview->object_id || m_c->selection_info()->get_active_instance() != m_preview->instance)
         return false;
     // Each part is looked up in the object as it is now; what the tool remembers of it is only compared.
-    const auto same_part = [mo](const VolumeInfo& chosen, int idx, const ObjectID& id, const Transform3d& matrix, size_t triangles) {
+    const auto same_part = [mo](const VolumeInfo& chosen, int idx, const ObjectID& id, const Transform3d& matrix, const std::shared_ptr<const TriangleMesh>& mesh) {
         if (chosen.volume_idx != idx || idx < 0 || idx >= int(mo->volumes.size()))
             return false;
         const ModelVolume* mv = mo->volumes[idx];
-        return mv == chosen.mv && mv->id() == id && mv->get_matrix().isApprox(matrix) && chosen.trafo.isApprox(matrix) &&
-               mv->mesh().its.indices.size() == triangles;
+        return mv == chosen.mv && mv->id() == id && mv->get_matrix().isApprox(matrix) && chosen.trafo.isApprox(matrix) && mv->mesh_ptr() == mesh;
     };
-    return same_part(m_src, m_preview->src_idx, m_preview->src_id, m_preview->src_matrix, m_preview->src_triangles) &&
-           same_part(m_tool, m_preview->tool_idx, m_preview->tool_id, m_preview->tool_matrix, m_preview->tool_triangles);
+    return same_part(m_src, m_preview->src_idx, m_preview->src_id, m_preview->src_matrix, m_preview->src_mesh) &&
+           same_part(m_tool, m_preview->tool_idx, m_preview->tool_id, m_preview->tool_matrix, m_preview->tool_mesh);
 }
 
 void GLGizmoMeshBoolean::make_preview()
@@ -523,8 +522,9 @@ void GLGizmoMeshBoolean::make_preview()
     preview.tool_idx       = m_tool.volume_idx;
     preview.src_matrix     = m_src.trafo;
     preview.tool_matrix    = m_tool.trafo;
-    preview.hidden_object  = mo;
-    preview.hidden_instance = m_c->selection_info()->get_active_instance();
+    preview.src_mesh       = m_src.mv->mesh_ptr();
+    preview.tool_mesh      = m_tool.mv->mesh_ptr();
+    preview.instance       = m_c->selection_info()->get_active_instance();
     preview.src_triangles  = src_mesh.its.indices.size();
     preview.tool_triangles = tool_mesh.its.indices.size();
     preview.src_volume     = src_mesh.volume();
@@ -543,8 +543,8 @@ void GLGizmoMeshBoolean::make_preview()
             m_preview_model.set_color(volume->color);
 
     // The two parts step aside for it.
-    m_parent.toggle_model_objects_visibility(false, mo, m_preview->hidden_instance, m_src.mv);
-    m_parent.toggle_model_objects_visibility(false, mo, m_preview->hidden_instance, m_tool.mv);
+    m_parent.toggle_model_objects_visibility(false, mo, m_preview->instance, m_src.mv);
+    m_parent.toggle_model_objects_visibility(false, mo, m_preview->instance, m_tool.mv);
 
     // The figures shown, once for each preview, in a fixed form that is not translated.
     const std::string figures = Slic3r::format("boolean preview: %1% result %2% triangles %3$.3f mm3; part 1 %4% triangles %5$.3f mm3; part 2 %6% triangles %7$.3f mm3",
@@ -557,13 +557,18 @@ void GLGizmoMeshBoolean::discard_preview()
 {
     if (!m_preview)
         return;
-    // The parts of the object and instance it hid them in are shown again, whatever is selected by now; the
-    // other instances stay hidden as the tool has them. If that object is gone, there is nothing left to show.
-    const ModelObject* hidden_object   = m_preview->hidden_object;
-    const int          hidden_instance = m_preview->hidden_instance;
+    // The object it hid two parts of is found again by its id in the model as it is now, whatever is selected by
+    // now, and that instance of it is shown as the tool itself keeps it: every part of the active instance shown,
+    // the other instances hidden (InstancesHider::on_update does the same and hides no single part). If the
+    // object is gone, there is nothing left to show.
+    const ObjectID object_id = m_preview->object_id;
+    const int      instance  = m_preview->instance;
     m_preview.reset();
     m_preview_model.reset();
-    m_parent.toggle_model_objects_visibility(true, hidden_object, hidden_instance);
+    if (const Model* model = m_parent.get_selection().get_model(); model != nullptr)
+        for (const ModelObject* object : model->objects)
+            if (object->id() == object_id)
+                m_parent.toggle_model_objects_visibility(true, object, instance);
     m_parent.set_as_dirty();
 }
 
@@ -594,11 +599,17 @@ void GLGizmoMeshBoolean::render_preview()
 {
     if (!m_preview || !m_preview_model.is_initialized())
         return;
+    // The result is in the object's coordinates: placed as the instance it was worked out in is placed now.
     const Selection& selection = m_parent.get_selection();
-    if (selection.get_volume_idxs().empty())
+    const GLVolume*  placed    = nullptr;
+    for (unsigned int i : selection.get_volume_idxs())
+        if (const GLVolume* volume = selection.get_volume(i); volume != nullptr && volume->instance_idx() == m_preview->instance) {
+            placed = volume;
+            break;
+        }
+    if (placed == nullptr)
         return;
-    // The result is in the object's coordinates: placed as the object's active instance is.
-    const Transform3d trafo_matrix = selection.get_first_volume()->get_instance_transformation().get_matrix();
+    const Transform3d trafo_matrix = placed->get_instance_transformation().get_matrix();
     auto* shader = wxGetApp().get_shader("gouraud_light");
     if (shader == nullptr)
         return;

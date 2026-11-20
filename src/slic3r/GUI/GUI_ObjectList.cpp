@@ -6444,14 +6444,24 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
     // The repair is worked out and put on the plate inside one undo step. It counts as kept only when the person
     // says so, having seen what it changed; otherwise that one step is taken back.
     std::vector<MeshRepairSummary> repaired;
-    repair_through_cgal(obj_idxs, vol_idxs, repaired);
-    if (repaired.empty())
-        return;
+    const bool went_through = repair_through_cgal(obj_idxs, vol_idxs, repaired);
     auto plater = wxGetApp().plater();
     // repair_through_cgal takes one undo step before it touches the first mesh, for all the models it is given,
     // also when it stops early. That step is the last one now; where the undo stack stands is noted, so that
     // Discard takes back that step and no other.
     const size_t step_of_the_repair = plater->undo_redo_stack_main().active_snapshot_time();
+    if (!went_through) {
+        // Stopped in the progress window. Models gone through before the stop are repaired, and of a model of
+        // several parts some parts may be and others not. A repair that was stopped is not kept: all of it is
+        // taken back, without asking.
+        BOOST_LOG_TRIVIAL(info) << "repair preview: stopped early, taken back; " << repaired.size() << " model(s) had been repaired";
+        plater->undo();
+        plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::PrintInfoShortNotificationLevel,
+                                                              _u8L("The repair was stopped. The models are as they were."));
+        return;
+    }
+    if (repaired.empty())
+        return;
     std::string shown;
     for (const MeshRepairSummary &model : repaired)
         for (const MeshRepairRow &row : model.rows)
@@ -6476,8 +6486,9 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
                                                           _u8L("The repair was discarded. The model is as it was."));
 }
 
-void ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std::vector<int> &vol_idxs, std::vector<MeshRepairSummary> &repaired)
+bool ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std::vector<int> &vol_idxs, std::vector<MeshRepairSummary> &repaired)
 {
+    bool went_through = true;
 
     //          model_name
     std::vector<std::string>                           succes_models;
@@ -6542,6 +6553,7 @@ void ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std
         if (modified) {
             MeshRepairSummary summary = summarize_mesh_repair(model_name, stats_before, mesh_stats());
             summary.painting_removed  = count_painted() < painted_before;
+            summary.parts             = vol_idx < 0 ? mo->volumes.size() : 1;
             repaired.push_back(std::move(summary));
             painting_removed = painting_removed || count_painted() < painted_before;
             mo->ensure_on_bed();
@@ -6570,16 +6582,20 @@ void ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std
     if (vol_idxs.empty()) {
         int vol_idx{ -1 };
         for (int obj_idx : obj_idxs) {
-            if (!fix_and_update_progress(obj_idx, vol_idx, model_idx, progress_dlg))
+            if (!fix_and_update_progress(obj_idx, vol_idx, model_idx, progress_dlg)) {
+                went_through = false;
                 break;
+            }
             model_idx++;
         }
     }
     else {
         int obj_idx{ obj_idxs.front() };
         for (int vol_idx : vol_idxs) {
-            if (!fix_and_update_progress(obj_idx, vol_idx, model_idx, progress_dlg))
+            if (!fix_and_update_progress(obj_idx, vol_idx, model_idx, progress_dlg)) {
+                went_through = false;
                 break;
+            }
             model_idx++;
         }
     }
@@ -6612,6 +6628,7 @@ void ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std
     if (msg.IsEmpty())
         msg = _L("Repairing was canceled");
     plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::PrintInfoShortNotificationLevel, into_u8(msg));
+    return went_through;
 }
 
 void ObjectList::simplify()

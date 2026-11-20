@@ -22,6 +22,7 @@ struct MeshRepairSummary
     std::vector<MeshRepairRow> rows;
     bool                       changed = false;          // any row differs
     bool                       painting_removed = false; // set by the caller
+    size_t                     parts = 1;                // how many parts of the model the figures count together; set by the caller
 };
 
 // Triangles, separate shells, open edges, volume and size, from the statistics a mesh carries. A volume that is

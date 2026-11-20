@@ -4,11 +4,14 @@
 #include <utility>
 
 #include <wx/colour.h>
+#include <wx/cursor.h>
+#include <wx/font.h>
+#include <wx/gdicmn.h>
 #include <wx/event.h>
 #include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
-#include <wx/utils.h>
+#include <wx/window.h>
 
 #include "GUI_App.hpp"
 #include "I18N.hpp"
@@ -19,7 +22,8 @@ namespace Slic3r { namespace GUI {
 
 namespace {
 const int k_rows_shown   = 5;   // more than this scrolls
-const int k_value_width  = 96;  // DIP, the most a value column takes
+const int k_value_width  = 124; // DIP, the most the selection's own value takes
+const int k_other_width  = 160; // DIP, the most the value it replaces takes
 const int k_side_margin  = 12;  // DIP
 } // namespace
 
@@ -34,7 +38,10 @@ SettingOverridesPanel::SettingOverridesPanel(wxWindow* parent) : wxPanel(parent,
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(m_heading, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(k_side_margin));
-    sizer->Add(m_list, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(k_side_margin / 2));
+    // The list starts under the heading, on the same left edge.
+    sizer->AddSpacer(FromDIP(k_side_margin / 2));
+    sizer->Add(m_list, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(k_side_margin));
+    sizer->AddSpacer(FromDIP(k_side_margin / 2));
     SetSizer(sizer);
 
     Bind(wxEVT_SIZE, &SettingOverridesPanel::on_size, this);
@@ -112,7 +119,7 @@ void SettingOverridesPanel::fill_rows()
         wxStaticText* name = cell(row.label, Label::Body_13, text_clr, 0);
         grid->Add(name, 1, wxEXPAND | wxALIGN_CENTER_VERTICAL);
         grid->Add(cell(row.here, Label::Head_13, text_clr, value_w), 0, wxALIGN_CENTER_VERTICAL);
-        grid->Add(cell(row.otherwise, Label::Body_13, faint_clr, value_w + value_w / 2), 0, wxALIGN_CENTER_VERTICAL);
+        grid->Add(cell(row.otherwise, Label::Body_13, faint_clr, FromDIP(k_other_width)), 0, wxALIGN_CENTER_VERTICAL);
         row_h = std::max(row_h, name->GetMinSize().y);
     }
 

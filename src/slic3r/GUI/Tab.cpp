@@ -42,6 +42,7 @@
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include <boost/algorithm/string/erase.hpp>
 #include <cmath>
+#include <cstddef>
 #include "libslic3r/enum_bitmask.hpp"
 #include "slic3r/GUI/DeviceCore/DevConfigUtil.h"
 #include <deque>
@@ -3907,6 +3908,12 @@ void TabPrintModel::update_overrides_panel()
         else if (auto* volume = dynamic_cast<ModelVolume*>(m_object_configs.begin()->first))
             name = from_u8(volume->name);
     }
+    // Modifiers are parts too; where every one chosen is a modifier, the heading calls them that.
+    bool modifiers = scope == OverrideScope::Part;
+    for (const auto& item : m_object_configs) {
+        const auto* volume = dynamic_cast<ModelVolume*>(item.first);
+        modifiers = modifiers && volume != nullptr && volume->is_modifier();
+    }
 
     wxString heading;
     switch (scope) {
@@ -3921,7 +3928,15 @@ void TabPrintModel::update_overrides_panel()
                                                           "Object \"%1%\" sets %2% settings itself. The rest follows the process \"%3%\".", count), name, count, process);
         break;
     case OverrideScope::Part:
-        if (items > 1)
+        if (modifiers && items > 1)
+            heading = count == 0 ? format_wxstr(_L("The selected modifiers set nothing themselves. Inside them the model follows its object, then the process \"%1%\"."), process) :
+                                   format_wxstr(_L_PLURAL("%1% setting is set on the selected modifiers. The rest follows their object, then the process \"%2%\".",
+                                                          "%1% settings are set on the selected modifiers. The rest follows their object, then the process \"%2%\".", count), count, process);
+        else if (modifiers)
+            heading = count == 0 ? format_wxstr(_L("Modifier \"%1%\" sets nothing itself. Inside it the model follows its object, then the process \"%2%\"."), name, process) :
+                                   format_wxstr(_L_PLURAL("Modifier \"%1%\" sets %2% setting itself. The rest follows its object, then the process \"%3%\".",
+                                                          "Modifier \"%1%\" sets %2% settings itself. The rest follows its object, then the process \"%3%\".", count), name, count, process);
+        else if (items > 1)
             heading = count == 0 ? format_wxstr(_L("The selected parts set nothing themselves. They follow their object, then the process \"%1%\"."), process) :
                                    format_wxstr(_L_PLURAL("%1% setting is set on the selected parts. The rest follows their object, then the process \"%2%\".",
                                                           "%1% settings are set on the selected parts. The rest follows their object, then the process \"%2%\".", count), count, process);
@@ -3945,11 +3960,13 @@ void TabPrintModel::update_overrides_panel()
 
     m_overrides_panel->set_content(heading, rows, [this](const std::string& opt_id) {
         const ConfigOptionDef* def = print_config_def.get(get_pure_opt_key(opt_id));
-        if (def != nullptr)
-            activate_option(opt_id, from_u8(def->category));
+        if (def == nullptr)
+            return;
+        BOOST_LOG_TRIVIAL(info) << "selection settings: showing " << opt_id;
+        activate_option(opt_id, from_u8(def->category));
     });
 
-    const char* what = scope == OverrideScope::Object ? "object" : scope == OverrideScope::Part ? "part" : "height range";
+    const char* what = scope == OverrideScope::Object ? "object" : scope == OverrideScope::HeightRange ? "height range" : modifiers ? "modifier" : "part";
     logged = std::string("selection settings: ") + what + " x" + std::to_string(items) + "; " + std::to_string(count) + " set;" + logged;
     if (logged != m_overrides_logged) {
         m_overrides_logged = logged;

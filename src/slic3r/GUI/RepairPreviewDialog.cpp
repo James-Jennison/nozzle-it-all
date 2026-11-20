@@ -13,6 +13,7 @@
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
@@ -30,7 +31,12 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     auto* sizer   = new wxBoxSizer(wxVERTICAL);
     auto* content = new wxBoxSizer(wxVERTICAL);
 
-    auto* intro = new Label(this, Label::Body_14, _L("The repaired model is on the plate behind this window. This is what the repair changed."));
+    // With several models the list below scrolls, and a scroll bar may not show until the pointer is on it: say so.
+    auto* intro = new Label(this, Label::Body_14,
+                            repaired.size() == 1 ? _L("The repaired model is on the plate behind this window. This is what the repair changed.") :
+                                                   format_wxstr(_L_PLURAL("%1% repaired model is on the plate behind this window. This is what the repair changed.",
+                                                                          "%1% repaired models are on the plate behind this window. This is what the repair changed for each of them; scroll to see them all.",
+                                                                          repaired.size()), repaired.size()));
     intro->Wrap(wrap);
     content->Add(intro, 0, wxTOP, FromDIP(10));
 
@@ -72,10 +78,12 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     const wxSize all_models = models->GetMinSize();
     const int    tallest    = FromDIP(300);
     list->SetMinSize(wxSize(all_models.x + (all_models.y > tallest ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, this) + FromDIP(4) : 0), std::min(all_models.y, tallest)));
+    // The scroll bar stands there whenever there is more than is shown, not only under the pointer.
+    list->ShowScrollbars(wxSHOW_SB_NEVER, all_models.y > tallest ? wxSHOW_SB_ALWAYS : wxSHOW_SB_NEVER);
     list->FitInside();
     content->Add(list, 1, wxEXPAND);
 
-    auto* outro = new Label(this, Label::Body_13, _L("Discarding puts the model back exactly as it was."));
+    auto* outro = new Label(this, Label::Body_13, _L_PLURAL("Discarding puts the model back exactly as it was.", "Discarding puts the models back exactly as they were.", repaired.size()));
     outro->Wrap(wrap);
     content->Add(outro, 0, wxTOP, FromDIP(14));
 

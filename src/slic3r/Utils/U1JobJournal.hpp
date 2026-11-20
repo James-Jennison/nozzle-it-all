@@ -38,7 +38,11 @@ enum class State {
     Uploaded,         ///< verified on the printer, no Start requested
     Completed,
     Cancelled,
-    Failed
+    Failed,
+    /// The Start was sent, this job's file never showed as running, and when the wait for it ended the printer
+    /// was running another file. The printer has answered what Held leaves to a person: this job did not start.
+    /// It does not hold the printer and it is not a print that ran and stopped.
+    OtherPrint
 };
 
 /// Where a job came from: the project and plate that were sliced, and which state of the project.
@@ -126,6 +130,13 @@ std::string remote_name(const std::string &requested, const std::string &sha256,
 /// True when *reported* (print_stats.filename) is this job's file. Moonraker
 /// may report the path with or without its folder.
 bool        is_job_file(const Job &job, const std::string &reported);
+/// What a job is recorded as when its Start was sent and the wait for its own file to show as running has ended
+/// without it. *last_state* and *last_filename* are print_stats from the last read of that wait, and of no later
+/// one: OtherPrint only when the printer was then printing or paused on a file that is not this job's, otherwise
+/// Held. Hours later the same reading would say nothing, because this job could have run and ended in between.
+State       unconfirmed_start_state(const Job &job, const std::string &last_state, const std::string &last_filename);
+/// The other file's name for a person to read: without its folder.
+std::string file_leaf(const std::string &reported);
 
 /// Sets the state, appends it to the events and writes the record to disk
 /// (unique temp file, sync, rename, directory sync). On failure *job* is left

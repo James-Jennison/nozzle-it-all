@@ -53,7 +53,7 @@ const std::pair<State, const char *> STATE_NAMES[] = {
     {State::Uploading, "UPLOADING"},   {State::Verifying, "VERIFYING"}, {State::Starting, "STARTING"},
     {State::StartUnconfirmed, "START_UNCONFIRMED"}, {State::Held, "HELD"}, {State::Printing, "PRINTING"},
     {State::Uploaded, "UPLOADED"},     {State::Completed, "COMPLETED"}, {State::Cancelled, "CANCELLED"},
-    {State::Failed, "FAILED"}};
+    {State::Failed, "FAILED"},       {State::OtherPrint, "OTHER_PRINT_RUNNING"}};
 
 fs::path journal_dir() { return s_test_dir.empty() ? fs::path(data_dir()) / "u1_jobs" : s_test_dir; }
 
@@ -375,6 +375,18 @@ bool is_job_file(const Job &job, const std::string &reported)
     };
     // The name is unique to the job, so matching the leaf cannot pick up another job.
     return reported == job.remote_path || leaf(reported) == leaf(job.remote_path);
+}
+
+State unconfirmed_start_state(const Job &job, const std::string &last_state, const std::string &last_filename)
+{
+    const bool running = last_state == "printing" || last_state == "paused";
+    return running && !last_filename.empty() && !is_job_file(job, last_filename) ? State::OtherPrint : State::Held;
+}
+
+std::string file_leaf(const std::string &reported)
+{
+    const auto slash = reported.find_last_of('/');
+    return slash == std::string::npos ? reported : reported.substr(slash + 1);
 }
 
 bool save(Job &job, State state, const std::string &message)

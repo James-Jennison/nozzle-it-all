@@ -991,3 +991,39 @@ TEST_CASE("An event that runs on past the lines read of it is marked as cut shor
     CHECK(facts.layer_events[0].cut_short);
     CHECK_FALSE(facts.layer_events[1].cut_short);
 }
+
+TEST_CASE("A job whose Start lost to another print is told apart from a held one", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    U1Jobs::Job    job = new_job("192.168.1.50:7125");
+    job.start_sent     = true;
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Starting));
+    const std::string other = "gcodes/someone-elses-benchy.gcode";
+
+    SECTION("only a printer that is running another file says so")
+    {
+        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", other) == U1Jobs::State::OtherPrint);
+        CHECK(U1Jobs::unconfirmed_start_state(job, "paused", other) == U1Jobs::State::OtherPrint);
+        // Its own file is never "another print", with or without the folder.
+        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", job.remote_path) == U1Jobs::State::Held);
+        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", "gcodes/" + job.remote_path) == U1Jobs::State::Held);
+        // A printer that is not running anything, does not answer, or names no file leaves it to a person.
+        for (const char *state : {"standby", "complete", "cancelled", "error", "", "PRINTING"})
+            CHECK(U1Jobs::unconfirmed_start_state(job, state, other) == U1Jobs::State::Held);
+        CHECK(U1Jobs::unconfirmed_start_state(job, "printing", "") == U1Jobs::State::Held);
+        CHECK(U1Jobs::file_leaf(other) == "someone-elses-benchy.gcode");
+        CHECK(U1Jobs::file_leaf("plain.gcode") == "plain.gcode");
+    }
+
+    SECTION("it does not hold the printer, is kept under its own name, and is read back")
+    {
+        REQUIRE(U1Jobs::save(job, U1Jobs::State::OtherPrint, "The printer is running another file."));
+        CHECK_FALSE(job.unresolved());
+        CHECK_FALSE(U1Jobs::unresolved("192.168.1.50").has_value());
+        CHECK(std::string(U1Jobs::state_name(U1Jobs::State::OtherPrint)) == "OTHER_PRINT_RUNNING");
+        const auto jobs = U1Jobs::load_all();
+        REQUIRE(jobs.size() == 1);
+        CHECK(jobs.front().state == U1Jobs::State::OtherPrint);
+        CHECK(jobs.front().start_sent);
+    }
+}

@@ -103,7 +103,10 @@ public:
     /// Reads the printer once for a job whose Start outcome is open. Marks the
     /// job Printing when the printer is running this job's own file. Returns the
     /// printer's print state ("printing", "standby", ...), empty when unreachable.
-    static std::string reconcile(U1Jobs::Job &job, const std::string &base_url);
+    /// Records the job as OtherPrint and tells the person, when the last read of the wait says so. False when it does not.
+    static bool other_print_running(U1Jobs::Job &job, const std::string &last_state, const std::string &last_file, ErrorFn &error_fn);
+    /// *seen_file*, when given, receives the file the printer reported in the same read.
+    static std::string reconcile(U1Jobs::Job &job, const std::string &base_url, std::string *seen_file = nullptr);
     /// The refusal as a sentence for the user.
     static wxString    describe(const U1Jobs::Blocker &blocker, Target target = Target::SnapmakerU1);
     /// Reads the printer once and returns a check for the send dialog: why a file with these *facts* must not

@@ -59,6 +59,7 @@ wxString machine_state(U1Jobs::State state)
     case U1Jobs::State::Completed: return _L("Finished");
     case U1Jobs::State::Cancelled: return _L("Cancelled");
     case U1Jobs::State::Failed: return _L("Failed");
+    case U1Jobs::State::OtherPrint: return _L("Not started: another print was running");
     }
     return {};
 }
@@ -288,7 +289,7 @@ void U1JobHistoryPanel::rebuild(bool force)
         auto *machine = new wxStaticText(row, wxID_ANY, machine_state(job.state));
         machine->SetFont(Label::Head_14);
         machine->SetForegroundColour(job.state == U1Jobs::State::Completed ? NIATheme::ready(dark) :
-                                     job.state == U1Jobs::State::Failed || job.state == U1Jobs::State::Held ? NIATheme::danger(dark) :
+                                     job.state == U1Jobs::State::Failed || job.state == U1Jobs::State::Held || job.state == U1Jobs::State::OtherPrint ? NIATheme::danger(dark) :
                                                                                                               NIATheme::text(dark));
         machine_col->Add(machine_title);
         machine_col->Add(machine, 0, wxTOP, FromDIP(2));

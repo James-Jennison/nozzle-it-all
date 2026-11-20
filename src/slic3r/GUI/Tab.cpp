@@ -3873,17 +3873,6 @@ void TabPrintModel::update_overrides_panel()
     const DynamicPrintConfig&          inherited = *m_parent_tab->get_config();
     const DynamicPrintConfig&          own       = *selected.front();
 
-    // Whether a page of this view has a field for a setting. A project made elsewhere can set what the view does not show.
-    auto has_field = [this](const std::string& key) {
-        for (const auto& page : m_pages)
-            for (const auto& group : page->m_optgroups)
-                for (const auto& line : group->get_lines())
-                    for (const auto& option : line.get_options())
-                        if (option.opt.opt_key == key)
-                            return true;
-        return false;
-    };
-
     std::vector<SettingOverridesPanel::Row> rows;
     std::string                             logged;
     for (const SettingOverride& o : overrides) {
@@ -3909,12 +3898,11 @@ void TabPrintModel::update_overrides_panel()
                     row.label = format_wxstr(_L("%1% (variant %2%)"), row.label, index + 1);
             }
         }
-        row.can_show = has_field(key);
         row.here = o.differs_in_selection ? _L("not the same in all") : override_value_text(o.opt_id, own);
         const wxString otherwise = override_value_text(o.opt_id, inherited);
         // TRN %1% is the value a setting takes from the object, or from the process preset, when the selection does not set it.
         row.otherwise = o.inherited_from_object ? format_wxstr(_L("Object: %1%"), otherwise) : format_wxstr(_L("Process: %1%"), otherwise);
-        logged += " " + o.opt_id + "=" + into_u8(row.here) + "|" + (o.inherited_from_object ? "object:" : "process:") + into_u8(otherwise) + (row.can_show ? ";" : "|no field;");
+        logged += " " + o.opt_id + "=" + into_u8(row.here) + "|" + (o.inherited_from_object ? "object:" : "process:") + into_u8(otherwise) + ";";
         rows.push_back(std::move(row));
     }
     std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.label.CmpNoCase(b.label) < 0; });
@@ -3983,6 +3971,28 @@ void TabPrintModel::update_overrides_panel()
         const ConfigOptionDef* def = print_config_def.get(get_pure_opt_key(opt_id));
         if (def == nullptr)
             return;
+        // A page shows its settings by the mode the app is in, and a project made elsewhere can set what no page
+        // of this view holds: where the setting has no field to show now, that is said, with the way to it if any.
+        const std::string      key  = get_pure_opt_key(opt_id);
+        const ConfigOptionMode mode = wxGetApp().get_mode();
+        bool                   shown = false, held = false;
+        for (const auto& page : m_pages)
+            for (const auto& group : page->m_optgroups)
+                for (const auto& line : group->get_lines())
+                    for (const auto& option : line.get_options())
+                        if (option.opt.opt_key == key) {
+                            held  = true;
+                            shown = shown || (page->get_show() && option.opt.mode <= mode);
+                        }
+        if (!shown) {
+            BOOST_LOG_TRIVIAL(info) << "selection settings: no field shown for " << opt_id << (held ? " (in another mode)" : "");
+            const wxString name = _(from_u8(def->full_label.empty() ? def->label : def->full_label));
+            wxString       text = format_wxstr(_L("\"%1%\" has no field in this view as it is set up now."), name);
+            if (held)
+                text += " " + _L("The settings visibility switch beside Process shows more settings.");
+            show_info(wxGetApp().mainframe, text, _L("Setting not shown"));
+            return;
+        }
         BOOST_LOG_TRIVIAL(info) << "selection settings: showing " << opt_id;
         activate_option(opt_id, from_u8(def->category));
     });

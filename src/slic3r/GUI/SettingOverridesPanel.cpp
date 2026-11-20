@@ -103,12 +103,7 @@ void SettingOverridesPanel::fill_rows()
                 best.x = std::min(best.x, max_width);
             st->SetMinSize(max_width > 0 ? best : wxSize(FromDIP(40), best.y));
             // The whole text, for a value or a name that is cut short.
-            wxString tip = row.label + "\n" + row.here + "\n" + row.otherwise;
-            if (!row.can_show) {
-                st->SetToolTip(tip + "\n" + _L("This view has no field for this setting."));
-                return st;
-            }
-            st->SetToolTip(tip);
+            st->SetToolTip(row.label + "\n" + row.here + "\n" + row.otherwise);
             st->SetCursor(wxCursor(wxCURSOR_HAND));
             const std::string opt_id = row.opt_id;
             st->Bind(wxEVT_LEFT_UP, [this, opt_id](wxMouseEvent& event) {

@@ -342,7 +342,7 @@ std::vector<U1LanPrintHost::ReadinessRead::EventLine> U1LanPrintHost::describe_e
             line.text = GUI::format_wxstr(_L("%1%: runs %2%, which the printer lists among its commands."), where, join(verdict.commands));
         else if (verdict.support == LayerEventSupport::Unsupported)
             // TRN %3% is the commands the printer does not list.
-            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer does not list %3% among its commands, so it will most likely answer with an error there."), where, join(verdict.commands), join(verdict.not_listed));
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer does not list %3% among its commands, so it will most likely answer with an error there."), where, join(verdict.commands), join(verdict.not_listed_extended));
         else
             line.text = GUI::format_wxstr(_L("%1%: runs %2%. %3% is not in the printer's list, which does not name every plain G and M code; whether the printer runs it is not known."), where, join(verdict.commands), join(verdict.not_listed));
         lines.push_back(std::move(line));

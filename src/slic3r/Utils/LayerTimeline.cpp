@@ -89,7 +89,10 @@ LayerEventVerdict judge_layer_event(const std::string& gcode, const std::optiona
     for (const std::string& command : verdict.commands)
         if (known_commands->count(command) == 0) {
             verdict.not_listed.push_back(command);
-            extended_missing = extended_missing || !is_plain_code(command);
+            if (!is_plain_code(command)) {
+                verdict.not_listed_extended.push_back(command);
+                extended_missing = true;
+            }
         }
     if (verdict.not_listed.empty())
         verdict.support = LayerEventSupport::Supported;

@@ -44,6 +44,7 @@ struct LayerEventVerdict
     bool                     printer_asked { false };    // a list of the printer's commands was at hand
     std::vector<std::string> commands;                   // the commands of the event, in order, each once
     std::vector<std::string> not_listed;                 // those of them the printer's list does not hold
+    std::vector<std::string> not_listed_extended;        // those of not_listed that are not plain G, M or T codes
 };
 
 // The command word of each line of a G-code text, upper case, each once and in order. Comments, empty lines and

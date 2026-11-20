@@ -96,4 +96,10 @@ TEST_CASE("A plain code the printer does not list is unknown, an extended comman
     const LayerEventVerdict extended = judge_layer_event("PAUSE\nPARK_FOR_INSERT\n", known);
     CHECK(extended.support == LayerEventSupport::Unsupported);
     CHECK(extended.not_listed == std::vector<std::string>{"PARK_FOR_INSERT"});
+
+    // Both kinds missing: the event is unsupported for the extended command alone, and that one is named.
+    const LayerEventVerdict both = judge_layer_event("M400\nPARK_FOR_INSERT\n", known);
+    CHECK(both.support == LayerEventSupport::Unsupported);
+    CHECK(both.not_listed == std::vector<std::string>{"M400", "PARK_FOR_INSERT"});
+    CHECK(both.not_listed_extended == std::vector<std::string>{"PARK_FOR_INSERT"});
 }

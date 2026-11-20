@@ -1,5 +1,7 @@
 #include "U1SendDialog.hpp"
 
+#include <boost/log/trivial.hpp>
+
 #include "GUI.hpp"
 #include "GUI_App.hpp"
 #include "GUI_Utils.hpp"
@@ -602,6 +604,16 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         sections->Add(others, 0, wxEXPAND | wxTOP, gap);
     }
 
+    // The pauses and custom G-code set on layers, and what the printer's own list of commands says of each. Shown
+    // only when the file holds any; filled when the printer has been read.
+    {
+        auto *events     = new Section(m_scroll, _L("Pauses and custom G-code"));
+        m_events_section = events;
+        m_events_sizer   = events->content();
+        sections->Add(events, 0, wxEXPAND | wxTOP, gap);
+        events->Hide();
+    }
+
     m_scroll->SetSizer(sections);
     top->Add(m_scroll, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
 
@@ -688,6 +700,7 @@ void U1SendDialog::refresh_readiness()
     wxBusyCursor  wait;
     ReadinessRead read = m_read_readiness();
     m_readiness = std::move(read.check);
+    m_events    = std::move(read.events);
     // The time says when the printer last answered; a read it did not answer has none.
     m_checked_at = read.answered ? wxDateTime::Now().FormatISOTime() : wxString(); // 24-hour, so the status stays short
     m_checking   = false;
@@ -720,8 +733,21 @@ void U1SendDialog::update_state()
     const Theme colours = theme();
     m_status->SetForegroundColour(m_checking ? colours.muted : no_start.IsEmpty() ? colours.ready : colours.danger);
 
-    if (m_laid_out && note == m_mapping_note->GetLabel() && status == m_status->GetLabel())
+    const bool events_changed = m_events != m_events_shown;
+    if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel())
         return;
+    if (events_changed) {
+        m_events_sizer->Clear(true);
+        for (const auto &[text, level] : m_events) {
+            auto *line = new Label(m_events_section, text, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
+            line->SetBackgroundColour(colours.surface);
+            line->SetForegroundColour(level == 2 ? colours.danger : level == 1 ? colours.muted : colours.text);
+            m_events_sizer->Add(line, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
+            BOOST_LOG_TRIVIAL(info) << "u1 send: layer event: " << (level == 2 ? "will not happen" : level == 1 ? "not known" : "listed") << ": " << into_u8(text);
+        }
+        m_events_section->Show(!m_events.empty());
+        m_events_shown = m_events;
+    }
     m_mapping_note->SetLabel(note);
     m_mapping_note->Show(!note.IsEmpty());
     m_status->SetLabel(status);

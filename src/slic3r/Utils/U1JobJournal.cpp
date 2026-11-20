@@ -826,7 +826,39 @@ GcodeFacts read_gcode_facts(const fs::path &file)
     GcodeFacts              facts;
     boost::nowide::ifstream in(file.string());
     std::string             line;
+    int                     layer   = 0;
+    double                  z       = 0.;
+    bool                    in_event = false; // the lines of a layer event are being collected
+    int                     event_lines = 0;
     while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        // A layer event: the slicer writes its marker, then what the event runs, then an empty line.
+        if (in_event) {
+            if (line.empty() || ++event_lines > 64)
+                in_event = false;
+            else
+                facts.layer_events.back().gcode += line + "\n";
+        }
+        if (line == "; CHANGE_LAYER")
+            ++layer;
+        else if (boost::starts_with(line, "; Z_HEIGHT: ")) {
+            try {
+                z = std::stod(line.substr(12));
+            } catch (const std::exception &) {}
+        } else if (line == "; PAUSE_PRINTING" || line == "; CUSTOM_GCODE") {
+            if (facts.layer_events.size() >= 256)
+                facts.layer_events_complete = false;
+            else {
+                GcodeFacts::LayerEvent event;
+                event.pause = line == "; PAUSE_PRINTING";
+                event.layer = layer;
+                event.z     = z;
+                facts.layer_events.push_back(std::move(event));
+                in_event    = true;
+                event_lines = 0;
+            }
+        }
         if (line.empty() || line[0] != ';') {
             // The command a line runs. A file has a few dozen different ones; the bound is for a file that is not G-code.
             const size_t first = line.find_first_not_of(" \t");

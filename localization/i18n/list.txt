@@ -338,6 +338,7 @@ src/slic3r/GUI/RepairPreviewDialog.cpp
 src/slic3r/GUI/SettingOverridesPanel.cpp
 src/slic3r/Utils/MeshRepairSummary.cpp
 src/slic3r/Utils/ImportLimits.cpp
+src/slic3r/Utils/U1LanPrintHost.cpp
 src/slic3r/GUI/ColorDecomposeDialog.cpp
 src/slic3r/GUI/ColorDecomposeSupport.cpp
 src/slic3r/GUI/ColorPickerDialog.cpp

@@ -4873,6 +4873,61 @@ void ObjectList::add_layer_range_after_current(const t_layer_height_range curren
     select_item(layers_item);
 }
 
+bool ObjectList::select_or_add_layer_range_at(const int obj_idx, const double z_bottom, const double z_top, const double object_top)
+{
+    if (obj_idx < 0 || m_objects == nullptr || size_t(obj_idx) >= m_objects->size())
+        return false;
+    auto&        ranges = object(obj_idx)->layer_config_ranges;
+    const double z_mid  = 0.5 * (z_bottom + z_top);
+
+    bool                 found = false;
+    t_layer_height_range chosen { 0., 0. };
+    double               next_low = object_top; // where the range above the layer begins, if any
+    int                  position = 0;          // how many ranges lie under the layer
+    for (const auto& item : ranges) {
+        const t_layer_height_range& range = item.first;
+        if (range.first <= z_mid && z_mid < range.second) {
+            chosen = range;
+            found  = true;
+            break;
+        }
+        if (range.first > z_mid) {
+            next_low = std::min(next_low, range.first);
+            break;
+        }
+        ++position;
+    }
+
+    const wxDataViewItem obj_item    = m_objects_model->GetItemById(obj_idx);
+    wxDataViewItem       layers_item = m_objects_model->GetLayerRootItem(obj_item);
+    bool                 added       = false;
+    if (!found) {
+        const double top = std::max(next_low, z_top);
+        if (top - z_bottom < get_min_layer_height(0) - EPSILON)
+            return false;
+        take_snapshot("Add height range");
+        chosen = { z_bottom, top };
+        ranges[chosen].assign_config(get_default_layer_config(obj_idx));
+        if (!layers_item.IsOk())
+            // The root item brings an item for every range the object has.
+            layers_item = add_layer_root_item(obj_item);
+        else
+            add_layer_item(chosen, layers_item, position);
+        added = true;
+        BOOST_LOG_TRIVIAL(info) << "layer timeline: height range " << chosen.first << " to " << chosen.second << " added to object " << obj_idx;
+        changed_object(obj_idx);
+    }
+    if (!layers_item.IsOk())
+        return added;
+
+    Expand(obj_item);
+    Expand(layers_item);
+    wxGetApp().params_panel()->switch_to_object();
+    select_item(m_objects_model->GetItemByLayerRange(obj_idx, chosen));
+    BOOST_LOG_TRIVIAL(info) << "layer timeline: height range " << chosen.first << " to " << chosen.second << " of object " << obj_idx << " chosen";
+    return added;
+}
+
 // Returning an empty string means that the layer could be added after the current layer.
 // Otherwise an error tooltip is returned.
 // When editing this function, please synchronize the conditions with add_layer_range_after_current().

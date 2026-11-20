@@ -21319,6 +21319,15 @@ static bool u1_printer_clear_to_send(wxWindow *parent, const std::string &base_u
     return true;
 }
 
+// The layer events of a readiness read, as the send window takes them.
+static std::vector<std::pair<wxString, int>> u1_event_lines(const U1LanPrintHost::ReadinessRead &read)
+{
+    std::vector<std::pair<wxString, int>> lines;
+    for (const auto &event : read.events)
+        lines.emplace_back(event.text, event.support == LayerEventSupport::Supported ? 0 : event.support == LayerEventSupport::Unknown ? 1 : 2);
+    return lines;
+}
+
 void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
 {
     // Where to reach the printer: the address typed into the printer settings.
@@ -21378,7 +21387,7 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
         // Nothing is read here: the dialog reads when it opens, after the checks below, and again on confirming.
         read_readiness = [base_url, facts, target, printer_model] {
             U1LanPrintHost::ReadinessRead read = U1LanPrintHost::readiness_check(base_url, facts, target, printer_model);
-            return U1SendDialog::ReadinessRead{std::move(read.check), read.answered};
+            return U1SendDialog::ReadinessRead{std::move(read.check), read.answered, u1_event_lines(read)};
         };
         const auto *colors = full_config.option<ConfigOptionStrings>("filament_colour");
         const auto *types  = full_config.option<ConfigOptionStrings>("filament_type");
@@ -21594,7 +21603,7 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                                    estimated_time, thumbnail, filament_grams, from_u8(other.host),
                                    [other_url, facts = send_facts, target, printer_model] {
                                        U1LanPrintHost::ReadinessRead read = U1LanPrintHost::readiness_check(other_url, facts, target, printer_model);
-                                       return U1SendDialog::ReadinessRead{std::move(read.check), read.answered};
+                                       return U1SendDialog::ReadinessRead{std::move(read.check), read.answered, u1_event_lines(read)};
                                    },
                                    model_name);
             // TRN %1% is a printer's name.
@@ -21722,7 +21731,7 @@ void Plater::reprint_u1_job(const std::string &job_id)
     U1SendDialog   dlg(this, name, filaments, *printer, from_u8(old->origin.project), old->origin.plate, from_u8(old->origin.estimated_time),
                        wxBitmap(), grams, from_u8(old->printer), [base_url, facts] {
                          U1LanPrintHost::ReadinessRead read = U1LanPrintHost::readiness_check(base_url, facts);
-                         return U1SendDialog::ReadinessRead{std::move(read.check), read.answered};
+                         return U1SendDialog::ReadinessRead{std::move(read.check), read.answered, u1_event_lines(read)};
                      });
     dlg.SetTitle(title);
     if (dlg.ShowModal() != wxID_OK) {
@@ -21813,7 +21822,7 @@ void Plater::start_queued_u1_job(const std::string &queue_id)
                      wxBitmap(), grams, from_u8(entry->printer),
                      [base_url, facts, target, printer_model] {
                          U1LanPrintHost::ReadinessRead read = U1LanPrintHost::readiness_check(base_url, facts, target, printer_model);
-                         return U1SendDialog::ReadinessRead{std::move(read.check), read.answered};
+                         return U1SendDialog::ReadinessRead{std::move(read.check), read.answered, u1_event_lines(read)};
                      },
                      entry->slots ? (printer_model.empty() ? _L("the printer") : from_u8(printer_model)) : wxString());
     dlg.SetTitle(title);

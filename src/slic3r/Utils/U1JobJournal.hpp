@@ -300,6 +300,18 @@ struct GcodeFacts
     std::set<std::string> commands;
     /// False when the file ran more different commands than are kept: what it runs is then not known in full.
     bool commands_complete = true;
+    /// A pause or a custom G-code set on a layer in the preview's slider, as the slicer wrote it into the file:
+    /// its marker comment and the lines that follow it up to the next empty line.
+    struct LayerEvent
+    {
+        bool        pause = false; ///< a pause; otherwise custom G-code (typed, or the profile's template)
+        int         layer = 0;     ///< the layer it comes before, counted from 1; 0 before the first
+        double      z     = 0.;    ///< the height the file gave last before it, mm
+        std::string gcode;         ///< what the file runs for it; empty when the slicer wrote nothing
+    };
+    std::vector<LayerEvent> layer_events;
+    /// False when the file held more such events than are kept.
+    bool layer_events_complete = true;
 };
 GcodeFacts read_gcode_facts(const boost::filesystem::path &file);
 

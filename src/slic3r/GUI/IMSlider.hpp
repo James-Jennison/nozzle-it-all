@@ -4,6 +4,7 @@
 #include "TickCode.hpp"
 #include <cstddef>
 #include <functional>
+#include <utility>
 #include <array>
 #include <imgui/imgui.h>
 #include <vector>
@@ -140,6 +141,22 @@ public:
     void on_change_color_mode(bool is_dark);
     void set_menu_enable(bool enable = true) { m_menu_enable = enable; }
 
+    // A stretch of the print's height drawn beside the groove, so that the slider is the one timeline of what
+    // changes with height: a height range of an object (column 0), or layers of another height than the object's
+    // own, as a variable layer height profile makes them (column 1). tip is shown under the pointer.
+    struct ZMark
+    {
+        double      z_low { 0. };
+        double      z_high { 0. };
+        int         column { 0 };
+        std::string tip;
+    };
+    void SetZMarks(std::vector<ZMark> marks) { m_z_marks = std::move(marks); }
+    // What the menu offers besides the slider's own events. Each is called from inside the drawing of a frame, with
+    // the print Z of the bottom and of the top of the layer the menu is open on, and must put its work off. Not set: not offered.
+    void SetHeightRangeAction(std::function<void(double, double)> action) { m_on_height_range = std::move(action); }
+    void SetLayerHeightAction(std::function<void(double, double)> action) { m_on_layer_height = std::move(action); }
+
 protected:
     void add_custom_gcode(std::string custom_gcode);
     void add_code_as_tick(CustomGCode::Type type, int selected_extruder = -1);
@@ -158,6 +175,7 @@ protected:
     void draw_custom_label_block(const ImVec2 anchor, CustomGCode::Type type);
     void draw_ticks(const ImRect& slideable_region);
     void draw_tick_on_mouse_position(const ImRect& slideable_region);
+    void draw_z_marks(const ImRect& groove, const ImRect& slideable_region);
     void show_tooltip(const TickCode& tick); //menu
     void show_tooltip(const std::string tooltip); //menu
     bool vertical_slider(const char* str_id, int* higher_value, int* lower_value,
@@ -234,6 +252,10 @@ private:
     CustomGCode::Type        m_tick_change_event_type;
 
     std::vector<double> m_alternate_values;
+
+    std::vector<ZMark>          m_z_marks;
+    std::function<void(double, double)> m_on_height_range;
+    std::function<void(double, double)> m_on_layer_height;
 
     char m_custom_gcode[1024] = { 0 }; //menu
     char m_layer_number[64] = { 0 }; //menu

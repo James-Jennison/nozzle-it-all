@@ -3,6 +3,7 @@
 
 #include "PrintHost.hpp"
 #include "U1JobJournal.hpp"
+#include "LayerTimeline.hpp"
 #include "libslic3r/AfcLanes.hpp"
 #include "libslic3r/U1PrintTask.hpp"
 
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -112,7 +114,17 @@ public:
     {
         std::function<wxString(const std::vector<int> &, bool)> check;
         bool answered = false; ///< the printer returned a status with its print state
+        /// The pauses and custom G-code of the file, each with what the printer's own list of commands says of it.
+        /// They inform; none of them stands in the way of a send.
+        struct EventLine
+        {
+            wxString          text;
+            LayerEventSupport support = LayerEventSupport::Unknown;
+        };
+        std::vector<EventLine> events;
     };
+    /// The lines for a file's layer events. known_commands is the printer's list (upper case), absent when it gave none.
+    static std::vector<ReadinessRead::EventLine> describe_events(const U1Jobs::GcodeFacts &facts, const std::optional<std::set<std::string>> &known_commands);
     static ReadinessRead readiness_check(const std::string &base_url, U1Jobs::GcodeFacts facts, Target target = Target::SnapmakerU1,
                                          std::string printer_model = {});
 

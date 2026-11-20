@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <utility>
 #include <vector>
 
 class CheckBox;
@@ -38,6 +39,9 @@ public:
     {
         Readiness check;
         bool      answered = false; ///< the printer returned its state for this read
+        /// The pauses and custom G-code set on layers of the file, one line each: what it runs and whether the
+        /// printer lists it. second: 0 the printer lists it, 1 not known, 2 it will not happen as set.
+        std::vector<std::pair<wxString, int>> events;
     };
 
     /// *plate_filaments* is indexed by slicer filament; entries the plate does
@@ -122,6 +126,10 @@ private:
     wxString                           m_checked_at;
     ::Label                           *m_mapping_note      = nullptr;
     ::Label                           *m_status            = nullptr;
+    std::vector<std::pair<wxString, int>> m_events;                 ///< as last read
+    std::vector<std::pair<wxString, int>> m_events_shown;           ///< as the section shows them
+    wxWindow                          *m_events_section    = nullptr;
+    wxSizer                           *m_events_sizer      = nullptr;
     ::Button                          *m_upload            = nullptr;
     ::Button                          *m_print             = nullptr;
     wxScrolledWindow                  *m_scroll            = nullptr;

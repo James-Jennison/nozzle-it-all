@@ -49,6 +49,27 @@ constexpr int  CONNECT_SECONDS = 10;
 // The read-back is fetched in ranges so the file is never held in memory whole.
 constexpr size_t READBACK_CHUNK = 4 * 1024 * 1024;
 
+// The commands the printer's firmware names (Klipper's help: its extended commands and macros), upper case; none
+// when the printer does not answer or answers something else.
+std::optional<std::set<std::string>> query_known_commands(const std::string &base_url)
+{
+    std::optional<std::set<std::string>> commands;
+    Http::get(base_url + "/printer/gcode/help")
+        .timeout_connect(QUERY_TIMEOUT_S)
+        .timeout_max(QUERY_TIMEOUT_S)
+        .on_complete([&](std::string body, unsigned) {
+            const auto doc = nlohmann::json::parse(body, nullptr, false);
+            if (doc.is_discarded() || !doc.is_object() || !doc.contains("result") || !doc["result"].is_object() || doc["result"].empty())
+                return;
+            commands.emplace();
+            for (auto it = doc["result"].begin(); it != doc["result"].end(); ++it)
+                commands->insert(boost::to_upper_copy(it.key()));
+        })
+        .on_error([](std::string, std::string, unsigned) {})
+        .perform_sync();
+    return commands;
+}
+
 // print_stats, print_task_config and the four extruders in one read; null when the printer does not answer.
 nlohmann::json query_status(const std::string &base_url)
 {
@@ -295,11 +316,53 @@ std::string U1LanPrintHost::reconcile(U1Jobs::Job &job, const std::string &base_
     return state;
 }
 
+std::vector<U1LanPrintHost::ReadinessRead::EventLine> U1LanPrintHost::describe_events(const U1Jobs::GcodeFacts &facts, const std::optional<std::set<std::string>> &known_commands)
+{
+    std::vector<ReadinessRead::EventLine> lines;
+    auto join = [](const std::vector<std::string> &words) {
+        std::string joined;
+        for (const std::string &word : words)
+            joined += (joined.empty() ? "" : ", ") + word;
+        return wxString::FromUTF8(joined);
+    };
+    for (const U1Jobs::GcodeFacts::LayerEvent &event : facts.layer_events) {
+        const LayerEventVerdict verdict = judge_layer_event(event.gcode, known_commands);
+        // TRN %1% is a layer number, %2% a height in millimetres.
+        const wxString where = event.pause ? GUI::format_wxstr(_L("Pause before layer %1% (%2% mm)"), event.layer + 1, wxString::Format("%.2f", event.z)) :
+                                             GUI::format_wxstr(_L("Custom G-code before layer %1% (%2% mm)"), event.layer + 1, wxString::Format("%.2f", event.z));
+        ReadinessRead::EventLine line;
+        line.support = verdict.support;
+        if (verdict.nothing_written)
+            line.text = event.pause ? GUI::format_wxstr(_L("%1%: nothing is in the file for it. The printer preset this was sliced with has no pause G-code, so the print will not pause there."), where) :
+                                      GUI::format_wxstr(_L("%1%: nothing is in the file for it, so nothing will happen there."), where);
+        else if (!verdict.printer_asked)
+            // TRN %1% is "Pause before layer 12 (2.40 mm)", %2% the G-code commands it runs.
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer did not give its list of commands, so whether it runs them is not known."), where, join(verdict.commands));
+        else if (verdict.support == LayerEventSupport::Supported)
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%, which the printer lists among its commands."), where, join(verdict.commands));
+        else if (verdict.support == LayerEventSupport::Unsupported)
+            // TRN %3% is the commands the printer does not list.
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer does not list %3% among its commands, so it will most likely answer with an error there."), where, join(verdict.commands), join(verdict.not_listed));
+        else
+            line.text = GUI::format_wxstr(_L("%1%: runs %2%. %3% is not in the printer's list, which does not name every plain G and M code; whether the printer runs it is not known."), where, join(verdict.commands), join(verdict.not_listed));
+        lines.push_back(std::move(line));
+    }
+    if (!facts.layer_events_complete) {
+        ReadinessRead::EventLine line;
+        line.text = _L("The file holds more pauses and custom G-code than are listed here.");
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
+
 U1LanPrintHost::ReadinessRead U1LanPrintHost::readiness_check(const std::string &base_url, U1Jobs::GcodeFacts facts, Target target, std::string printer_model)
 {
     ReadinessRead read;
     nlohmann::json status = target == Target::AfcLanes ? query_afc_status(base_url) : query_status(base_url);
     read.answered = status.is_object() && status.contains("print_stats") && status["print_stats"].is_object() && status["print_stats"].contains("state");
+    // The printer's list of commands is asked for only when the file holds something to hold against it.
+    if (!facts.layer_events.empty())
+        read.events = describe_events(facts, query_known_commands(base_url));
     read.check = [status = std::move(status), facts = std::move(facts), target, printer_model = std::move(printer_model)](const std::vector<int> &filament_to_toolhead, bool start) {
         return target == Target::AfcLanes ? describe(U1Jobs::afc_start_blocker(facts, status, filament_to_toolhead, start, printer_model), target) :
                                             describe(U1Jobs::start_blocker(facts, status, filament_to_toolhead, start), target);

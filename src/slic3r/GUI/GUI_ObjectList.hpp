@@ -404,6 +404,10 @@ public:
     // may have been postponed from the "kill focus" event of a text field, if the focus was lost for the "add layer" button.
     // Rather providing the range by a value than by a reference, so that the memory referenced cannot be invalidated.
     void add_layer_range_after_current(const t_layer_height_range current_range);
+    // From the preview's layer slider: for the layer between z_bottom and z_top of an object, choose the height range
+    // the layer lies in, or add one that starts at the layer's bottom and reaches the next range or object_top,
+    // then show it in the Objects view. Returns whether a range was added.
+    bool select_or_add_layer_range_at(int obj_idx, double z_bottom, double z_top, double object_top);
     wxString can_add_new_range_after_current( t_layer_height_range current_range);
     void add_layer_item (const t_layer_height_range& range,
                          const wxDataViewItem layers_item,

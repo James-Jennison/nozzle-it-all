@@ -43,6 +43,7 @@
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/Utils/LayerTimeline.hpp"
 
 namespace Slic3r {
 
@@ -725,6 +726,42 @@ void IMSlider::draw_custom_label_block(const ImVec2 anchor, Type type)
     ImGui::PopStyleColor();
 }
 
+// Height ranges and stretches of another layer height, as thin bars left of the groove: ranges nearer the labels,
+// layer heights nearer the groove. A bar reaches from the first layer that lies in the stretch to the last.
+void IMSlider::draw_z_marks(const ImRect& groove, const ImRect& slideable_region)
+{
+    if (m_z_marks.empty() || m_values.empty())
+        return;
+    ImGuiWindow*  window  = ImGui::GetCurrentWindow();
+    ImGuiContext& context = *GImGui;
+    const float   width   = 3.0f * m_scale;
+    const ImU32   colours[2] = { m_is_dark ? IM_COL32(110, 170, 255, 255) : IM_COL32(40, 110, 220, 255),   // height ranges
+                                 m_is_dark ? IM_COL32(255, 180, 80, 255) : IM_COL32(215, 120, 0, 255) };   // layer heights
+    const int last = int(m_values.size()) - 1;
+    std::string tip;
+    for (const ZMark& mark : m_z_marks) {
+        // The first layer whose top lies above the stretch's bottom, and the last whose top is not above its top.
+        int low = int(std::upper_bound(m_values.begin(), m_values.end(), mark.z_low + epsilon()) - m_values.begin());
+        int high = int(std::upper_bound(m_values.begin(), m_values.end(), mark.z_high + epsilon()) - m_values.begin()) - 1;
+        if (low > last || high < 0)
+            continue;
+        high = std::max(std::min(high, last), low);
+        const float y_low  = get_pos_from_value(GetMinValue(), GetMaxValue(), std::max(low - 1, 0), slideable_region);
+        float       y_high = get_pos_from_value(GetMinValue(), GetMaxValue(), high, slideable_region);
+        if (y_low - y_high < 3.0f * m_scale)
+            y_high = y_low - 3.0f * m_scale;
+        const int   column = mark.column == 0 ? 0 : 1;
+        const float x      = groove.Min.x - 6.0f * m_scale - (column == 0 ? 9.0f : 5.0f) * m_scale;
+        const ImRect bar(ImVec2(x, y_high), ImVec2(x + width, y_low));
+        window->DrawList->AddRectFilled(bar.Min, bar.Max, colours[column], 1.0f * m_scale);
+        const ImRect hit(bar.Min - ImVec2(1.5f, 0.0f) * m_scale, bar.Max + ImVec2(1.5f, 0.0f) * m_scale);
+        if (hit.Contains(context.IO.MousePos))
+            tip += (tip.empty() ? "" : "\n") + mark.tip;
+    }
+    if (!tip.empty() && !ImGui::IsPopupOpen("slider_add_menu_popup") && !ImGui::IsPopupOpen("slider_edit_menu_popup"))
+        show_tooltip(tip);
+}
+
 void IMSlider::draw_ticks(const ImRect& slideable_region) {
     //if(m_draw_mode != dmRegular)
     //    return;
@@ -856,7 +893,10 @@ void IMSlider::show_tooltip(const TickCode& tick){
     case CustomGCode::ColorChange:
         break;
     case CustomGCode::PausePrint:
-        show_tooltip(time_str + _u8L("Pause:") + " \"" + gcode(PausePrint) + "\"");
+        if (Slic3r::gcode_commands(gcode(PausePrint)).empty())
+            show_tooltip(time_str + _u8L("Pause: nothing will be in the file for it. This printer preset has no pause G-code, so the print will not pause here."));
+        else
+            show_tooltip(time_str + _u8L("Pause:") + " \"" + gcode(PausePrint) + "\"");
         break;
     case CustomGCode::ToolChange:
         show_tooltip(time_str + _u8L("Change Filament"));
@@ -1162,6 +1202,7 @@ bool IMSlider::vertical_slider(const char* str_id, int* higher_value, int* lower
         draw_ticks(h_selected ? higher_slideable_region : lower_slideable_region);
         // draw colored band
         draw_colored_band(groove, h_selected ? higher_slideable_region : lower_slideable_region);
+        draw_z_marks(groove, h_selected ? higher_slideable_region : lower_slideable_region);
 
         if (!m_ticks.has_tick_with_code(ToolChange)) {
             // draw scroll line
@@ -1229,6 +1270,7 @@ bool IMSlider::vertical_slider(const char* str_id, int* higher_value, int* lower
         draw_ticks(one_slideable_region);
         // draw colored band
         draw_colored_band(groove, one_slideable_region);
+        draw_z_marks(groove, one_slideable_region);
 
         // draw handle
         draw_active_handle(handle_center);
@@ -1529,8 +1571,21 @@ void IMSlider::render_add_menu()
     if (ImGui::BeginPopup("slider_add_menu_popup", ImGuiWindowFlags_NoMove)) {
         bool menu_item_enable = m_draw_mode != dmSequentialFffPrint;
         bool hovered = false;
+        // What cannot be set here says why, in the menu itself: a greyed entry alone gives no reason.
+        const bool can_pause = !Slic3r::gcode_commands(gcode(PausePrint)).empty();
+        auto reason = [this](const std::string& text) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 260.0f * m_scale);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextUnformatted(text.c_str());
+            ImGui::PopStyleColor();
+            ImGui::PopTextWrapPos();
+        };
+        if (!menu_item_enable)
+            reason(_u8L("Pauses and custom G-code cannot be set on a layer while objects are printed one after another."));
+        else if (!can_pause)
+            reason(_u8L("This printer preset has no pause G-code, so a pause would not be in the file."));
         {
-            if (menu_item_with_icon(_u8L("Add Pause").c_str(), "", ImVec2(0, 0), 0, false, menu_item_enable, &hovered)) {
+            if (menu_item_with_icon(_u8L("Add Pause").c_str(), "", ImVec2(0, 0), 0, false, menu_item_enable && can_pause, &hovered)) {
                 add_code_as_tick(PausePrint);
             }
             if (hovered) { show_tooltip(_u8L("Insert a pause command at the beginning of this layer.")); }
@@ -1550,6 +1605,22 @@ void IMSlider::render_add_menu()
 
             if (menu_item_with_icon(_u8L("Jump to layer").c_str(), "")) {
                 m_show_go_to_layer_dialog = true;
+            }
+
+            // The two other things that change with height are set in the object list and on the model; from
+            // here they are reached for the layer the menu is open on.
+            const int    tick = m_selection == ssLower ? m_lower_value : m_higher_value;
+            const double z_top    = tick >= 0 && size_t(tick) < m_values.size() ? m_values[size_t(tick)] : 0.;
+            const double z_bottom = tick > 0 && size_t(tick) < m_values.size() ? m_values[size_t(tick) - 1] : 0.;
+            if (m_on_height_range) {
+                if (menu_item_with_icon(_u8L("Height range settings at this layer").c_str(), "", ImVec2(0, 0), 0, false, true, &hovered))
+                    m_on_height_range(z_bottom, z_top);
+                if (hovered) { show_tooltip(_u8L("Choose the height range this layer is in, or add one that starts here, and show its settings beside the preview.")); }
+            }
+            if (m_on_layer_height) {
+                if (menu_item_with_icon(_u8L("Edit variable layer height").c_str(), "", ImVec2(0, 0), 0, false, true, &hovered))
+                    m_on_layer_height(z_bottom, z_top);
+                if (hovered) { show_tooltip(_u8L("Go to the model and open the variable layer height tool.")); }
             }
         }
 

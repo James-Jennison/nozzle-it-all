@@ -920,3 +920,28 @@ TEST_CASE("Every record written moves the journal's count on", "[U1Jobs][Plates]
     CHECK(after_one > before);
     CHECK(U1Jobs::journal_generation() > after_one);
 }
+
+TEST_CASE("The pauses and custom G-code of a file are read with their layer, height and commands", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    // As the slicer writes them: the marker, what the event runs, an empty line.
+    scratch.write("e.gcode", "G28\n; CHANGE_LAYER\n; Z_HEIGHT: 0.25\nG1 X1\n; CHANGE_LAYER\n; Z_HEIGHT: 0.45\n; PAUSE_PRINTING\nM600\n\nG1 X2\n"
+                                   "; CHANGE_LAYER\n; Z_HEIGHT: 0.65\n; CUSTOM_GCODE\nM400\nPARK_FOR_INSERT ; nut\n\n; PAUSE_PRINTING\n\nG1 X3\n");
+    const auto facts = U1Jobs::read_gcode_facts(scratch.dir / "e.gcode");
+    REQUIRE(facts.layer_events.size() == 3);
+    CHECK(facts.layer_events_complete);
+    CHECK(facts.layer_events[0].pause);
+    CHECK(facts.layer_events[0].layer == 2);
+    CHECK(facts.layer_events[0].gcode == "M600\n");
+    CHECK_FALSE(facts.layer_events[1].pause);
+    CHECK(facts.layer_events[1].layer == 3);
+    CHECK(facts.layer_events[1].gcode == "M400\nPARK_FOR_INSERT ; nut\n");
+    // A pause for which the slicer wrote nothing: the preset has no pause G-code.
+    CHECK(facts.layer_events[2].pause);
+    CHECK(facts.layer_events[2].gcode.empty());
+    // The events' commands are among the file's commands as before.
+    CHECK(facts.commands.count("M600") == 1);
+    CHECK(facts.commands.count("PARK_FOR_INSERT") == 1);
+
+    CHECK(U1Jobs::read_gcode_facts(scratch.dir / "missing.gcode").layer_events.empty());
+}

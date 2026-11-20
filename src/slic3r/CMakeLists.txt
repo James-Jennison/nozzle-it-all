@@ -871,6 +871,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ImportLimits.hpp
     Utils/MeshRepairSummary.cpp
     Utils/MeshRepairSummary.hpp
+    Utils/LayerTimeline.cpp
+    Utils/LayerTimeline.hpp
     Utils/SettingOverrides.cpp
     Utils/SettingOverrides.hpp
     Utils/U1JobJournal.cpp

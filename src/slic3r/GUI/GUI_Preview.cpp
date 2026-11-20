@@ -49,6 +49,13 @@
 #include "slic3r/GUI/GCodeViewer.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Selection.hpp"
+#include "slic3r/GUI/GUI_ObjectList.hpp"
+#include "slic3r/GUI/ObjectDataViewModel.hpp"
+#include "slic3r/GUI/ParamsPanel.hpp"
+#include "slic3r/GUI/format.hpp"
+#include "slic3r/Utils/LayerTimeline.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include <utility>
 
 class wxDropTarget;
 namespace libvgcode { enum class EViewType : uint8_t; }
@@ -542,6 +549,142 @@ void Preview::update_layers_slider_mode()
     m_layers_slider->SetModeAndOnlyExtruder(one_extruder_printed_model, only_extruder, can_change_color);
 }
 
+// The object of the sliced plate a layer between two heights belongs to: the only one that reaches it, else the one
+// of them chosen in the object list. -1 with several and none of them chosen.
+static int timeline_object_at(double z_bottom, double z_top, double* object_top)
+{
+    const Print& print = wxGetApp().plater()->fff_print();
+    const Model& model = wxGetApp().plater()->model();
+    const double z_mid = 0.5 * (z_bottom + z_top);
+    std::vector<std::pair<int, double>> reached;
+    for (const PrintObject* object : print.objects()) {
+        const double top = unscale<double>(object->height());
+        if (top + EPSILON < z_mid)
+            continue;
+        const auto it = std::find(model.objects.begin(), model.objects.end(), object->model_object());
+        if (it != model.objects.end())
+            reached.emplace_back(int(it - model.objects.begin()), top);
+    }
+    if (reached.empty())
+        return -1;
+    size_t chosen = 0;
+    if (reached.size() > 1) {
+        const int selected = wxGetApp().obj_list()->get_selected_obj_idx();
+        const auto it = std::find_if(reached.begin(), reached.end(), [selected](const auto& r) { return r.first == selected; });
+        if (it == reached.end())
+            return -1;
+        chosen = size_t(it - reached.begin());
+    }
+    if (object_top != nullptr)
+        *object_top = reached[chosen].second;
+    return reached[chosen].first;
+}
+
+// Beside the slider's own events: the height ranges of the plate's objects and the stretches printed at another layer
+// height than the object's own, so that everything that changes with height is on the one slider; and the way from
+// a layer to a height range's settings and to the variable layer height tool.
+static void update_layer_timeline(IMSlider* slider, const CustomGCode::Info& ticks)
+{
+    std::vector<IMSlider::ZMark> marks;
+    std::string                  logged;
+    if (wxGetApp().is_editor()) {
+        const Print& print = wxGetApp().plater()->fff_print();
+        const double first_layer_height = print.config().initial_layer_print_height.value;
+        for (const PrintObject* object : print.objects()) {
+            const ModelObject* model_object = object->model_object();
+            if (model_object == nullptr)
+                continue;
+            for (const auto& item : model_object->layer_config_ranges) {
+                IMSlider::ZMark mark;
+                mark.z_low  = item.first.first;
+                mark.z_high = item.first.second;
+                mark.column = 0;
+                // TRN %1% is an object's name, %2% and %3% heights in millimetres.
+                mark.tip = into_u8(format_wxstr(_L("%1%: height range %2% to %3% mm"), from_u8(model_object->name), wxString::Format("%.2f", mark.z_low), wxString::Format("%.2f", mark.z_high)));
+                logged += " range " + std::to_string(mark.z_low) + "-" + std::to_string(mark.z_high) + ";";
+                marks.push_back(std::move(mark));
+            }
+            std::vector<TimelineLayer> layers;
+            layers.reserve(object->layers().size());
+            for (const Layer* layer : object->layers())
+                layers.push_back({layer->print_z, layer->height});
+            const double layer_height = object->config().layer_height.value;
+            for (const TimelineSpan& span : varied_height_spans(layers, layer_height, first_layer_height)) {
+                IMSlider::ZMark mark;
+                mark.z_low  = span.z_low;
+                mark.z_high = span.z_high;
+                mark.column = 1;
+                // TRN %1% is an object's name, %2% its layer height, %3% and %4% heights in millimetres.
+                mark.tip = into_u8(format_wxstr(_L("%1%: layers of another height than %2% mm, from %3% to %4% mm"), from_u8(model_object->name), wxString::Format("%.2f", layer_height),
+                                                wxString::Format("%.2f", mark.z_low), wxString::Format("%.2f", mark.z_high)));
+                logged += " varied " + std::to_string(mark.z_low) + "-" + std::to_string(mark.z_high) + ";";
+                marks.push_back(std::move(mark));
+            }
+        }
+    }
+    static std::string last_logged;
+    if (logged != last_logged) {
+        last_logged = logged;
+        BOOST_LOG_TRIVIAL(info) << "layer timeline: " << marks.size() << " marks;" << logged;
+    }
+    slider->SetZMarks(std::move(marks));
+
+    if (!wxGetApp().is_editor()) {
+        slider->SetHeightRangeAction(nullptr);
+        slider->SetLayerHeightAction(nullptr);
+        return;
+    }
+    // Both are called while a frame is drawn: the work is put off, and done only if the app still runs.
+    slider->SetHeightRangeAction([](double z_bottom, double z_top) {
+        wxGetApp().CallAfter([z_bottom, z_top] {
+            if (wxGetApp().is_closing() || wxGetApp().plater() == nullptr)
+                return;
+            double    object_top = 0.;
+            const int obj_idx    = timeline_object_at(z_bottom, z_top, &object_top);
+            if (obj_idx < 0) {
+                BOOST_LOG_TRIVIAL(info) << "layer timeline: height range asked, no single object at " << z_top;
+                show_info(wxGetApp().mainframe, _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Height range"));
+                return;
+            }
+            wxGetApp().obj_list()->select_or_add_layer_range_at(obj_idx, z_bottom, z_top, object_top);
+        });
+    });
+    slider->SetLayerHeightAction([](double z_bottom, double z_top) {
+        wxGetApp().CallAfter([z_bottom, z_top] {
+            if (wxGetApp().is_closing() || wxGetApp().plater() == nullptr)
+                return;
+            Plater*   plater  = wxGetApp().plater();
+            const int obj_idx = timeline_object_at(z_bottom, z_top, nullptr);
+            if (obj_idx < 0) {
+                BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height asked, no single object at " << z_top;
+                show_info(wxGetApp().mainframe, _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Variable layer height"));
+                return;
+            }
+            // The tool works on the model, so the view changes to it; the object is chosen there and the tool opened.
+            wxGetApp().mainframe->select_tab(wxString(TAB_ID_PREPARE));
+            plater->select_view_3D("3D");
+            wxGetApp().obj_list()->select_item(wxGetApp().obj_list()->GetModel()->GetItemById(obj_idx));
+            GLCanvas3D* canvas = plater->canvas3D();
+            if (canvas != nullptr && !canvas->is_layers_editing_enabled() && plater->can_layers_editing())
+                canvas->force_main_toolbar_left_action(canvas->get_main_toolbar_item_id("layersediting"));
+            BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height tool asked for object " << obj_idx;
+        });
+    });
+
+    // A pause for which nothing would be written is said at once, not found out at the printer.
+    const bool has_pause = std::any_of(ticks.gcodes.begin(), ticks.gcodes.end(), [](const CustomGCode::Item& item) { return item.type == CustomGCode::PausePrint; });
+    static bool pause_warned = false;
+    if (has_pause && gcode_commands(wxGetApp().preset_bundle->full_config().opt_string("machine_pause_gcode")).empty()) {
+        if (!pause_warned) {
+            pause_warned = true;
+            BOOST_LOG_TRIVIAL(info) << "layer timeline: a pause is set and the printer preset has no pause G-code";
+            wxGetApp().plater()->get_notification_manager()->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::WarningNotificationLevel,
+                _u8L("A pause is set on a layer, but this printer preset has no pause G-code: nothing will be in the file for it and the print will not pause."));
+        }
+    } else
+        pause_warned = false;
+}
+
 void Preview::update_layers_slider(const std::vector<double>& layers_z, bool keep_z_range)
 {
     IMSlider *m_layers_slider = m_canvas->get_gcode_viewer().get_layers_slider();
@@ -598,6 +741,7 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
     m_layers_slider->SetDrawMode(sequential_print);
     
     m_layers_slider->SetTicksValues(ticks_info_from_curr_plate);
+    update_layer_timeline(m_layers_slider, ticks_info_from_curr_plate);
 
     auto print_mode_stat = m_gcode_result->print_statistics.modes.front();
     m_layers_slider->SetLayersTimes(m_canvas->get_gcode_layers_times_cache(), print_mode_stat.time);

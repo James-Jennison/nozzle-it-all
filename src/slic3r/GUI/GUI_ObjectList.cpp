@@ -6542,6 +6542,12 @@ bool ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std
             for (int i = 0; i < int(mo->volumes.size()); ++i)
                 if (vol_idx < 0 || i == vol_idx)
                     stats = stats.merge(mo->volumes[i]->mesh().stats());
+            // Each part's figures are in that part's own coordinates, so their merged size is not the size of
+            // a model of several parts. The model's own box, with every part where it stands, is.
+            if (vol_idx < 0 && mo->volumes.size() > 1) {
+                mo->invalidate_bounding_box();
+                stats.size = mo->raw_mesh_bounding_box().size().cast<float>();
+            }
             return stats;
         };
         const TriangleMeshStats stats_before = mesh_stats();

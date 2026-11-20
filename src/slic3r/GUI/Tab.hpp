@@ -66,6 +66,7 @@ class ObjectBase;
 namespace GUI {
 
 class TabPresetComboBox;
+class SettingOverridesPanel;
 class OG_CustomCtrl;
 
 std::vector<InputShaperType> input_shaper_types_for_flavor(GCodeFlavor flavor);
@@ -619,7 +620,17 @@ public:
 
 	bool has_key(std::string const &key);
 
+	// What the settings of this tab belong to, for the list of what the selection sets itself.
+	enum class OverrideScope { None, Object, Part, HeightRange };
+
+	void msw_rescale() override;
+	void sys_color_changed() override;
+
 protected:
+	virtual OverrideScope override_scope() const { return OverrideScope::None; }
+	// Fills the list above the settings: what the selection sets itself, and what each would be otherwise.
+	void update_overrides_panel();
+
 	virtual void    activate_selected_page(std::function<void()> throw_if_canceled) override;
 
 	virtual void    on_value_change(const std::string& opt_key, const boost::any& value) override;
@@ -638,6 +649,8 @@ protected:
 	std::vector<std::string> m_all_keys;
 	std::vector<std::string> m_null_keys;
 	bool m_back_to_sys = false;
+	SettingOverridesPanel* m_overrides_panel = nullptr;
+	std::string m_overrides_logged;
 };
 
 
@@ -667,6 +680,7 @@ public:
 	~TabPrintObject() {}
 protected:
 	virtual void    notify_changed(ObjectBase * object) override;
+	OverrideScope   override_scope() const override { return OverrideScope::Object; }
 };
 
 class TabPrintPart : public TabPrintModel
@@ -677,6 +691,7 @@ public:
 	~TabPrintPart() {}
 protected:
 	virtual void    notify_changed(ObjectBase * object) override;
+	OverrideScope   override_scope() const override { return OverrideScope::Part; }
 };
 
 class TabPrintLayer : public TabPrintModel
@@ -687,6 +702,7 @@ public:
 	~TabPrintLayer() {}
 protected:
 	virtual void    notify_changed(ObjectBase* object) override;
+	OverrideScope   override_scope() const override { return OverrideScope::HeightRange; }
 	virtual void    update_custom_dirty(std::vector<std::string> &dirty_options, std::vector<std::string> &nonsys_options) override;
 };
 

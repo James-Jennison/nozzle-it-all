@@ -99,6 +99,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/ImportLimitsDialog.hpp
     GUI/RepairPreviewDialog.cpp
     GUI/RepairPreviewDialog.hpp
+    GUI/SettingOverridesPanel.cpp
+    GUI/SettingOverridesPanel.hpp
     GUI/ConfigManipulation.cpp
     GUI/ConfigManipulation.hpp
     GUI/ConfigValueFormatter.cpp
@@ -869,6 +871,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ImportLimits.hpp
     Utils/MeshRepairSummary.cpp
     Utils/MeshRepairSummary.hpp
+    Utils/SettingOverrides.cpp
+    Utils/SettingOverrides.hpp
     Utils/U1JobJournal.cpp
     Utils/U1JobJournal.hpp
     Utils/U1JobWatcher.cpp

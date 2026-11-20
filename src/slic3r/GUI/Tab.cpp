@@ -50,6 +50,9 @@
 #include "libslic3r/LifecycleEvents.hpp"
 #include "libslic3r/Point.hpp"
 #include "slic3r/GUI/SettingsIndex.hpp"
+#include "slic3r/GUI/SettingOverridesPanel.hpp"
+#include "slic3r/GUI/ConfigValueFormatter.hpp"
+#include "slic3r/Utils/SettingOverrides.hpp"
 #include "slic3r/GUI/DeviceCore/DevDefs.h"
 #include <wx/app.h>
 #include <wx/bookctrl.h>
@@ -3798,6 +3801,160 @@ void TabPrintModel::build()
     m_pages.erase(std::remove_if(m_pages.begin(), m_pages.end(), [](auto & p) {
         return p->m_optgroups.empty();
     }), m_pages.end());
+
+    if (override_scope() != OverrideScope::None) {
+        // Under the row of pages: what the selection sets itself.
+        m_overrides_panel = new SettingOverridesPanel(this);
+        size_t pos = 0;
+        for (; pos < m_main_sizer->GetItemCount(); ++pos)
+            if (m_main_sizer->GetItem(pos)->GetWindow() == m_tabctrl)
+                break;
+        m_main_sizer->Insert(std::min(pos + 1, m_main_sizer->GetItemCount()), m_overrides_panel, 0, wxEXPAND);
+    }
+}
+
+void TabPrintModel::msw_rescale()
+{
+    TabPrint::msw_rescale();
+    if (m_overrides_panel)
+        m_overrides_panel->rebuild();
+}
+
+void TabPrintModel::sys_color_changed()
+{
+    TabPrint::sys_color_changed();
+    if (m_overrides_panel)
+        m_overrides_panel->rebuild();
+}
+
+// A value as the list of the selection's own settings writes it: with its unit, a switch as On or Off.
+static wxString override_value_text(const std::string& opt_id, const DynamicPrintConfig& config)
+{
+    const ConfigOptionDef* def = print_config_def.get(get_pure_opt_key(opt_id));
+    wxString value = get_string_value(opt_id, config);
+    if (def == nullptr)
+        return value;
+    if (def->type == coBool || def->type == coBools) {
+        if (value == "true")
+            return _L("On");
+        if (value == "false")
+            return _L("Off");
+        return value;
+    }
+    const wxString unit = def->sidetext.empty() ? wxString() : _(from_u8(def->sidetext));
+    if (!unit.empty() && !value.EndsWith(unit) && !value.EndsWith("%"))
+        value += " " + unit;
+    return value;
+}
+
+void TabPrintModel::update_overrides_panel()
+{
+    if (m_overrides_panel == nullptr)
+        return;
+    const OverrideScope scope = override_scope();
+    if (m_object_configs.empty() || m_parent_tab == nullptr || scope == OverrideScope::None) {
+        m_overrides_panel->set_content(wxEmptyString, {}, nullptr);
+        m_overrides_logged.clear();
+        return;
+    }
+
+    std::vector<const DynamicPrintConfig*> selected;
+    for (const auto& item : m_object_configs)
+        selected.push_back(&item.second->get());
+
+    // The object a part or a height range belongs to: the object tab holds it while one of them is chosen.
+    const DynamicPrintConfig* object_settings = nullptr;
+    if (scope != OverrideScope::Object)
+        if (auto* object_tab = dynamic_cast<TabPrintModel*>(m_parent_tab); object_tab && !object_tab->m_object_configs.empty())
+            object_settings = &object_tab->m_object_configs.begin()->second->get();
+
+    const std::vector<SettingOverride> overrides = list_setting_overrides(selected, m_keys, object_settings);
+    const DynamicPrintConfig&          inherited = *m_parent_tab->get_config();
+    const DynamicPrintConfig&          own       = *selected.front();
+
+    std::vector<SettingOverridesPanel::Row> rows;
+    std::string                             logged;
+    for (const SettingOverride& o : overrides) {
+        const std::string      key = get_pure_opt_key(o.opt_id);
+        const ConfigOptionDef* def = print_config_def.get(key);
+        if (def == nullptr || inherited.option(key) == nullptr)
+            continue;
+        SettingOverridesPanel::Row row;
+        row.opt_id = o.opt_id;
+        row.label  = _(from_u8(def->full_label.empty() ? def->label : def->full_label));
+        if (const size_t hash = o.opt_id.find('#'); hash != std::string::npos) {
+            const auto* vec = dynamic_cast<const ConfigOptionVectorBase*>(inherited.option(key));
+            if (vec != nullptr && vec->size() > 1)
+                // TRN %1% is a setting's name, %2% the number of the nozzle variant the value is for.
+                row.label = format_wxstr(_L("%1% (variant %2%)"), row.label, std::atoi(o.opt_id.c_str() + hash + 1) + 1);
+        }
+        row.here = o.differs_in_selection ? _L("not the same in all") : override_value_text(o.opt_id, own);
+        const wxString otherwise = override_value_text(o.opt_id, inherited);
+        // TRN %1% is the value a setting takes from the object, or from the process preset, when the selection does not set it.
+        row.otherwise = o.inherited_from_object ? format_wxstr(_L("Object: %1%"), otherwise) : format_wxstr(_L("Process: %1%"), otherwise);
+        logged += " " + o.opt_id + "=" + into_u8(row.here) + "|" + (o.inherited_from_object ? "object:" : "process:") + into_u8(otherwise) + ";";
+        rows.push_back(std::move(row));
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.label.CmpNoCase(b.label) < 0; });
+
+    const size_t   count   = rows.size();
+    const size_t   items   = m_object_configs.size();
+    const wxString process = from_u8(m_preset_bundle->prints.get_edited_preset().name);
+    wxString       name;
+    if (items == 1) {
+        if (auto* object = dynamic_cast<ModelObject*>(m_object_configs.begin()->first))
+            name = from_u8(object->name);
+        else if (auto* volume = dynamic_cast<ModelVolume*>(m_object_configs.begin()->first))
+            name = from_u8(volume->name);
+    }
+
+    wxString heading;
+    switch (scope) {
+    case OverrideScope::Object:
+        if (items > 1)
+            heading = count == 0 ? format_wxstr(_L("The selected objects set nothing themselves. They follow the process \"%1%\"."), process) :
+                                   format_wxstr(_L_PLURAL("%1% setting is set on the selected objects. The rest follows the process \"%2%\".",
+                                                          "%1% settings are set on the selected objects. The rest follows the process \"%2%\".", count), count, process);
+        else
+            heading = count == 0 ? format_wxstr(_L("Object \"%1%\" sets nothing itself. It follows the process \"%2%\"."), name, process) :
+                                   format_wxstr(_L_PLURAL("Object \"%1%\" sets %2% setting itself. The rest follows the process \"%3%\".",
+                                                          "Object \"%1%\" sets %2% settings itself. The rest follows the process \"%3%\".", count), name, count, process);
+        break;
+    case OverrideScope::Part:
+        if (items > 1)
+            heading = count == 0 ? format_wxstr(_L("The selected parts set nothing themselves. They follow their object, then the process \"%1%\"."), process) :
+                                   format_wxstr(_L_PLURAL("%1% setting is set on the selected parts. The rest follows their object, then the process \"%2%\".",
+                                                          "%1% settings are set on the selected parts. The rest follows their object, then the process \"%2%\".", count), count, process);
+        else
+            heading = count == 0 ? format_wxstr(_L("Part \"%1%\" sets nothing itself. It follows its object, then the process \"%2%\"."), name, process) :
+                                   format_wxstr(_L_PLURAL("Part \"%1%\" sets %2% setting itself. The rest follows its object, then the process \"%3%\".",
+                                                          "Part \"%1%\" sets %2% settings itself. The rest follows its object, then the process \"%3%\".", count), name, count, process);
+        break;
+    case OverrideScope::HeightRange:
+        if (items > 1)
+            heading = count == 0 ? format_wxstr(_L("The selected height ranges set nothing themselves. They follow their object, then the process \"%1%\"."), process) :
+                                   format_wxstr(_L_PLURAL("%1% setting is set on the selected height ranges. The rest follows their object, then the process \"%2%\".",
+                                                          "%1% settings are set on the selected height ranges. The rest follows their object, then the process \"%2%\".", count), count, process);
+        else
+            heading = count == 0 ? format_wxstr(_L("This height range sets nothing itself. It follows its object, then the process \"%1%\"."), process) :
+                                   format_wxstr(_L_PLURAL("This height range sets %1% setting itself. The rest follows its object, then the process \"%2%\".",
+                                                          "This height range sets %1% settings itself. The rest follows its object, then the process \"%2%\".", count), count, process);
+        break;
+    case OverrideScope::None: break;
+    }
+
+    m_overrides_panel->set_content(heading, rows, [this](const std::string& opt_id) {
+        const ConfigOptionDef* def = print_config_def.get(get_pure_opt_key(opt_id));
+        if (def != nullptr)
+            activate_option(opt_id, from_u8(def->category));
+    });
+
+    const char* what = scope == OverrideScope::Object ? "object" : scope == OverrideScope::Part ? "part" : "height range";
+    logged = std::string("selection settings: ") + what + " x" + std::to_string(items) + "; " + std::to_string(count) + " set;" + logged;
+    if (logged != m_overrides_logged) {
+        m_overrides_logged = logged;
+        BOOST_LOG_TRIVIAL(info) << logged;
+    }
 }
 
 void TabPrintModel::set_model_config(std::map<ObjectBase *, ModelConfig *> const & object_configs)
@@ -3926,6 +4083,7 @@ void TabPrintModel::update_model_config()
             }
         }
     }
+    update_overrides_panel();
 }
 
 void TabPrintModel::reset_model_config()
@@ -4056,6 +4214,7 @@ void TabPrintModel::on_value_change(const std::string& opt_id, const boost::any&
         notify_changed(config.first);
     }
     wxGetApp().params_panel()->notify_object_config_changed();
+    update_overrides_panel();
 }
 
 void TabPrintModel::reload_config()

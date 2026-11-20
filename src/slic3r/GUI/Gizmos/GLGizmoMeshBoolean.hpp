@@ -109,9 +109,10 @@ private:
         MeshBooleanOperation operation{ MeshBooleanOperation::Undef };
         // What it was worked out from, by identity and by value, so that it can be held against the model as
         // the model is now: the object and the two parts by their ids, the parts' places in the object and
-        // their matrices, and the two meshes themselves (shared with the parts: a part whose mesh is changed gets
-        // another one, and one held here cannot be freed and its address used again). No pointer into the model
-        // is kept.
+        // their matrices, and the two meshes themselves (shared with the parts: ModelVolume holds its mesh as a
+        // shared pointer to a const TriangleMesh and every set_mesh() makes a new one, so a part whose mesh is
+        // changed has another, and one held here cannot be freed and its address used again). No pointer into
+        // the model is kept.
         ObjectID             object_id, src_id, tool_id;
         int                  src_idx{ -1 }, tool_idx{ -1 };
         Transform3d          src_matrix{ Transform3d::Identity() }, tool_matrix{ Transform3d::Identity() };

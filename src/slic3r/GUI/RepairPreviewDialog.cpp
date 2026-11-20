@@ -47,7 +47,10 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     auto* models = new wxBoxSizer(wxVERTICAL);
 
     for (const MeshRepairSummary& model : repaired) {
-        models->Add(new Label(list, Label::Head_14, from_u8(model.name)), 0, wxTOP, FromDIP(12));
+        // A long name is wrapped like the other texts, so that it does not make the window wider.
+        auto* name = new Label(list, Label::Head_14, from_u8(model.name));
+        m_wrapped.push_back(name);
+        models->Add(name, 0, wxTOP, FromDIP(12));
         if (model.parts > 1) {
             // The figures of a model of several parts are those of all its parts together.
             auto* together = new Label(list, Label::Body_13, format_wxstr(_L_PLURAL("%1% part, counted together", "%1% parts, counted together", model.parts), model.parts));

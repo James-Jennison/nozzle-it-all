@@ -6443,21 +6443,36 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
 
     // The repair is worked out and put on the plate inside one undo step. It counts as kept only when the person
     // says so, having seen what it changed; otherwise that one step is taken back.
-    std::vector<MeshRepairSummary> repaired;
-    const bool went_through = repair_through_cgal(obj_idxs, vol_idxs, repaired);
     auto plater = wxGetApp().plater();
     // repair_through_cgal takes one undo step before it touches the first mesh, for all the models it is given,
-    // also when it stops early. That step is the last one now; where the undo stack stands is noted, so that
-    // Discard takes back that step and no other.
+    // also when it stops early. Where the undo stack stands is noted before and after (each step taken moves it
+    // on by one count), so that a repair is taken back only by undoing that step: one must have been taken by
+    // this repair, and the stack must still stand at it.
+    const size_t step_before_the_repair = plater->undo_redo_stack_main().active_snapshot_time();
+    std::vector<MeshRepairSummary> repaired;
+    const bool   went_through       = repair_through_cgal(obj_idxs, vol_idxs, repaired);
     const size_t step_of_the_repair = plater->undo_redo_stack_main().active_snapshot_time();
+    const auto   take_the_repair_back = [plater, step_before_the_repair, step_of_the_repair]() {
+        if (step_of_the_repair == step_before_the_repair || plater->undo_redo_stack_main().active_snapshot_time() != step_of_the_repair) {
+            // No step was taken for this repair, or something else has been put on the undo stack since.
+            // Nothing is taken back blindly.
+            BOOST_LOG_TRIVIAL(warning) << "repair preview: not taken back, the undo stack does not stand at the repair's step";
+            plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::WarningNotificationLevel,
+                                                                  _u8L("The repair could not be taken back here. Use Undo to take it back."));
+            return false;
+        }
+        plater->undo();
+        return true;
+    };
     if (!went_through) {
         // Stopped in the progress window. Models gone through before the stop are repaired, and of a model of
         // several parts some parts may be and others not. A repair that was stopped is not kept: all of it is
         // taken back, without asking.
-        BOOST_LOG_TRIVIAL(info) << "repair preview: stopped early, taken back; " << repaired.size() << " model(s) had been repaired";
-        plater->undo();
-        plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::PrintInfoShortNotificationLevel,
-                                                              _u8L("The repair was stopped. The models are as they were."));
+        if (take_the_repair_back()) {
+            BOOST_LOG_TRIVIAL(info) << "repair preview: stopped early, taken back; " << repaired.size() << " model(s) had been repaired";
+            plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::PrintInfoShortNotificationLevel,
+                                                                  _u8L("The repair was stopped. The models are as they were."));
+        }
         return;
     }
     if (repaired.empty())
@@ -6473,17 +6488,11 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
         BOOST_LOG_TRIVIAL(info) << "repair preview: kept";
         return;
     }
-    if (plater->undo_redo_stack_main().active_snapshot_time() != step_of_the_repair) {
-        // Something else was put on the undo stack while the window was up. Nothing is taken back blindly.
-        BOOST_LOG_TRIVIAL(warning) << "repair preview: not discarded, the undo stack has moved since the repair";
-        plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::WarningNotificationLevel,
-                                                              _u8L("The repair could not be taken back here. Use Undo to take it back."));
+    if (!take_the_repair_back())
         return;
-    }
     BOOST_LOG_TRIVIAL(info) << "repair preview: discarded";
-    plater->undo();
     plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::PrintInfoShortNotificationLevel,
-                                                          _u8L("The repair was discarded. The model is as it was."));
+                                                          into_u8(_L_PLURAL("The repair was discarded. The model is as it was.", "The repair was discarded. The models are as they were.", repaired.size())));
 }
 
 bool ObjectList::repair_through_cgal(const std::vector<int> &obj_idxs, const std::vector<int> &vol_idxs, std::vector<MeshRepairSummary> &repaired)

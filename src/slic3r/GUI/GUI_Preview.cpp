@@ -551,7 +551,7 @@ void Preview::update_layers_slider_mode()
 }
 
 // The object of the sliced plate a layer between two heights belongs to: the only one that reaches it, else the one
-// of them chosen in the object list. -1 with several and none of them chosen.
+// of them chosen in the object list. -1 with several and none of them chosen, -2 when no object reaches the height.
 static int timeline_object_at(double z_bottom, double z_top, double* object_top)
 {
     // The plate shown has its own print; it is the one the preview was made from.
@@ -563,12 +563,15 @@ static int timeline_object_at(double z_bottom, double z_top, double* object_top)
         const double top = unscale<double>(object->height());
         if (top + EPSILON < z_mid)
             continue;
-        const auto it = std::find(model.objects.begin(), model.objects.end(), object->model_object());
+        // The print works on its own copy of the model: an object there is the project's object of the same id.
+        const ModelObject* printed = object->model_object();
+        const auto it = printed == nullptr ? model.objects.end() :
+                        std::find_if(model.objects.begin(), model.objects.end(), [printed](const ModelObject* candidate) { return candidate->id() == printed->id(); });
         if (it != model.objects.end())
             reached.emplace_back(int(it - model.objects.begin()), top);
     }
     if (reached.empty())
-        return -1;
+        return -2;
     size_t chosen = 0;
     if (reached.size() > 1) {
         const int selected = wxGetApp().obj_list()->get_selected_obj_idx();
@@ -644,8 +647,9 @@ static void update_layer_timeline(IMSlider* slider, const CustomGCode::Info& tic
             double    object_top = 0.;
             const int obj_idx    = timeline_object_at(z_bottom, z_top, &object_top);
             if (obj_idx < 0) {
-                BOOST_LOG_TRIVIAL(info) << "layer timeline: height range asked, no single object at " << z_top;
-                show_info(wxGetApp().mainframe, _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Height range"));
+                BOOST_LOG_TRIVIAL(info) << "layer timeline: height range asked, " << (obj_idx == -2 ? "no object at " : "no single object at ") << z_top;
+                show_info(wxGetApp().mainframe, obj_idx == -2 ? _L("No object of the project is printed at this height.") :
+                          _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Height range"));
                 return;
             }
             wxGetApp().obj_list()->select_or_add_layer_range_at(obj_idx, z_bottom, z_top, object_top);
@@ -658,8 +662,9 @@ static void update_layer_timeline(IMSlider* slider, const CustomGCode::Info& tic
             Plater*   plater  = wxGetApp().plater();
             const int obj_idx = timeline_object_at(z_bottom, z_top, nullptr);
             if (obj_idx < 0) {
-                BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height asked, no single object at " << z_top;
-                show_info(wxGetApp().mainframe, _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Variable layer height"));
+                BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height asked, " << (obj_idx == -2 ? "no object at " : "no single object at ") << z_top;
+                show_info(wxGetApp().mainframe, obj_idx == -2 ? _L("No object of the project is printed at this height.") :
+                          _L("More than one object is printed at this height. Choose one of them in the object list, then ask again."), _L("Variable layer height"));
                 return;
             }
             // The tool works on the model, so the view changes to it; the object is chosen there and the tool opened.

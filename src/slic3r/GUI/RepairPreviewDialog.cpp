@@ -1,5 +1,11 @@
 #include "RepairPreviewDialog.hpp"
 
+#include <algorithm>
+
+#include <wx/display.h>
+#include <wx/gdicmn.h>
+#include <wx/scrolwin.h>
+#include <wx/settings.h>
 #include <wx/sizer.h>
 #include <wx/string.h>
 #include <wx/window.h>
@@ -28,11 +34,18 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     intro->Wrap(wrap);
     content->Add(intro, 0, wxTOP, FromDIP(10));
 
+    // The models, one under the other. With many of them the list scrolls, so that the window and its two
+    // buttons stay on the screen.
+    auto* list = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+    list->SetBackgroundColour(*wxWHITE);
+    list->SetScrollRate(0, FromDIP(12));
+    auto* models = new wxBoxSizer(wxVERTICAL);
+
     for (const MeshRepairSummary& model : repaired) {
-        content->Add(new Label(this, Label::Head_14, from_u8(model.name)), 0, wxTOP, FromDIP(12));
+        models->Add(new Label(list, Label::Head_14, from_u8(model.name)), 0, wxTOP, FromDIP(12));
         auto* grid = new wxFlexGridSizer(3, FromDIP(4), FromDIP(18));
-        const auto cell = [this, grid](const wxString& text, bool strong, const wxColour* colour = nullptr) {
-            auto* label = new Label(this, strong ? Label::Head_13 : Label::Body_13, text);
+        const auto cell = [list, grid](const wxString& text, bool strong, const wxColour* colour = nullptr) {
+            auto* label = new Label(list, strong ? Label::Head_13 : Label::Body_13, text);
             if (colour != nullptr)
                 label->SetForegroundColour(*colour);
             grid->Add(label, 0, wxALIGN_CENTER_VERTICAL);
@@ -47,13 +60,20 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
             // What differs is set in heavier type; what the repair left alone is not.
             cell(from_u8(row.after), row.changed);
         }
-        content->Add(grid, 0, wxTOP, FromDIP(4));
+        models->Add(grid, 0, wxTOP, FromDIP(4));
         if (model.painting_removed) {
-            auto* note = new Label(this, Label::Body_13, _L("The paint on this model did not fit the repaired surface and is removed with the repair."));
+            auto* note = new Label(list, Label::Body_13, _L("The paint on this model did not fit the repaired surface and is removed with the repair."));
             note->Wrap(wrap);
-            content->Add(note, 0, wxTOP, FromDIP(6));
+            models->Add(note, 0, wxTOP, FromDIP(6));
         }
     }
+    list->SetSizer(models);
+    // As tall as its models up to a limit, then scrolling; wide enough for its rows and a scroll bar.
+    const wxSize all_models = models->GetMinSize();
+    const int    tallest    = FromDIP(300);
+    list->SetMinSize(wxSize(all_models.x + (all_models.y > tallest ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, this) + FromDIP(4) : 0), std::min(all_models.y, tallest)));
+    list->FitInside();
+    content->Add(list, 1, wxEXPAND);
 
     auto* outro = new Label(this, Label::Body_13, _L("Discarding puts the model back exactly as it was."));
     outro->Wrap(wrap);
@@ -76,7 +96,16 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     CenterOnParent();
     if (wxWindow* frame = wxGetApp().mainframe) {
         const wxPoint origin = frame->GetScreenPosition();
-        Move(origin.x + FromDIP(24), origin.y + FromDIP(150));
+        wxPoint       at(origin.x + FromDIP(24), origin.y + FromDIP(150));
+        // Kept on the screen the main window is on.
+        const int display = wxDisplay::GetFromWindow(frame);
+        if (display != wxNOT_FOUND) {
+            const wxRect area = wxDisplay(static_cast<unsigned int>(display)).GetClientArea();
+            const wxSize size = GetSize();
+            at.x = std::max(area.x, std::min(at.x, area.GetRight() - size.x));
+            at.y = std::max(area.y, std::min(at.y, area.GetBottom() - size.y));
+        }
+        Move(at);
     }
     wxGetApp().UpdateDlgDarkUI(this);
 }

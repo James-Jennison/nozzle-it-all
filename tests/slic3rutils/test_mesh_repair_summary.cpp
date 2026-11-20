@@ -3,6 +3,9 @@
 
 #include <string>
 
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+
 #include "libslic3r/TriangleMesh.hpp"
 #include "slic3r/Utils/MeshRepairSummary.hpp"
 
@@ -68,4 +71,16 @@ TEST_CASE("The size of a mesh as an STL file is 84 bytes and 50 for each triangl
     CHECK_THAT(binary_stl_megabytes(0), Catch::Matchers::WithinAbs(0.000084, 1e-12));
     CHECK_THAT(binary_stl_megabytes(12), Catch::Matchers::WithinAbs(0.000684, 1e-12));
     CHECK_THAT(binary_stl_megabytes(1000000), Catch::Matchers::WithinAbs(50.000084, 1e-9));
+}
+
+TEST_CASE("The size said for a mesh is the size of the binary STL the app writes", "[MeshRepairSummary]")
+{
+    // The figure the simplify tool shows is held against a file written by the app's own STL writer.
+    for (const TriangleMesh& mesh : {make_cube(20., 20., 20.), make_sphere(10., PI / 18.)}) {
+        const boost::filesystem::path path = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("nia-stl-size-%%%%-%%%%.stl");
+        REQUIRE(mesh.write_binary(path.string().c_str()));
+        const double megabytes = double(boost::filesystem::file_size(path)) / 1e6;
+        boost::filesystem::remove(path);
+        CHECK_THAT(binary_stl_megabytes(mesh.facets_count()), Catch::Matchers::WithinAbs(megabytes, 1e-9));
+    }
 }

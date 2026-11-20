@@ -187,6 +187,8 @@ void GLGizmoMeshBoolean::on_render()
     ColorRGB tool_color = {0.0f, 150.0f / 255.0f, 136.0f / 255.0f};
     m_parent.get_selection().render_bounding_box(src_bb, src_color, m_parent.get_scale());
     m_parent.get_selection().render_bounding_box(tool_bb, tool_color, m_parent.get_scale());
+    if (m_preview && !preview_is_current())
+        discard_preview();
     render_preview();
 }
 
@@ -387,8 +389,8 @@ void GLGizmoMeshBoolean::on_render_input_window(float x, float y, float bottom_l
     }
 
     bool enable_button = m_src.mv && m_tool.mv;
-    // A preview belongs to the parts and the operation it was worked out for.
-    if (m_preview && (m_preview->src != m_src.mv || m_preview->tool != m_tool.mv || m_preview->operation != m_operation_mode))
+    // A preview belongs to the parts, as they are and where they are, and to the operation it was worked out for.
+    if (m_preview && !preview_is_current())
         discard_preview();
 
     if (m_operation_mode == MeshBooleanOperation::Difference)
@@ -454,16 +456,51 @@ void GLGizmoMeshBoolean::on_save(cereal::BinaryOutputArchive &ar) const
     ar(m_enable, m_operation_mode, m_selecting_state, m_diff_delete_input, m_inter_delete_input, m_src, m_tool);
 }
 
+bool GLGizmoMeshBoolean::preview_is_current() const
+{
+    if (!m_preview || m_preview->operation != m_operation_mode || m_c == nullptr || m_c->selection_info() == nullptr)
+        return false;
+    const ModelObject* mo = m_c->selection_info()->model_object();
+    if (mo == nullptr || mo->id() != m_preview->object_id || m_c->selection_info()->get_active_instance() != m_preview->hidden_instance)
+        return false;
+    // Each part is looked up in the object as it is now; what the tool remembers of it is only compared.
+    const auto same_part = [mo](const VolumeInfo& chosen, int idx, const ObjectID& id, const Transform3d& matrix, size_t triangles) {
+        if (chosen.volume_idx != idx || idx < 0 || idx >= int(mo->volumes.size()))
+            return false;
+        const ModelVolume* mv = mo->volumes[idx];
+        return mv == chosen.mv && mv->id() == id && mv->get_matrix().isApprox(matrix) && chosen.trafo.isApprox(matrix) &&
+               mv->mesh().its.indices.size() == triangles;
+    };
+    return same_part(m_src, m_preview->src_idx, m_preview->src_id, m_preview->src_matrix, m_preview->src_triangles) &&
+           same_part(m_tool, m_preview->tool_idx, m_preview->tool_id, m_preview->tool_matrix, m_preview->tool_triangles);
+}
+
 void GLGizmoMeshBoolean::make_preview()
 {
     discard_preview();
-    if (m_src.mv == nullptr || m_tool.mv == nullptr)
+    if (m_src.mv == nullptr || m_tool.mv == nullptr || m_c == nullptr || m_c->selection_info() == nullptr)
         return;
     const char* operation = m_operation_mode == MeshBooleanOperation::Union ? "UNION" :
                             m_operation_mode == MeshBooleanOperation::Difference ? "A_NOT_B" :
                             m_operation_mode == MeshBooleanOperation::Intersection ? "INTERSECTION" : nullptr;
     if (operation == nullptr)
         return;
+
+    // The two parts as the object has them now. A part that is no longer where the tool remembers it (deleted,
+    // or the parts put in another order) is not followed: the choice is dropped and has to be made again.
+    ModelObject* mo = m_c->selection_info()->model_object();
+    const auto live = [mo](const VolumeInfo& chosen) {
+        return mo != nullptr && chosen.volume_idx >= 0 && chosen.volume_idx < int(mo->volumes.size()) && mo->volumes[chosen.volume_idx] == chosen.mv;
+    };
+    if (!live(m_src) || !live(m_tool) || m_src.volume_idx == m_tool.volume_idx) {
+        m_src.reset();
+        m_tool.reset();
+        m_selecting_state = MeshBooleanSelectingState::SelectSource;
+        return;
+    }
+    // Where the parts are now, which may be elsewhere than when they were picked.
+    m_src.trafo  = m_src.mv->get_matrix();
+    m_tool.trafo = m_tool.mv->get_matrix();
 
     TriangleMesh src_mesh = m_src.mv->mesh();
     src_mesh.transform(m_src.trafo);
@@ -479,8 +516,15 @@ void GLGizmoMeshBoolean::make_preview()
 
     Preview preview;
     preview.operation      = m_operation_mode;
-    preview.src            = m_src.mv;
-    preview.tool           = m_tool.mv;
+    preview.object_id      = mo->id();
+    preview.src_id         = m_src.mv->id();
+    preview.tool_id        = m_tool.mv->id();
+    preview.src_idx        = m_src.volume_idx;
+    preview.tool_idx       = m_tool.volume_idx;
+    preview.src_matrix     = m_src.trafo;
+    preview.tool_matrix    = m_tool.trafo;
+    preview.hidden_object  = mo;
+    preview.hidden_instance = m_c->selection_info()->get_active_instance();
     preview.src_triangles  = src_mesh.its.indices.size();
     preview.tool_triangles = tool_mesh.its.indices.size();
     preview.src_volume     = src_mesh.volume();
@@ -499,10 +543,8 @@ void GLGizmoMeshBoolean::make_preview()
             m_preview_model.set_color(volume->color);
 
     // The two parts step aside for it.
-    const ModelObject* mo       = m_c->selection_info()->model_object();
-    const int          instance = m_c->selection_info()->get_active_instance();
-    m_parent.toggle_model_objects_visibility(false, mo, instance, m_src.mv);
-    m_parent.toggle_model_objects_visibility(false, mo, instance, m_tool.mv);
+    m_parent.toggle_model_objects_visibility(false, mo, m_preview->hidden_instance, m_src.mv);
+    m_parent.toggle_model_objects_visibility(false, mo, m_preview->hidden_instance, m_tool.mv);
 
     // The figures shown, once for each preview, in a fixed form that is not translated.
     const std::string figures = Slic3r::format("boolean preview: %1% result %2% triangles %3$.3f mm3; part 1 %4% triangles %5$.3f mm3; part 2 %6% triangles %7$.3f mm3",
@@ -515,18 +557,25 @@ void GLGizmoMeshBoolean::discard_preview()
 {
     if (!m_preview)
         return;
+    // The parts of the object and instance it hid them in are shown again, whatever is selected by now; the
+    // other instances stay hidden as the tool has them. If that object is gone, there is nothing left to show.
+    const ModelObject* hidden_object   = m_preview->hidden_object;
+    const int          hidden_instance = m_preview->hidden_instance;
     m_preview.reset();
     m_preview_model.reset();
-    // The object's parts are shown again; the other instances stay hidden as the tool has them.
-    if (m_c && m_c->selection_info() && m_c->selection_info()->model_object() != nullptr)
-        m_parent.toggle_model_objects_visibility(true, m_c->selection_info()->model_object(), m_c->selection_info()->get_active_instance());
+    m_parent.toggle_model_objects_visibility(true, hidden_object, hidden_instance);
     m_parent.set_as_dirty();
 }
 
 void GLGizmoMeshBoolean::keep_preview()
 {
-    if (!m_preview || m_preview->src != m_src.mv || m_preview->tool != m_tool.mv || m_preview->operation != m_operation_mode)
+    // Kept only if it is still the preview of these parts, as they are and where they are, in this object.
+    if (!preview_is_current()) {
+        if (m_preview)
+            BOOST_LOG_TRIVIAL(info) << "boolean preview: not kept, the model has changed since it was worked out";
+        discard_preview();
         return;
+    }
     TriangleMesh mesh = std::move(m_preview->mesh);
     const MeshBooleanOperation operation = m_preview->operation;
     discard_preview(); // the parts are shown again before the model is changed

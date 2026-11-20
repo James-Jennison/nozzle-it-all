@@ -4,6 +4,7 @@
 #include "GLGizmoBase.hpp"
 #include "GLGizmosCommon.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/ObjectID.hpp"
 #include "libslic3r/Point.hpp"
 #include <optional>
 #include <string>
@@ -105,15 +106,23 @@ private:
     {
         TriangleMesh         mesh;      // in the object's own coordinates, as it would be added to the object
         MeshBooleanOperation operation{ MeshBooleanOperation::Undef };
-        const ModelVolume*   src{ nullptr };
-        const ModelVolume*   tool{ nullptr };
+        // What it was worked out from, by identity and by value, so that it can be held against the model as
+        // the model is now: the object and the two parts by their ids, the parts' places in the object and
+        // their matrices. No pointer into the model is kept to be followed.
+        ObjectID             object_id, src_id, tool_id;
+        int                  src_idx{ -1 }, tool_idx{ -1 };
+        Transform3d          src_matrix{ Transform3d::Identity() }, tool_matrix{ Transform3d::Identity() };
+        // Whose parts were hidden for it. Only ever compared with the model's own pointers, never followed.
+        const ModelObject*   hidden_object{ nullptr };
+        int                  hidden_instance{ -1 };
         size_t               triangles{ 0 }, src_triangles{ 0 }, tool_triangles{ 0 };
         double               volume{ 0. }, src_volume{ 0. }, tool_volume{ 0. };
     };
     std::optional<Preview> m_preview;
     GLModel                m_preview_model;
-    std::string            m_preview_logged; // the figures as last written to the log
 
+    // Whether the preview shown still belongs to the model as it is now and to what is chosen in the tool.
+    bool preview_is_current() const;
     void make_preview();
     void keep_preview();
     void discard_preview();

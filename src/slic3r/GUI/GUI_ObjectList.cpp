@@ -6448,6 +6448,10 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
     if (repaired.empty())
         return;
     auto plater = wxGetApp().plater();
+    // repair_through_cgal takes one undo step before it touches the first mesh, for all the models it is given,
+    // also when it stops early. That step is the last one now; where the undo stack stands is noted, so that
+    // Discard takes back that step and no other.
+    const size_t step_of_the_repair = plater->undo_redo_stack_main().active_snapshot_time();
     std::string shown;
     for (const MeshRepairSummary &model : repaired)
         for (const MeshRepairRow &row : model.rows)
@@ -6457,6 +6461,13 @@ void ObjectList::fix_through_cgal(const std::vector<int> &obj_idxs, const std::v
     RepairPreviewDialog dlg(plater, repaired);
     if (dlg.ShowModal() == wxID_OK) {
         BOOST_LOG_TRIVIAL(info) << "repair preview: kept";
+        return;
+    }
+    if (plater->undo_redo_stack_main().active_snapshot_time() != step_of_the_repair) {
+        // Something else was put on the undo stack while the window was up. Nothing is taken back blindly.
+        BOOST_LOG_TRIVIAL(warning) << "repair preview: not discarded, the undo stack has moved since the repair";
+        plater->get_notification_manager()->push_notification(NotificationType::CgalFinished, NotificationManager::NotificationLevel::WarningNotificationLevel,
+                                                              _u8L("The repair could not be taken back here. Use Undo to take it back."));
         return;
     }
     BOOST_LOG_TRIVIAL(info) << "repair preview: discarded";

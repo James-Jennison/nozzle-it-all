@@ -327,16 +327,16 @@ std::vector<U1LanPrintHost::ReadinessRead::EventLine> U1LanPrintHost::describe_e
     };
     for (const U1Jobs::GcodeFacts::LayerEvent &event : facts.layer_events) {
         const LayerEventVerdict verdict = judge_layer_event(event.gcode, known_commands);
-        // TRN %1% is a layer number, %2% a height in millimetres.
-        const wxString where = event.pause ? GUI::format_wxstr(_L("Pause before layer %1% (%2% mm)"), event.layer + 1, wxString::Format("%.2f", event.z)) :
-                                             GUI::format_wxstr(_L("Custom G-code before layer %1% (%2% mm)"), event.layer + 1, wxString::Format("%.2f", event.z));
+        // The slicer writes an event after the marker of the layer it starts. TRN %1% is a layer number, %2% a height in millimetres.
+        const wxString where = event.pause ? GUI::format_wxstr(_L("Pause at the start of layer %1% (%2% mm)"), event.layer, wxString::Format("%.2f", event.z)) :
+                                             GUI::format_wxstr(_L("Custom G-code at the start of layer %1% (%2% mm)"), event.layer, wxString::Format("%.2f", event.z));
         ReadinessRead::EventLine line;
         line.support = verdict.support;
         if (verdict.nothing_written)
             line.text = event.pause ? GUI::format_wxstr(_L("%1%: nothing is in the file for it. The printer preset this was sliced with has no pause G-code, so the print will not pause there."), where) :
                                       GUI::format_wxstr(_L("%1%: nothing is in the file for it, so nothing will happen there."), where);
         else if (!verdict.printer_asked)
-            // TRN %1% is "Pause before layer 12 (2.40 mm)", %2% the G-code commands it runs.
+            // TRN %1% is "Pause at the start of layer 12 (2.40 mm)", %2% the G-code commands it runs.
             line.text = GUI::format_wxstr(_L("%1%: runs %2%. The printer did not give its list of commands, so whether it runs them is not known."), where, join(verdict.commands));
         else if (verdict.support == LayerEventSupport::Supported)
             line.text = GUI::format_wxstr(_L("%1%: runs %2%, which the printer lists among its commands."), where, join(verdict.commands));

@@ -944,4 +944,15 @@ TEST_CASE("The pauses and custom G-code of a file are read with their layer, hei
     CHECK(facts.commands.count("PARK_FOR_INSERT") == 1);
 
     CHECK(U1Jobs::read_gcode_facts(scratch.dir / "missing.gcode").layer_events.empty());
+
+    // The markers of the slicer's other set, and a custom G-code that no empty line follows: it ends at the object's comment.
+    scratch.write("o.gcode", ";LAYER_CHANGE\n;Z:0.25\nG1 X1\n;LAYER_CHANGE\n;Z:0.45\n;PAUSE_PRINT\nM600\n\n;LAYER_CHANGE\n;Z:0.65\n;CUSTOM_GCODE\nM400\nPARK_FOR_INSERT\n; printing object A id:0 copy 0\nG1 X2\n");
+    const auto other = U1Jobs::read_gcode_facts(scratch.dir / "o.gcode");
+    REQUIRE(other.layer_events.size() == 2);
+    CHECK(other.layer_events[0].pause);
+    CHECK(other.layer_events[0].layer == 2);
+    CHECK(other.layer_events[0].gcode == "M600\n");
+    CHECK_FALSE(other.layer_events[1].pause);
+    CHECK(other.layer_events[1].layer == 3);
+    CHECK(other.layer_events[1].gcode == "M400\nPARK_FOR_INSERT\n");
 }

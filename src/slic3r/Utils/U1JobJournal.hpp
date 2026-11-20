@@ -305,7 +305,7 @@ struct GcodeFacts
     struct LayerEvent
     {
         bool        pause = false; ///< a pause; otherwise custom G-code (typed, or the profile's template)
-        int         layer = 0;     ///< the layer it comes before, counted from 1; 0 before the first
+        int         layer = 0;     ///< the layer it stands in, counted from 1: the slicer writes it after that layer's own marker
         double      z     = 0.;    ///< the height the file gave last before it, mm
         std::string gcode;         ///< what the file runs for it; empty when the slicer wrote nothing
     };

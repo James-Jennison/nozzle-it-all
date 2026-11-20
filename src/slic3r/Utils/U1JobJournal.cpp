@@ -833,25 +833,28 @@ GcodeFacts read_gcode_facts(const fs::path &file)
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r')
             line.pop_back();
-        // A layer event: the slicer writes its marker, then what the event runs, then an empty line.
+        // A layer event: the slicer writes its marker, then what the event runs, then an empty line. A file written
+        // before that empty line was certain has the object's or the feature's own comment next.
         if (in_event) {
-            if (line.empty() || ++event_lines > 64)
+            if (line.empty() || ++event_lines > 64 || boost::starts_with(line, "; printing object") || boost::starts_with(line, "EXCLUDE_OBJECT_START") ||
+                boost::starts_with(line, ";TYPE:") || boost::starts_with(line, "; FEATURE: "))
                 in_event = false;
             else
                 facts.layer_events.back().gcode += line + "\n";
         }
-        if (line == "; CHANGE_LAYER")
+        // The slicer has two sets of markers: one for the printers of the family it came from, one for all others.
+        if (line == "; CHANGE_LAYER" || line == ";LAYER_CHANGE")
             ++layer;
-        else if (boost::starts_with(line, "; Z_HEIGHT: ")) {
+        else if (boost::starts_with(line, "; Z_HEIGHT: ") || boost::starts_with(line, ";Z:")) {
             try {
-                z = std::stod(line.substr(12));
+                z = std::stod(line.substr(line[1] == 'Z' ? 3 : 12));
             } catch (const std::exception &) {}
-        } else if (line == "; PAUSE_PRINTING" || line == "; CUSTOM_GCODE") {
+        } else if (line == "; PAUSE_PRINTING" || line == ";PAUSE_PRINT" || line == "; CUSTOM_GCODE" || line == ";CUSTOM_GCODE") {
             if (facts.layer_events.size() >= 256)
                 facts.layer_events_complete = false;
             else {
                 GcodeFacts::LayerEvent event;
-                event.pause = line == "; PAUSE_PRINTING";
+                event.pause = line == "; PAUSE_PRINTING" || line == ";PAUSE_PRINT";
                 event.layer = layer;
                 event.z     = z;
                 facts.layer_events.push_back(std::move(event));

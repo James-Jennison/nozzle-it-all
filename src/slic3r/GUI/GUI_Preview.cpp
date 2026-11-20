@@ -687,10 +687,19 @@ static void update_layer_timeline(IMSlider* slider, const CustomGCode::Info& tic
                     GLCanvas3D* canvas = plater == nullptr ? nullptr : plater->canvas3D();
                     if (canvas == nullptr)
                         return;
-                    const bool open = canvas->is_layers_editing_enabled();
-                    if (!open && plater->can_layers_editing())
+                    if (!canvas->is_layers_editing_enabled() && plater->can_layers_editing()) {
+                        // The toolbar takes an action only for an item it holds enabled, and it works that out when the
+                        // canvas is idle; with the object just chosen it is made to do so now.
+                        wxIdleEvent idle;
+                        canvas->on_idle(idle);
                         canvas->force_main_toolbar_left_action(canvas->get_main_toolbar_item_id("layersediting"));
-                    BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height tool " << (open || plater->can_layers_editing() ? "opened" : "not available for this object");
+                    }
+                    // The toolbar's action is itself an event: what came of it is known a turn later.
+                    wxGetApp().CallAfter([] {
+                        Plater* plater = wxGetApp().is_closing() ? nullptr : wxGetApp().plater();
+                        if (plater != nullptr && plater->canvas3D() != nullptr)
+                            BOOST_LOG_TRIVIAL(info) << "layer timeline: variable layer height tool " << (plater->canvas3D()->is_layers_editing_enabled() ? "opened" : "not opened");
+                    });
                 });
             });
         });

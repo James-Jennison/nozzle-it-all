@@ -3873,6 +3873,17 @@ void TabPrintModel::update_overrides_panel()
     const DynamicPrintConfig&          inherited = *m_parent_tab->get_config();
     const DynamicPrintConfig&          own       = *selected.front();
 
+    // Whether a page of this view has a field for a setting. A project made elsewhere can set what the view does not show.
+    auto has_field = [this](const std::string& key) {
+        for (const auto& page : m_pages)
+            for (const auto& group : page->m_optgroups)
+                for (const auto& line : group->get_lines())
+                    for (const auto& option : line.get_options())
+                        if (option.opt.opt_key == key)
+                            return true;
+        return false;
+    };
+
     std::vector<SettingOverridesPanel::Row> rows;
     std::string                             logged;
     for (const SettingOverride& o : overrides) {
@@ -3885,15 +3896,25 @@ void TabPrintModel::update_overrides_panel()
         row.label  = _(from_u8(def->full_label.empty() ? def->label : def->full_label));
         if (const size_t hash = o.opt_id.find('#'); hash != std::string::npos) {
             const auto* vec = dynamic_cast<const ConfigOptionVectorBase*>(inherited.option(key));
-            if (vec != nullptr && vec->size() > 1)
-                // TRN %1% is a setting's name, %2% the number of the nozzle variant the value is for.
-                row.label = format_wxstr(_L("%1% (variant %2%)"), row.label, std::atoi(o.opt_id.c_str() + hash + 1) + 1);
+            if (vec != nullptr && vec->size() > 1) {
+                // The process holds one value for each toolhead and nozzle type: the row names the one it is for.
+                const size_t index    = size_t(std::atoi(o.opt_id.c_str() + hash + 1));
+                const auto*  ids      = dynamic_cast<const ConfigOptionInts*>(inherited.option("print_extruder_id"));
+                const auto*  variants = dynamic_cast<const ConfigOptionStrings*>(inherited.option("print_extruder_variant"));
+                if (ids != nullptr && variants != nullptr && ids->size() == vec->size() && variants->size() == vec->size())
+                    // TRN %1% is a setting's name, %2% the number of a toolhead, %3% the name of a nozzle type such as "Direct Drive Standard".
+                    row.label = format_wxstr(_L("%1% (T%2%, %3%)"), row.label, ids->values[index], _(from_u8(variants->values[index])));
+                else
+                    // TRN %1% is a setting's name, %2% the number of the nozzle variant the value is for.
+                    row.label = format_wxstr(_L("%1% (variant %2%)"), row.label, index + 1);
+            }
         }
+        row.can_show = has_field(key);
         row.here = o.differs_in_selection ? _L("not the same in all") : override_value_text(o.opt_id, own);
         const wxString otherwise = override_value_text(o.opt_id, inherited);
         // TRN %1% is the value a setting takes from the object, or from the process preset, when the selection does not set it.
         row.otherwise = o.inherited_from_object ? format_wxstr(_L("Object: %1%"), otherwise) : format_wxstr(_L("Process: %1%"), otherwise);
-        logged += " " + o.opt_id + "=" + into_u8(row.here) + "|" + (o.inherited_from_object ? "object:" : "process:") + into_u8(otherwise) + ";";
+        logged += " " + o.opt_id + "=" + into_u8(row.here) + "|" + (o.inherited_from_object ? "object:" : "process:") + into_u8(otherwise) + (row.can_show ? ";" : "|no field;");
         rows.push_back(std::move(row));
     }
     std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.label.CmpNoCase(b.label) < 0; });

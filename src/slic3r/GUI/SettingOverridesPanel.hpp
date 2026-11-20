@@ -24,6 +24,7 @@ public:
         wxString    label;     // the setting's name
         wxString    here;      // its value in the selection
         wxString    otherwise; // "Process: 2" or "Object: 2"
+        bool        can_show { true }; // false where the view has no field for the setting: the row cannot be chosen
     };
 
     explicit SettingOverridesPanel(wxWindow* parent);

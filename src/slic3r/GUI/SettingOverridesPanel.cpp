@@ -103,7 +103,12 @@ void SettingOverridesPanel::fill_rows()
                 best.x = std::min(best.x, max_width);
             st->SetMinSize(max_width > 0 ? best : wxSize(FromDIP(40), best.y));
             // The whole text, for a value or a name that is cut short.
-            st->SetToolTip(row.label + "\n" + row.here + "\n" + row.otherwise);
+            wxString tip = row.label + "\n" + row.here + "\n" + row.otherwise;
+            if (!row.can_show) {
+                st->SetToolTip(tip + "\n" + _L("This view has no field for this setting."));
+                return st;
+            }
+            st->SetToolTip(tip);
             st->SetCursor(wxCursor(wxCURSOR_HAND));
             const std::string opt_id = row.opt_id;
             st->Bind(wxEVT_LEFT_UP, [this, opt_id](wxMouseEvent& event) {
@@ -129,6 +134,8 @@ void SettingOverridesPanel::fill_rows()
     const int height = rows == 0 ? 0 : std::min(rows, k_rows_shown) * (row_h + gap) - (rows <= k_rows_shown ? gap : gap / 2);
     m_list->SetMinSize(wxSize(-1, height));
     m_list->SetMaxSize(wxSize(-1, height));
+    // The list moves by whole rows, so that none is shown cut through.
+    m_list->SetScrollRate(0, std::max(1, row_h + gap));
     m_list->Show(rows > 0);
     m_list->FitInside();
 

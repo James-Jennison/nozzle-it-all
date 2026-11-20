@@ -557,18 +557,21 @@ void GLGizmoMeshBoolean::discard_preview()
 {
     if (!m_preview)
         return;
-    // The object it hid two parts of is found again by its id in the model as it is now, whatever is selected by
-    // now, and that instance of it is shown as the tool itself keeps it: every part of the active instance shown,
-    // the other instances hidden (InstancesHider::on_update does the same and hides no single part). If the
-    // object is gone, there is nothing left to show.
+    // Its two parts are shown again only where the tool still shows that instance: when the object it was made
+    // in is still the selected one and that instance of it the active one. The tool keeps every part of the
+    // active instance shown and all else hidden (InstancesHider::on_update); when the selection has gone
+    // elsewhere that has been done already, and showing the old instance here would undo it. The object is
+    // taken from the model as it is now, by the selection's index, and held against the id noted.
     const ObjectID object_id = m_preview->object_id;
     const int      instance  = m_preview->instance;
     m_preview.reset();
     m_preview_model.reset();
-    if (const Model* model = m_parent.get_selection().get_model(); model != nullptr)
-        for (const ModelObject* object : model->objects)
-            if (object->id() == object_id)
-                m_parent.toggle_model_objects_visibility(true, object, instance);
+    const Selection& selection = m_parent.get_selection();
+    if (const Model* model = selection.get_model(); model != nullptr) {
+        const int object_idx = selection.get_object_idx();
+        if (object_idx >= 0 && object_idx < int(model->objects.size()) && model->objects[object_idx]->id() == object_id && selection.get_instance_idx() == instance)
+            m_parent.toggle_model_objects_visibility(true, model->objects[object_idx], instance);
+    }
     m_parent.set_as_dirty();
 }
 

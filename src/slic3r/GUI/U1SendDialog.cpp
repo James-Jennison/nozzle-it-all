@@ -538,6 +538,8 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     auto *cards = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES); // not the default, which stretches the last card
     m_mapping_note = new Label(mapping_section, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
     m_mapping_note->SetForegroundColour(colours.danger);
+    m_mix_said = new Label(mapping_section, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
+    m_mix_said->Hide();
     const std::vector<int> suggested = U1PrintTask::suggest_mapping(plate_filaments, printer.toolheads);
     for (size_t i = 0; i < plate_filaments.size(); ++i) {
         const U1PrintTask::Filament &f = plate_filaments[i];
@@ -549,6 +551,7 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         m_rows.push_back({i, card});
     }
     mapping_section->content()->Add(cards, 0, wxEXPAND);
+    mapping_section->content()->Add(m_mix_said, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
     mapping_section->content()->Add(m_mapping_note, 0, wxEXPAND);
     sections->Add(mapping_section, 0, wxEXPAND | wxBOTTOM, m_slots ? 0 : gap);
 
@@ -718,6 +721,13 @@ void U1SendDialog::update_state()
     if (m_spool_note)
         if (const wxString spools = m_spool_note(filament_to_toolhead); !spools.IsEmpty())
             note += (note.IsEmpty() ? wxString() : "\n") + spools;
+    wxString mix_said;
+    if (m_mix_note) {
+        const MixNote mixes = m_mix_note(filament_to_toolhead);
+        mix_said            = mixes.said;
+        if (!mixes.wrong.IsEmpty())
+            note += (note.IsEmpty() ? wxString() : "\n") + mixes.wrong;
+    }
     const wxString         no_upload = m_readiness ? m_readiness(filament_to_toolhead, false) : wxString();
     const wxString         no_start  = m_readiness ? m_readiness(filament_to_toolhead, true) : wxString();
     m_upload->Enable(!m_checking && no_upload.IsEmpty());
@@ -734,7 +744,7 @@ void U1SendDialog::update_state()
     m_status->SetForegroundColour(m_checking ? colours.muted : no_start.IsEmpty() ? colours.ready : colours.danger);
 
     const bool events_changed = m_events != m_events_shown;
-    if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel())
+    if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel() && mix_said == m_mix_said->GetLabel())
         return;
     if (events_changed) {
         m_events_sizer->Clear(true);
@@ -750,6 +760,8 @@ void U1SendDialog::update_state()
     }
     m_mapping_note->SetLabel(note);
     m_mapping_note->Show(!note.IsEmpty());
+    m_mix_said->SetLabel(mix_said);
+    m_mix_said->Show(!mix_said.IsEmpty());
     m_status->SetLabel(status);
     m_laid_out = true;
     fit_to_screen();

@@ -879,6 +879,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SettingOverrides.hpp
     Utils/U1JobJournal.cpp
     Utils/U1JobJournal.hpp
+    Utils/U1MixCheck.cpp
+    Utils/U1MixCheck.hpp
     Utils/U1JobWatcher.cpp
     Utils/U1JobWatcher.hpp
     Utils/U1LanPrintHost.cpp

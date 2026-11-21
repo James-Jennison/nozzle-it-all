@@ -206,6 +206,7 @@
 #include "../Utils/PrintHost.hpp"
 #include "../Utils/U1LanPrintHost.hpp"
 #include "../Utils/U1JobJournal.hpp"
+#include "../Utils/U1MixCheck.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -21566,6 +21567,55 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
             text += "\n" + _L("This comes from your spool list and does not stop the print.");
         return text;
     });
+    // Mixed filaments on a printer with a toolhead for each filament: which toolheads each mixed color is printed
+    // from under the map chosen here, and a combination that cannot be mixed. Read from the plate's own settings.
+    if (!slots && print != nullptr) {
+        const DynamicPrintConfig mix_config = print->full_print_config();
+        const std::vector<U1MixCheck::Mix> mixes = U1MixCheck::mixes_used(mix_config, plate->get_extruders(true, /*expand_mixed_slots=*/false));
+        if (!mixes.empty()) {
+            const auto *sublayer_opt = mix_config.option<ConfigOptionBool>("enable_mixed_color_sublayer");
+            const auto *height_opt   = mix_config.option<ConfigOptionFloat>("layer_height");
+            const auto *thinnest_opt = mix_config.option<ConfigOptionFloats>("min_layer_height");
+            const bool                sublayers    = sublayer_opt != nullptr && sublayer_opt->value;
+            const double              layer_height = height_opt != nullptr ? height_opt->value : 0.;
+            const std::vector<double> thinnest     = thinnest_opt != nullptr ? thinnest_opt->values : std::vector<double>();
+            BOOST_LOG_TRIVIAL(info) << "u1 send: mixed filaments on this plate: " << mixes.size() << ", sublayers " << (sublayers ? "on" : "off");
+            dlg.set_mix_note([mixes, sublayers, layer_height, thinnest](const std::vector<int> &map) {
+                U1SendDialog::MixNote note;
+                const auto            add = [](wxString &to, const wxString &line) { to += (to.IsEmpty() ? wxString() : "\n") + line; };
+                for (const U1MixCheck::Mix &mix : mixes) {
+                    wxString from;
+                    for (const int component : mix.components) {
+                        const int toolhead = size_t(component - 1) < map.size() ? map[size_t(component - 1)] : -1;
+                        // TRN One of the filaments a mixed color is printed from: %1% is the filament's number, %2% its toolhead's.
+                        const wxString one = toolhead >= 0 ? format_wxstr(_L("filament %1% on toolhead %2%"), component, toolhead + 1) :
+                                                             // TRN One of the filaments a mixed color is printed from, which no toolhead has.
+                                                             format_wxstr(_L("filament %1%, which has no toolhead"), component);
+                        from += (from.IsEmpty() ? wxString() : ", ") + one;
+                    }
+                    // TRN %1% is a mixed filament's number, %2% a list such as "filament 1 on toolhead 1, filament 3 on toolhead 3".
+                    add(note.said, format_wxstr(sublayers ? _L("Mixed filament %1% is printed within each layer from: %2%.") :
+                                                            _L("Mixed filament %1% is printed in whole layers, in turns, from: %2%."), mix.filament, from));
+                }
+                for (const U1MixCheck::Finding &finding : U1MixCheck::check(mixes, map, sublayers, layer_height, thinnest)) {
+                    if (finding.kind == U1MixCheck::Finding::Kind::SameToolhead)
+                        // TRN %1% is a mixed filament's number, %2% and %3% two of its filaments, %4% a toolhead.
+                        add(note.wrong, format_wxstr(_L("Mixed filament %1%: filaments %2% and %3% are both mapped to toolhead %4%, so the printer cannot mix them."),
+                                                     finding.filament, finding.components[0], finding.components[1], finding.toolhead + 1));
+                    else
+                        // TRN %1% is a mixed filament's number, %2% a percentage such as "10%", %3% and %4% heights in mm.
+                        add(note.wrong, format_wxstr(_L("Mixed filament %1% gives one of its filaments %2% of a layer, a line %3% mm high. The printer profile gives %4% mm as the thinnest layer."),
+                                                     finding.filament, wxString::Format("%d%%", int(std::lround(finding.least_share * 100.))),
+                                                     wxString::Format("%.2f", finding.sublayer), wxString::Format("%.2f", finding.thinnest_allowed)));
+                    BOOST_LOG_TRIVIAL(info) << "u1 send: mixed filament " << finding.filament << ": "
+                                            << (finding.kind == U1MixCheck::Finding::Kind::SameToolhead ? "two components on one toolhead" : "a sublayer thinner than the profile allows");
+                }
+                if (!note.said.IsEmpty())
+                    add(note.said, _L("The preview shows the mix as the slicer works it out; how it looks printed depends on the filaments."));
+                return note;
+            });
+        }
+    }
     if (dlg.ShowModal() != wxID_OK)
         return;
 

@@ -10115,7 +10115,10 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                     part.object_idx = 0;
                                 }
                     }
+                    // Making one object clears the model's objects and with them what was kept of the file's colours.
+                    const std::shared_ptr<ImportedColours> kept_colours = model.imported_colours;
                     model.convert_multipart_object(filaments_cnt);
+                    model.imported_colours = kept_colours;
                 }
             }
         }

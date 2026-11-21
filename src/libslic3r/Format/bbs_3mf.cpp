@@ -1284,9 +1284,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         // of it: the colour reference of an object as a whole, and each part built with the object it came from.
         struct PendingPartColour { ModelObject *object; ModelVolume *volume; int pid; int pindex; std::vector<int> triangle_pid; std::vector<int> triangle_p1; };
         std::map<const ModelObject*, std::pair<int, int>> m_object_colour_ref;
-        // The filament number an object was given by the order of its colour group, for a caller with nobody to ask.
+        // The filament number an object is given by the order of its colour group, for a caller that takes it back.
         std::map<const ModelObject*, int> m_object_filament_by_order;
         std::vector<PendingPartColour> m_pending_part_colours;
+        // The id of the set of base materials being read; -1 outside one.
+        int m_current_base_materials{-1};
         bool _colours_are_for_the_gui() const { return !m_is_bbl_3mf && !_is_published_3mf(); }
         void _hand_over_imported_colours(Model &model);
 
@@ -2355,13 +2357,14 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     // get color
                     auto extruder_itor = color_group_id_to_extruder_id_map.find(current_object->second.pid);
                     if (_colours_are_for_the_gui()) {
-                        // A file from another program: its colours say nothing about this project's filaments.
-                        // No filament is given here; the colour is kept and shown before anything is made of it.
+                        // A file from another program: its colours say nothing about this project's filaments. The
+                        // number below is given as it always was, for every caller; the colour and that number are
+                        // kept beside it, so that a caller that shows the colours first can take the number back.
                         m_object_colour_ref[model_object] = {current_object->second.pid, current_object->second.pindex};
                         if (extruder_itor != color_group_id_to_extruder_id_map.end())
                             m_object_filament_by_order[model_object] = extruder_itor->second;
                     }
-                    else if (extruder_itor != color_group_id_to_extruder_id_map.end()) {
+                    if (extruder_itor != color_group_id_to_extruder_id_map.end()) {
                         model_object->config.set_key_value("extruder", new ConfigOptionInt(extruder_itor->second));
                     }
                 }
@@ -3627,11 +3630,16 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             res = _handle_start_color_group(attributes, num_attributes);
         else if (::strcmp(COLOR_TAG, name) == 0)
             res = _handle_start_color(attributes, num_attributes);
-        else if (::strcmp(BASE_MATERIALS_TAG, name) == 0)
+        else if (::strcmp(BASE_MATERIALS_TAG, name) == 0) {
             // The core specification's own way to name a colour: a set of base materials, each with a display colour.
-            m_current_color_group = bbs_get_attribute_value_int(attributes, num_attributes, ID_ATTR);
-        else if (::strcmp(BASE_MATERIAL_TAG, name) == 0)
-            m_group_colours[m_current_color_group].push_back(bbs_get_attribute_value_string(attributes, num_attributes, DISPLAY_COLOR_ATTR));
+            // Read only for a file from another program, and kept apart from the colour groups' own bookkeeping.
+            if (_colours_are_for_the_gui())
+                m_current_base_materials = bbs_get_attribute_value_int(attributes, num_attributes, ID_ATTR);
+        }
+        else if (::strcmp(BASE_MATERIAL_TAG, name) == 0) {
+            if (m_current_base_materials >= 0 && _colours_are_for_the_gui())
+                m_group_colours[m_current_base_materials].push_back(bbs_get_attribute_value_string(attributes, num_attributes, DISPLAY_COLOR_ATTR));
+        }
         else if (::strcmp(MESH_TAG, name) == 0)
             res = _handle_start_mesh(attributes, num_attributes);
         else if (::strcmp(VERTICES_TAG, name) == 0)
@@ -3672,6 +3680,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             res = _handle_end_object();
         else if (::strcmp(COLOR_GROUP_TAG, name) == 0)
             res = _handle_end_color_group();
+        else if (::strcmp(BASE_MATERIALS_TAG, name) == 0)
+            m_current_base_materials = -1;
         else if (::strcmp(COLOR_TAG, name) == 0)
             res = _handle_end_color();
         else if (::strcmp(MESH_TAG, name) == 0)
@@ -4151,8 +4161,9 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 bbs_get_attribute_value_int(attributes, num_attributes, V1_ATTR),
                 bbs_get_attribute_value_int(attributes, num_attributes, V2_ATTR),
                 bbs_get_attribute_value_int(attributes, num_attributes, V3_ATTR));
-            m_curr_object->geometry.note_triangle_colour(bbs_get_attribute_value_charptr(attributes, num_attributes, PID_ATTR),
-                                                        bbs_get_attribute_value_charptr(attributes, num_attributes, P1_ATTR));
+            if (_colours_are_for_the_gui())
+                m_curr_object->geometry.note_triangle_colour(bbs_get_attribute_value_charptr(attributes, num_attributes, PID_ATTR),
+                                                            bbs_get_attribute_value_charptr(attributes, num_attributes, P1_ATTR));
 
             m_curr_object->geometry.custom_supports.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SUPPORTS_ATTR));
             m_curr_object->geometry.custom_seam.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SEAM_ATTR));

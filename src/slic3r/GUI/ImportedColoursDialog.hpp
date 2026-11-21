@@ -35,6 +35,11 @@ private:
     std::vector<::ComboBox*> m_choices;
     std::vector<Label*>      m_wrapped;
     wxScrolledWindow*        m_list{ nullptr };
+    // The headings stand above the list and stay there when it scrolls; each column of the list is as wide as its
+    // heading. m_headings[0] is the gap above the swatches.
+    std::vector<wxWindow*>              m_headings;
+    std::vector<std::vector<wxWindow*>> m_rows;
+    void size_columns();
     void wrap_and_size_list();
 };
 

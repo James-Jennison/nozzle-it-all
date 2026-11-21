@@ -10037,6 +10037,16 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
         }
 
         if (load_model) {
+            // A file from another program arrives with its objects numbered by the order of its colour groups, as
+            // the reader has always numbered them. Where its colours are shown first (one file at a time, below)
+            // that numbering is taken back here, before anything is made of the model; where they are not shown,
+            // the numbering stays as it always was and the kept colours are let go.
+            if (model.imported_colours) {
+                if (one_by_one && !model.imported_colours->empty())
+                    take_back_filaments_by_order(model, *model.imported_colours);
+                else
+                    model.imported_colours.reset();
+            }
             // The model should now be initialized
             auto convert_from_imperial_units = [](Model &model, bool only_small_volumes) { model.convert_from_imperial_units(only_small_volumes); };
 
@@ -10095,10 +10105,15 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     _L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (msg_dlg.ShowModal() == wxID_YES) {
                     // Making one object clears the model's objects and with them what was kept of the file's colours.
-                    const std::shared_ptr<ImportedColours> kept_colours = model.imported_colours;
-                    if (kept_colours)
-                        kept_colours->objects_become_one(model);
+                    std::shared_ptr<ImportedColours> kept_colours = model.imported_colours;
+                    const int parts_expected = kept_colours ? kept_colours->objects_become_one(model) : 0;
                     model.convert_multipart_object(filaments_cnt);
+                    // The colours were renumbered for the order in which one object is made of the others. If the
+                    // one object has not the parts that order gives, they would land on the wrong parts.
+                    if (kept_colours && (model.objects.size() != 1 || int(model.objects.front()->volumes.size()) != parts_expected)) {
+                        BOOST_LOG_TRIVIAL(warning) << "imported colours: let go, the one object has not the parts expected";
+                        kept_colours.reset();
+                    }
                     model.imported_colours = kept_colours;
                 }
             }
@@ -10180,7 +10195,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                 ImportedColoursDialog colours_dlg(q, *colours, filament_names, filament_colours);
                 const int answer = colours_dlg.ShowModal();
                 if (answer == wxID_OK) {
-                    const int changed = apply_imported_colours(model, *colours, colours_dlg.filament_of_colour());
+                    const int changed = apply_imported_colours(model, *colours, colours_dlg.filament_of_colour(), int(filament_names.size()));
                     BOOST_LOG_TRIVIAL(info) << "imported colours: assigned, " << changed << " parts changed";
                 } else if (answer == wxID_NO) {
                     BOOST_LOG_TRIVIAL(info) << "imported colours: brought in without colours";

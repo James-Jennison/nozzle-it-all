@@ -33,8 +33,9 @@ struct ImportedColours
 
     std::vector<std::string> colours; ///< "#RRGGBB", upper case, each once, in the order met
     std::vector<Part>        parts;
-    /// For each object with a colour of its own (object index first): the filament number it used to be given
-    /// with nobody asked, by the order of the file's colour groups. For a caller that has nobody to ask.
+    /// For each object with a colour of its own (object index first): the filament number the reader gave it, with
+    /// nobody asked, by the order of the file's colour groups. The objects arrive with that number set, as they
+    /// always did; a caller that shows the colours first takes it back with take_back_filaments_by_order().
     std::vector<std::pair<int, int>> filaments_by_order;
 
     bool empty() const { return parts.empty() || colours.empty(); }
@@ -43,8 +44,9 @@ struct ImportedColours
     /// For each colour, where the file uses it.
     std::vector<Use> uses() const;
     /// To be called with the model as read, right before Model::convert_multipart_object() makes its objects one
-    /// object: every part then follows that object's parts, once for each place its object was put.
-    void objects_become_one(const Model &as_read);
+    /// object: every part then follows that object's parts, once for each place its object was put. Returns the
+    /// number of parts the one object must then have; if it has another number, the colours no longer fit it.
+    int objects_become_one(const Model &as_read);
 };
 
 /// "#RRGGBB" in upper case from "#rrggbb" or "#rrggbbaa"; empty when the text is neither.
@@ -55,14 +57,16 @@ std::string normalized_colour(const std::string &colour);
 int nearest_filament(const std::string &colour, const std::vector<std::string> &filament_colours);
 
 /// Gives each part the filament of its colour, and paints the triangles that have a colour of their own.
-/// *filament_of_colour* holds for each colour a filament number counted from 1, or 0 to leave that colour alone.
+/// *filament_of_colour* holds for each colour a filament number counted from 1, or 0 to leave that colour alone; a
+/// number above *filament_count*, the project's number of filaments, leaves it alone too.
 /// A part whose triangles are coloured gets the filament most of them have, and paint on the others. A part whose
-/// mesh no longer has the triangles the colours were read for is left as it is. Returns the parts changed.
-int apply_imported_colours(Model &model, const ImportedColours &colours, const std::vector<int> &filament_of_colour);
+/// mesh no longer has the triangles the colours were read for is left as it is. An object all of whose parts were
+/// changed to one filament gets that filament itself. Returns the parts changed.
+int apply_imported_colours(Model &model, const ImportedColours &colours, const std::vector<int> &filament_of_colour, int filament_count);
 
-/// Gives each object the filament number of its colour group's place in the file, as the reader did before colours
-/// were handed over. Triangle colours are left alone. For the command line, where nobody can be shown the colours.
-/// Returns the objects changed.
-int apply_imported_colours_by_order(Model &model, const ImportedColours &colours);
+/// Takes back the filament numbers the reader gave objects by the order of the file's colour groups: every such
+/// object that still has its number prints from filament 1 again, as an object without a number does. To be called
+/// before the colours are shown, so that nothing is made of them unseen. Returns the objects changed.
+int take_back_filaments_by_order(Model &model, ImportedColours &colours);
 
 } // namespace Slic3r

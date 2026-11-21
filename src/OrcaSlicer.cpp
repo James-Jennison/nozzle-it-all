@@ -100,7 +100,6 @@
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/GCode.hpp"
 #include "libslic3r/MeshRepair.hpp"
-#include "libslic3r/ImportedColours.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/ModelArrange.hpp"
 #include "libslic3r/Platform.hpp"
@@ -1781,13 +1780,6 @@ int CLI::run(int argc, char **argv)
                 //LoadStrategy strategy = LoadStrategy::LoadModel | LoadStrategy::LoadConfig|LoadStrategy::AddDefaultInstances;
                 //if (load_aux) strategy = strategy | LoadStrategy::LoadAuxiliary;
                 model = Model::read_from_file(file, &config, &config_substitutions, strategy, &plate_data_src, &project_presets, &is_bbl_3mf, &file_version, nullptr, nullptr, nullptr, plate_to_slice);
-                if (model.imported_colours) {
-                    // Nobody can be shown a file's colours here: its objects get their filaments by the order of
-                    // the file's colour groups, as they always did on the command line.
-                    const int by_order = apply_imported_colours_by_order(model, *model.imported_colours);
-                    BOOST_LOG_TRIVIAL(info) << "imported colours: " << by_order << " objects given a filament by the order of the file's colour groups";
-                    model.imported_colours.reset();
-                }
                 if (is_bbl_3mf)
                 {
                     if (!first_file)

@@ -8,6 +8,7 @@
 #include <cctype>
 #include <limits>
 #include <map>
+#include <set>
 
 namespace Slic3r {
 
@@ -86,7 +87,7 @@ int nearest_filament(const std::string &colour, const std::vector<std::string> &
     return best;
 }
 
-void ImportedColours::objects_become_one(const Model &as_read)
+int ImportedColours::objects_become_one(const Model &as_read)
 {
     // Model::convert_multipart_object() adds, object by object and part by part, one part for each instance.
     std::vector<int> first_part, copies;
@@ -106,28 +107,34 @@ void ImportedColours::objects_become_one(const Model &as_read)
             }
     parts = std::move(placed);
     filaments_by_order.clear();
+    return count;
 }
 
-int apply_imported_colours_by_order(Model &model, const ImportedColours &colours)
+int take_back_filaments_by_order(Model &model, ImportedColours &colours)
 {
     int changed = 0;
     for (const auto &[object_idx, filament] : colours.filaments_by_order)
-        if (object_idx >= 0 && object_idx < int(model.objects.size()) && filament > 0) {
-            model.objects[object_idx]->config.set("extruder", filament);
-            ++changed;
+        if (object_idx >= 0 && object_idx < int(model.objects.size())) {
+            ModelObject &object = *model.objects[object_idx];
+            if (filament > 1 && object.config.has("extruder") && object.config.extruder() == filament) {
+                object.config.set("extruder", 1);
+                ++changed;
+            }
         }
+    colours.filaments_by_order.clear();
     return changed;
 }
 
-int apply_imported_colours(Model &model, const ImportedColours &colours, const std::vector<int> &filament_of_colour)
+int apply_imported_colours(Model &model, const ImportedColours &colours, const std::vector<int> &filament_of_colour, int filament_count)
 {
+    const int  highest  = std::min(filament_count, int(EnforcerBlockerType::ExtruderMax));
     const auto filament = [&](int colour) {
-        return colour >= 0 && colour < int(filament_of_colour.size()) && filament_of_colour[colour] > 0 &&
-                       filament_of_colour[colour] <= int(EnforcerBlockerType::ExtruderMax) ?
+        return colour >= 0 && colour < int(filament_of_colour.size()) && filament_of_colour[colour] > 0 && filament_of_colour[colour] <= highest ?
                    filament_of_colour[colour] :
                    0;
     };
-    int changed = 0;
+    int           changed = 0;
+    std::set<int> objects_changed;
     for (const ImportedColours::Part &part : colours.parts) {
         if (part.object_idx < 0 || part.object_idx >= int(model.objects.size()))
             continue;
@@ -141,6 +148,7 @@ int apply_imported_colours(Model &model, const ImportedColours &colours, const s
                 continue;
             volume.config.set("extruder", whole);
             ++changed;
+            objects_changed.insert(part.object_idx);
             continue;
         }
         if (part.face_colours.size() != volume.mesh().its.indices.size())
@@ -173,9 +181,12 @@ int apply_imported_colours(Model &model, const ImportedColours &colours, const s
         if (painted)
             volume.mmu_segmentation_facets.set(selector);
         ++changed;
+        objects_changed.insert(part.object_idx);
     }
-    // An object whose parts all print from one filament says so itself, as it does when set by hand.
-    for (ModelObject *object : model.objects) {
+    // An object whose parts all print from one filament says so itself, as it does when set by hand. Only the
+    // objects a part of which was changed here.
+    for (const int object_idx : objects_changed) {
+        ModelObject *object = model.objects[object_idx];
         int  common = 0;
         bool same   = true;
         for (const ModelVolume *volume : object->volumes) {

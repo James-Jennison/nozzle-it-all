@@ -66,30 +66,36 @@ ImportedColoursDialog::ImportedColoursDialog(wxWindow* parent, const ImportedCol
     m_wrapped.push_back(intro);
     content->Add(intro, 0, wxTOP, FromDIP(10));
 
-    // The colours, one under the other. With many of them the list scrolls, so that the buttons stay on the screen.
-    m_list = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
-    m_list->SetBackgroundColour(*wxWHITE);
-    auto* grid = new wxFlexGridSizer(5, FromDIP(8), FromDIP(16));
+    // The headings, in a row of their own so that they stay when the list under them scrolls.
+    auto* head = new wxBoxSizer(wxHORIZONTAL);
     const auto heading = [&](const wxString& text) {
-        auto* label = new Label(m_list, Label::Body_13, text);
+        auto* label = new Label(this, Label::Body_13, text);
         label->SetForegroundColour(wxColour("#6B6B6B"));
-        grid->Add(label, 0, wxALIGN_CENTER_VERTICAL);
+        m_headings.push_back(label);
+        head->Add(label, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(16));
     };
-    grid->AddSpacer(0);
+    heading(wxEmptyString);
     heading(_L("Color"));
     // TRN Column heading: how many whole parts of the file have the color of this row.
     heading(_L("Whole parts"));
     // TRN Column heading: how many single triangles of the file have the color of this row.
     heading(_L("Triangles"));
     heading(_L("Filament"));
+    content->Add(head, 0, wxTOP, FromDIP(12));
+
+    // The colours, one under the other. With many of them the list scrolls, so that the buttons stay on the screen.
+    m_list = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+    m_list->SetBackgroundColour(*wxWHITE);
+    auto* grid = new wxFlexGridSizer(5, FromDIP(8), FromDIP(16));
 
     const std::vector<wxBitmap*>             icons = get_extruder_color_icons();
     const std::vector<ImportedColours::Use> uses  = colours.uses();
     for (size_t i = 0; i < colours.colours.size(); ++i) {
-        grid->Add(new ColourSwatch(m_list, wxColour(from_u8(colours.colours[i])), wxSize(FromDIP(22), FromDIP(22))), 0, wxALIGN_CENTER_VERTICAL);
-        grid->Add(new Label(m_list, Label::Body_14, from_u8(colours.colours[i])), 0, wxALIGN_CENTER_VERTICAL);
-        grid->Add(new Label(m_list, Label::Body_14, wxString::Format("%d", uses[i].parts)), 0, wxALIGN_CENTER_VERTICAL);
-        grid->Add(new Label(m_list, Label::Body_14, wxString::Format("%zu", uses[i].faces)), 0, wxALIGN_CENTER_VERTICAL);
+        std::vector<wxWindow*> row;
+        row.push_back(new ColourSwatch(m_list, wxColour(from_u8(colours.colours[i])), wxSize(FromDIP(22), FromDIP(22))));
+        row.push_back(new Label(m_list, Label::Body_14, from_u8(colours.colours[i])));
+        row.push_back(new Label(m_list, Label::Body_14, wxString::Format("%d", uses[i].parts)));
+        row.push_back(new Label(m_list, Label::Body_14, wxString::Format("%zu", uses[i].faces)));
         auto* choice = new ::ComboBox(m_list, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(260), -1), 0, nullptr, wxCB_READONLY);
         for (size_t f = 0; f < filament_names.size(); ++f)
             // TRN A filament of the project in a list: its number, then its name.
@@ -97,10 +103,13 @@ ImportedColoursDialog::ImportedColoursDialog(wxWindow* parent, const ImportedCol
         // The filament nearest in colour; the first when none of them has a colour to compare with.
         choice->SetSelection(std::max(0, nearest_filament(colours.colours[i], filament_colours)));
         m_choices.push_back(choice);
-        grid->Add(choice, 0, wxALIGN_CENTER_VERTICAL);
+        row.push_back(choice);
+        for (wxWindow* cell : row)
+            grid->Add(cell, 0, wxALIGN_CENTER_VERTICAL);
+        m_rows.push_back(std::move(row));
     }
     m_list->SetSizer(grid);
-    content->Add(m_list, 1, wxEXPAND | wxTOP, FromDIP(12));
+    content->Add(m_list, 1, wxEXPAND | wxTOP, FromDIP(6));
 
     auto* paint = new Label(this, Label::Body_13,
                             _L("Triangles of one part that get different filaments become color painting on that part, which the color painting tool can change. "
@@ -135,8 +144,31 @@ std::vector<int> ImportedColoursDialog::filament_of_colour() const
     return out;
 }
 
+void ImportedColoursDialog::size_columns()
+{
+    // The row of headings and the rows of the list keep to the same columns: the gap above the swatches is as wide
+    // as a swatch, and each text column is as wide as the widest of its heading and its cells. The last column
+    // needs no width set; nothing stands to the right of it.
+    if (m_headings.size() != 5)
+        return;
+    m_headings[0]->SetMinSize(wxSize(m_rows.empty() ? FromDIP(22) : m_rows.front()[0]->GetMinSize().x, -1));
+    for (size_t column = 1; column <= 3; ++column) {
+        std::vector<wxWindow*> cells{m_headings[column]};
+        for (const std::vector<wxWindow*>& row : m_rows)
+            cells.push_back(row[column]);
+        int width = 0;
+        for (wxWindow* cell : cells) {
+            cell->SetMinSize(wxDefaultSize);
+            width = std::max(width, cell->GetBestSize().x);
+        }
+        for (wxWindow* cell : cells)
+            cell->SetMinSize(wxSize(width, -1));
+    }
+}
+
 void ImportedColoursDialog::wrap_and_size_list()
 {
+    size_columns();
     // As tall as its colours up to a limit, then scrolling; wide enough for its rows and a scroll bar.
     m_list->SetScrollRate(0, FromDIP(12));
     const wxSize all_rows = m_list->GetSizer()->GetMinSize();

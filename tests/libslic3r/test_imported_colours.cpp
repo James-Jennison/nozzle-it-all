@@ -66,7 +66,7 @@ TEST_CASE("Whole parts get the filament chosen for their colour, and a colour le
     colours.parts.push_back({7, 0, 0, {}});
     colours.parts.push_back({0, 3, 0, {}});
 
-    CHECK(apply_imported_colours(model, colours, {3, 2, 0}) == 2);
+    CHECK(apply_imported_colours(model, colours, {3, 2, 0}, 4) == 2);
     CHECK(red->config.extruder() == 3);
     CHECK(blue->config.extruder() == 2);
     CHECK_FALSE(grey->config.has("extruder"));
@@ -98,7 +98,7 @@ TEST_CASE("A part whose triangles are coloured prints from the filament most of 
 
     SECTION("both colours given a filament")
     {
-        CHECK(apply_imported_colours(model, colours, {2, 4}) == 1);
+        CHECK(apply_imported_colours(model, colours, {2, 4}, 4) == 1);
         CHECK(cube->config.extruder() == 2); // eight green triangles against four yellow
         CHECK_FALSE(cube->mmu_segmentation_facets.empty());
         // The four yellow triangles, and only they, carry paint.
@@ -110,66 +110,94 @@ TEST_CASE("A part whose triangles are coloured prints from the filament most of 
             }
         CHECK(painted == 4);
         CHECK(model.objects[0]->config.extruder() == 2);
+        // Read back the way the slicer reads paint: four triangles of filament 4 and none of any other.
+        CHECK(cube->mmu_segmentation_facets.get_facets(*cube, EnforcerBlockerType::Extruder4).indices.size() == 4);
+        CHECK(cube->mmu_segmentation_facets.get_facets(*cube, EnforcerBlockerType::Extruder2).indices.empty());
+        CHECK(cube->mmu_segmentation_facets.get_facets(*cube, EnforcerBlockerType::Extruder3).indices.empty());
+    }
+    SECTION("a filament the project has not got leaves its colour alone")
+    {
+        // Two filaments in the project: yellow's filament 4 is not one of them, so only green is made of anything.
+        CHECK(apply_imported_colours(model, colours, {2, 4}, 2) == 1);
+        CHECK(cube->config.extruder() == 2);
+        CHECK(cube->mmu_segmentation_facets.empty());
     }
     SECTION("both colours given the same filament: no paint is needed")
     {
-        CHECK(apply_imported_colours(model, colours, {3, 3}) == 1);
+        CHECK(apply_imported_colours(model, colours, {3, 3}, 4) == 1);
         CHECK(cube->config.extruder() == 3);
         CHECK(cube->mmu_segmentation_facets.empty());
     }
     SECTION("no colour given a filament: the part is left as it is")
     {
-        CHECK(apply_imported_colours(model, colours, {0, 0}) == 0);
+        CHECK(apply_imported_colours(model, colours, {0, 0}, 4) == 0);
         CHECK_FALSE(cube->config.has("extruder"));
         CHECK(cube->mmu_segmentation_facets.empty());
     }
     SECTION("colours read for another mesh are not put on this one")
     {
         colours.parts[0].face_colours.pop_back();
-        CHECK(apply_imported_colours(model, colours, {2, 4}) == 0);
+        CHECK(apply_imported_colours(model, colours, {2, 4}, 4) == 0);
         CHECK_FALSE(cube->config.has("extruder"));
         CHECK(cube->mmu_segmentation_facets.empty());
     }
 }
 
-TEST_CASE("Objects made into one object keep each part's colour, also for an object placed twice", "[ImportedColours]")
+TEST_CASE("Objects made into one object keep each part's colour, also with several parts and an object placed twice", "[ImportedColours]")
 {
+    // first: one part, placed once. second: two parts, placed twice. third: one part, never placed.
     Model model;
     for (const char *name : {"first", "second", "third"}) {
         ModelObject *object = model.add_object();
         object->name        = name;
         object->add_volume(make_cube(10., 10., 10.));
-        object->add_instance();
     }
-    model.objects[1]->add_instance(); // the second object is placed twice
+    model.objects[0]->add_instance();
+    model.objects[1]->add_volume(make_cube(5., 5., 5.));
+    model.objects[1]->add_instance();
+    model.objects[1]->add_instance();
 
     ImportedColours colours;
-    colours.colours = {"#FF0000", "#00FF00", "#0000FF"};
-    for (int o = 0; o < 3; ++o) {
-        ImportedColours::Part part;
-        part.object_idx = o;
-        part.volume_idx = 0;
-        part.colour     = o;
-        colours.parts.push_back(part);
-    }
+    colours.colours = {"#FF0000", "#00FF00", "#0000FF", "#FFFF00"};
+    const auto part = [&](int object_idx, int volume_idx, int colour) {
+        ImportedColours::Part p;
+        p.object_idx = object_idx;
+        p.volume_idx = volume_idx;
+        p.colour     = colour;
+        colours.parts.push_back(p);
+    };
+    part(0, 0, 0); // first: red
+    part(1, 0, 1); // second, its first part: green
+    part(1, 1, 3); // second, its second part: yellow
+    part(2, 0, 2); // third: blue
     colours.filaments_by_order = {{0, 1}, {1, 2}};
 
-    colours.objects_become_one(model);
+    const int expected = colours.objects_become_one(model);
     model.convert_multipart_object(4);
     REQUIRE(model.objects.size() == 1);
-    REQUIRE(model.objects[0]->volumes.size() == 4);
+    // What Model::convert_multipart_object() made is what objects_become_one() counted on.
+    REQUIRE(int(model.objects[0]->volumes.size()) == expected);
+    REQUIRE(expected == 6);
     CHECK(colours.filaments_by_order.empty());
 
-    // red to filament 4, green to 2, blue to 3
-    CHECK(apply_imported_colours(model, colours, {4, 2, 3}) == 4);
+    // red to filament 4, green to 2, blue to 3, yellow to 1
+    CHECK(apply_imported_colours(model, colours, {4, 2, 3, 1}, 4) == 6);
     const ModelVolumePtrs &parts = model.objects[0]->volumes;
-    CHECK(parts[0]->config.opt_int("extruder") == 4);
-    CHECK(parts[1]->config.opt_int("extruder") == 2);
-    CHECK(parts[2]->config.opt_int("extruder") == 2);
-    CHECK(parts[3]->config.opt_int("extruder") == 3);
+    const auto of = [&](size_t i) { return parts[i]->config.opt_int("extruder"); };
+    // Each part by its size as well as its place: the small cube is the second object's second part.
+    const auto small = [&](size_t i) { return parts[i]->mesh().volume() < 200.; };
+    CHECK(of(0) == 4);
+    CHECK(of(1) == 2);
+    CHECK(of(2) == 2);
+    CHECK(small(3));
+    CHECK(small(4));
+    CHECK(of(3) == 1);
+    CHECK(of(4) == 1);
+    CHECK_FALSE(small(5));
+    CHECK(of(5) == 3);
 }
 
-TEST_CASE("A 3MF from another program hands its colours over and gives no object a filament by its colour", "[ImportedColours][3mf]")
+TEST_CASE("A 3MF from another program is numbered as always and hands its colours over with the numbers to take back", "[ImportedColours][3mf]")
 {
     const std::string  path = std::string(TEST_DATA_DIR) + "/other-program-colours.3mf";
     ScopedTemporaryDir backup_dir("imported_colours");
@@ -188,8 +216,8 @@ TEST_CASE("A 3MF from another program hands its colours over and gives no object
     REQUIRE(model.objects.size() == 3);
     for (const ModelObject *object : model.objects) {
         INFO(object->name);
-        // The reader's number for an object that was given none. By its colour group the blue cube used to get 2.
-        CHECK(object->config.opt_int("extruder") == 1);
+        // As every caller has always got them: numbered by the order of the file's colour groups, 1 where there is none.
+        CHECK(object->config.opt_int("extruder") == (object->name == "blue cube" ? 2 : 1));
         for (const ModelVolume *volume : object->volumes) {
             CHECK_FALSE(volume->config.has("extruder"));
             CHECK(volume->mmu_segmentation_facets.empty());
@@ -216,18 +244,21 @@ TEST_CASE("A 3MF from another program hands its colours over and gives no object
     for (size_t i = 0; i < 12; ++i)
         CHECK(colours.colours[two.face_colours[i]] == (i % 2 == 0 ? "#00FF00" : "#FFFF00"));
 
-    // With nobody to ask (the command line), the objects get their filaments by the order of the file's colour
-    // groups: the first group's object 1, the second's 2; the object with coloured triangles only stays at 1.
-    CHECK(apply_imported_colours_by_order(model, colours) == 2);
+    // The numbers given by order are kept beside the colours, and a caller that shows the colours first takes them
+    // back: the blue cube, numbered 2 by its colour group, prints from filament 1 again like the others.
+    REQUIRE(colours.filaments_by_order.size() == 2);
+    ImportedColours taken = colours;
+    CHECK(take_back_filaments_by_order(model, taken) == 1);
+    CHECK(taken.filaments_by_order.empty());
     for (const ModelObject *object : model.objects) {
         INFO(object->name);
-        if (object->name == "red cube")
-            CHECK(object->config.opt_int("extruder") == 1);
-        else if (object->name == "blue cube")
-            CHECK(object->config.opt_int("extruder") == 2);
-        else
-            CHECK(object->config.opt_int("extruder") == 1);
+        CHECK(object->config.opt_int("extruder") == 1);
         for (const ModelVolume *volume : object->volumes)
             CHECK(volume->mmu_segmentation_facets.empty());
     }
+    // An object whose number was changed in between is not touched.
+    model.objects[0]->config.set("extruder", 3);
+    ImportedColours again = colours;
+    CHECK(take_back_filaments_by_order(model, again) == 0);
+    CHECK(model.objects[0]->config.opt_int("extruder") == 3);
 }

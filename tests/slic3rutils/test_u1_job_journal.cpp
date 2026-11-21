@@ -4,6 +4,8 @@
 #include "slic3r/Utils/U1JobWatcher.hpp"
 #include "libslic3r/U1PrintTask.hpp"
 
+#include "test_utils.hpp"
+
 #include <boost/filesystem.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
@@ -1050,5 +1052,83 @@ TEST_CASE("A job whose Start lost to another print is told apart from a held one
         REQUIRE(jobs.size() == 1);
         CHECK(jobs.front().state == U1Jobs::State::OtherPrint);
         CHECK(jobs.front().start_sent);
+    }
+}
+
+TEST_CASE("The job records shared with the companion are read, and written back unchanged", "[U1Jobs]")
+{
+    const fs::path shared = fs::path(std::string(TEST_DATA_DIR)) / "u1_job_records";
+    const std::string folder = GENERATE("desktop-written", "derived");
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(shared / folder), end; it != end; ++it)
+        if (it->path().extension() == ".json")
+            files.push_back(it->path());
+    REQUIRE_FALSE(files.empty());
+    for (const fs::path &file : files) {
+        DYNAMIC_SECTION(folder << "/" << file.filename().string())
+        {
+            ScratchJournal             scratch;
+            boost::nowide::ifstream    in(file.string());
+            const nlohmann::json       given = nlohmann::json::parse(in, nullptr, false);
+            REQUIRE(given.is_object());
+            const std::string id = given.at("jobId").get<std::string>();
+            fs::copy_file(file, scratch.dir / (id + ".json"));
+
+            std::vector<std::string> unreadable;
+            auto                     jobs = U1Jobs::load_all(&unreadable);
+            CHECK(unreadable.empty());
+            REQUIRE(jobs.size() == 1);
+            U1Jobs::Job &job = jobs.front();
+            CHECK(std::string(U1Jobs::state_name(job.state)) == given.at("state").get<std::string>());
+            CHECK(job.start_sent == given.at("startSent").get<bool>());
+
+            // Written again in the state it is in: every key the file holds comes back with the value it had.
+            REQUIRE(U1Jobs::save(job, job.state));
+            boost::nowide::ifstream back((scratch.dir / (id + ".json")).string());
+            const nlohmann::json    written = nlohmann::json::parse(back, nullptr, false);
+            REQUIRE(written.is_object());
+            for (const auto &[key, value] : given.items()) {
+                INFO("key " << key);
+                REQUIRE(written.contains(key));
+                if (key == "events") {
+                    // A record whose last note is not its state gets the state noted once more; nothing before it changes.
+                    REQUIRE(written[key].size() >= value.size());
+                    for (size_t i = 0; i < value.size(); ++i)
+                        CHECK(written[key][i] == value[i]);
+                } else
+                    CHECK(written[key] == value);
+            }
+        }
+    }
+}
+
+TEST_CASE("The records neither app may trust are listed as unreadable and left as they are", "[U1Jobs]")
+{
+    const fs::path        shared = fs::path(std::string(TEST_DATA_DIR)) / "u1_job_records" / "untrustworthy";
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(shared), end; it != end; ++it)
+        if (it->path().extension() == ".json")
+            files.push_back(it->path());
+    REQUIRE_FALSE(files.empty());
+    const auto bytes_of = [](const fs::path &path) {
+        boost::nowide::ifstream in(path.string(), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    for (const fs::path &file : files) {
+        DYNAMIC_SECTION(file.filename().string())
+        {
+            ScratchJournal scratch;
+            // Under the name a good record of that id would have, where the file says one; else under its own.
+            const nlohmann::json given = nlohmann::json::parse(bytes_of(file), nullptr, false);
+            const std::string    name  = given.is_object() && given.contains("jobId") && given["jobId"].is_string() &&
+                                                 given["jobId"].get<std::string>().find('/') == std::string::npos && !given["jobId"].get<std::string>().empty() ?
+                                             given["jobId"].get<std::string>() + ".json" :
+                                             file.filename().string();
+            fs::copy_file(file, scratch.dir / name);
+            std::vector<std::string> unreadable;
+            CHECK(U1Jobs::load_all(&unreadable).empty());
+            CHECK(unreadable.size() == 1);
+            CHECK(bytes_of(scratch.dir / name) == bytes_of(file));
+        }
     }
 }

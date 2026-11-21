@@ -1,0 +1,37 @@
+{
+  "bytes": 17038702,
+  "createdAt": 1794365923806,
+  "endedAt": 0,
+  "events": [
+    {
+      "at": 1794365923820,
+      "state": "UPLOADING"
+    },
+    {
+      "at": 1794365923920,
+      "state": "VERIFYING"
+    },
+    {
+      "at": 1794365924820,
+      "state": "UPLOADED"
+    }
+  ],
+  "jobId": "48c95015-06ab-45d3-a733-808d5e061e8e",
+  "message": "",
+  "printer": "127.0.0.1:47125",
+  "progress": 0.0,
+  "recoveredFromLostAck": false,
+  "remotePath": "Bambu_Studio_Capybara_MC_PLA_61.1g_2h45m-a602543ff2c55c52dae576c3.gcode",
+  "sha256": "a602543ff2c55c52dae576c3222dddbcbe0d08d3b514cd5d722c21fbe574b74a",
+  "start": false,
+  "startSent": false,
+  "startedAt": 0,
+  "state": "UPLOADED",
+  "toolheadMap": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "uploadedSha256": "a602543ff2c55c52dae576c3222dddbcbe0d08d3b514cd5d722c21fbe574b74a"
+}

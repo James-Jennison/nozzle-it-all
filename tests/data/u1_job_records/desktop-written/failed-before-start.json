@@ -1,0 +1,31 @@
+{
+  "bytes": 17038709,
+  "createdAt": 1794366551895,
+  "events": [
+    {
+      "at": 1794366551909,
+      "state": "UPLOADING"
+    },
+    {
+      "at": 1794366551914,
+      "state": "FAILED"
+    }
+  ],
+  "jobId": "c6333d29-e26f-4ee3-ba25-49eabc6e9594",
+  "message": "The upload failed: curl:Failed sending data to the peer:\nSend failure: Broken pipe\n[Error 55]. Nothing was started.",
+  "printer": "127.0.0.1:47125",
+  "progress": 0.0,
+  "recoveredFromLostAck": false,
+  "remotePath": "Bambu_Studio_Capybara_MC_PLA_61.1g_2h45m-9251710a5abff67c85124268.gcode",
+  "sha256": "9251710a5abff67c8512426887111b0523245e15a523b5a776ff74121adfe780",
+  "start": true,
+  "startSent": false,
+  "state": "FAILED",
+  "toolheadMap": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "uploadedSha256": ""
+}

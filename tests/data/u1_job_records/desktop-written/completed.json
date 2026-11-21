@@ -1,0 +1,44 @@
+{
+  "bytes": 16751534,
+  "createdAt": 1794388505397,
+  "events": [
+    {
+      "at": 1794388505457,
+      "state": "UPLOADING"
+    },
+    {
+      "at": 1794388506883,
+      "state": "VERIFYING"
+    },
+    {
+      "at": 1794388507715,
+      "state": "STARTING"
+    },
+    {
+      "at": 1794388508065,
+      "state": "PRINTING"
+    },
+    {
+      "at": 1794398984425,
+      "state": "COMPLETED"
+    }
+  ],
+  "format": 1,
+  "jobId": "3569fa1a-f9f3-4af5-ba85-ede2e1b63c2e",
+  "message": "Outcome reported by the printer while the Printer tab was open.",
+  "printer": "192.168.1.243",
+  "progress": 0.0,
+  "recoveredFromLostAck": false,
+  "remotePath": "Bambu_Studio_Capybara_MC_PLA_60g_2h44m-19666faef4bd577ee2eaa1de-3569fa1a.gcode",
+  "sha256": "19666faef4bd577ee2eaa1de872a65c353b82d6507216652d54d46dfc18748a4",
+  "start": true,
+  "startSent": true,
+  "state": "COMPLETED",
+  "toolheadMap": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "uploadedSha256": "19666faef4bd577ee2eaa1de872a65c353b82d6507216652d54d46dfc18748a4"
+}

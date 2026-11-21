@@ -933,9 +933,10 @@ GcodeFacts read_gcode_facts(const fs::path &file)
                     const std::string text = boost::trim_copy(part);
                     size_t            read = 0;
                     const double      value = std::stod(text, &read);
-                    // A number too small to hold is left out, as one too large is. The C library decides which
-                    // of them std::stod refuses; one of them hands back zero for it instead.
-                    if (value == 0. && names_more_than_zero(text.substr(0, read)))
+                    // A number too small to hold as a normal number is left out, as one too large is. The C library
+                    // decides which of them std::stod refuses: for 1e-400 one refuses and another hands back zero,
+                    // for 1e-320 one refuses and another hands back a subnormal number.
+                    if (std::fpclassify(value) == FP_SUBNORMAL || (value == 0. && names_more_than_zero(text.substr(0, read))))
                         continue;
                     facts.nozzles.push_back(value);
                 } catch (const std::exception &) {}

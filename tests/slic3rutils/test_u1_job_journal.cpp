@@ -1192,7 +1192,8 @@ TEST_CASE("The readiness cases shared with the companion get the answers they na
 TEST_CASE("A nozzle size too small to hold is left out whatever the C library does with it, and a zero stays", "[U1Jobs]")
 {
     ScratchJournal scratch;
-    scratch.write("small.gcode", "; nozzle_diameter = 1e-400,0.4,0x1p-5000,0.6\n");
+    // Too small for any number; too small for a normal one, written inexactly and exactly.
+    scratch.write("small.gcode", "; nozzle_diameter = 1e-400,0.4,0x1p-5000,1e-320,0x1p-1070,0.6\n");
     CHECK(U1Jobs::read_gcode_facts(scratch.dir / "small.gcode").nozzles == std::vector<double>{0.4, 0.6});
     scratch.write("zero.gcode", "; nozzle_diameter = 0,0.0,0e5,0x0p3,-0.0e9,0.4\n");
     CHECK(U1Jobs::read_gcode_facts(scratch.dir / "zero.gcode").nozzles == std::vector<double>{0., 0., 0., 0., -0., 0.4});

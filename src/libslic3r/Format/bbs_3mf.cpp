@@ -2,6 +2,7 @@
 #include "../Exception.hpp"
 #include "../IMEXHelpers.hpp"
 #include "../Model.hpp"
+#include "../ImportedColours.hpp"
 #include "../Preset.hpp"
 #include "../Utils.hpp"
 #include "../LocalesUtils.hpp"
@@ -261,6 +262,11 @@ static constexpr const char* MODEL_TAG = "model";
 static constexpr const char* RESOURCES_TAG = "resources";
 static constexpr const char* COLOR_GROUP_TAG = "m:colorgroup";
 static constexpr const char* COLOR_TAG = "m:color";
+static constexpr const char* BASE_MATERIALS_TAG = "basematerials";
+static constexpr const char* BASE_MATERIAL_TAG = "base";
+static constexpr const char* DISPLAY_COLOR_ATTR = "displaycolor";
+static constexpr const char* PINDEX_ATTR = "pindex";
+static constexpr const char* P1_ATTR = "p1";
 static constexpr const char* OBJECT_TAG = "object";
 static constexpr const char* MESH_TAG = "mesh";
 static constexpr const char* MESH_STAT_TAG = "mesh_stat";
@@ -865,6 +871,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::vector<std::string> texture_displacement[TEXTURE_DISPLACEMENT_MAX_LAYERS];
             // BBS
             std::vector<std::string> face_properties;
+            // The colour a file from another program gives a triangle by the 3MF materials extension: the id of
+            // a colour group or of base materials, and the place in it. Indexed like `triangles` but stored only
+            // as far as the last triangle that has one; -1 where the triangle names none.
+            std::vector<int> triangle_pid;
+            std::vector<int> triangle_p1;
 
             bool empty() { return vertices.empty() || triangles.empty(); }
 
@@ -874,6 +885,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 std::swap(triangles, o.triangles);
                 std::swap(custom_supports, o.custom_supports);
                 std::swap(custom_seam, o.custom_seam);
+                std::swap(triangle_pid, o.triangle_pid);
+                std::swap(triangle_p1, o.triangle_p1);
             }
 
             void reset() {
@@ -885,6 +898,20 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 fuzzy_skin.clear();
                 for (std::vector<std::string> &slot : texture_displacement)
                     slot.clear();
+                triangle_pid.clear();
+                triangle_p1.clear();
+            }
+
+            // Notes the colour reference of the triangle just added, if it has one.
+            void note_triangle_colour(const char *pid, const char *p1) {
+                if (pid == nullptr && p1 == nullptr)
+                    return;
+                triangle_pid.resize(triangles.size(), -1);
+                triangle_p1.resize(triangles.size(), -1);
+                if (pid != nullptr)
+                    triangle_pid.back() = ::atoi(pid);
+                if (p1 != nullptr)
+                    triangle_p1.back() = ::atoi(p1);
             }
         };
 
@@ -903,6 +930,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::string name;
             std::string uuid;
             int         pid{-1};
+            int         pindex{0};
             //bool is_model_object;
 
             CurrentObject() { reset(); }
@@ -1042,6 +1070,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             float object_unit_factor;
             int object_current_color_group{-1};
             std::map<int, std::string> object_group_id_to_color;
+            // Every colour of each group, in the file's order (object_group_id_to_color keeps the last only).
+            std::map<int, std::vector<std::string>> object_group_colours;
             bool is_bbl_3mf { false };
 
             ObjectImporter(_BBS_3MF_Importer *importer, std::string file_path, std::string obj_path)
@@ -1248,6 +1278,15 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         int m_current_color_group{-1};
         std::map<int, std::string> m_group_id_to_color;
+        // Every colour of each colour group and of each set of base materials, in the file's order.
+        std::map<int, std::vector<std::string>> m_group_colours;
+        // What a file from another program says about colour, kept for the GUI to show before anything is made
+        // of it: the colour reference of an object as a whole, and each part built with the object it came from.
+        struct PendingPartColour { ModelObject *object; ModelVolume *volume; int pid; int pindex; std::vector<int> triangle_pid; std::vector<int> triangle_p1; };
+        std::map<const ModelObject*, std::pair<int, int>> m_object_colour_ref;
+        std::vector<PendingPartColour> m_pending_part_colours;
+        bool _colours_are_for_the_gui() const { return !m_is_bbl_3mf && !_is_published_3mf(); }
+        void _hand_over_imported_colours(Model &model);
 
     public:
         _BBS_3MF_Importer();
@@ -1538,6 +1577,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             m_backup_path = model.get_backup_path();
         }
         bool result = _load_model_from_file(filename, model, plate_data_list, project_presets, config, config_substitutions, proFn, project, plate_id);
+        if (result)
+            _hand_over_imported_colours(model);
         if (is_bbl_3mf) {
             *is_bbl_3mf = m_is_bbl_3mf;
         }
@@ -1933,6 +1974,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     m_current_objects.insert({ std::move(obj.first), std::move(obj.second)});
                 for (auto group_color : obj_importer->object_group_id_to_color)
                     m_group_id_to_color.insert(std::move(group_color));
+                for (auto &group_colours : obj_importer->object_group_colours)
+                    m_group_colours.insert(std::move(group_colours));
 
                 delete obj_importer;
             }
@@ -2309,7 +2352,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
                     // get color
                     auto extruder_itor = color_group_id_to_extruder_id_map.find(current_object->second.pid);
-                    if (extruder_itor != color_group_id_to_extruder_id_map.end()) {
+                    if (_colours_are_for_the_gui())
+                        // A file from another program: its colours say nothing about this project's filaments.
+                        // No filament is given here; the colour is kept and shown before anything is made of it.
+                        m_object_colour_ref[model_object] = {current_object->second.pid, current_object->second.pindex};
+                    else if (extruder_itor != color_group_id_to_extruder_id_map.end()) {
                         model_object->config.set_key_value("extruder", new ConfigOptionInt(extruder_itor->second));
                     }
                 }
@@ -3575,6 +3622,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             res = _handle_start_color_group(attributes, num_attributes);
         else if (::strcmp(COLOR_TAG, name) == 0)
             res = _handle_start_color(attributes, num_attributes);
+        else if (::strcmp(BASE_MATERIALS_TAG, name) == 0)
+            // The core specification's own way to name a colour: a set of base materials, each with a display colour.
+            m_current_color_group = bbs_get_attribute_value_int(attributes, num_attributes, ID_ATTR);
+        else if (::strcmp(BASE_MATERIAL_TAG, name) == 0)
+            m_group_colours[m_current_color_group].push_back(bbs_get_attribute_value_string(attributes, num_attributes, DISPLAY_COLOR_ATTR));
         else if (::strcmp(MESH_TAG, name) == 0)
             res = _handle_start_mesh(attributes, num_attributes);
         else if (::strcmp(VERTICES_TAG, name) == 0)
@@ -3818,6 +3870,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 m_curr_object->uuid = bbs_get_attribute_value_string(attributes, num_attributes, PUUID_LOWER_ATTR);
             }
             m_curr_object->pid = bbs_get_attribute_value_int(attributes, num_attributes, PID_ATTR);
+            m_curr_object->pindex = bbs_get_attribute_value_int(attributes, num_attributes, PINDEX_ATTR);
         }
 
         return true;
@@ -3932,6 +3985,55 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         return true;
     }
 
+    // Turns what was noted while loading into the list the GUI shows. A part that is no longer in the model, or
+    // whose mesh has not the triangles its colours were read for, is left out.
+    void _BBS_3MF_Importer::_hand_over_imported_colours(Model &model)
+    {
+        if (m_pending_part_colours.empty() || m_group_colours.empty())
+            return;
+        auto colours = std::make_shared<ImportedColours>();
+        const auto colour_at = [&](int pid, int index) {
+            const auto group = m_group_colours.find(pid);
+            return group == m_group_colours.end() || index < 0 || index >= int(group->second.size()) ? -1 : colours->index_of(group->second[index]);
+        };
+        for (const PendingPartColour &pending : m_pending_part_colours) {
+            ImportedColours::Part part;
+            for (size_t o = 0; o < model.objects.size() && part.object_idx < 0; ++o)
+                if (model.objects[o] == pending.object)
+                    for (size_t v = 0; v < pending.object->volumes.size(); ++v)
+                        if (pending.object->volumes[v] == pending.volume) {
+                            part.object_idx = int(o);
+                            part.volume_idx = int(v);
+                        }
+            if (part.volume_idx < 0)
+                continue;
+            // The part's own object names the colour; where it names none, the object it was built into does.
+            part.colour = colour_at(pending.pid, pending.pindex);
+            if (part.colour < 0)
+                if (const auto of_object = m_object_colour_ref.find(pending.object); of_object != m_object_colour_ref.end())
+                    part.colour = colour_at(of_object->second.first, of_object->second.second);
+            const size_t faces = pending.volume->mesh().its.indices.size();
+            if (!pending.triangle_pid.empty() && pending.triangle_pid.size() <= faces) {
+                part.face_colours.assign(faces, -1);
+                bool any = false;
+                for (size_t i = 0; i < pending.triangle_pid.size(); ++i) {
+                    // A triangle that gives a place and no group means the object's group.
+                    const int pid = pending.triangle_pid[i] >= 0 ? pending.triangle_pid[i] : pending.pid;
+                    if (pending.triangle_pid[i] < 0 && pending.triangle_p1[i] < 0)
+                        continue;
+                    part.face_colours[i] = colour_at(pid, pending.triangle_p1[i] >= 0 ? pending.triangle_p1[i] : 0);
+                    any = any || part.face_colours[i] >= 0;
+                }
+                if (!any)
+                    part.face_colours.clear();
+            }
+            if (part.colour >= 0 || !part.face_colours.empty())
+                colours->parts.push_back(std::move(part));
+        }
+        if (!colours->empty())
+            model.imported_colours = std::move(colours);
+    }
+
     bool _BBS_3MF_Importer::_handle_start_color_group(const char **attributes, unsigned int num_attributes)
     {
         m_current_color_group = bbs_get_attribute_value_int(attributes, num_attributes, ID_ATTR);
@@ -3948,6 +4050,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
     {
         std::string color = bbs_get_attribute_value_string(attributes, num_attributes, COLOR_ATTR);
         m_group_id_to_color[m_current_color_group] = color;
+        m_group_colours[m_current_color_group].push_back(color);
         return true;
     }
 
@@ -4040,6 +4143,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 bbs_get_attribute_value_int(attributes, num_attributes, V1_ATTR),
                 bbs_get_attribute_value_int(attributes, num_attributes, V2_ATTR),
                 bbs_get_attribute_value_int(attributes, num_attributes, V3_ATTR));
+            m_curr_object->geometry.note_triangle_colour(bbs_get_attribute_value_charptr(attributes, num_attributes, PID_ATTR),
+                                                        bbs_get_attribute_value_charptr(attributes, num_attributes, P1_ATTR));
 
             m_curr_object->geometry.custom_supports.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SUPPORTS_ATTR));
             m_curr_object->geometry.custom_seam.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SEAM_ATTR));
@@ -5403,6 +5508,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 volume->mmu_segmentation_facets.touch();
                 volume->fuzzy_skin_facets.shrink_to_fit();
                 volume->fuzzy_skin_facets.touch();
+                if (_colours_are_for_the_gui())
+                    m_pending_part_colours.push_back({&object, volume, sub_object->pid, sub_object->pindex, sub_object->geometry.triangle_pid, sub_object->geometry.triangle_p1});
                 for (int slot = 0; slot < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++slot) {
                     const std::vector<std::string> &mask = sub_object->geometry.texture_displacement[slot];
                     if (mask.empty())
@@ -5740,6 +5847,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 current_object->uuid = bbs_get_attribute_value_string(attributes, num_attributes, PUUID_LOWER_ATTR);
             }
             current_object->pid = bbs_get_attribute_value_int(attributes, num_attributes, PID_ATTR);
+            current_object->pindex = bbs_get_attribute_value_int(attributes, num_attributes, PINDEX_ATTR);
         }
 
         return true;
@@ -5824,6 +5932,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
     {
         std::string color = bbs_get_attribute_value_string(attributes, num_attributes, COLOR_ATTR);
         object_group_id_to_color[object_current_color_group] = color;
+        object_group_colours[object_current_color_group].push_back(color);
         return true;
     }
 

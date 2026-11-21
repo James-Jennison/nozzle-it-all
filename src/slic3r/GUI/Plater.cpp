@@ -291,6 +291,8 @@
 #include "WipeTowerDialog.hpp"
 #include "MixedFilamentDialog.hpp"
 #include "TextureImportDialog.hpp"
+#include "ImportedColoursDialog.hpp"
+#include "libslic3r/ImportedColours.hpp"
 #include "libslic3r/TexturePainting.hpp"
 #include "ColorDecomposeSupport.hpp"
 #include "FilamentBitmapUtils.hpp"
@@ -10092,6 +10094,27 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                MessageDialog msg_dlg(q, _L("This file contains several objects positioned at multiple heights.\nInstead of considering them as multiple objects, should the file be loaded as a single object with multiple parts\?") + "\n",
                     _L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (msg_dlg.ShowModal() == wxID_YES) {
+                    // The file's colours are listed by object and part. As one object, each part keeps its place
+                    // in the order of the objects; with an object placed more than once that no longer holds.
+                    if (model.imported_colours) {
+                        std::vector<int> first_part;
+                        bool             placed_once = true;
+                        int              parts       = 0;
+                        for (const ModelObject *object : model.objects) {
+                            first_part.push_back(parts);
+                            parts += int(object->volumes.size());
+                            placed_once = placed_once && object->instances.size() <= 1;
+                        }
+                        if (!placed_once) {
+                            BOOST_LOG_TRIVIAL(info) << "imported colours: dropped, the objects were made one with some placed more than once";
+                            model.imported_colours.reset();
+                        } else
+                            for (ImportedColours::Part &part : model.imported_colours->parts)
+                                if (part.object_idx >= 0 && part.object_idx < int(first_part.size())) {
+                                    part.volume_idx += first_part[part.object_idx];
+                                    part.object_idx = 0;
+                                }
+                    }
                     model.convert_multipart_object(filaments_cnt);
                 }
             }
@@ -10152,6 +10175,36 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             if (load_aux) {
                 q->model().load_from(model);
                 load_auxiliary_files();
+            }
+            // The colours of a file from another program: shown with the filament each would print from, before
+            // any of them is made a filament or paint. Inert for every other model.
+            if (model.imported_colours && !model.imported_colours->empty()) {
+                const std::shared_ptr<ImportedColours> colours = model.imported_colours;
+                model.imported_colours.reset();
+                std::vector<wxString>    filament_names;
+                std::vector<std::string> filament_colours;
+                {
+                    auto&       bundle     = *wxGetApp().preset_bundle;
+                    const auto* colour_opt = bundle.project_config.option<ConfigOptionStrings>("filament_colour");
+                    for (size_t f = 0; f < bundle.filament_presets.size(); ++f) {
+                        const Preset* preset = bundle.filaments.find_preset(bundle.filament_presets[f]);
+                        filament_names.push_back(preset != nullptr ? from_u8(preset->label(false)) : wxString());
+                        filament_colours.push_back(colour_opt != nullptr && f < colour_opt->values.size() ? colour_opt->values[f] : std::string());
+                    }
+                }
+                BOOST_LOG_TRIVIAL(info) << "imported colours: shown, " << colours->colours.size() << " colours on " << colours->parts.size() << " parts";
+                ImportedColoursDialog colours_dlg(q, *colours, filament_names, filament_colours);
+                const int answer = colours_dlg.ShowModal();
+                if (answer == wxID_OK) {
+                    const int changed = apply_imported_colours(model, *colours, colours_dlg.filament_of_colour());
+                    BOOST_LOG_TRIVIAL(info) << "imported colours: assigned, " << changed << " parts changed";
+                } else if (answer == wxID_NO) {
+                    BOOST_LOG_TRIVIAL(info) << "imported colours: brought in without colours";
+                } else {
+                    BOOST_LOG_TRIVIAL(info) << "imported colours: import given up";
+                    q->skip_thumbnail_invalid = false;
+                    return empty_result;
+                }
             }
             // Texture-to-color: a mesh that arrived with UVs and a decoded texture gets its
             // faces clustered into printable colours and matched against the filament list,

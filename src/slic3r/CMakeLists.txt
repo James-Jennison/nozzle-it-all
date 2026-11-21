@@ -95,6 +95,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CameraUtils.hpp
     GUI/CloneDialog.cpp
     GUI/CloneDialog.hpp
+    GUI/ImportedColoursDialog.cpp
+    GUI/ImportedColoursDialog.hpp
     GUI/ImportLimitsDialog.cpp
     GUI/ImportLimitsDialog.hpp
     GUI/RepairPreviewDialog.cpp

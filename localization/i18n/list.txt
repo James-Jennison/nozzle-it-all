@@ -334,6 +334,7 @@ src/slic3r/GUI/BeltPurgeTower.cpp
 src/slic3r/GUI/BaseTransparentDPIFrame.cpp
 src/slic3r/GUI/CloneDialog.cpp
 src/slic3r/GUI/ImportLimitsDialog.cpp
+src/slic3r/GUI/ImportedColoursDialog.cpp
 src/slic3r/GUI/RepairPreviewDialog.cpp
 src/slic3r/GUI/SettingOverridesPanel.cpp
 src/slic3r/Utils/MeshRepairSummary.cpp

@@ -204,6 +204,8 @@ set(lisbslic3r_sources
     ColorDecomposeRecipe.cpp
     ColorDecomposeRecipe.hpp
     TexturePainting.hpp
+    ImportedColours.cpp
+    ImportedColours.hpp
     TexturePainting.cpp
     TextureToColor/TextureToColor.hpp
     TextureToColor/TextureToColor.cpp

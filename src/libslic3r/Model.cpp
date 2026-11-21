@@ -155,6 +155,7 @@ Model& Model::assign_copy(const Model &rhs)
     this->md_name = rhs.md_name;
     this->md_value = rhs.md_value;
     this->texture_mesh = rhs.texture_mesh;
+    this->imported_colours = rhs.imported_colours;
 
     this->cad_recipe = rhs.cad_recipe;
 
@@ -193,6 +194,7 @@ Model& Model::assign_copy(Model &&rhs)
     this->md_name = rhs.md_name;
     this->md_value = rhs.md_value;
     this->texture_mesh = std::move(rhs.texture_mesh);
+    this->imported_colours = std::move(rhs.imported_colours);
     this->backup_path = std::move(rhs.backup_path);
     this->object_backup_id_map = std::move(rhs.object_backup_id_map);
     this->next_object_backup_id = rhs.next_object_backup_id;
@@ -725,6 +727,7 @@ void Model::clear_objects()
     object_backup_id_map.clear();
     next_object_backup_id = 1;
     texture_mesh.reset();
+    imported_colours.reset();
 }
 
 // BBS: backup, reuse objects

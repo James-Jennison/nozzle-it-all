@@ -60,6 +60,7 @@ namespace cereal {
 namespace Slic3r {
 
 struct TexturedMesh;
+struct ImportedColours;
 enum class ConversionType;
 
 class BuildVolume;
@@ -1716,6 +1717,9 @@ public:
     // Textured mesh data for texture-to-painting import. Populated by the loader when a mesh
     // arrives with usable UVs and a texture map; consumed (and reset) by the import dialog.
     std::shared_ptr<TexturedMesh> texture_mesh;
+    // The colours a file from another program carried (see ImportedColours.hpp). Set by the 3MF loader, shown by
+    // the GUI and then dropped; never saved.
+    std::shared_ptr<ImportedColours> imported_colours;
 
     //makerlab information
     std::string mk_name;

@@ -169,7 +169,7 @@ TEST_CASE("Objects made into one object keep each part's colour, also for an obj
     CHECK(parts[3]->config.opt_int("extruder") == 3);
 }
 
-TEST_CASE("A 3MF from another program hands its colours over and gives no object a filament", "[ImportedColours][3mf]")
+TEST_CASE("A 3MF from another program hands its colours over and gives no object a filament by its colour", "[ImportedColours][3mf]")
 {
     const std::string  path = std::string(TEST_DATA_DIR) + "/other-program-colours.3mf";
     ScopedTemporaryDir backup_dir("imported_colours");
@@ -188,7 +188,8 @@ TEST_CASE("A 3MF from another program hands its colours over and gives no object
     REQUIRE(model.objects.size() == 3);
     for (const ModelObject *object : model.objects) {
         INFO(object->name);
-        CHECK_FALSE(object->config.has("extruder"));
+        // The reader's number for an object that was given none. By its colour group the blue cube used to get 2.
+        CHECK(object->config.opt_int("extruder") == 1);
         for (const ModelVolume *volume : object->volumes) {
             CHECK_FALSE(volume->config.has("extruder"));
             CHECK(volume->mmu_segmentation_facets.empty());
@@ -216,7 +217,7 @@ TEST_CASE("A 3MF from another program hands its colours over and gives no object
         CHECK(colours.colours[two.face_colours[i]] == (i % 2 == 0 ? "#00FF00" : "#FFFF00"));
 
     // With nobody to ask (the command line), the objects get their filaments by the order of the file's colour
-    // groups: the first group's object 1, the second's 2, and the object with coloured triangles only none.
+    // groups: the first group's object 1, the second's 2; the object with coloured triangles only stays at 1.
     CHECK(apply_imported_colours_by_order(model, colours) == 2);
     for (const ModelObject *object : model.objects) {
         INFO(object->name);
@@ -225,7 +226,7 @@ TEST_CASE("A 3MF from another program hands its colours over and gives no object
         else if (object->name == "blue cube")
             CHECK(object->config.opt_int("extruder") == 2);
         else
-            CHECK_FALSE(object->config.has("extruder"));
+            CHECK(object->config.opt_int("extruder") == 1);
         for (const ModelVolume *volume : object->volumes)
             CHECK(volume->mmu_segmentation_facets.empty());
     }

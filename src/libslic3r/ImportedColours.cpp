@@ -86,6 +86,28 @@ int nearest_filament(const std::string &colour, const std::vector<std::string> &
     return best;
 }
 
+void ImportedColours::objects_become_one(const Model &as_read)
+{
+    // Model::convert_multipart_object() adds, object by object and part by part, one part for each instance.
+    std::vector<int> first_part, copies;
+    int              count = 0;
+    for (const ModelObject *object : as_read.objects) {
+        first_part.push_back(count);
+        copies.push_back(std::max<int>(1, int(object->instances.size())));
+        count += int(object->volumes.size()) * copies.back();
+    }
+    std::vector<Part> placed;
+    for (const Part &part : parts)
+        if (part.object_idx >= 0 && part.object_idx < int(first_part.size()) && part.volume_idx >= 0)
+            for (int copy = 0; copy < copies[part.object_idx]; ++copy) {
+                placed.push_back(part);
+                placed.back().object_idx = 0;
+                placed.back().volume_idx = first_part[part.object_idx] + part.volume_idx * copies[part.object_idx] + copy;
+            }
+    parts = std::move(placed);
+    filaments_by_order.clear();
+}
+
 int apply_imported_colours_by_order(Model &model, const ImportedColours &colours)
 {
     int changed = 0;

@@ -42,6 +42,9 @@ struct ImportedColours
     int index_of(const std::string &colour);
     /// For each colour, where the file uses it.
     std::vector<Use> uses() const;
+    /// To be called with the model as read, right before Model::convert_multipart_object() makes its objects one
+    /// object: every part then follows that object's parts, once for each place its object was put.
+    void objects_become_one(const Model &as_read);
 };
 
 /// "#RRGGBB" in upper case from "#rrggbb" or "#rrggbbaa"; empty when the text is neither.

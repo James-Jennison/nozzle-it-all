@@ -132,6 +132,43 @@ TEST_CASE("A part whose triangles are coloured prints from the filament most of 
     }
 }
 
+TEST_CASE("Objects made into one object keep each part's colour, also for an object placed twice", "[ImportedColours]")
+{
+    Model model;
+    for (const char *name : {"first", "second", "third"}) {
+        ModelObject *object = model.add_object();
+        object->name        = name;
+        object->add_volume(make_cube(10., 10., 10.));
+        object->add_instance();
+    }
+    model.objects[1]->add_instance(); // the second object is placed twice
+
+    ImportedColours colours;
+    colours.colours = {"#FF0000", "#00FF00", "#0000FF"};
+    for (int o = 0; o < 3; ++o) {
+        ImportedColours::Part part;
+        part.object_idx = o;
+        part.volume_idx = 0;
+        part.colour     = o;
+        colours.parts.push_back(part);
+    }
+    colours.filaments_by_order = {{0, 1}, {1, 2}};
+
+    colours.objects_become_one(model);
+    model.convert_multipart_object(4);
+    REQUIRE(model.objects.size() == 1);
+    REQUIRE(model.objects[0]->volumes.size() == 4);
+    CHECK(colours.filaments_by_order.empty());
+
+    // red to filament 4, green to 2, blue to 3
+    CHECK(apply_imported_colours(model, colours, {4, 2, 3}) == 4);
+    const ModelVolumePtrs &parts = model.objects[0]->volumes;
+    CHECK(parts[0]->config.opt_int("extruder") == 4);
+    CHECK(parts[1]->config.opt_int("extruder") == 2);
+    CHECK(parts[2]->config.opt_int("extruder") == 2);
+    CHECK(parts[3]->config.opt_int("extruder") == 3);
+}
+
 TEST_CASE("A 3MF from another program hands its colours over and gives no object a filament", "[ImportedColours][3mf]")
 {
     const std::string  path = std::string(TEST_DATA_DIR) + "/other-program-colours.3mf";

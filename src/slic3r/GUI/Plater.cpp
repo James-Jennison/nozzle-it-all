@@ -10094,29 +10094,10 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                MessageDialog msg_dlg(q, _L("This file contains several objects positioned at multiple heights.\nInstead of considering them as multiple objects, should the file be loaded as a single object with multiple parts\?") + "\n",
                     _L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (msg_dlg.ShowModal() == wxID_YES) {
-                    // The file's colours are listed by object and part. As one object, each part keeps its place
-                    // in the order of the objects; with an object placed more than once that no longer holds.
-                    if (model.imported_colours) {
-                        std::vector<int> first_part;
-                        bool             placed_once = true;
-                        int              parts       = 0;
-                        for (const ModelObject *object : model.objects) {
-                            first_part.push_back(parts);
-                            parts += int(object->volumes.size());
-                            placed_once = placed_once && object->instances.size() <= 1;
-                        }
-                        if (!placed_once) {
-                            BOOST_LOG_TRIVIAL(info) << "imported colours: dropped, the objects were made one with some placed more than once";
-                            model.imported_colours.reset();
-                        } else
-                            for (ImportedColours::Part &part : model.imported_colours->parts)
-                                if (part.object_idx >= 0 && part.object_idx < int(first_part.size())) {
-                                    part.volume_idx += first_part[part.object_idx];
-                                    part.object_idx = 0;
-                                }
-                    }
                     // Making one object clears the model's objects and with them what was kept of the file's colours.
                     const std::shared_ptr<ImportedColours> kept_colours = model.imported_colours;
+                    if (kept_colours)
+                        kept_colours->objects_become_one(model);
                     model.convert_multipart_object(filaments_cnt);
                     model.imported_colours = kept_colours;
                 }

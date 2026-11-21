@@ -1132,3 +1132,59 @@ TEST_CASE("The records neither app may trust are listed as unreadable and left a
         }
     }
 }
+
+TEST_CASE("The readiness cases shared with the companion get the answers they name", "[U1Jobs]")
+{
+    const fs::path shared = fs::path(std::string(TEST_DATA_DIR)) / "u1_readiness_cases";
+    const auto     load   = [&](const char *name) {
+        boost::nowide::ifstream in((shared / name).string());
+        return nlohmann::json::parse(in, nullptr, false);
+    };
+
+    SECTION("what a prepared file says about itself")
+    {
+        const nlohmann::json all = load("gcode-facts.json");
+        REQUIRE(all.is_object());
+        REQUIRE(all.at("cases").size() >= 16);
+        ScratchJournal scratch;
+        for (const nlohmann::json &c : all["cases"]) {
+            INFO("case: " << c.at("name").get<std::string>());
+            scratch.write("case.gcode", c.at("text").get<std::string>());
+            const U1Jobs::GcodeFacts facts = U1Jobs::read_gcode_facts(scratch.dir / "case.gcode");
+            CHECK(facts.printer_model == c.at("printer_model").get<std::string>());
+            CHECK(facts.nozzles == c.at("nozzles").get<std::vector<double>>());
+            CHECK(facts.commands == c.at("commands").get<std::set<std::string>>());
+            CHECK(facts.commands_complete == c.at("commands_complete").get<bool>());
+        }
+    }
+
+    SECTION("when a Snapmaker U1 may be sent a start")
+    {
+        // The names the cases use, in the order of U1Jobs::Blocker::Kind.
+        static const char *const KINDS[] = {"None", "WrongModel", "PrinterUnreachable", "PrinterNotIdle", "ToolheadUnknown", "ToolheadEmpty", "NozzleUnknown",
+                                            "NozzleMismatch", "ChangerNotReady", "LaneUnknown", "LaneEmpty", "FileNotChecked", "RefusedCommand"};
+        REQUIRE(int(U1Jobs::Blocker::Kind::RefusedCommand) == 12);
+        const nlohmann::json all = load("u1-start.json");
+        REQUIRE(all.is_object());
+        REQUIRE(all.at("cases").size() >= 47);
+        for (const nlohmann::json &c : all["cases"]) {
+            INFO("case: " << c.at("name").get<std::string>());
+            U1Jobs::GcodeFacts facts;
+            facts.printer_model       = c.at("facts").at("printer_model").get<std::string>();
+            facts.nozzles             = c.at("facts").at("nozzles").get<std::vector<double>>();
+            const U1Jobs::Blocker got = U1Jobs::start_blocker(facts, c.at("status"), c.at("map").get<std::vector<int>>(), c.at("start").get<bool>());
+            const nlohmann::json &want = c.at("expect");
+            CHECK(std::string(KINDS[int(got.kind)]) == want.at("kind").get<std::string>());
+            if (want.contains("detail"))
+                CHECK(got.detail == want["detail"].get<std::string>());
+            if (want.contains("filament"))
+                CHECK(got.filament == want["filament"].get<int>());
+            if (want.contains("toolhead"))
+                CHECK(got.toolhead == want["toolhead"].get<int>());
+            if (want.contains("sliced"))
+                CHECK_THAT(got.sliced, Catch::Matchers::WithinAbs(want["sliced"].get<double>(), 1e-9));
+            if (want.contains("fitted"))
+                CHECK_THAT(got.fitted, Catch::Matchers::WithinAbs(want["fitted"].get<double>(), 1e-9));
+        }
+    }
+}

@@ -4048,6 +4048,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         for (size_t o = 0; o < model.objects.size(); ++o)
             if (const auto by_order = m_object_filament_by_order.find(model.objects[o]); by_order != m_object_filament_by_order.end())
                 colours->filaments_by_order.emplace_back(int(o), by_order->second);
+        for (const ModelObject *object : model.objects)
+            colours->parts_of_object.push_back(int(object->volumes.size()));
         if (!colours->empty())
             model.imported_colours = std::move(colours);
     }
@@ -4068,7 +4070,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
     {
         std::string color = bbs_get_attribute_value_string(attributes, num_attributes, COLOR_ATTR);
         m_group_id_to_color[m_current_color_group] = color;
-        m_group_colours[m_current_color_group].push_back(color);
+        if (_colours_are_for_the_gui())
+            m_group_colours[m_current_color_group].push_back(color);
         return true;
     }
 

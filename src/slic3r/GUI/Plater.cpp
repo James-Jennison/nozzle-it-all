@@ -10040,7 +10040,8 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             // A file from another program arrives with its objects numbered by the order of its colour groups, as
             // the reader has always numbered them. Where its colours are shown first (one file at a time, below)
             // that numbering is taken back here, before anything is made of the model; where they are not shown,
-            // the numbering stays as it always was and the kept colours are let go.
+            // the numbering stays as it always was and the kept colours are let go. A 3MF among the files makes
+            // the loading one file at a time, so today the second case is met only with colours that are empty.
             if (model.imported_colours) {
                 if (one_by_one && !model.imported_colours->empty())
                     take_back_filaments_by_order(model, *model.imported_colours);
@@ -10053,7 +10054,11 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             // BBS: add load_old_project logic
             if ((!is_project_file) && (!load_old_project)) {
                 // if (!is_project_file) {
+                const std::vector<const ModelObject*> objects_as_read(model.objects.begin(), model.objects.end());
                 if (int deleted_objects = model.removed_objects_with_zero_volume(); deleted_objects > 0) {
+                    // The file's colours are listed by object: they follow their objects past the ones removed.
+                    if (model.imported_colours)
+                        model.imported_colours->objects_were_removed(objects_as_read, model);
                     MessageDialog(q, _L("Objects with zero volume removed"), _L("The volume of the object is zero"), wxICON_INFORMATION | wxOK).ShowModal();
                 }
                 if (imperial_units)
@@ -10105,15 +10110,12 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     _L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (msg_dlg.ShowModal() == wxID_YES) {
                     // Making one object clears the model's objects and with them what was kept of the file's colours.
-                    std::shared_ptr<ImportedColours> kept_colours = model.imported_colours;
-                    const int parts_expected = kept_colours ? kept_colours->objects_become_one(model) : 0;
+                    // The colours are renumbered for the order in which one object is made of the others; whether
+                    // the one object has the parts that order gives is asked before they are shown, below.
+                    const std::shared_ptr<ImportedColours> kept_colours = model.imported_colours;
+                    if (kept_colours)
+                        kept_colours->objects_become_one(model);
                     model.convert_multipart_object(filaments_cnt);
-                    // The colours were renumbered for the order in which one object is made of the others. If the
-                    // one object has not the parts that order gives, they would land on the wrong parts.
-                    if (kept_colours && (model.objects.size() != 1 || int(model.objects.front()->volumes.size()) != parts_expected)) {
-                        BOOST_LOG_TRIVIAL(warning) << "imported colours: let go, the one object has not the parts expected";
-                        kept_colours.reset();
-                    }
                     model.imported_colours = kept_colours;
                 }
             }
@@ -10177,6 +10179,11 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             }
             // The colours of a file from another program: shown with the filament each would print from, before
             // any of them is made a filament or paint. Inert for every other model.
+            if (model.imported_colours && !model.imported_colours->empty() && !model.imported_colours->fits(model)) {
+                // The model has not the objects and parts the colours are listed for any more: nothing is made of them.
+                BOOST_LOG_TRIVIAL(warning) << "imported colours: let go, the model is not as it was read";
+                model.imported_colours.reset();
+            }
             if (model.imported_colours && !model.imported_colours->empty()) {
                 const std::shared_ptr<ImportedColours> colours = model.imported_colours;
                 model.imported_colours.reset();

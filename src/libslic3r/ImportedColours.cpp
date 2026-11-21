@@ -87,7 +87,45 @@ int nearest_filament(const std::string &colour, const std::vector<std::string> &
     return best;
 }
 
-int ImportedColours::objects_become_one(const Model &as_read)
+bool ImportedColours::fits(const Model &model) const
+{
+    if (parts_of_object.size() != model.objects.size())
+        return false;
+    for (size_t i = 0; i < parts_of_object.size(); ++i)
+        if (parts_of_object[i] != int(model.objects[i]->volumes.size()))
+            return false;
+    return true;
+}
+
+void ImportedColours::objects_were_removed(const std::vector<const ModelObject *> &before, const Model &now)
+{
+    // Where each object of before is now; -1 for one that is gone. The pointers are only compared.
+    std::vector<int> now_at(before.size(), -1);
+    for (size_t i = 0; i < before.size(); ++i)
+        for (size_t j = 0; j < now.objects.size(); ++j)
+            if (now.objects[j] == before[i])
+                now_at[i] = int(j);
+    const auto moved = [&](int object_idx) { return object_idx >= 0 && object_idx < int(now_at.size()) ? now_at[object_idx] : -1; };
+    std::vector<Part> kept;
+    for (Part &part : parts)
+        if (const int at = moved(part.object_idx); at >= 0) {
+            part.object_idx = at;
+            kept.push_back(std::move(part));
+        }
+    parts = std::move(kept);
+    std::vector<std::pair<int, int>> numbers;
+    for (const auto &[object_idx, filament] : filaments_by_order)
+        if (const int at = moved(object_idx); at >= 0)
+            numbers.emplace_back(at, filament);
+    filaments_by_order = std::move(numbers);
+    std::vector<int> shape(now.objects.size(), -1);
+    for (size_t i = 0; i < before.size() && i < parts_of_object.size(); ++i)
+        if (now_at[i] >= 0)
+            shape[now_at[i]] = parts_of_object[i];
+    parts_of_object = std::move(shape);
+}
+
+void ImportedColours::objects_become_one(const Model &as_read)
 {
     // Model::convert_multipart_object() adds, object by object and part by part, one part for each instance.
     std::vector<int> first_part, copies;
@@ -107,7 +145,7 @@ int ImportedColours::objects_become_one(const Model &as_read)
             }
     parts = std::move(placed);
     filaments_by_order.clear();
-    return count;
+    parts_of_object.assign(1, count);
 }
 
 int take_back_filaments_by_order(Model &model, ImportedColours &colours)

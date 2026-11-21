@@ -11,6 +11,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace Slic3r;
@@ -172,12 +173,15 @@ TEST_CASE("Objects made into one object keep each part's colour, also with sever
     part(2, 0, 2); // third: blue
     colours.filaments_by_order = {{0, 1}, {1, 2}};
 
-    const int expected = colours.objects_become_one(model);
+    colours.parts_of_object = {1, 2, 1};
+    REQUIRE(colours.fits(model));
+    colours.objects_become_one(model);
+    CHECK_FALSE(colours.fits(model)); // counted for the one object, which is not made yet
     model.convert_multipart_object(4);
     REQUIRE(model.objects.size() == 1);
     // What Model::convert_multipart_object() made is what objects_become_one() counted on.
-    REQUIRE(int(model.objects[0]->volumes.size()) == expected);
-    REQUIRE(expected == 6);
+    REQUIRE(colours.fits(model));
+    REQUIRE(model.objects[0]->volumes.size() == 6);
     CHECK(colours.filaments_by_order.empty());
 
     // red to filament 4, green to 2, blue to 3, yellow to 1
@@ -195,6 +199,49 @@ TEST_CASE("Objects made into one object keep each part's colour, also with sever
     CHECK(of(4) == 1);
     CHECK_FALSE(small(5));
     CHECK(of(5) == 3);
+}
+
+TEST_CASE("Colours follow their objects when an object is removed, and are not put on a model of another shape", "[ImportedColours]")
+{
+    Model model;
+    for (const char *name : {"first", "second", "third"}) {
+        ModelObject *object = model.add_object();
+        object->name        = name;
+        object->add_volume(make_cube(10., 10., 10.));
+        object->add_instance();
+    }
+    ImportedColours colours;
+    colours.colours = {"#FF0000", "#00FF00", "#0000FF"};
+    for (int o = 0; o < 3; ++o) {
+        ImportedColours::Part part;
+        part.object_idx = o;
+        part.volume_idx = 0;
+        part.colour     = o;
+        colours.parts.push_back(part);
+    }
+    colours.parts_of_object    = {1, 1, 1};
+    colours.filaments_by_order = {{0, 1}, {1, 2}, {2, 3}};
+    REQUIRE(colours.fits(model));
+
+    // The second object goes, as an object of no volume does at import.
+    const std::vector<const ModelObject *> before(model.objects.begin(), model.objects.end());
+    model.delete_object(size_t(1));
+    CHECK_FALSE(colours.fits(model));
+    colours.objects_were_removed(before, model);
+    REQUIRE(colours.fits(model));
+    REQUIRE(colours.parts.size() == 2);
+    CHECK(colours.filaments_by_order == std::vector<std::pair<int, int>>{{0, 1}, {1, 3}});
+
+    // red to filament 2, green to 3, blue to 4: the third object, now second, is still the blue one.
+    CHECK(apply_imported_colours(model, colours, {2, 3, 4}, 4) == 2);
+    CHECK(model.objects[0]->name == "first");
+    CHECK(model.objects[0]->volumes[0]->config.opt_int("extruder") == 2);
+    CHECK(model.objects[1]->name == "third");
+    CHECK(model.objects[1]->volumes[0]->config.opt_int("extruder") == 4);
+
+    // A part more on an object: the colours no longer fit.
+    model.objects[0]->add_volume(make_cube(5., 5., 5.));
+    CHECK_FALSE(colours.fits(model));
 }
 
 TEST_CASE("A 3MF from another program is numbered as always and hands its colours over with the numbers to take back", "[ImportedColours][3mf]")
@@ -226,6 +273,8 @@ TEST_CASE("A 3MF from another program is numbered as always and hands its colour
 
     REQUIRE(model.imported_colours);
     const ImportedColours &colours = *model.imported_colours;
+    CHECK(colours.fits(model));
+    CHECK(colours.parts_of_object == std::vector<int>{1, 1, 1});
     // The file's four colours; which is met first depends on the order the objects are built in.
     CHECK(colours.colours.size() == 4);
     REQUIRE(colours.parts.size() == 3);

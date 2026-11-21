@@ -8,6 +8,7 @@
 namespace Slic3r {
 
 class Model;
+class ModelObject;
 
 /// The colours a file from another program carried for its objects and triangles (a 3MF's colour groups and base
 /// materials). The loader keeps them here and turns none of them into a filament or into paint: that is done by
@@ -43,10 +44,18 @@ struct ImportedColours
     int index_of(const std::string &colour);
     /// For each colour, where the file uses it.
     std::vector<Use> uses() const;
+    /// How many parts each object of the model had when these colours were last set against it, object by object.
+    std::vector<int> parts_of_object;
+    /// Whether the model still has the objects and parts the colours are listed for. Where it has not, they must
+    /// not be put on it: an index would name another part.
+    bool fits(const Model &model) const;
+    /// To be called after objects were deleted from the model, with the objects as they were before: the parts of
+    /// a deleted object are dropped and the others follow their object to its new place.
+    void objects_were_removed(const std::vector<const ModelObject *> &before, const Model &now);
     /// To be called with the model as read, right before Model::convert_multipart_object() makes its objects one
-    /// object: every part then follows that object's parts, once for each place its object was put. Returns the
-    /// number of parts the one object must then have; if it has another number, the colours no longer fit it.
-    int objects_become_one(const Model &as_read);
+    /// object: every part then follows that object's parts, once for each place its object was put. fits()
+    /// then says whether the one object has the parts this counted on.
+    void objects_become_one(const Model &as_read);
 };
 
 /// "#RRGGBB" in upper case from "#rrggbb" or "#rrggbbaa"; empty when the text is neither.

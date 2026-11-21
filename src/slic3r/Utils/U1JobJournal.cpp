@@ -839,10 +839,21 @@ bool sending_now(const std::string &printer)
 
 // ---------------------------------------------------------------------------
 
+// True when the digits of *number* (a number as std::stod read it) are not all zero, so its value is not zero.
+static bool names_more_than_zero(const std::string &number)
+{
+    const bool   hex      = number.find("0x") != std::string::npos || number.find("0X") != std::string::npos;
+    const size_t exponent = number.find_first_of(hex ? "pP" : "eE");
+    const std::string digits = number.substr(0, exponent);
+    return digits.find_first_of(hex ? "123456789abcdefABCDEF" : "123456789") != std::string::npos;
+}
+
 GcodeFacts read_gcode_facts(const fs::path &file)
 {
     GcodeFacts              facts;
-    boost::nowide::ifstream in(file.string());
+    // Read as bytes: on Windows a text stream would take the carriage returns out and end the file at a Ctrl-Z, and
+    // the same file would then say something else there than on Linux and macOS.
+    boost::nowide::ifstream in(file.string(), std::ios::in | std::ios::binary);
     std::string             line;
     int                     layer   = 0;
     double                  z       = 0.;
@@ -919,7 +930,14 @@ GcodeFacts read_gcode_facts(const fs::path &file)
             facts.nozzles.clear();
             for (const std::string &part : parts)
                 try {
-                    facts.nozzles.push_back(std::stod(boost::trim_copy(part)));
+                    const std::string text = boost::trim_copy(part);
+                    size_t            read = 0;
+                    const double      value = std::stod(text, &read);
+                    // A number too small to hold is left out, as one too large is. The C library decides which
+                    // of them std::stod refuses; one of them hands back zero for it instead.
+                    if (value == 0. && names_more_than_zero(text.substr(0, read)))
+                        continue;
+                    facts.nozzles.push_back(value);
                 } catch (const std::exception &) {}
         }
     }

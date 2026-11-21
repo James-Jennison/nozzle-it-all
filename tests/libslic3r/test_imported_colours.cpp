@@ -185,7 +185,7 @@ TEST_CASE("Objects made into one object keep each part's colour, also with sever
     const ModelVolumePtrs &parts = model.objects[0]->volumes;
     const auto of = [&](size_t i) { return parts[i]->config.opt_int("extruder"); };
     // Each part by its size as well as its place: the small cube is the second object's second part.
-    const auto small = [&](size_t i) { return parts[i]->mesh().volume() < 200.; };
+    const auto small = [&](size_t i) { return its_volume(parts[i]->mesh().its) < 200.f; };
     CHECK(of(0) == 4);
     CHECK(of(1) == 2);
     CHECK(of(2) == 2);

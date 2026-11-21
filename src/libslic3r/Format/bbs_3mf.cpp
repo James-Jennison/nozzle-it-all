@@ -267,6 +267,21 @@ static constexpr const char* BASE_MATERIAL_TAG = "base";
 static constexpr const char* DISPLAY_COLOR_ATTR = "displaycolor";
 static constexpr const char* PINDEX_ATTR = "pindex";
 static constexpr const char* P1_ATTR = "p1";
+
+// A reference into a file's colours (the id of a group, or a place in one) as a file from another program writes
+// it: digits and nothing else. -2 for anything else, which then names no colour; never 0 for text that is not 0.
+static int colour_reference(const char *text)
+{
+    if (text == nullptr || *text == 0)
+        return -2;
+    int value = 0;
+    for (const char *c = text; *c != 0; ++c) {
+        if (*c < '0' || *c > '9' || value > 100000000)
+            return -2;
+        value = value * 10 + (*c - '0');
+    }
+    return value;
+}
 static constexpr const char* OBJECT_TAG = "object";
 static constexpr const char* MESH_TAG = "mesh";
 static constexpr const char* MESH_STAT_TAG = "mesh_stat";
@@ -873,7 +888,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::vector<std::string> face_properties;
             // The colour a file from another program gives a triangle by the 3MF materials extension: the id of
             // a colour group or of base materials, and the place in it. Indexed like `triangles` but stored only
-            // as far as the last triangle that has one; -1 where the triangle names none.
+            // as far as the last triangle that has one; -1 where the triangle names none, -2 where what it names
+            // is not a number.
             std::vector<int> triangle_pid;
             std::vector<int> triangle_p1;
 
@@ -909,9 +925,9 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 triangle_pid.resize(triangles.size(), -1);
                 triangle_p1.resize(triangles.size(), -1);
                 if (pid != nullptr)
-                    triangle_pid.back() = ::atoi(pid);
+                    triangle_pid.back() = colour_reference(pid);
                 if (p1 != nullptr)
-                    triangle_p1.back() = ::atoi(p1);
+                    triangle_p1.back() = colour_reference(p1);
             }
         };
 
@@ -3885,7 +3901,9 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 m_curr_object->uuid = bbs_get_attribute_value_string(attributes, num_attributes, PUUID_LOWER_ATTR);
             }
             m_curr_object->pid = bbs_get_attribute_value_int(attributes, num_attributes, PID_ATTR);
-            m_curr_object->pindex = bbs_get_attribute_value_int(attributes, num_attributes, PINDEX_ATTR);
+            // The place in its group; the first where none is given, none where what is given is not a number.
+            const char *pindex    = bbs_get_attribute_value_charptr(attributes, num_attributes, PINDEX_ATTR);
+            m_curr_object->pindex = pindex == nullptr ? 0 : colour_reference(pindex);
         }
 
         return true;
@@ -4035,6 +4053,9 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     // A triangle that gives a place and no group means the object's group.
                     const int pid = pending.triangle_pid[i] >= 0 ? pending.triangle_pid[i] : pending.pid;
                     if (pending.triangle_pid[i] < 0 && pending.triangle_p1[i] < 0)
+                        continue;
+                    // A reference that is not a number names no colour; it is not read as the first one.
+                    if (pending.triangle_pid[i] == -2 || pending.triangle_p1[i] == -2)
                         continue;
                     part.face_colours[i] = colour_at(pid, pending.triangle_p1[i] >= 0 ? pending.triangle_p1[i] : 0);
                     any = any || part.face_colours[i] >= 0;
@@ -5869,7 +5890,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 current_object->uuid = bbs_get_attribute_value_string(attributes, num_attributes, PUUID_LOWER_ATTR);
             }
             current_object->pid = bbs_get_attribute_value_int(attributes, num_attributes, PID_ATTR);
-            current_object->pindex = bbs_get_attribute_value_int(attributes, num_attributes, PINDEX_ATTR);
+            const char *pindex     = bbs_get_attribute_value_charptr(attributes, num_attributes, PINDEX_ATTR);
+            current_object->pindex = pindex == nullptr ? 0 : colour_reference(pindex);
         }
 
         return true;

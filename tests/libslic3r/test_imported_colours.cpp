@@ -246,6 +246,61 @@ TEST_CASE("Colours follow their objects when an object is removed, and are not p
     CHECK_FALSE(colours.fits(model));
 }
 
+namespace {
+// Reads a fixture the way the app's import reads a 3MF.
+void read_fixture(const char *name, Model &model, bool &is_bbl_3mf)
+{
+    const std::string         path = std::string(TEST_DATA_DIR) + "/" + name;
+    DynamicPrintConfig        config;
+    ConfigSubstitutionContext ctxt{ForwardCompatibilitySubstitutionRule::Enable};
+    PlateDataPtrs             plates;
+    std::vector<Preset *>     project_presets;
+    bool                      is_orca_3mf = false;
+    Semver                    file_version;
+    REQUIRE(load_bbs_3mf(path.c_str(), &config, &ctxt, &model, &plates, &project_presets, &is_bbl_3mf, &is_orca_3mf, &file_version, nullptr,
+                         LoadStrategy::LoadModel | LoadStrategy::LoadConfig));
+    release_PlateData_list(plates);
+}
+} // namespace
+
+TEST_CASE("A colour reference that is not a number names no colour", "[ImportedColours][3mf]")
+{
+    ScopedTemporaryDir backup_dir("imported_colours_malformed");
+    Model              model;
+    model.set_backup_path(backup_dir.string());
+    bool is_bbl_3mf = false;
+    read_fixture("other-program-malformed-colours.3mf", model, is_bbl_3mf);
+    CHECK_FALSE(is_bbl_3mf);
+    REQUIRE(model.objects.size() == 2);
+    REQUIRE(model.imported_colours);
+    const ImportedColours &colours = *model.imported_colours;
+
+    std::map<std::string, const ImportedColours::Part *> by_name;
+    for (const ImportedColours::Part &part : colours.parts)
+        by_name[model.objects[part.object_idx]->name] = &part;
+    REQUIRE(by_name.count("red cube") == 1);
+    REQUIRE(by_name.count("no place") == 1);
+    CHECK(colours.colours[by_name["red cube"]->colour] == "#FF0000");
+
+    // The cube whose place in the group is "x" has no colour as a whole: it is not read as the group's first colour.
+    const ImportedColours::Part &odd = *by_name["no place"];
+    CHECK(odd.colour == -1);
+    // Of its triangles, the two that name green have it (one through the object's group); the three whose group or
+    // place is not a number ("abc", "zz", "-1") have none, and neither have the triangles that name nothing.
+    REQUIRE(odd.face_colours.size() == 12);
+    for (size_t i = 0; i < 12; ++i) {
+        INFO("triangle " << i);
+        if (i == 0 || i == 4)
+            REQUIRE(odd.face_colours[i] >= 0);
+        else
+            CHECK(odd.face_colours[i] == -1);
+    }
+    CHECK(colours.colours[odd.face_colours[0]] == "#00FF00");
+    CHECK(colours.colours[odd.face_colours[4]] == "#00FF00");
+    // Red and green are all the colours the file names.
+    CHECK(colours.colours.size() == 2);
+}
+
 TEST_CASE("A 3MF from another program is numbered as always and hands its colours over with the numbers to take back", "[ImportedColours][3mf]")
 {
     const std::string  path = std::string(TEST_DATA_DIR) + "/other-program-colours.3mf";

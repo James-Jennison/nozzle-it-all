@@ -727,6 +727,14 @@ void U1SendDialog::update_state()
         mix_said            = mixes.said;
         if (!mixes.wrong.IsEmpty())
             note += (note.IsEmpty() ? wxString() : "\n") + mixes.wrong;
+        // Once for each thing said, not at every refresh.
+        if (const wxString both = mixes.said + "\n" + mixes.wrong; both != m_mix_logged) {
+            m_mix_logged = both;
+            wxString said = mixes.said, wrong = mixes.wrong;
+            said.Replace("\n", " / ");
+            wrong.Replace("\n", " / ");
+            BOOST_LOG_TRIVIAL(info) << "u1 send: mixed filaments: said: " << into_u8(said) << " wrong: " << (wrong.IsEmpty() ? std::string("nothing") : into_u8(wrong));
+        }
     }
     const wxString         no_upload = m_readiness ? m_readiness(filament_to_toolhead, false) : wxString();
     const wxString         no_start  = m_readiness ? m_readiness(filament_to_toolhead, true) : wxString();

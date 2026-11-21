@@ -21607,8 +21607,6 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                         add(note.wrong, format_wxstr(_L("Mixed filament %1% gives one of its filaments %2% of a layer, a line %3% mm high. The printer profile gives %4% mm as the thinnest layer."),
                                                      finding.filament, wxString::Format("%d%%", int(std::lround(finding.least_share * 100.))),
                                                      wxString::Format("%.2f", finding.sublayer), wxString::Format("%.2f", finding.thinnest_allowed)));
-                    BOOST_LOG_TRIVIAL(info) << "u1 send: mixed filament " << finding.filament << ": "
-                                            << (finding.kind == U1MixCheck::Finding::Kind::SameToolhead ? "two components on one toolhead" : "a sublayer thinner than the profile allows");
                 }
                 if (!note.said.IsEmpty())
                     add(note.said, _L("The preview shows the mix as the slicer works it out; how it looks printed depends on the filaments."));

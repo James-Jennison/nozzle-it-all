@@ -149,6 +149,7 @@ private:
     bool                               m_queue_only        = false;
     std::function<wxString(const std::vector<int> &)> m_spool_note;
     std::function<MixNote(const std::vector<int> &)> m_mix_note;
+    wxString                                          m_mix_logged;
     std::vector<::CheckBox *>          m_also;
     bool                               m_slots             = false; ///< sources are a filament changer's slots (see the constructor)
     wxString                           m_message_title;

@@ -177,4 +177,19 @@ TEST_CASE("A 3MF from another program hands its colours over and gives no object
     REQUIRE(two.face_colours.size() == 12);
     for (size_t i = 0; i < 12; ++i)
         CHECK(colours.colours[two.face_colours[i]] == (i % 2 == 0 ? "#00FF00" : "#FFFF00"));
+
+    // With nobody to ask (the command line), the objects get their filaments by the order of the file's colour
+    // groups: the first group's object 1, the second's 2, and the object with coloured triangles only none.
+    CHECK(apply_imported_colours_by_order(model, colours) == 2);
+    for (const ModelObject *object : model.objects) {
+        INFO(object->name);
+        if (object->name == "red cube")
+            CHECK(object->config.opt_int("extruder") == 1);
+        else if (object->name == "blue cube")
+            CHECK(object->config.opt_int("extruder") == 2);
+        else
+            CHECK_FALSE(object->config.has("extruder"));
+        for (const ModelVolume *volume : object->volumes)
+            CHECK(volume->mmu_segmentation_facets.empty());
+    }
 }

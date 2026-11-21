@@ -86,6 +86,17 @@ int nearest_filament(const std::string &colour, const std::vector<std::string> &
     return best;
 }
 
+int apply_imported_colours_by_order(Model &model, const ImportedColours &colours)
+{
+    int changed = 0;
+    for (const auto &[object_idx, filament] : colours.filaments_by_order)
+        if (object_idx >= 0 && object_idx < int(model.objects.size()) && filament > 0) {
+            model.objects[object_idx]->config.set("extruder", filament);
+            ++changed;
+        }
+    return changed;
+}
+
 int apply_imported_colours(Model &model, const ImportedColours &colours, const std::vector<int> &filament_of_colour)
 {
     const auto filament = [&](int colour) {

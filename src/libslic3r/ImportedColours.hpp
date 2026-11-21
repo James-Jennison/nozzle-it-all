@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Slic3r {
@@ -32,6 +33,9 @@ struct ImportedColours
 
     std::vector<std::string> colours; ///< "#RRGGBB", upper case, each once, in the order met
     std::vector<Part>        parts;
+    /// For each object with a colour of its own (object index first): the filament number it used to be given
+    /// with nobody asked, by the order of the file's colour groups. For a caller that has nobody to ask.
+    std::vector<std::pair<int, int>> filaments_by_order;
 
     bool empty() const { return parts.empty() || colours.empty(); }
     /// The index of *colour* among colours, added when it is new. -1 when the text is not a colour.
@@ -52,5 +56,10 @@ int nearest_filament(const std::string &colour, const std::vector<std::string> &
 /// A part whose triangles are coloured gets the filament most of them have, and paint on the others. A part whose
 /// mesh no longer has the triangles the colours were read for is left as it is. Returns the parts changed.
 int apply_imported_colours(Model &model, const ImportedColours &colours, const std::vector<int> &filament_of_colour);
+
+/// Gives each object the filament number of its colour group's place in the file, as the reader did before colours
+/// were handed over. Triangle colours are left alone. For the command line, where nobody can be shown the colours.
+/// Returns the objects changed.
+int apply_imported_colours_by_order(Model &model, const ImportedColours &colours);
 
 } // namespace Slic3r

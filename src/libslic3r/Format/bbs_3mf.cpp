@@ -1284,6 +1284,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         // of it: the colour reference of an object as a whole, and each part built with the object it came from.
         struct PendingPartColour { ModelObject *object; ModelVolume *volume; int pid; int pindex; std::vector<int> triangle_pid; std::vector<int> triangle_p1; };
         std::map<const ModelObject*, std::pair<int, int>> m_object_colour_ref;
+        // The filament number an object was given by the order of its colour group, for a caller with nobody to ask.
+        std::map<const ModelObject*, int> m_object_filament_by_order;
         std::vector<PendingPartColour> m_pending_part_colours;
         bool _colours_are_for_the_gui() const { return !m_is_bbl_3mf && !_is_published_3mf(); }
         void _hand_over_imported_colours(Model &model);
@@ -2352,10 +2354,13 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
                     // get color
                     auto extruder_itor = color_group_id_to_extruder_id_map.find(current_object->second.pid);
-                    if (_colours_are_for_the_gui())
+                    if (_colours_are_for_the_gui()) {
                         // A file from another program: its colours say nothing about this project's filaments.
                         // No filament is given here; the colour is kept and shown before anything is made of it.
                         m_object_colour_ref[model_object] = {current_object->second.pid, current_object->second.pindex};
+                        if (extruder_itor != color_group_id_to_extruder_id_map.end())
+                            m_object_filament_by_order[model_object] = extruder_itor->second;
+                    }
                     else if (extruder_itor != color_group_id_to_extruder_id_map.end()) {
                         model_object->config.set_key_value("extruder", new ConfigOptionInt(extruder_itor->second));
                     }
@@ -4030,6 +4035,9 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             if (part.colour >= 0 || !part.face_colours.empty())
                 colours->parts.push_back(std::move(part));
         }
+        for (size_t o = 0; o < model.objects.size(); ++o)
+            if (const auto by_order = m_object_filament_by_order.find(model.objects[o]); by_order != m_object_filament_by_order.end())
+                colours->filaments_by_order.emplace_back(int(o), by_order->second);
         if (!colours->empty())
             model.imported_colours = std::move(colours);
     }

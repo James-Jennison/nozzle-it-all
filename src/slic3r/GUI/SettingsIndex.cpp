@@ -8,7 +8,9 @@
 #include <string>
 #include <vector>
 
+#include <boost/log/trivial.hpp>
 #include <boost/nowide/convert.hpp>
+#include <map>
 #include <wx/string.h>
 
 #include "GUI.hpp"
@@ -69,6 +71,10 @@ static Option make_option(const std::string &key, Preset::Type type, const wxStr
 
 void SettingsIndex::append_options(DynamicPrintConfig *config, Preset::Type type, ConfigOptionMode mode)
 {
+    // What the search can and cannot find, for the record: a setting no settings page shows has no group and is
+    // passed over below. Logged once for each kind of preset and again only when the answer changes.
+    size_t      found = 0, of_higher_mode = 0;
+    std::string no_page;
     for (std::string opt_key : config->keys()) {
         const ConfigOptionDef &opt = config->def()->options.at(opt_key);
         const bool in_filtered = opt.mode <= mode;
@@ -95,9 +101,11 @@ void SettingsIndex::append_options(DynamicPrintConfig *config, Preset::Type type
         wxString label = opt.full_label.empty() ? opt.label : opt.full_label;
 
         std::string key = get_key(opt_key, type);
+        bool on_a_page = false;
         auto add = [&](const std::string &k) {
             const GroupAndCategory &gc = m_groups_and_categories[k];
             if (gc.group.IsEmpty() || gc.category.IsEmpty() || label.IsEmpty()) return;
+            on_a_page = true;
 
             const std::string tooltip = into_u8(_(opt.tooltip));
             if (in_filtered)
@@ -110,6 +118,19 @@ void SettingsIndex::append_options(DynamicPrintConfig *config, Preset::Type type
             for (int i = 0; i < cnt; ++i)
                 // ! It's very important to use "#". opt_key#n is a real option key used in GroupAndCategory
                 add(key + "#" + std::to_string(i));
+        if (on_a_page) {
+            ++found;
+            if (!in_filtered)
+                ++of_higher_mode;
+        } else
+            no_page += (no_page.empty() ? "" : " ") + opt_key;
+    }
+    static std::map<int, std::string> said;
+    const std::string                 now = std::to_string(found) + " of " + std::to_string(config->keys().size()) + " settings are on a page (" +
+                                           std::to_string(of_higher_mode) + " of them in a mode above the one shown); on no page: " + (no_page.empty() ? "none" : no_page);
+    if (said[int(type)] != now) {
+        said[int(type)] = now;
+        BOOST_LOG_TRIVIAL(info) << "settings search: preset kind " << int(type) << ": " << now;
     }
 }
 

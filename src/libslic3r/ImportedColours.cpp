@@ -123,6 +123,35 @@ void ImportedColours::objects_were_removed(const std::vector<const ModelObject *
         if (now_at[i] >= 0)
             shape[now_at[i]] = parts_of_object[i];
     parts_of_object = std::move(shape);
+    // A colour only the removed objects had is not listed any more.
+    std::vector<int> used(colours.size(), -1);
+    const auto       keep = [&](int &colour) {
+        if (colour < 0 || colour >= int(used.size()))
+            return;
+        if (used[colour] < 0)
+            used[colour] = 0;
+    };
+    for (Part &part : parts) {
+        keep(part.colour);
+        for (int &colour : part.face_colours)
+            keep(colour);
+    }
+    std::vector<std::string> listed;
+    for (size_t i = 0; i < used.size(); ++i)
+        if (used[i] == 0) {
+            used[i] = int(listed.size());
+            listed.push_back(colours[i]);
+        }
+    const auto renumber = [&](int &colour) {
+        if (colour >= 0 && colour < int(used.size()))
+            colour = used[colour];
+    };
+    for (Part &part : parts) {
+        renumber(part.colour);
+        for (int &colour : part.face_colours)
+            renumber(colour);
+    }
+    colours = std::move(listed);
 }
 
 void ImportedColours::objects_become_one(const Model &as_read)

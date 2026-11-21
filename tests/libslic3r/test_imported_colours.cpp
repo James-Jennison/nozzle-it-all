@@ -232,8 +232,10 @@ TEST_CASE("Colours follow their objects when an object is removed, and are not p
     REQUIRE(colours.parts.size() == 2);
     CHECK(colours.filaments_by_order == std::vector<std::pair<int, int>>{{0, 1}, {1, 3}});
 
-    // red to filament 2, green to 3, blue to 4: the third object, now second, is still the blue one.
-    CHECK(apply_imported_colours(model, colours, {2, 3, 4}, 4) == 2);
+    // Green, which only the removed object had, is not listed any more.
+    CHECK(colours.colours == std::vector<std::string>{"#FF0000", "#0000FF"});
+    // red to filament 2, blue to 4: the third object, now second, is still the blue one.
+    CHECK(apply_imported_colours(model, colours, {2, 4}, 4) == 2);
     CHECK(model.objects[0]->name == "first");
     CHECK(model.objects[0]->volumes[0]->config.opt_int("extruder") == 2);
     CHECK(model.objects[1]->name == "third");

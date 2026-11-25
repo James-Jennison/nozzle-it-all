@@ -74,36 +74,6 @@ std::string strip_ini(std::string name)
     return name;
 }
 
-// The app's own executable: the AppImage when run from one, so the child gets the same libraries.
-std::string self_executable()
-{
-#ifdef __linux__
-    if (const char *appimage = std::getenv("APPIMAGE"))
-        return appimage;
-#endif
-    return into_u8(wxStandardPaths::Get().GetExecutablePath());
-}
-
-// A preset as one complete file the slicer reads without the app's preset folders: inherited values are already in
-// the preset's config. Post-processing scripts are left out: a comparison never runs a person's scripts.
-bool write_preset(const Preset &preset, const char *type, const fs::path &file)
-{
-    try {
-        std::ostringstream text;
-        preset.config.save_to_json(text, preset.name, "User", preset.version.to_string());
-        nlohmann::json j = nlohmann::json::parse(text.str());
-        j.erase("inherits");
-        j.erase("post_process");
-        j["type"] = type;
-        boost::nowide::ofstream out(file.string(), std::ios::binary | std::ios::trunc);
-        out << j.dump(1);
-        return bool(out);
-    } catch (const std::exception &ex) {
-        BOOST_LOG_TRIVIAL(error) << "setup compare: could not write " << file.string() << ": " << ex.what();
-        return false;
-    }
-}
-
 wxString printer_text(const DynamicPrintConfig &config)
 {
     BoundingBoxf bed;
@@ -290,10 +260,10 @@ void SetupCompareDialog::start()
         if (job.missing.empty()) {
             job.printer_file = (dir / "machine.json").string();
             job.process_file = (dir / "process.json").string();
-            bool written     = write_preset(*printer, "machine", job.printer_file) && write_preset(*print, "process", job.process_file);
+            bool written     = SetupCompare::write_config(printer->config, printer->name, "machine", job.printer_file) && SetupCompare::write_config(print->config, print->name, "process", job.process_file);
             for (size_t i = 0; i < used.size() && written; ++i) {
                 job.filament_files.push_back((dir / ("filament-" + std::to_string(i + 1) + ".json")).string());
-                written = write_preset(*used[i], "filament", job.filament_files.back());
+                written = SetupCompare::write_config(used[i]->config, used[i]->name, "filament", job.filament_files.back());
             }
             if (!written)
                 job.missing = name;
@@ -313,7 +283,7 @@ void SetupCompareDialog::start()
     BOOST_LOG_TRIVIAL(info) << "setup compare: started, " << jobs.size() << " setups, plate " << plate;
 
     std::shared_ptr<std::atomic<bool>> alive = m_alive;
-    const std::string                  exe   = self_executable();
+    const std::string                  exe   = SetupCompare::self_executable();
     std::thread([this, alive, jobs, exe, work, project, plate]() {
         for (const CompareJob &job : jobs) {
             if (!alive->load())

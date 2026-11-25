@@ -1,0 +1,89 @@
+#include "Printability.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <vector>
+
+#include "libslic3r/AABBMesh.hpp"
+
+namespace Slic3r { namespace Printability {
+
+std::vector<Finding> check(const std::vector<Object> &objects, const Limits &limits)
+{
+    std::vector<Finding> out;
+    std::vector<BoundingBoxf3> boxes;
+    const double overhang_nz = -std::sin((90. - limits.overhang_deg) * M_PI / 180.); // below this, a face leans out too far
+    const double flat_nz     = -0.985;                                               // within about 10 degrees of facing down
+    const double thin        = 2. * limits.nozzle;
+    for (size_t i = 0; i < objects.size(); ++i) {
+        const indexed_triangle_set &its = objects[i].mesh;
+        BoundingBoxf3               box;
+        for (const Vec3f &v : its.vertices)
+            box.merge(v.cast<double>());
+        boxes.push_back(box);
+        if (!box.defined)
+            continue;
+        const double z0 = box.min.z();
+        double overhang = 0., bridge = 0., contact = 0., thin_area = 0., thinnest = 1e9;
+        std::unique_ptr<AABBMesh> tree;
+        const size_t step = std::max<size_t>(1, its.indices.size() / 3000); // sample at most about 3000 faces for thickness
+        for (size_t f = 0; f < its.indices.size(); ++f) {
+            const Vec3d a = its.vertices[its.indices[f][0]].cast<double>(), b = its.vertices[its.indices[f][1]].cast<double>(),
+                        c = its.vertices[its.indices[f][2]].cast<double>();
+            Vec3d        n    = (b - a).cross(c - a);
+            const double area = 0.5 * n.norm();
+            if (area <= 0.)
+                continue;
+            n.normalize();
+            const double zmin = std::min({a.z(), b.z(), c.z()}), zmax = std::max({a.z(), b.z(), c.z()});
+            const bool   on_bed = zmax <= z0 + 0.05;
+            if (n.z() < flat_nz) {
+                if (on_bed)
+                    contact += area;
+                else if (zmin > z0 + 0.05)
+                    bridge += area;
+            } else if (n.z() < overhang_nz && zmin > z0 + 0.05)
+                overhang += area;
+            if (f % step == 0) {
+                if (!tree)
+                    tree = std::make_unique<AABBMesh>(its);
+                const Vec3d centre = (a + b + c) / 3.;
+                const auto  hit    = tree->query_ray_hit(centre - n * 1e-4, -n);
+                if (hit.is_valid() && std::isfinite(hit.distance()) && hit.distance() > 1e-3) {
+                    thinnest = std::min(thinnest, hit.distance());
+                    if (hit.distance() < thin)
+                        thin_area += area * double(step);
+                }
+            }
+        }
+        if (overhang > 1.)
+            out.push_back({Kind::Overhang, i, overhang, 0.});
+        if (bridge > 1.)
+            out.push_back({Kind::Bridge, i, bridge, 0.});
+        if (thin_area > 1.)
+            out.push_back({Kind::ThinWall, i, thin_area, thinnest});
+        const double height = box.max.z() - box.min.z();
+        // A part much taller than its contact with the bed is wide may tip or lift at the corners.
+        if (height > 2. * std::sqrt(std::max(contact, 0.)) && height > 10. && contact < 0.5 * box.size().x() * box.size().y())
+            out.push_back({Kind::Adhesion, i, contact, height});
+        if (limits.bed.defined && (box.min.x() < limits.bed.min.x() - 1e-3 || box.min.y() < limits.bed.min.y() - 1e-3 ||
+                                   box.max.x() > limits.bed.max.x() + 1e-3 || box.max.y() > limits.bed.max.y() + 1e-3))
+            out.push_back({Kind::OffBed, i, 0., 0.});
+        if (limits.height > 0. && box.max.z() > limits.height + 1e-3)
+            out.push_back({Kind::TooTall, i, box.max.z(), limits.height});
+    }
+    for (size_t i = 0; i < boxes.size(); ++i)
+        for (size_t j = i + 1; j < boxes.size(); ++j) {
+            if (!boxes[i].defined || !boxes[j].defined)
+                continue;
+            const double dx = std::max({0., boxes[j].min.x() - boxes[i].max.x(), boxes[i].min.x() - boxes[j].max.x()});
+            const double dy = std::max({0., boxes[j].min.y() - boxes[i].max.y(), boxes[i].min.y() - boxes[j].max.y()});
+            const double d  = std::sqrt(dx * dx + dy * dy);
+            if (d < limits.gap)
+                out.push_back({Kind::TooClose, i, d, double(j)});
+        }
+    return out;
+}
+
+}} // namespace Slic3r::Printability

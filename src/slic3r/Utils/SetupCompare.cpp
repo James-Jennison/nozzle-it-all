@@ -11,6 +11,11 @@
 
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
+#include <boost/log/trivial.hpp>
+#include <wx/stdpaths.h>
+
+#include "libslic3r/PrintConfig.hpp"
+#include "slic3r/GUI/GUI.hpp"
 
 namespace Slic3r { namespace SetupCompare {
 
@@ -129,6 +134,33 @@ std::vector<std::string> slicer_arguments(const std::string &project, const std:
     }
     args.push_back(project);
     return args;
+}
+
+std::string self_executable()
+{
+#ifdef __linux__
+    if (const char *appimage = std::getenv("APPIMAGE"))
+        return appimage;
+#endif
+    return GUI::into_u8(wxStandardPaths::Get().GetExecutablePath());
+}
+
+bool write_config(const DynamicPrintConfig &config, const std::string &name, const char *type, const std::string &path)
+{
+    try {
+        std::ostringstream text;
+        config.save_to_json(text, name, "User", "2.5.0.0");
+        nlohmann::json j = nlohmann::json::parse(text.str());
+        j.erase("inherits");
+        j.erase("post_process");
+        j["type"] = type;
+        boost::nowide::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << j.dump(1);
+        return bool(out);
+    } catch (const std::exception &ex) {
+        BOOST_LOG_TRIVIAL(error) << "setup compare: could not write " << path << ": " << ex.what();
+        return false;
+    }
 }
 
 }} // namespace Slic3r::SetupCompare

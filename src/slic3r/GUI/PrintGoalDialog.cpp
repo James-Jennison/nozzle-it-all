@@ -1,0 +1,319 @@
+#include "PrintGoalDialog.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <boost/filesystem.hpp>
+#include <boost/log/trivial.hpp>
+#include <boost/nowide/fstream.hpp>
+#include <wx/sizer.h>
+#include <wx/textctrl.h>
+
+#include "libslic3r/Model.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/GUI_ObjectList.hpp"
+#include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/PartPlate.hpp"
+#include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/ProcessRunner.hpp"
+#include "slic3r/GUI/Widgets/Button.hpp"
+#include "slic3r/GUI/Widgets/DialogButtons.hpp"
+#include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/format.hpp"
+#include "slic3r/Utils/SetupCompare.hpp"
+
+namespace fs = boost::filesystem;
+
+namespace Slic3r { namespace GUI {
+
+namespace {
+std::string number(double v)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", v);
+    return text;
+}
+
+wxString label_of(const std::string &key)
+{
+    const ConfigOptionDef *def = print_config_def.get(key);
+    if (def == nullptr)
+        return from_u8(key);
+    return _(def->full_label.empty() ? def->label : def->full_label);
+}
+
+wxString explain(const Printability::Finding &f, const std::string &name)
+{
+    using K = Printability::Kind;
+    const wxString n = from_u8(name);
+    switch (f.kind) {
+    // TRN %1% is an object's name, %2% an area in mm².
+    case K::Overhang: return format_wxstr(_L("%1%: about %2% mm² of surface leans out more than 45 degrees and may sag or curl without support."), n, int(f.amount + .5));
+    case K::Bridge: return format_wxstr(_L("%1%: about %2% mm² faces straight down above the bed: it is bridged across or needs support, and its underside may droop."), n, int(f.amount + .5));
+    case K::ThinWall: return format_wxstr(_L("%1%: about %2% mm² of wall is thinner than two lines (thinnest %3% mm) and may print with gaps or not at all."), n, int(f.amount + .5), number(std::round(f.other * 100.) / 100.));
+    case K::Adhesion: return format_wxstr(_L("%1%: %2% mm tall on %3% mm² of contact with the bed: it may tip or its corners lift; a brim helps."), n, int(f.other + .5), int(f.amount + .5));
+    case K::TooClose: return format_wxstr(_L("%1%: %2% mm from another object: the nozzle may knock one while printing the other, and brims may join."), n, number(std::round(f.amount * 10.) / 10.));
+    case K::OffBed: return format_wxstr(_L("%1%: reaches past the edge of the printable area."), n);
+    case K::TooTall: return format_wxstr(_L("%1%: %2% mm tall, more than the printer's %3% mm."), n, int(f.amount + .5), int(f.other + .5));
+    }
+    return n;
+}
+
+} // namespace
+
+std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config)
+{
+    std::vector<PrintGoalDialog::Change> out;
+    auto now = [&config](const std::string &key) { return config.has(key) ? config.opt_serialize(key) : std::string(); };
+    auto propose = [&](const std::string &key, const std::string &value) {
+        if (config.has(key) && now(key) != value)
+            out.push_back({key, now(key), value});
+    };
+    const double walls   = config.has("wall_loops") ? config.opt_int("wall_loops") : 2;
+    const auto  *density = config.option<ConfigOptionPercent>("sparse_infill_density");
+    const double infill  = density ? density->value : 15.;
+    const auto  *height  = config.option<ConfigOptionFloat>("layer_height");
+    const auto  *nozzles = config.option<ConfigOptionFloats>("nozzle_diameter");
+    const double nozzle  = nozzles && !nozzles->values.empty() ? nozzles->values.front() : 0.4;
+    if (goal == "stronger") {
+        propose("wall_loops", number(std::min(6., walls + 2.)));
+        propose("sparse_infill_density", number(std::max(infill, 40.)) + "%");
+        if (config.has("top_shell_layers"))
+            propose("top_shell_layers", number(config.opt_int("top_shell_layers") + 1));
+    } else if (goal == "faster") {
+        if (height)
+            propose("layer_height", number(std::max(height->value, std::round(nozzle * 0.7 * 100.) / 100.)));
+        propose("sparse_infill_density", number(std::min(infill, 10.)) + "%");
+    } else if (goal == "cleaner") {
+        propose("ironing_type", "top");
+        propose("seam_position", "back");
+        if (height)
+            propose("layer_height", number(std::min(height->value, std::round(nozzle * 0.3 * 100.) / 100.)));
+    } else if (goal == "less_waste") {
+        propose("sparse_infill_density", number(std::min(infill, 8.)) + "%");
+        propose("wall_loops", number(std::min(walls, 2.)));
+    }
+    return out;
+}
+
+PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
+    : DPIDialog(parent ? parent : static_cast<wxWindow *>(wxGetApp().mainframe), wxID_ANY, _L("Printability and print goals"), wxDefaultPosition,
+                wxDefaultSize, wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
+    , m_alive(std::make_shared<std::atomic<bool>>(true))
+{
+    SetBackgroundColour(*wxWHITE);
+    SetFont(Label::Body_14);
+    auto *sizer = new wxBoxSizer(wxVERTICAL);
+
+    // The plate's objects as placed, and the printer's limits.
+    Plater               *plater = wxGetApp().plater();
+    const Model          &model  = plater->model();
+    PartPlate            *plate  = plater->get_partplate_list().get_curr_plate();
+    const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
+    std::vector<Printability::Object> objects;
+    for (size_t o = 0; o < model.objects.size(); ++o) {
+        const ModelObject *object = model.objects[o];
+        for (size_t i = 0; i < object->instances.size(); ++i)
+            if (plate != nullptr && plate->contain_instance(int(o), int(i))) {
+                TriangleMesh mesh = object->raw_mesh();
+                mesh.transform(object->instances[i]->get_matrix());
+                objects.push_back({object->name, mesh.its});
+                m_objects.push_back(int(o));
+                break; // one placement an object; its other instances are copies
+            }
+    }
+    Printability::Limits limits;
+    if (const auto *area = config.option<ConfigOptionPoints>("printable_area"))
+        for (const Vec2d &p : area->values)
+            limits.bed.merge(p);
+    if (const auto *h = config.option<ConfigOptionFloat>("printable_height"))
+        limits.height = h->value;
+    if (const auto *n = config.option<ConfigOptionFloats>("nozzle_diameter"); n && !n->values.empty())
+        limits.nozzle = n->values.front();
+    const std::vector<Printability::Finding> findings = Printability::check(objects, limits);
+
+    auto *intro = new Label(this, _L("Read from the model's shape before slicing. These are estimates, not a prediction of how the print turns out."), LB_AUTO_WRAP);
+    intro->SetMinSize(wxSize(FromDIP(720), -1));
+    sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
+    wxString text;
+    for (const auto &f : findings)
+        text += (text.empty() ? "" : "\n") + explain(f, f.object < objects.size() ? objects[f.object].name : std::string());
+    m_findings = new wxTextCtrl(this, wxID_ANY, text.empty() ? _L("Nothing found on this plate.") : text, wxDefaultPosition, wxSize(-1, FromDIP(130)),
+                                wxTE_MULTILINE | wxTE_READONLY);
+    sizer->Add(m_findings, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+    BOOST_LOG_TRIVIAL(info) << "print goal: " << objects.size() << " objects checked, " << findings.size() << " findings";
+    for (const auto &f : findings)
+        BOOST_LOG_TRIVIAL(info) << "print goal: finding " << int(f.kind) << " object " << f.object << " amount " << f.amount << " other " << f.other;
+
+    sizer->Add(new Label(this, _L("Print goals: the settings each would change for this plate's objects.")), 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
+    auto *goals = new wxBoxSizer(wxHORIZONTAL);
+    const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}};
+    for (const auto &[id, name] : list) {
+        auto *b = new ::Button(this, name);
+        b->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+        const std::string goal = id;
+        b->Bind(wxEVT_BUTTON, [this, goal](wxCommandEvent &) { choose(goal); });
+        goals->Add(b, 0, wxRIGHT, FromDIP(8));
+        m_goal_buttons.push_back(b);
+    }
+    sizer->Add(goals, 0, wxALL, FromDIP(12));
+    m_change_text = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, FromDIP(100)), wxTE_MULTILINE | wxTE_READONLY);
+    sizer->Add(m_change_text, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+
+    auto *actions = new wxBoxSizer(wxHORIZONTAL);
+    m_preview     = new ::Button(this, _L("Preview estimates"));
+    m_preview->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_preview->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { preview(); });
+    m_apply = new ::Button(this, _L("Apply to this plate's objects"));
+    m_apply->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
+    m_apply->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { apply(); });
+    actions->Add(m_preview, 0, wxRIGHT, FromDIP(8));
+    actions->Add(m_apply, 0, wxRIGHT, FromDIP(12));
+    m_estimate = new Label(this, wxEmptyString, LB_AUTO_WRAP);
+    actions->Add(m_estimate, 1, wxALIGN_CENTER_VERTICAL);
+    sizer->Add(actions, 0, wxEXPAND | wxALL, FromDIP(12));
+
+    auto *buttons = new DialogButtons(this, {"OK"});
+    buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
+    sizer->Add(buttons, 0, wxEXPAND);
+
+    choose(std::string());
+    SetSizerAndFit(sizer);
+    CenterOnParent();
+    wxGetApp().UpdateDlgDarkUI(this);
+}
+
+PrintGoalDialog::~PrintGoalDialog() { m_alive->store(false); }
+
+void PrintGoalDialog::choose(const std::string &goal)
+{
+    m_goal    = goal;
+    m_changes = goal.empty() ? std::vector<Change>() : goal_changes(goal, wxGetApp().preset_bundle->full_config());
+    wxString text;
+    for (const Change &c : m_changes)
+        text += (text.empty() ? "" : "\n") + format_wxstr("%1%: %2% → %3%", label_of(c.key), from_u8(c.now), from_u8(c.proposed));
+    m_change_text->SetValue(goal.empty() ? _L("Choose a goal.") : text.empty() ? _L("The settings already meet this goal.") : text);
+    m_preview->Enable(!m_changes.empty() && !m_running);
+    m_apply->Enable(!m_changes.empty() && !m_objects.empty());
+    m_estimate->SetLabel(wxEmptyString);
+    if (!goal.empty())
+        BOOST_LOG_TRIVIAL(info) << "print goal: " << goal << " proposes " << m_changes.size() << " changes";
+}
+
+void PrintGoalDialog::preview()
+{
+    // The app's own slicer on a copy of the project twice, with the settings as they are and with the goal's
+    // changes; the figures are its estimates. Nothing in the project changes.
+    if (m_running || m_changes.empty())
+        return;
+    Plater                  *plater = wxGetApp().plater();
+    PresetBundle            &bundle = *wxGetApp().preset_bundle;
+    const fs::path           work   = fs::temp_directory_path() / fs::unique_path("nia-goal-%%%%-%%%%-%%%%");
+    boost::system::error_code ec;
+    fs::create_directories(work / "now", ec);
+    fs::create_directories(work / "goal", ec);
+    fs::create_directories(work / "data", ec);
+    const fs::path project = work / "project.3mf";
+    DynamicPrintConfig proposed = bundle.prints.get_edited_preset().config;
+    ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
+    for (const Change &c : m_changes)
+        proposed.set_deserialize(c.key, c.proposed, ctx);
+    std::vector<std::string> filaments;
+    bool ok = !ec && plater->export_3mf_copy(project) &&
+              SetupCompare::write_config(bundle.printers.get_edited_preset().config, bundle.printers.get_edited_preset().name, "machine", (work / "machine.json").string()) &&
+              SetupCompare::write_config(bundle.prints.get_edited_preset().config, bundle.prints.get_edited_preset().name, "process", (work / "now.json").string()) &&
+              SetupCompare::write_config(proposed, bundle.prints.get_edited_preset().name, "process", (work / "goal.json").string());
+    for (size_t i = 0; ok && i < bundle.filament_presets.size(); ++i) {
+        const Preset *f = bundle.filaments.find_preset(bundle.filament_presets[i], false, true);
+        filaments.push_back((work / ("filament-" + std::to_string(i + 1) + ".json")).string());
+        ok = f != nullptr && SetupCompare::write_config(f->config, f->name, "filament", filaments.back());
+    }
+    if (!ok) {
+        m_estimate->SetLabel(_L("The preview could not be prepared."));
+        fs::remove_all(work, ec);
+        return;
+    }
+    m_running = true;
+    m_preview->Enable(false);
+    m_estimate->SetLabel(_L("Slicing a copy twice…"));
+    const int         plate = plater->get_partplate_list().get_curr_plate_index() + 1;
+    const std::string exe   = SetupCompare::self_executable();
+    const std::string goal  = m_goal;
+    auto              alive = m_alive;
+    std::thread([this, alive, work, project, plate, exe, filaments, goal]() {
+        SetupCompare::Estimate e[2];
+        const char            *names[2] = {"now", "goal"};
+        for (int k = 0; k < 2; ++k) {
+            auto args = SetupCompare::slicer_arguments(project.string(), (work / names[k]).string(), (work / "data").string(), (work / "machine.json").string(),
+                                                       (work / (std::string(names[k]) + ".json")).string(), filaments);
+            args[3] = std::to_string(plate);
+            ProcessRunner::run_sync(exe, args);
+            boost::system::error_code ec;
+            for (fs::directory_iterator it(work / names[k], ec), end; !ec && it != end; it.increment(ec))
+                if (it->path().extension() == ".gcode") {
+                    e[k] = SetupCompare::read_gcode(it->path().string());
+                    break;
+                }
+        }
+        boost::system::error_code ec;
+        fs::remove_all(work, ec);
+        const SetupCompare::Estimate now = e[0], with = e[1];
+        wxGetApp().CallAfter([this, alive, now, with, goal]() {
+            if (!alive->load())
+                return;
+            m_running = false;
+            m_preview->Enable(!m_changes.empty());
+            if (now.ok && with.ok)
+                // TRN Estimates: %1% and %2% print times, %3% and %4% grams.
+                m_estimate->SetLabel(format_wxstr(_L("Estimates: now %1%, %3% g; with the goal %2%, %4% g."), from_u8(now.time), from_u8(with.time),
+                                                  number(std::round(now.total_g * 100.) / 100.), number(std::round(with.total_g * 100.) / 100.)));
+            else
+                m_estimate->SetLabel(_L("The slicer gave no estimate for one of the two."));
+            BOOST_LOG_TRIVIAL(info) << "print goal: preview " << goal << ": now " << now.time << " " << now.total_g << " g, with the goal " << with.time << " "
+                                    << with.total_g << " g";
+            Layout();
+        });
+    }).detach();
+}
+
+void PrintGoalDialog::apply()
+{
+    // One change for Undo: the goal's settings set on each object of the plate, as the object's own settings.
+    if (m_changes.empty() || m_objects.empty())
+        return;
+    Plater *plater = wxGetApp().plater();
+    {
+        Plater::TakeSnapshot snapshot(plater, "Print goal: " + m_goal);
+        ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
+        for (const int o : m_objects) {
+            ModelObject *object = plater->model().objects[size_t(o)];
+            for (const Change &c : m_changes)
+                object->config.set_deserialize(c.key, c.proposed, ctx);
+            plater->changed_object(o);
+        }
+    }
+    wxGetApp().obj_list()->reload_all_plates();
+    BOOST_LOG_TRIVIAL(info) << "print goal: applied " << m_goal << ": " << m_changes.size() << " settings to " << m_objects.size() << " objects";
+    m_estimate->SetLabel(format_wxstr(_L("Applied to %1% objects as their own settings. Edit > Undo takes it back."), m_objects.size()));
+    m_apply->Enable(false);
+}
+
+void PrintGoalDialog::on_dpi_changed(const wxRect &)
+{
+    for (::Button *b : m_goal_buttons)
+        b->Rescale();
+    m_preview->Rescale();
+    m_apply->Rescale();
+    GetSizer()->SetSizeHints(this);
+    Refresh();
+}
+
+}} // namespace Slic3r::GUI

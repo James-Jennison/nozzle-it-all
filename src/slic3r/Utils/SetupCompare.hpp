@@ -5,6 +5,8 @@
 
 namespace Slic3r {
 
+class DynamicPrintConfig;
+
 /// One plate sliced for several printer setups, to compare them before choosing where to print. Each setup is
 /// sliced by the app's own command-line slicer on a copy of the project; nothing in the open project changes.
 namespace SetupCompare {
@@ -41,6 +43,13 @@ Outcome read_outcome(const std::string &json, const std::string &printed);
 /// app keeps them; filaments in the project's order.
 std::vector<std::string> slicer_arguments(const std::string &project, const std::string &outdir, const std::string &datadir, const std::string &printer_file,
                                           const std::string &process_file, const std::vector<std::string> &filament_files);
+
+/// The app's own executable to run the command-line slicer with: the AppImage when run from one.
+std::string self_executable();
+
+/// A complete settings file the command-line slicer reads without the app's preset folders: *config* already holds the
+/// inherited values. Post-processing scripts are left out: a comparison never runs a person's scripts.
+bool write_config(const DynamicPrintConfig &config, const std::string &name, const char *type, const std::string &path);
 
 } // namespace SetupCompare
 } // namespace Slic3r

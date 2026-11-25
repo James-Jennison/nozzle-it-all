@@ -104,6 +104,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CalibrationResultDialog.cpp
     GUI/SetupCompareDialog.cpp
     GUI/ProjectHistoryDialog.cpp
+    GUI/PrintGoalDialog.cpp
+    GUI/PrintGoalDialog.hpp
     GUI/ProjectHistoryDialog.hpp
     GUI/SetupCompareDialog.hpp
     GUI/CalibrationResultDialog.hpp
@@ -892,6 +894,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/TaskNames.cpp
     Utils/ProjectVersions.cpp
     Utils/InputFingerprint.cpp
+    Utils/Printability.cpp
+    Utils/Printability.hpp
     Utils/InputFingerprint.hpp
     Utils/ProjectVersions.hpp
     Utils/TaskNames.hpp

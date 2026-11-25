@@ -267,6 +267,9 @@ public:
 //	void set_slicing_warning_gray(const std::string& text, bool g);
 	// immediately stops showing slicing errors
 	void close_slicing_errors_and_warnings();
+    // The issues the slicer and the plate report and that are shown now, most serious first: an error is true.
+    // For a summary beside the toolpath; the notifications themselves are not changed.
+    std::vector<std::pair<bool, std::string>> current_slicing_issues() const;
 	void close_slicing_error_notification(const std::string& text);
 	// Release those slicing warnings, which refer to an ObjectID, which is not in the list.
 	// living_oids is expected to be sorted.
@@ -1045,9 +1048,6 @@ private:
 	void sort_notifications();
 	// If there is some error notification active, then the "Export G-code" notification after the slicing is finished is suppressed.
     bool has_slicing_error_notification();
-    // The issues the slicer and the plate report and that are shown now, most serious first: an error is true.
-    // For a summary beside the toolpath; the notifications themselves are not changed.
-    std::vector<std::pair<bool, std::string>> current_slicing_issues() const;
 	size_t get_standard_duration(NotificationLevel level)
 	{
 		switch (level) {

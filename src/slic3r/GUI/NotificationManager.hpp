@@ -1045,6 +1045,9 @@ private:
 	void sort_notifications();
 	// If there is some error notification active, then the "Export G-code" notification after the slicing is finished is suppressed.
     bool has_slicing_error_notification();
+    // The issues the slicer and the plate report and that are shown now, most serious first: an error is true.
+    // For a summary beside the toolpath; the notifications themselves are not changed.
+    std::vector<std::pair<bool, std::string>> current_slicing_issues() const;
 	size_t get_standard_duration(NotificationLevel level)
 	{
 		switch (level) {

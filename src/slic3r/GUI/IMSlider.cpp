@@ -1,4 +1,6 @@
 #include "IMSlider.hpp"
+#include "Plater.hpp"
+#include "GLCanvas3D.hpp"
 #include "GUI_App.hpp"
 #include "GUI.hpp"
 #include "NotificationManager.hpp"
@@ -1326,8 +1328,47 @@ bool IMSlider::render(int canvas_width, int canvas_height)
         if (horizontal_slider("moves_slider", &value, GetMinValue(), GetMaxValue(), size, scale)) {
             result = true;
             SetHigherValue(value);
+            if (m_playing) {
+                m_playing = false;
+                BOOST_LOG_TRIVIAL(info) << "preview playback: stopped by the slider at move " << GetHigherValue() << " of " << GetMaxValue();
+            }
         }
         imgui.end();
+
+        // Play and pause, left of the slider. Playing moves the slider's end through the shown layers' moves in
+        // about eight seconds and stops at the last move.
+        const float left = 0.5f * (canvas_width - size.x);
+        imgui.set_next_window_pos(left, canvas_height - 0.5f * HORIZONTAL_SLIDER_WINDOW_HEIGHT * m_scale, ImGuiCond_Always, 1.0f, 0.5f);
+        imgui.begin(std::string("moves_play"), windows_flag | ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.f * m_scale, 4.f * m_scale));
+        const std::string play = into_u8(m_playing ? _L("Pause") : _L("Play"));
+        if (ImGui::Button(play.c_str())) {
+            m_playing = !m_playing;
+            if (m_playing && GetHigherValue() >= GetMaxValue())
+                SetHigherValue(GetMinValue());
+            m_play_last  = std::chrono::steady_clock::now();
+            m_play_carry = 0.;
+            BOOST_LOG_TRIVIAL(info) << "preview playback: " << (m_playing ? "started" : "paused") << " at move " << GetHigherValue() << " of " << GetMaxValue();
+        }
+        ImGui::PopStyleVar();
+        imgui.end();
+        if (m_playing) {
+            const auto   now     = std::chrono::steady_clock::now();
+            const double seconds = std::chrono::duration<double>(now - m_play_last).count();
+            m_play_last          = now;
+            m_play_carry += seconds * std::max(1.0, double(GetMaxValue() - GetMinValue()) / 8.0);
+            const int step = int(m_play_carry);
+            if (step > 0) {
+                m_play_carry -= step;
+                SetHigherValue(std::min(GetMaxValue(), GetHigherValue() + step));
+                result = true;
+            }
+            if (GetHigherValue() >= GetMaxValue()) {
+                m_playing = false;
+                BOOST_LOG_TRIVIAL(info) << "preview playback: ended at move " << GetHigherValue() << " of " << GetMaxValue();
+            } else if (GLCanvas3D *canvas = wxGetApp().plater() != nullptr ? wxGetApp().plater()->get_current_canvas3D() : nullptr)
+                canvas->request_extra_frame();
+        }
     } else {
         ImVec2 size = ImVec2(VERTICAL_SLIDER_WINDOW_WIDTH * m_scale, 0.8f * canvas_height);
         imgui.set_next_window_pos(canvas_width, 0.5f * static_cast<float>(canvas_height), ImGuiCond_Always, 1.0f, 0.5f);

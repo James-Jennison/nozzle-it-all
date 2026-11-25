@@ -3722,3 +3722,33 @@ void NotificationManager::PlaterWarningNotification::close()
         m_on_delete_callback(this);
 }
 }}//namespace Slic3r
+
+namespace Slic3r { namespace GUI {
+std::vector<std::pair<bool, std::string>> NotificationManager::current_slicing_issues() const
+{
+    std::vector<std::pair<bool, std::string>> errors, warnings;
+    for (const std::unique_ptr<PopNotification> &n : m_pop_notifications) {
+        if (n->is_finished())
+            continue;
+        bool error = false;
+        switch (n->get_type()) {
+        case NotificationType::SlicingError:
+        case NotificationType::ValidateError:
+        case NotificationType::PlaterError:
+        case NotificationType::LeftExtruderUnprintableError:
+        case NotificationType::RightExtruderUnprintableError: error = true; break;
+        case NotificationType::SlicingSeriousWarning:
+        case NotificationType::SlicingWarning:
+        case NotificationType::ValidateWarning:
+        case NotificationType::PlaterWarning: error = false; break;
+        default: continue;
+        }
+        std::string text = n->get_data().text1;
+        if (!n->get_data().text2.empty())
+            text += " " + n->get_data().text2;
+        (error ? errors : warnings).emplace_back(error, text);
+    }
+    errors.insert(errors.end(), warnings.begin(), warnings.end());
+    return errors;
+}
+}} // namespace Slic3r::GUI

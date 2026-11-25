@@ -1,6 +1,8 @@
 #ifndef slic3r_GUI_IMSlider_hpp_
 #define slic3r_GUI_IMSlider_hpp_
 
+#include <chrono>
+
 #include "TickCode.hpp"
 #include <cstddef>
 #include <functional>
@@ -207,6 +209,10 @@ private:
     int  m_higher_value;
     int  m_one_layer_value; // ORCA
     bool m_dirty = false;
+    // The move slider plays the moves of the shown layers by itself; a drag or the end stops it.
+    bool                                  m_playing = false;
+    std::chrono::steady_clock::time_point m_play_last;
+    double                                m_play_carry = 0.;
 
     bool m_render_as_disabled{ false };
 

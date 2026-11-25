@@ -1,5 +1,6 @@
 #include "libslic3r/libslic3r.h"
 #include "GCodeViewer.hpp"
+#include "NotificationManager.hpp"
 
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Print.hpp"
@@ -2383,6 +2384,7 @@ void GCodeViewer::render_markers(int canvas_width, int canvas_height)
     // an unobstructed view of the toolpaths during sequential playback. Default-on; the absence
     // of an app_config entry is also treated as on.
     const bool show_toolhead_boxes = wxGetApp().app_config->get("show_imex_toolhead_boxes") != "false";
+    m_toolhead_boxes_drawn = show_toolhead_boxes && !carriage_box_draws.empty() && imex_box_wx > 0.0f && imex_box_wy > 0.0f;
     if (show_toolhead_boxes && !carriage_box_draws.empty() && imex_box_wx > 0.0f && imex_box_wy > 0.0f) {
         // The mesh depends only on the two clearance dimensions, which a config edit can
         // change without a G-code reload — so rebuild it when they move (or when it has not
@@ -2493,6 +2495,7 @@ void GCodeViewer::render_overlay(int canvas_width, int canvas_height, int right_
 
     float legend_height = 0.0f;
     render_legend(legend_height, canvas_width, canvas_height, right_margin);
+    render_issues_summary(canvas_width, canvas_height);
 
     if (m_user_mode != wxGetApp().get_mode()) {
         update_by_mode(wxGetApp().get_mode());
@@ -5634,6 +5637,67 @@ void GCodeViewer::pop_combo_style()
 {
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(8);
+}
+
+void GCodeViewer::render_issues_summary(int canvas_width, int canvas_height)
+{
+    NotificationManager *notifications = wxGetApp().plater() != nullptr ? wxGetApp().plater()->get_notification_manager() : nullptr;
+    const std::vector<std::pair<bool, std::string>> issues = notifications != nullptr ? notifications->current_slicing_issues() :
+                                                                                        std::vector<std::pair<bool, std::string>>();
+    const size_t errors = std::count_if(issues.begin(), issues.end(), [](const auto &i) { return i.first; });
+    const size_t warnings = issues.size() - errors;
+    if (const std::string said = std::to_string(errors) + " errors, " + std::to_string(warnings) + " warnings" + (m_issues_open ? ", open" : ""); said != m_issues_logged) {
+        m_issues_logged = said;
+        BOOST_LOG_TRIVIAL(info) << "preview issues: " << said;
+    }
+    const float scale = float(wxGetApp().em_unit()) / 10.f;
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
+    if (!issues.empty()) {
+        // Beside the toolpath, at the top, clear of the plate list on the left.
+        ImGuiWrapper &imgui = *wxGetApp().imgui();
+        imgui.set_next_window_pos(130.f * scale, 10.f * scale, ImGuiCond_Always, 0.f, 0.f);
+        ImGui::SetNextWindowBgAlpha(0.85f);
+        imgui.begin(std::string("preview_issues"), flags);
+        const ImVec4 colour = errors > 0 ? ImVec4(0.89f, 0.22f, 0.21f, 1.f) : ImVec4(0.96f, 0.62f, 0.f, 1.f);
+        wxString     head;
+        if (errors > 0 && warnings > 0)
+            // TRN Counts of the slicing issues shown now, such as "1 error, 2 warnings".
+            head = format_wxstr(_L("%1% and %2%"), format_wxstr(_L_PLURAL("%1% error", "%1% errors", errors), errors),
+                                format_wxstr(_L_PLURAL("%1% warning", "%1% warnings", warnings), warnings));
+        else if (errors > 0)
+            head = format_wxstr(_L_PLURAL("%1% error", "%1% errors", errors), errors);
+        else
+            head = format_wxstr(_L_PLURAL("%1% warning", "%1% warnings", warnings), warnings);
+        ImGui::PushStyleColor(ImGuiCol_Text, colour);
+        ImGui::TextUnformatted(into_u8(head).c_str());
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        if (ImGui::SmallButton(into_u8(m_issues_open ? _L("Hide") : _L("Show")).c_str())) {
+            m_issues_open = !m_issues_open;
+            wxGetApp().plater()->get_current_canvas3D()->request_extra_frame();
+        }
+        if (m_issues_open) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 420.f * scale);
+            for (const auto &[error, text] : issues) {
+                ImGui::PushStyleColor(ImGuiCol_Text, error ? ImVec4(0.89f, 0.22f, 0.21f, 1.f) : ImVec4(0.96f, 0.62f, 0.f, 1.f));
+                ImGui::Bullet();
+                ImGui::PopStyleColor();
+                ImGui::SameLine();
+                ImGui::TextUnformatted(text.c_str());
+            }
+            ImGui::PopTextWrapPos();
+        }
+        imgui.end();
+    }
+    if (m_toolhead_boxes_drawn) {
+        ImGuiWrapper &imgui = *wxGetApp().imgui();
+        imgui.set_next_window_pos(130.f * scale, float(canvas_height) - 90.f * scale, ImGuiCond_Always, 0.f, 1.f);
+        ImGui::SetNextWindowBgAlpha(0.85f);
+        imgui.begin(std::string("toolhead_boxes_simulation"), flags);
+        ImGui::TextUnformatted(into_u8(_L("Toolhead boxes: a simulation from the G-code, not what the printer was seen to do.")).c_str());
+        imgui.end();
+    }
 }
 
 void GCodeViewer::render_slider(int canvas_width, int canvas_height) {

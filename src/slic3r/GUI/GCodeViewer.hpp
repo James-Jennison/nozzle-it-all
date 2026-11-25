@@ -409,6 +409,12 @@ public:
     void render_translucent_toolpaths(int canvas_width, int canvas_height);
     // Legend, sliders, the marker's position window and the G-code window, all ImGui.
     void render_overlay(int canvas_width, int canvas_height, int right_margin);
+    // A compact summary of the slicing issues shown now, beside the toolpath; it opens to list them.
+    void render_issues_summary(int canvas_width, int canvas_height);
+    bool        m_issues_open{false};
+    std::string m_issues_logged;
+    // Set while the IDEX/IQEX toolhead boxes are drawn, so that they are labelled as a simulation.
+    bool m_toolhead_boxes_drawn{false};
     // ORCA: realistic view. Depth-only pass drawing the toolpaths as the light sees them, into
     // the shadow map the caller has bound, and the map they sample back in render_scene.
     void render_shadow_casters(const Transform3d& light_view_matrix, const Transform3d& light_projection_matrix, const Vec3d& light_position);

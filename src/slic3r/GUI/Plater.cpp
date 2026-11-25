@@ -8530,7 +8530,8 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
                     std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", std::localtime(&t));
                     return wxString(text);
                 };
-                const std::time_t         draft_time = newest(fs::path(last_backup));
+                // The backup's folder, as found at start: has_restore_data() has turned last_backup into its .3mf.
+                const std::time_t         draft_time = newest(fs::path(last));
                 boost::system::error_code ec;
                 const bool        has_saved  = !originfile.empty() && originfile != "<lock>" && fs::exists(originfile, ec);
                 const std::time_t saved_time = has_saved ? fs::last_write_time(originfile, ec) : 0;

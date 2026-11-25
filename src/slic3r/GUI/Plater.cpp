@@ -208,6 +208,7 @@
 #include "../Utils/U1JobJournal.hpp"
 #include "../Utils/U1MixCheck.hpp"
 #include "../Utils/SettingsWithoutPage.hpp"
+#include "../Utils/CalibrationJournal.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -17121,6 +17122,35 @@ void Plater::_calib_apply_belt_mode()
     changed_objects(obj_idxs);
 }
 
+// Each calibration test the app generates is recorded with the presets it was made with and the range it tries, so
+// that what a person reads from the printed test can be recorded against it (Calibration > Record a calibration result).
+static void record_calibration_test(CalibrationJournal::Kind kind, double start, double end, double step, int extruder = 0, int pass = 0)
+{
+    PresetBundle &bundle = *wxGetApp().preset_bundle;
+    CalibrationJournal::Test test;
+    test.kind            = kind;
+    test.printer_preset  = bundle.printers.get_selected_preset_name();
+    test.filament_preset = extruder >= 0 && size_t(extruder) < bundle.filament_presets.size() ? bundle.filament_presets[size_t(extruder)] :
+                           bundle.filament_presets.empty()                                     ? std::string() :
+                                                                                                 bundle.filament_presets.front();
+    test.start = start;
+    test.end   = end;
+    test.step  = step;
+    test.pass  = pass;
+    const std::string path    = CalibrationJournal::journal_path(data_dir());
+    bool              damaged = false;
+    CalibrationJournal::Journal journal = CalibrationJournal::Journal::load(path, &damaged);
+    if (damaged) {
+        // Kept aside, not overwritten: a person may want what it held.
+        boost::system::error_code ec;
+        boost::filesystem::rename(path, path + ".unreadable", ec);
+    }
+    journal.add_test(test);
+    const bool written = journal.save(path);
+    BOOST_LOG_TRIVIAL(info) << "calibration test recorded: " << CalibrationJournal::kind_name(kind) << " " << start << ".." << end << " step " << step
+                            << " filament " << test.filament_preset << (written ? "" : "; the record could not be written");
+}
+
 void Plater::calib_pa(const Calib_Params& params)
 {
     // ORCA-Belt: PA Line / PA Pattern have the belt plumbing in place
@@ -17138,6 +17168,7 @@ void Plater::calib_pa(const Calib_Params& params)
     }
     const auto calib_pa_name = _L("Pressure Advance Test");
     new_project(false, false, calib_pa_name);
+    record_calibration_test(CalibrationJournal::Kind::PressureAdvance, params.start, params.end, params.step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     auto print_config = &wxGetApp().preset_bundle->prints.get_edited_preset().config;
     auto printer_config = &wxGetApp().preset_bundle->printers.get_edited_preset().config;
@@ -17622,6 +17653,7 @@ void Plater::calib_flowrate(bool is_linear, int pass, InfillPattern pattern) {
 
     if (new_project(false, false, calib_name) == wxID_CANCEL)
         return;
+    record_calibration_test(CalibrationJournal::Kind::FlowRatio, 0., 0., 0., 0, pass);
 
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
 
@@ -17689,6 +17721,7 @@ void Plater::calib_temp(const Calib_Params& params) {
 
     const auto calib_temp_name = _L("Nozzle temperature test");
     new_project(false, false, calib_temp_name);
+    record_calibration_test(CalibrationJournal::Kind::Temperature, params.start, params.end, params.step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_Temp_Tower)
         return;
@@ -17962,6 +17995,7 @@ void Plater::calib_max_vol_speed(const Calib_Params& params)
 {
     const auto calib_vol_speed_name = _L("Max volumetric speed test");
     new_project(false, false, calib_vol_speed_name);
+    record_calibration_test(CalibrationJournal::Kind::MaxVolumetricSpeed, params.start, params.end, params.step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_Vol_speed_Tower)
         return;
@@ -18043,6 +18077,7 @@ void Plater::calib_retraction(const Calib_Params& params)
 {
     const auto calib_retraction_name = _L("Retraction");
     new_project(false, false, calib_retraction_name);
+    record_calibration_test(CalibrationJournal::Kind::Retraction, params.start, params.end, params.step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_Retraction_tower)
         return;
@@ -18106,6 +18141,7 @@ void Plater::calib_VFA(const Calib_Params& params)
 {
     const auto calib_vfa_name = _L("VFA test");
     new_project(false, false, calib_vfa_name);
+    record_calibration_test(CalibrationJournal::Kind::VFA, params.start, params.end, params.step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_VFA_Tower)
         return;
@@ -18190,6 +18226,7 @@ void Plater::calib_input_shaping_freq(const Calib_Params& params)
 {
     const auto calib_input_shaping_name = _L("Input shaping Frequency test");
     new_project(false, false, calib_input_shaping_name);
+    record_calibration_test(CalibrationJournal::Kind::InputShapingFreq, params.freqStartX, params.freqEndX, 0., params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_Input_shaping_freq)
         return;
@@ -18258,6 +18295,7 @@ void Plater::calib_input_shaping_damp(const Calib_Params& params)
 {
     const auto calib_input_shaping_name = _L("Input shaping Damping test");
     new_project(false, false, calib_input_shaping_name);
+    record_calibration_test(CalibrationJournal::Kind::InputShapingDamp, params.start, params.end, params.step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_Input_shaping_damp)
         return;
@@ -18325,6 +18363,7 @@ void Plater::Calib_Cornering(const Calib_Params& params)
 {
     const auto Calib_Cornering = _L("Cornering test");
     new_project(false, false, Calib_Cornering);
+    record_calibration_test(CalibrationJournal::Kind::Cornering, params.start, params.end, params.step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_Cornering)
         return;

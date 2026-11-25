@@ -101,6 +101,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/ImportLimitsDialog.hpp
     GUI/RepairPreviewDialog.cpp
     GUI/RepairPreviewDialog.hpp
+    GUI/CalibrationResultDialog.cpp
+    GUI/CalibrationResultDialog.hpp
     GUI/SettingOverridesPanel.cpp
     GUI/SettingOverridesPanel.hpp
     GUI/ConfigManipulation.cpp
@@ -878,6 +880,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SettingOverrides.cpp
     Utils/SettingOverrides.hpp
     Utils/SettingsWithoutPage.cpp
+    Utils/CalibrationJournal.cpp
+    Utils/CalibrationJournal.hpp
     Utils/SettingsWithoutPage.hpp
     Utils/U1JobJournal.cpp
     Utils/U1JobJournal.hpp

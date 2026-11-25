@@ -81,7 +81,8 @@ public:
 
     CalibMode get_calibration_mode() { return m_mode; }
 
-    bool save_preset(const std::string &old_preset_name, const std::string &new_preset_name, const std::map<std::string, ConfigOption *> &key_values, wxString& message);
+    // Uses no state of the wizard: also called by CalibrationResultDialog.
+    static bool save_preset(const std::string &old_preset_name, const std::string &new_preset_name, const std::map<std::string, ConfigOption *> &key_values, wxString& message);
     bool save_preset_with_index(const std::string &old_preset_name, const std::string &new_preset_name, const std::map<std::string, ConfigIndexValue> &key_values, wxString &message);
 
     virtual void cache_preset_info(MachineObject *obj, float nozzle_dia, BedType bed_type);

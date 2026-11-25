@@ -1,0 +1,267 @@
+#include "CalibrationResultDialog.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+#include <boost/log/trivial.hpp>
+#include <wx/panel.h>
+#include <wx/sizer.h>
+#include <wx/stattext.h>
+#include <wx/textctrl.h>
+
+#include "libslic3r/Preset.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/Utils.hpp"
+#include "slic3r/GUI/CalibrationWizard.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/Widgets/ComboBox.hpp"
+#include "slic3r/GUI/Widgets/DialogButtons.hpp"
+#include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/TextInput.hpp"
+#include "slic3r/GUI/format.hpp"
+
+namespace Slic3r { namespace GUI {
+
+namespace {
+wxString kind_label(CalibrationJournal::Kind kind)
+{
+    using K = CalibrationJournal::Kind;
+    switch (kind) {
+    case K::FlowRatio: return _L("Flow ratio");
+    case K::PressureAdvance: return _L("Pressure advance");
+    case K::Temperature: return _L("Temperature");
+    case K::MaxVolumetricSpeed: return _L("Max flowrate");
+    case K::Retraction: return _L("Retraction");
+    case K::Cornering: return _L("Cornering");
+    case K::InputShapingFreq: return _L("Input Shaping Frequency");
+    case K::InputShapingDamp: return _L("Input Shaping Damping/zeta factor");
+    case K::VFA: return _L("VFA");
+    }
+    return {};
+}
+
+wxString setting_label(const std::string &key)
+{
+    const auto it = print_config_def.options.find(key);
+    return it != print_config_def.options.end() && !it->second.label.empty() ? _(it->second.label) : wxString::FromUTF8(key);
+}
+
+std::string now_text()
+{
+    const std::time_t now = std::time(nullptr);
+    char              text[32];
+    std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", std::localtime(&now));
+    return text;
+}
+} // namespace
+
+CalibrationResultDialog::CalibrationResultDialog(wxWindow *parent)
+    : DPIDialog(parent ? parent : static_cast<wxWindow *>(wxGetApp().mainframe), wxID_ANY, _L("Record a calibration result"), wxDefaultPosition, wxDefaultSize,
+                wxCAPTION | wxCLOSE_BOX)
+{
+    SetBackgroundColour(*wxWHITE);
+    SetFont(Label::Body_14);
+    bool damaged = false;
+    m_journal    = CalibrationJournal::Journal::load(CalibrationJournal::journal_path(data_dir()), &damaged);
+    for (size_t i = m_journal.tests.size(); i > 0; --i)
+        m_order.push_back(i - 1);
+
+    auto *sizer   = new wxBoxSizer(wxVERTICAL);
+    auto *content = new wxBoxSizer(wxVERTICAL);
+    const int width = FromDIP(460);
+
+    auto *intro = new Label(this, Label::Body_14,
+                            damaged ? _L("The calibration record could not be read. A result recorded now starts a new record.") :
+                                      _L("Choose the test you printed, then enter what you read from it."));
+    intro->Wrap(width);
+    content->Add(intro, 0, wxTOP, FromDIP(10));
+
+    m_tests = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
+    for (const size_t i : m_order) {
+        const CalibrationJournal::Test &t = m_journal.tests[i];
+        wxString                        range;
+        if (t.start != 0. || t.end != 0.)
+            // TRN A calibration test's range, such as "190–230".
+            range = format_wxstr(_L(" (%1%–%2%)"), wxString::FromCDouble(t.start), wxString::FromCDouble(t.end));
+        // TRN A calibration test in a list: when it was made, its kind, the filament preset; %4% is its range or nothing.
+        m_tests->Append(format_wxstr(_L("%1%  %2%, %3%%4%"), wxString::FromUTF8(t.at), kind_label(t.kind), wxString::FromUTF8(t.filament_preset), range));
+    }
+    content->Add(m_tests, 0, wxTOP, FromDIP(10));
+
+    m_change = new Label(this, Label::Body_13, wxEmptyString);
+    m_change->SetForegroundColour(wxColour("#6B6B6B"));
+    content->Add(m_change, 0, wxTOP, FromDIP(8));
+
+    const auto field = [&](const wxString &text, ::TextInput *&input, wxWindow **row_out) {
+        auto *row   = new wxPanel(this);
+        auto *rowsz = new wxBoxSizer(wxVERTICAL);
+        auto *label = new Label(row, Label::Body_13, text);
+        input       = new ::TextInput(row, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(width, -1));
+        rowsz->Add(label, 0, wxBOTTOM, FromDIP(4));
+        rowsz->Add(input, 0);
+        row->SetSizer(rowsz);
+        content->Add(row, 0, wxTOP, FromDIP(10));
+        if (row_out != nullptr)
+            *row_out = row;
+    };
+    field(_L("Value read from the printed test"), m_value, nullptr);
+    field(_L("Save to the filament preset named"), m_name, &m_name_row);
+    field(_L("Note (optional)"), m_note, nullptr);
+    sizer->Add(content, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(20));
+
+    auto *btns = new DialogButtons(this, {"OK", "No", "Cancel"});
+    btns->GetOK()->SetLabel(_L("Save to filament preset"));
+    btns->GetNO()->SetLabel(_L("Record only"));
+    btns->UpdateButtons();
+    btns->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        if (finish(true))
+            EndModal(wxID_OK);
+    });
+    btns->GetNO()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        if (finish(false))
+            EndModal(wxID_NO);
+    });
+    btns->GetCANCEL()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CANCEL); });
+    sizer->Add(btns, 0, wxEXPAND);
+
+    m_tests->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent &e) {
+        show_selected();
+        e.Skip();
+    });
+    if (!m_order.empty())
+        m_tests->SetSelection(0);
+    show_selected();
+
+    SetSizerAndFit(sizer);
+    CenterOnParent();
+    wxGetApp().UpdateDlgDarkUI(this);
+}
+
+const CalibrationJournal::Test *CalibrationResultDialog::selected() const
+{
+    const int pick = m_tests->GetSelection();
+    return pick >= 0 && size_t(pick) < m_order.size() ? &m_journal.tests[m_order[size_t(pick)]] : nullptr;
+}
+
+void CalibrationResultDialog::show_selected()
+{
+    const CalibrationJournal::Test *test = selected();
+    wxString                        text;
+    bool                            saves = false;
+    if (test == nullptr)
+        text = _L("No calibration test has been made yet. Make one from the Calibration menu first.");
+    else if (const std::string key = CalibrationJournal::filament_setting(test->kind); key.empty())
+        text = _L("This test's result is kept on record only; no filament setting is changed.");
+    else {
+        const Preset *preset = wxGetApp().preset_bundle->filaments.find_preset(test->filament_preset, false);
+        if (preset == nullptr)
+            text = format_wxstr(_L("The filament preset \"%1%\" no longer exists; the result can be recorded only."), wxString::FromUTF8(test->filament_preset));
+        else {
+            const std::string before = preset->config.has(key) ? preset->config.opt_serialize(key) : std::string();
+            // TRN %1% is a setting, %2% a filament preset, %3% its value now.
+            text  = format_wxstr(_L("Saving changes \"%1%\" in the filament preset \"%2%\". It is %3% now."), setting_label(key),
+                                wxString::FromUTF8(test->filament_preset), wxString::FromUTF8(before));
+            saves = true;
+            m_name->GetTextCtrl()->ChangeValue(wxString::FromUTF8(preset->is_system ? test->filament_preset + " (calibrated)" : test->filament_preset));
+        }
+    }
+    m_change->SetLabel(text);
+    m_change->Wrap(FromDIP(460));
+    m_name_row->Show(saves);
+    if (wxWindow *ok = wxWindow::FindWindowById(wxID_OK, this))
+        ok->Enable(saves);
+    if (wxWindow *no = wxWindow::FindWindowById(wxID_NO, this))
+        no->Enable(test != nullptr);
+    if (GetSizer() != nullptr)
+        GetSizer()->SetSizeHints(this);
+}
+
+bool CalibrationResultDialog::finish(bool save)
+{
+    const CalibrationJournal::Test *test = selected();
+    if (test == nullptr)
+        return false;
+    const std::string value = into_u8(m_value->GetTextCtrl()->GetValue().Strip(wxString::both));
+    const std::string key   = CalibrationJournal::filament_setting(test->kind);
+    double            number = 0.;
+    try {
+        size_t used = 0;
+        number      = std::stod(value, &used);
+        if (used != value.size() || !std::isfinite(number))
+            throw std::invalid_argument("not a number");
+    } catch (const std::exception &) {
+        MessageDialog(this, _L("Enter the value as a number, such as 0.98 or 215."), _L("Record a calibration result"), wxOK | wxICON_WARNING).ShowModal();
+        return false;
+    }
+    CalibrationJournal::Result result;
+    result.test_id = test->id;
+    result.at      = now_text();
+    result.value   = value;
+    result.note    = into_u8(m_note->GetTextCtrl()->GetValue());
+    if (!key.empty())
+        result.setting = key;
+
+    PresetCollection &filaments = wxGetApp().preset_bundle->filaments;
+    const Preset     *preset    = key.empty() ? nullptr : filaments.find_preset(test->filament_preset, false);
+    if (preset != nullptr && preset->config.has(key))
+        result.before = preset->config.opt_serialize(key);
+
+    if (save && preset != nullptr) {
+        const ConfigOption *old = preset->config.option(key);
+        std::unique_ptr<ConfigOption> changed(old->clone());
+        // Every variant of the setting gets the value read.
+        const auto *vector = dynamic_cast<const ConfigOptionVectorBase *>(old);
+        const size_t count = vector != nullptr ? std::max<size_t>(1, vector->size()) : 1;
+        std::string  text;
+        const std::string one = old->type() == coInts ? std::to_string(int(std::lround(number))) : value;
+        for (size_t i = 0; i < count; ++i)
+            text += (i == 0 ? "" : ",") + one;
+        changed->deserialize(text);
+        std::map<std::string, ConfigOption *> values{{key, changed.get()}};
+        std::unique_ptr<ConfigOption> pa_on;
+        if (test->kind == CalibrationJournal::Kind::PressureAdvance && preset->config.has("enable_pressure_advance")) {
+            pa_on.reset(preset->config.option("enable_pressure_advance")->clone());
+            const auto *flags = dynamic_cast<const ConfigOptionVectorBase *>(pa_on.get());
+            std::string on;
+            for (size_t i = 0; i < std::max<size_t>(1, flags != nullptr ? flags->size() : 1); ++i)
+                on += (i == 0 ? "" : ",") + std::string("1");
+            pa_on->deserialize(on);
+            values["enable_pressure_advance"] = pa_on.get();
+        }
+        const std::string name = into_u8(m_name->GetTextCtrl()->GetValue().Strip(wxString::both));
+        wxString          message;
+        if (!CalibrationWizard::save_preset(test->filament_preset, name, values, message)) {
+            MessageDialog(this, message, _L("Record a calibration result"), wxOK | wxICON_WARNING).ShowModal();
+            return false;
+        }
+        result.saved_to = name;
+        if (MainFrame *frame = wxGetApp().mainframe)
+            frame->update_side_preset_ui();
+    }
+    m_journal.results.push_back(result);
+    const bool written = m_journal.save(CalibrationJournal::journal_path(data_dir()));
+    BOOST_LOG_TRIVIAL(info) << "calibration result: " << CalibrationJournal::kind_name(test->kind) << " " << value << (result.saved_to.empty() ? " recorded" : " saved to " + result.saved_to)
+                            << (result.setting.empty() ? "" : " (" + result.setting + " was " + result.before + ")") << (written ? "" : "; the record could not be written");
+    if (!written)
+        MessageDialog(this, _L("The calibration record could not be written. The preset was changed as shown."), _L("Record a calibration result"), wxOK | wxICON_WARNING).ShowModal();
+    return true;
+}
+
+void CalibrationResultDialog::on_dpi_changed(const wxRect &)
+{
+    m_tests->Rescale();
+    GetSizer()->SetSizeHints(this);
+    Refresh();
+}
+
+}} // namespace Slic3r::GUI

@@ -337,6 +337,7 @@ src/slic3r/GUI/ImportLimitsDialog.cpp
 src/slic3r/GUI/ImportedColoursDialog.cpp
 src/slic3r/GUI/RepairPreviewDialog.cpp
 src/slic3r/GUI/SettingOverridesPanel.cpp
+src/slic3r/GUI/CalibrationResultDialog.cpp
 src/slic3r/Utils/MeshRepairSummary.cpp
 src/slic3r/Utils/ImportLimits.cpp
 src/slic3r/Utils/U1LanPrintHost.cpp

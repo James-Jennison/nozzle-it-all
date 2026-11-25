@@ -1,4 +1,5 @@
 #include "MainFrame.hpp"
+#include "CalibrationResultDialog.hpp"
 #include "NIATheme.hpp"
 
 #include <wx/event.h>
@@ -4064,6 +4065,12 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent&) { run_calibration(CalibKind::VFA); }, "", nullptr,
         [this]() {return m_plater->is_view3D_shown();; }, this);
 
+    // What a person read from a printed test, saved to the filament preset after the change is shown.
+    m_topbar->GetCalibMenu()->AppendSeparator();
+    append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Record a calibration result") + dots, _L("Record what you read from a printed calibration test"),
+        [this](wxCommandEvent&) { CalibrationResultDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        []() { return true; }, this);
+
     // help
 #if ORCA_ONLINE_SERVICES
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Calibration Guide"), _L("Calibration Guide"), [](wxCommandEvent &)
@@ -4173,6 +4180,10 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(calib_menu, wxID_ANY, _L("VFA"), _L("VFA"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::VFA); }, "", nullptr,
         [this]() {return m_plater->is_view3D_shown();; }, this);
+    calib_menu->AppendSeparator();
+    append_menu_item(calib_menu, wxID_ANY, _L("Record a calibration result") + dots, _L("Record what you read from a printed calibration test"),
+        [this](wxCommandEvent&) { CalibrationResultDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        []() { return true; }, this);
     // help
 #if ORCA_ONLINE_SERVICES
     append_menu_item(calib_menu, wxID_ANY, _L("Calibration Guide"), _L("Calibration Guide"),

@@ -244,6 +244,11 @@ bool CalibrationResultDialog::finish(bool save)
         }
         const std::string name = into_u8(m_name->GetTextCtrl()->GetValue().Strip(wxString::both));
         wxString          message;
+        // The save step puts the options into a preset with set_key_value(), which takes them over: they are handed
+        // to it here and not deleted again. On a refusal before that (an empty or taken name) they are not taken
+        // and are lost, as with the calibration wizard's own call.
+        changed.release();
+        pa_on.release();
         if (!CalibrationWizard::save_preset(test->filament_preset, name, values, message, /*from_saved=*/true)) {
             MessageDialog(this, message, _L("Record a calibration result"), wxOK | wxICON_WARNING).ShowModal();
             return false;

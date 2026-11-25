@@ -157,6 +157,7 @@ private:
     wxButton     *m_adjust_button = nullptr;
     wxButton     *m_stop_button   = nullptr;
     wxButton     *m_exclude_button = nullptr;
+    int           m_exclude_logged = -1; ///< the reason last logged for the exclude button
 
     // Telemetry
     wxStaticText *m_nozzle_value  = nullptr;

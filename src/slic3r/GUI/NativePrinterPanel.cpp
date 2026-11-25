@@ -656,6 +656,11 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
         default: break;
         }
         m_exclude_button->SetToolTip(reason);
+        if (int(why) != m_exclude_logged) {
+            m_exclude_logged = int(why);
+            BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object: " << (why == PP::ExcludeRefusal::None ? "available" : into_u8(reason)) << " (" << m_snapshot.objects.size()
+                                    << " objects, " << m_snapshot.excluded_objects.size() << " excluded)";
+        }
     }
     // A colour set on a button stays when it is disabled, so both say here whether they can be pressed: the
     // warning colour only while there is a print to stop.

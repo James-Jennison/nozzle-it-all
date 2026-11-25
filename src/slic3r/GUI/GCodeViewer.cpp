@@ -5675,7 +5675,7 @@ void GCodeViewer::render_issues_summary(int canvas_width, int canvas_height)
         ImGui::SameLine();
         if (ImGui::SmallButton(into_u8(m_issues_open ? _L("Hide") : _L("Show")).c_str())) {
             m_issues_open = !m_issues_open;
-            wxGetApp().plater()->get_current_canvas3D()->request_extra_frame();
+            wxGetApp().plater()->get_current_canvas3D()->schedule_extra_frame(0);
         }
         if (m_issues_open) {
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 420.f * scale);

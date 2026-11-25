@@ -1374,7 +1374,9 @@ bool IMSlider::render(int canvas_width, int canvas_height)
                 m_playing = false;
                 BOOST_LOG_TRIVIAL(info) << "preview playback: ended at move " << GetHigherValue() << " of " << GetMaxValue();
             } else if (GLCanvas3D *canvas = wxGetApp().plater() != nullptr ? wxGetApp().plater()->get_current_canvas3D() : nullptr)
-                canvas->request_extra_frame();
+                // Called while drawing, where request_extra_frame() is only seen at an idle event that no input
+                // brings: schedule_extra_frame() uses the render timer for that case.
+                canvas->schedule_extra_frame(0);
         }
     } else {
         ImVec2 size = ImVec2(VERTICAL_SLIDER_WINDOW_WIDTH * m_scale, 0.8f * canvas_height);

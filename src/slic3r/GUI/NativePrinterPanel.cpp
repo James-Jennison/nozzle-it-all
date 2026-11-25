@@ -437,6 +437,7 @@ void NativePrinterPanel::connect()
     m_resume_hold_until = {};
     m_action_in_flight  = false;
     m_link              = MoonrakerLiveClient::Link::Connecting;
+    m_caps_received     = false; // another printer's capabilities say nothing about the next one
     m_acknowledged_fault.clear();
     m_resume_hold_timer.Stop();
     // "host", "host:port", "[v6]:port" or a bare IPv6 literal.
@@ -515,6 +516,7 @@ void NativePrinterPanel::disconnect()
     m_resume_hold_until = {};
     m_action_in_flight  = false;
     m_link              = MoonrakerLiveClient::Link::Connecting;
+    m_caps_received     = false; // another printer's capabilities say nothing about the next one
     m_acknowledged_fault.clear();
     m_resume_hold_timer.Stop(); // drop callbacks still in flight
     m_client.reset();

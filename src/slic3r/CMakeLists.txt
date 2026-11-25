@@ -881,6 +881,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SettingOverrides.hpp
     Utils/SettingsWithoutPage.cpp
     Utils/CalibrationJournal.cpp
+    Utils/PostProcessApproval.cpp
+    Utils/PostProcessApproval.hpp
     Utils/CalibrationJournal.hpp
     Utils/SettingsWithoutPage.hpp
     Utils/U1JobJournal.cpp

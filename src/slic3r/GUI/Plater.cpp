@@ -209,6 +209,7 @@
 #include "../Utils/U1MixCheck.hpp"
 #include "../Utils/SettingsWithoutPage.hpp"
 #include "../Utils/CalibrationJournal.hpp"
+#include "../Utils/PostProcessApproval.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -11883,12 +11884,47 @@ bool Plater::priv::restart_background_process(unsigned int state)
     return false;
 }
 
+// Post-processing scripts run on the G-code of every export and upload. Before one starts, a list of scripts that has
+// not been allowed on this computer is shown, and runs only if the person allows it; otherwise nothing is started.
+static bool post_process_allowed_or_ask(wxWindow *parent)
+{
+    const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
+    const auto *post_process = config.option<ConfigOptionStrings>("post_process");
+    const std::vector<std::string> scripts = post_process != nullptr ? PostProcessApproval::scripts_that_run(post_process->values) : std::vector<std::string>();
+    if (scripts.empty())
+        return true;
+    const std::string digest = PostProcessApproval::digest(scripts);
+    if (PostProcessApproval::is_allowed(digest))
+        return true;
+    wxString list;
+    for (const std::string &script : scripts)
+        list += "\n    " + from_u8(script);
+    // TRN %1% is a list of commands, one per line.
+    MessageDialog dlg(parent,
+                      format_wxstr(_L("The process settings run these post-processing scripts on the G-code before it is written or sent:%1%\n\n"
+                                      "They run as programs on this computer, with your rights. Allow them only if you know what they do. "
+                                      "They are asked about again if they change."),
+                                   list),
+                      _L("Post-processing scripts"), wxYES | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
+    dlg.SetButtonLabel(wxID_YES, _L("Allow and continue"));
+    if (dlg.ShowModal() != wxID_YES) {
+        BOOST_LOG_TRIVIAL(info) << "post-processing: " << scripts.size() << " scripts not allowed; nothing started";
+        return false;
+    }
+    wxGetApp().app_config->set("nia_post_process_allowed", PostProcessApproval::allow(digest));
+    BOOST_LOG_TRIVIAL(info) << "post-processing: " << scripts.size() << " scripts allowed";
+    return true;
+}
+
 void Plater::priv::export_gcode(fs::path output_path, bool output_path_on_removable_media)
 {
     wxCHECK_RET(!(output_path.empty()), "export_gcode: output_path and upload_job empty");
 
     BOOST_LOG_TRIVIAL(trace) << boost::format("export_gcode: output_path %1%")%output_path.string();
     if (model.objects.empty())
+        return;
+
+    if (!post_process_allowed_or_ask(q))
         return;
 
     if (background_process.is_export_scheduled()) {
@@ -11921,6 +11957,9 @@ void Plater::priv::export_gcode(fs::path output_path, bool output_path_on_remova
     wxCHECK_RET(!(output_path.empty() && upload_job.empty()), "export_gcode: output_path and upload_job empty");
 
     if (model.objects.empty())
+        return;
+
+    if (!post_process_allowed_or_ask(q))
         return;
 
     if (background_process.is_export_scheduled()) {
@@ -15900,6 +15939,8 @@ Plater::Plater(wxWindow *parent, MainFrame *main_frame)
     // Initialization performed in the private c-tor
     enable_wireframe(true);
     m_only_gcode = false;
+    // The post-processing script lists allowed on this computer, for the export and upload threads to read.
+    PostProcessApproval::load(wxGetApp().app_config->get("nia_post_process_allowed"));
 }
 
 bool Plater::Show(bool show)
@@ -20943,6 +20984,10 @@ int Plater::export_3mf(const boost::filesystem::path& output_path, SaveStrategy 
     // Backups (SkipStatic) don't pack G-code, so don't run user scripts for them.
     if ((strategy & SaveStrategy::WithGcode) && !(strategy & SaveStrategy::SkipStatic) &&
         p->printer_technology == ptFFF && !wxGetApp().preset_bundle->is_bbl_vendor()) {
+        if (!post_process_allowed_or_ask(this)) {
+            release_PlateData_list(plate_data_list);
+            return -1;
+        }
         try {
             for (PlateData* pd : plate_data_list) {
                 if (pd == nullptr || pd->gcode_file.empty())

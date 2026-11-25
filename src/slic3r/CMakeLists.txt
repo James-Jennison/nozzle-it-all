@@ -885,6 +885,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/CalibrationJournal.cpp
     Utils/PostProcessApproval.cpp
     Utils/SetupCompare.cpp
+    Utils/ConversionLosses.cpp
+    Utils/ConversionLosses.hpp
     Utils/SetupCompare.hpp
     Utils/PostProcessApproval.hpp
     Utils/CalibrationJournal.hpp

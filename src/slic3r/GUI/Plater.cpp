@@ -210,6 +210,7 @@
 #include "../Utils/SettingsWithoutPage.hpp"
 #include "../Utils/CalibrationJournal.hpp"
 #include "../Utils/PostProcessApproval.hpp"
+#include "../Utils/ConversionLosses.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -7600,6 +7601,9 @@ struct Plater::priv
     // The PrusaSlicer 3MFs for which the before-import window has just said that they bring their shapes
     // only. For these files, while they are loaded, the loader's own message saying the same is left out.
     std::multiset<std::string> m_prusa_limits_said;
+    // Set by load_files() when a person agreed to open another slicer's project as a converted copy (S14): the
+    // project then keeps no path, so a save asks where and the source file is never written.
+    bool m_opened_converted_copy{false};
     // The files a caller has asked about itself, as a group (those picked out of a ZIP archive), while it hands
     // them on to load_files(const wxArrayString&): that asks about every file but these.
     std::multiset<std::string> m_import_limits_asked;
@@ -9465,9 +9469,66 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     };
                     // Untagged files up to 2.3.2 may also come from OrcaSlicer, which only started tagging its 3MFs after it.
                     const bool is_bambu_studio_project = en_3mf_file_type == En3mfType::From_BBS && file_version > Semver(2, 3, 2);
+                    // A project from another slicer opens as a converted copy that keeps no path, so the source file is
+                    // never written. Where something is lost, it is shown first and the copy is made only if agreed: the
+                    // parts of the file the reader skips, the source's project settings left unused, the settings the
+                    // reader did not know and the values it changed. Cancel opens nothing.
+                    bool losses_said = false;
+                    if (load_model && load_config && !(strategy & LoadStrategy::Restore) && !(strategy & LoadStrategy::Silence) && !published_config.published &&
+                        (en_3mf_file_type == En3mfType::From_Prusa || en_3mf_file_type == En3mfType::From_Other || is_bambu_studio_project)) {
+                        namespace CL = ConversionLosses;
+                        const CL::Source source = en_3mf_file_type == En3mfType::From_Prusa ? CL::Source::PrusaSlicer :
+                                                  en_3mf_file_type == En3mfType::From_Other ? CL::Source::Other : CL::Source::BambuStudio;
+                        std::vector<std::string> replaced;
+                        for (const ConfigSubstitution &sub : config_substitutions.substitutions)
+                            if (sub.opt_def != nullptr)
+                                replaced.push_back(sub.opt_def->opt_key + ": " + sub.old_value + " -> " + (sub.new_value ? sub.new_value->serialize() : std::string()));
+                        const CL::Losses lost = CL::losses(source, CL::entries(path.string()),
+                                                           source == CL::Source::PrusaSlicer ? CL::entry_text(path.string(), "Metadata/Slic3r_PE.config") : std::string(),
+                                                           config_substitutions.unrecogized_keys, replaced);
+                        const char *source_name = source == CL::Source::PrusaSlicer ? "PrusaSlicer" : source == CL::Source::BambuStudio ? "Bambu Studio" : "other";
+                        BOOST_LOG_TRIVIAL(info) << "converted copy: " << path.string() << ": from " << source_name << ": " << lost.unread_parts.size() << " unread parts, "
+                                                << lost.project_settings.size() << " project settings, " << lost.unknown_settings.size() << " unknown settings, "
+                                                << lost.replaced_values.size() << " replaced values";
+                        if (!lost.empty()) {
+                            auto section = [](const wxString &heading, const std::vector<std::string> &items) {
+                                if (items.empty())
+                                    return wxString();
+                                wxString text = "\n\n" + format_wxstr(heading, items.size());
+                                for (const std::string &item : items)
+                                    text += "\n    " + from_u8(item);
+                                return text;
+                            };
+                            // TRN %1% is a file name; %2% is the slicer that wrote it, or "other".
+                            wxString text = source == CL::Source::Other ?
+                                format_wxstr(_L("%1% holds parts this app does not read."), from_path(path.filename())) :
+                                format_wxstr(_L("%1% was written by %2%. This app cannot keep everything in it."), from_path(path.filename()), source_name);
+                            text += " " + _L("It opens as a converted copy: the file itself is not changed, and saving asks where to save the copy.");
+                            // TRN Headings of lists; %1% is the number of items listed under each.
+                            text += section(_L("Project settings not used (%1%):"), lost.project_settings);
+                            text += section(_L("Settings this app does not know, left out (%1%):"), lost.unknown_settings);
+                            text += section(_L("Values changed to ones this app takes (%1%):"), lost.replaced_values);
+                            text += section(_L("Parts of the file not read (%1%):"), lost.unread_parts);
+                            MessageDialog ask(q, text, _L("Open a converted copy"), wxYES | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
+                            ask.SetButtonLabel(wxID_YES, _L("Open a converted copy"));
+                            if (ask.ShowModal() != wxID_YES) {
+                                BOOST_LOG_TRIVIAL(info) << "converted copy: " << path.string() << ": cancelled, nothing opened";
+                                release_PlateData_list(plate_data);
+                                for (Preset *preset : project_presets)
+                                    delete preset;
+                                project_presets.clear();
+                                q->skip_thumbnail_invalid = false;
+                                return empty_result;
+                            }
+                            BOOST_LOG_TRIVIAL(info) << "converted copy: " << path.string() << ": agreed";
+                            losses_said = true;
+                        }
+                        // Another slicer's file is never the project's file, lost data or not: a save asks where.
+                        m_opened_converted_copy = true;
+                    }
                     if (en_3mf_file_type == En3mfType::From_Prusa) {
                         // do not reset the model config
-                        skip_project_config(load_type != LoadType::LoadGeometry && m_prusa_limits_said.count(path.string()) == 0 ? msg_unsupported_geometry : wxString());
+                        skip_project_config(load_type != LoadType::LoadGeometry && m_prusa_limits_said.count(path.string()) == 0 && !losses_said ? msg_unsupported_geometry : wxString());
                     }
                     else if (en_3mf_file_type == En3mfType::From_Orca) {
                         // OrcaSlicer file (has OrcaSlicer tag) - compare file_version with SoftFever_VERSION
@@ -16526,14 +16587,16 @@ void Plater::load_project(wxString const& filename2,
         input_paths.push_back(into_u8(originfile));
 
     bool loaded_published   = false;
+    p->m_opened_converted_copy = false;
     std::vector<size_t> res = load_files(input_paths, strategy, false, &loaded_published);
+    const bool converted_copy  = p->m_opened_converted_copy && !res.empty();
 
     reset_project_dirty_initial_presets();
     update_project_dirty_from_presets();
     wxGetApp().preset_bundle->export_selections(*wxGetApp().app_config);
 
     // if res is empty no data has been loaded
-    if (!res.empty() && !loaded_published && (load_restore || !(strategy & LoadStrategy::Silence))) {
+    if (!res.empty() && !loaded_published && !converted_copy && (load_restore || !(strategy & LoadStrategy::Silence))) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << __LINE__ << " call set_project_filename: " << (load_restore ? originfile : filename);
         p->set_project_filename(load_restore ? originfile : filename);
         if (load_restore && originfile.IsEmpty()) {
@@ -16548,7 +16611,12 @@ void Plater::load_project(wxString const& filename2,
         }
 
     } else {
-        if (using_exported_file()) {
+        if (converted_copy) {
+            // Another slicer's project, opened as a converted copy: it keeps no path, so a save asks where.
+            p->set_project_name(format_wxstr(_L("%1% (converted)"), from_u8(path.stem().string())));
+            wxGetApp().mainframe->add_to_recent_projects(filename);
+            BOOST_LOG_TRIVIAL(info) << "converted copy: opened as a new project from " << path.string();
+        } else if (using_exported_file()) {
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << __LINE__ << " using ecported set project filename: " << filename;
             p->set_project_filename(filename);
         } else if (loaded_published && !res.empty()) {

@@ -901,6 +901,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/Printability.cpp
     Utils/PrintEvidence.cpp
     Utils/MyMiniFactory.cpp
+    Utils/ModelSources.cpp
+    Utils/ModelSources.hpp
     Utils/MyMiniFactory.hpp
     Utils/PrintEvidence.hpp
     Utils/Printability.hpp

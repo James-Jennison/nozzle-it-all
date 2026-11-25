@@ -3991,7 +3991,7 @@ void MainFrame::init_menubar_as_editor()
         top_menu, wxID_ANY, _L("Estimates and finished prints") + dots, _L("Finished prints against their estimates, per printer"),
         [this](wxCommandEvent &) { PrintEvidenceDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
     append_menu_item(
-        top_menu, wxID_ANY, _L("Find models on MyMiniFactory") + dots, _L("Search MyMiniFactory and import a model with its designer and page kept"),
+        top_menu, wxID_ANY, _L("Find models") + dots, _L("Search MyMiniFactory, Wikimedia Commons, NASA or the Smithsonian and import a model with its creator and page kept"),
         [this](wxCommandEvent &) { ModelDiscoveryDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     top_menu->AppendSeparator();
 
@@ -4126,7 +4126,7 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, wxID_ANY, _L("Estimates and finished prints") + dots, _L("Finished prints against their estimates, per printer"),
         [this](wxCommandEvent &) { PrintEvidenceDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
     append_menu_item(
-        fileMenu, wxID_ANY, _L("Find models on MyMiniFactory") + dots, _L("Search MyMiniFactory and import a model with its designer and page kept"),
+        fileMenu, wxID_ANY, _L("Find models") + dots, _L("Search MyMiniFactory, Wikimedia Commons, NASA or the Smithsonian and import a model with its creator and page kept"),
         [this](wxCommandEvent &) { ModelDiscoveryDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Preset Bundle"), "",

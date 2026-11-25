@@ -6,9 +6,10 @@
 #include <vector>
 
 #include "slic3r/GUI/GUI_Utils.hpp"
-#include "slic3r/Utils/MyMiniFactory.hpp"
+#include "slic3r/Utils/ModelSources.hpp"
 
 class Button;
+class ComboBox;
 class Label;
 class TextInput;
 class wxListCtrl;
@@ -17,9 +18,10 @@ class wxWindow;
 
 namespace Slic3r { namespace GUI {
 
-// Models from MyMiniFactory: a search, each result with its picture, designer and licence, its page, and its files.
-// Browsing needs only the API key; a file is downloaded for a person signed in to their MyMiniFactory account and then
-// goes through the normal import, with its designer and page kept in the project. Nothing is sliced or sent.
+// Models from the sources the app may search (ModelSources: MyMiniFactory, Wikimedia Commons, NASA, the Smithsonian): a
+// search, each result with its picture, creator and licence, its page, and its files. A file is downloaded as the source
+// allows (MyMiniFactory only for a person signed in) and then goes through the normal import, with its creator, page and
+// licence kept in the project. Nothing is sliced or sent.
 class ModelDiscoveryDialog : public DPIDialog
 {
 public:
@@ -30,12 +32,17 @@ protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
 
 private:
-    std::shared_ptr<std::atomic<bool>> m_alive;
-    std::vector<MyMiniFactory::Item>   m_items;
-    std::vector<MyMiniFactory::File>   m_files;
-    std::string                        m_query;
-    int                                m_page{1};
-    long long                          m_files_of{0};
+    std::shared_ptr<std::atomic<bool>>                     m_alive;
+    std::vector<std::shared_ptr<ModelSources::Source>>     m_sources;
+    std::shared_ptr<ModelSources::Source>                  m_source;
+    std::vector<ModelSources::Item>                        m_items;
+    std::vector<ModelSources::File>                        m_files;
+    std::string                                            m_query;
+    int                                                    m_page{1};
+    std::string                                            m_files_of;
+    bool                                                   m_downloading{false};
+    ::ComboBox                                            *m_source_choice{nullptr};
+    ::Label                                               *m_rules{nullptr};
     ::TextInput                       *m_search{nullptr};
     ::Button                          *m_go{nullptr};
     ::Button                          *m_more{nullptr};
@@ -50,7 +57,8 @@ private:
 
     void run_search(int page);
     void show_selected();
-    void load_files_of(const MyMiniFactory::Item &item);
+    void load_files_of(const ModelSources::Item &item);
+    void choose_source(int index);
     bool sign_in();
     void import_selected();
     int  selected_item() const;

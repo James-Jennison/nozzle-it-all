@@ -1,0 +1,310 @@
+{
+ "status": 200,
+ "responseCode": 1,
+ "response": {
+  "rows": [
+   {
+    "id": "ld1-1643414915206-1643414943973-1",
+    "title": "Hesperocyon sp",
+    "unitCode": "NMNHPALEO",
+    "type": "edanmdm",
+    "url": "edanmdm:nmnhpaleobiology_13278478",
+    "content": {
+     "freetext": {
+      "date": [
+       {
+        "label": "Collection Date",
+        "content": "26 Jul 1932"
+       }
+      ],
+      "name": [
+       {
+        "label": "Collector",
+        "content": "Myrl V. Walker"
+       }
+      ],
+      "notes": [
+       {
+        "label": "Geologic Age",
+        "content": "Cenozoic / Paleogene / Oligocene / Orellan"
+       },
+       {
+        "label": "Record Last Modified",
+        "content": "7 Sep 2026"
+       },
+       {
+        "label": "Skeletal Morphology",
+        "content": "Skull. Cranium, Teeth; Skull. Mandible, Teeth; Updated"
+       },
+       {
+        "label": "Stratigraphy",
+        "content": "White River Group / Brule Fm"
+       }
+      ],
+      "place": [
+       {
+        "label": "Place",
+        "content": "Nebraska, United States, North America"
+       }
+      ],
+      "setName": [
+       {
+        "label": "See more items in",
+        "content": "Vertebrate Paleontology"
+       },
+       {
+        "label": "See more items in",
+        "content": "Mammalia Terrestrial Paleogene Stratigraphic"
+       },
+       {
+        "label": "See more items in",
+        "content": "Mammalia Oligocene Orellan Brule Formation"
+       },
+       {
+        "label": "See more items in",
+        "content": "Paleobiology"
+       }
+      ],
+      "publisher": [
+       {
+        "label": "Published Name",
+        "content": "Hesperocyon sp"
+       }
+      ],
+      "dataSource": [
+       {
+        "label": "Data Source",
+        "content": "NMNH - Paleobiology Dept."
+       }
+      ],
+      "identifier": [
+       {
+        "label": "USNM Number",
+        "content": "PAL629364"
+       }
+      ],
+      "taxonomicName": [
+       {
+        "label": "Taxonomy",
+        "content": "Animalia Chordata Vertebrata Synapsida Mammalia Eutheria Laurasiatheria Carnivora Canidae"
+       }
+      ]
+     },
+     "indexedStructured": {
+      "date": [
+       "1930s"
+      ],
+      "name": [
+       "Walker, M. V."
+      ],
+      "place": [
+       "United States",
+       "North America",
+       "Nebraska"
+      ],
+      "topic": [
+       "Animals",
+       "Vertebrate Paleontology",
+       "Mammals"
+      ],
+      "tax_class": [
+       "Mammalia"
+      ],
+      "tax_order": [
+       "Carnivora"
+      ],
+      "tax_family": [
+       "Canidae"
+      ],
+      "tax_phylum": [
+       "Chordata"
+      ],
+      "geoLocation": [
+       {
+        "L1": {
+         "type": "Continent",
+         "content": "North America"
+        },
+        "L2": {
+         "type": "Country",
+         "content": "United States"
+        },
+        "L3": {
+         "type": "State",
+         "content": "Nebraska"
+        }
+       }
+      ],
+      "geo_age-era": [
+       "Cenozoic"
+      ],
+      "strat_group": [
+       "White River Group"
+      ],
+      "tax_kingdom": [
+       "Animalia"
+      ],
+      "geo_age-stage": [
+       "Orellan"
+      ],
+      "geo_age-series": [
+       "Oligocene"
+      ],
+      "geo_age-system": [
+       "Paleogene"
+      ],
+      "scientific_name": [
+       "Hesperocyon sp"
+      ],
+      "strat_formation": [
+       "Brule Fm"
+      ]
+     },
+     "descriptiveNonRepeating": {
+      "guid": "http://n2t.net/ark:/65665/3c6da70bf-20aa-4906-9593-6b7e7f162f9c",
+      "title": {
+       "label": "title",
+       "content": "Hesperocyon sp"
+      },
+      "record_ID": "nmnhpaleobiology_13278478",
+      "unit_code": "NMNHPALEO",
+      "title_sort": "HESPEROCYON SP",
+      "data_source": "NMNH - Paleobiology Dept.",
+      "record_link": "http://n2t.net/ark:/65665/3c6da70bf-20aa-4906-9593-6b7e7f162f9c",
+      "online_media": {
+       "media": [
+        {
+         "id": "3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c",
+         "type": "3d_voyager",
+         "usage": {
+          "text": "",
+          "codes": "",
+          "access": "CC0"
+         },
+         "content": "https://3d-api.si.edu/voyager/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c",
+         "resources": [
+          {
+           "url": "https://3d-api.si.edu/content/document/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c/resources/Hesperocyon_sp-150k-4096_std.glb",
+           "name": "Hesperocyon sp: Hesperocyon sp: skull",
+           "type": "3D mesh",
+           "title": "Hesperocyon sp: Hesperocyon sp: skull (Low resolution 3D mesh, glb, scale in m)",
+           "category": "Low resolution",
+           "filename": "Hesperocyon_sp-150k-4096_std.glb",
+           "attributes": [
+            {
+             "UNITS": "m",
+             "FILE_TYPE": "glb",
+             "MODEL_FILE_TYPE": "glb",
+             "DRACO_COMPRESSED": false,
+             "GLTF_STANDARDIZED": true
+            }
+           ]
+          },
+          {
+           "url": "https://3d-api.si.edu/content/document/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c/resources/Hesperocyon_sp-100k-2048_std_draco.glb",
+           "name": "Hesperocyon sp: Hesperocyon sp: skull",
+           "type": "3D mesh",
+           "title": "Hesperocyon sp: Hesperocyon sp: skull (Low resolution 3D mesh, glb, scale in m)",
+           "category": "Low resolution",
+           "filename": "Hesperocyon_sp-100k-2048_std_draco.glb",
+           "attributes": [
+            {
+             "UNITS": "m",
+             "FILE_TYPE": "glb",
+             "MODEL_FILE_TYPE": "glb",
+             "DRACO_COMPRESSED": true,
+             "GLTF_STANDARDIZED": true
+            }
+           ]
+          },
+          {
+           "url": "https://3d-api.si.edu/content/document/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c/resources/Hesperocyon_sp-100k-2048_std.usdz",
+           "name": "Hesperocyon sp: Hesperocyon sp: skull",
+           "type": "3D mesh",
+           "title": "Hesperocyon sp: Hesperocyon sp: skull (iOS AR model 3D mesh, usdz, scale in m)",
+           "category": "iOS AR model",
+           "filename": "Hesperocyon_sp-100k-2048_std.usdz",
+           "attributes": [
+            {
+             "UNITS": "m",
+             "FILE_TYPE": "usdz",
+             "MODEL_FILE_TYPE": "usdz",
+             "DRACO_COMPRESSED": false,
+             "GLTF_STANDARDIZED": true
+            }
+           ]
+          },
+          {
+           "url": "https://3d-api.si.edu/content/document/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c/resources/Hesperocyon_sp-full_resolution-obj_std.zip",
+           "name": "Hesperocyon sp: Hesperocyon sp: skull",
+           "type": "3D mesh",
+           "title": "Hesperocyon sp: Hesperocyon sp: skull (Full resolution 3D mesh, obj, scale in m)",
+           "category": "Full resolution",
+           "filename": "Hesperocyon_sp-full_resolution-obj_std.zip",
+           "attributes": [
+            {
+             "UNITS": "m",
+             "FILE_TYPE": "zip",
+             "MODEL_FILE_TYPE": "obj",
+             "DRACO_COMPRESSED": false,
+             "GLTF_STANDARDIZED": true
+            }
+           ]
+          },
+          {
+           "url": "https://3d-api.si.edu/content/document/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c/resources/Hesperocyon_sp-150k-4096-gltf_std.zip",
+           "name": "Hesperocyon sp: Hesperocyon sp: skull",
+           "type": "3D mesh",
+           "title": "Hesperocyon sp: Hesperocyon sp: skull (Low resolution 3D mesh, gltf, scale in m)",
+           "category": "Low resolution",
+           "filename": "Hesperocyon_sp-150k-4096-gltf_std.zip",
+           "attributes": [
+            {
+             "UNITS": "m",
+             "FILE_TYPE": "zip",
+             "MODEL_FILE_TYPE": "gltf",
+             "DRACO_COMPRESSED": false,
+             "GLTF_STANDARDIZED": true
+            }
+           ]
+          },
+          {
+           "url": "https://3d-api.si.edu/content/document/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c/resources/Hesperocyon_sp-150k-4096-obj_std.zip",
+           "name": "Hesperocyon sp: Hesperocyon sp: skull",
+           "type": "3D mesh",
+           "title": "Hesperocyon sp: Hesperocyon sp: skull (Low resolution 3D mesh, obj, scale in m)",
+           "category": "Low resolution",
+           "filename": "Hesperocyon_sp-150k-4096-obj_std.zip",
+           "attributes": [
+            {
+             "UNITS": "m",
+             "FILE_TYPE": "zip",
+             "MODEL_FILE_TYPE": "obj",
+             "DRACO_COMPRESSED": false,
+             "GLTF_STANDARDIZED": true
+            }
+           ]
+          }
+         ],
+         "thumbnail": "https://3d-api.si.edu/content/document/3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c/Hesperocyon_sp-image-thumb.jpg",
+         "voyagerId": "3d_package:0b46b532-888e-419b-bb18-c6b8dd1cec6c"
+        }
+       ],
+       "mediaCount": 1
+      },
+      "metadata_usage": {
+       "access": "CC0"
+      }
+     }
+    },
+    "hash": "e72c1afe5731fb33f05d045b4fee7799f4afee09",
+    "docSignature": "e0f5dbd00c696e79af47611d6fa397ef",
+    "timestamp": "1663785827",
+    "lastTimeUpdated": "1789583437",
+    "version": "1789557831"
+   }
+  ],
+  "rowCount": 795,
+  "message": "content found"
+ }
+}

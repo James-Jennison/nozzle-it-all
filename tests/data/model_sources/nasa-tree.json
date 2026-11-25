@@ -1,0 +1,60 @@
+{
+ "sha": "11ebb4ee043715aefbba6aeec8a61746fad67fa7",
+ "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/trees/11ebb4ee043715aefbba6aeec8a61746fad67fa7",
+ "tree": [
+  {
+   "path": "3D Printing",
+   "mode": "040000",
+   "type": "tree",
+   "sha": "5020ca049ebcb8b00f18d6f84f86e7bfb72cf139",
+   "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/trees/5020ca049ebcb8b00f18d6f84f86e7bfb72cf139"
+  },
+  {
+   "path": "3D Printing/Apollo 11 - Landing Site",
+   "mode": "040000",
+   "type": "tree",
+   "sha": "c5362de2c7f661b0be76367c2673c26330b4fa62",
+   "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/trees/c5362de2c7f661b0be76367c2673c26330b4fa62"
+  },
+  {
+   "path": "3D Printing/Apollo 11 - Landing Site/Apollo 11 - Landing Site.png",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "d9e6d6c5d05b9c3360c7929f418d2713678a957a",
+   "size": 1169854,
+   "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/blobs/d9e6d6c5d05b9c3360c7929f418d2713678a957a"
+  },
+  {
+   "path": "3D Printing/Apollo 11 - Landing Site/Apollo 11 - Landing Site.stl",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "39fc0de3c44fb933f23149edf6a1debe35cb2155",
+   "size": 7138484,
+   "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/blobs/39fc0de3c44fb933f23149edf6a1debe35cb2155"
+  },
+  {
+   "path": "3D Printing/Asteroid 101955 Bennu",
+   "mode": "040000",
+   "type": "tree",
+   "sha": "d76d892f2d3fc5bf017be1438b271b4d11dda5d6",
+   "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/trees/d76d892f2d3fc5bf017be1438b271b4d11dda5d6"
+  },
+  {
+   "path": "3D Printing/Asteroid 101955 Bennu/Asteroid 101955 Bennu.png",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "5dba2a28e5748e1a4e03d8b47882a960d95a4c7f",
+   "size": 1153725,
+   "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/blobs/5dba2a28e5748e1a4e03d8b47882a960d95a4c7f"
+  },
+  {
+   "path": "3D Printing/Asteroid 101955 Bennu/Asteroid 101955 Bennu.stl",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "ff4aab9bcf602ed1c2423c1c2aaa6c333fa918dd",
+   "size": 2457684,
+   "url": "https://api.github.com/repos/nasa/NASA-3D-Resources/git/blobs/ff4aab9bcf602ed1c2423c1c2aaa6c333fa918dd"
+  }
+ ],
+ "truncated": false
+}

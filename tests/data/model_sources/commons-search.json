@@ -1,0 +1,191 @@
+{
+ "batchcomplete": "",
+ "continue": {
+  "gsroffset": 3,
+  "continue": "gsroffset||"
+ },
+ "query": {
+  "pages": {
+   "202509109": {
+    "pageid": 202509109,
+    "ns": 6,
+    "title": "File:Archaeotherium mortoni Leidy, 1850 A Skull.stl",
+    "index": 2,
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 189283884,
+      "width": 5120,
+      "height": 2880,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl/250px-Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbwidth": 200,
+      "thumbheight": 150,
+      "responsiveUrls": {
+       "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl/500px-Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+      },
+      "thumbattribs": {
+       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl/250px-Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 200,
+       "height": 150,
+       "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl/500px-Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/61/Archaeotherium_mortoni_Leidy%2C_1850_A_Skull.stl?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Archaeotherium_mortoni_Leidy,_1850_A_Skull.stl",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/202509109",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Archaeotherium mortoni Leidy, 1850 A Skull",
+        "source": "mediawiki-metadata"
+       },
+       "Credit": {
+        "value": "<a rel=\"nofollow\" class=\"external free\" href=\"https://www.si.edu/object/3d/archaeotherium-mortoni-leidy-1850-skull:0fc17c4b-0aa2-472b-80af-2a05ed07a9c4\">https://www.si.edu/object/3d/archaeotherium-mortoni-leidy-1850-skull:0fc17c4b-0aa2-472b-80af-2a05ed07a9c4</a>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "Smithsonian",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "AttributionRequired": {
+        "value": "false",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "LicenseUrl": {
+        "value": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+        "source": "commons-desc-page"
+       }
+      },
+      "mime": "application/sla"
+     }
+    ]
+   },
+   "67106444": {
+    "pageid": 67106444,
+    "ns": 6,
+    "title": "File:High quality skull.stl",
+    "index": 1,
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 43049784,
+      "width": 5120,
+      "height": 2880,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/High_quality_skull.stl/250px-High_quality_skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbwidth": 200,
+      "thumbheight": 150,
+      "responsiveUrls": {
+       "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/High_quality_skull.stl/500px-High_quality_skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+      },
+      "thumbattribs": {
+       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/High_quality_skull.stl/250px-High_quality_skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 200,
+       "height": 150,
+       "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/High_quality_skull.stl/500px-High_quality_skull.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/d/d8/High_quality_skull.stl?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:High_quality_skull.stl",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/67106444",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "High quality skull",
+        "source": "mediawiki-metadata"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:DrCoretti&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:DrCoretti (page does not exist)\">Mariano Coretti</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "AttributionRequired": {
+        "value": "true",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "LicenseUrl": {
+        "value": "https://creativecommons.org/licenses/by-sa/4.0",
+        "source": "commons-desc-page"
+       }
+      },
+      "mime": "application/sla"
+     }
+    ]
+   },
+   "66719011": {
+    "pageid": 66719011,
+    "ns": 6,
+    "title": "File:Reconstru\u00e7\u00e3o facial - cr\u00e2nio - C\u00e1ceres-MT.stl",
+    "index": 3,
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 10000084,
+      "width": 5120,
+      "height": 2880,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl/250px-Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbwidth": 200,
+      "thumbheight": 150,
+      "responsiveUrls": {
+       "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl/500px-Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+      },
+      "thumbattribs": {
+       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl/250px-Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 200,
+       "height": 150,
+       "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl/500px-Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Reconstru%C3%A7%C3%A3o_facial_-_cr%C3%A2nio_-_C%C3%A1ceres-MT.stl",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/66719011",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Reconstru\u00e7\u00e3o facial - cr\u00e2nio - C\u00e1ceres-MT",
+        "source": "mediawiki-metadata"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Cicero_Moraes\" title=\"User:Cicero Moraes\">Cicero Moraes</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "AttributionRequired": {
+        "value": "true",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "LicenseUrl": {
+        "value": "https://creativecommons.org/licenses/by-sa/4.0",
+        "source": "commons-desc-page"
+       }
+      },
+      "mime": "application/sla"
+     }
+    ]
+   }
+  }
+ }
+}

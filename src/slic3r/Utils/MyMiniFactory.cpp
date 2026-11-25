@@ -14,6 +14,7 @@
 #include "libslic3r/AppConfig.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/Utils/Http.hpp"
+#include "slic3r/Utils/ModelSources.hpp"
 
 namespace Slic3r { namespace MyMiniFactory {
 
@@ -167,12 +168,6 @@ std::string safe_filename(const std::string &name)
 
 namespace {
 constexpr const char *kService = "NozzleItAll/MyMiniFactory";
-// Where there is no system keychain, a value is kept for this run only, in memory, and never written anywhere.
-std::map<std::string, std::string> &session()
-{
-    static std::map<std::string, std::string> values;
-    return values;
-}
 } // namespace
 
 std::string api_base()
@@ -181,35 +176,9 @@ std::string api_base()
     return set.empty() ? std::string("https://www.myminifactory.com/api/v2") : set;
 }
 
-std::string load_secret(const std::string &which)
-{
-    wxSecretStore store = wxSecretStore::GetDefault();
-    wxString      user;
-    wxSecretValue value;
-    if (store.IsOk() && store.Load(wxString(kService) + "/" + wxString::FromUTF8(which), user, value))
-        return std::string(static_cast<const char *>(value.GetData()), value.GetSize());
-    const auto it = session().find(which);
-    return it == session().end() ? std::string() : it->second;
-}
-
-bool save_secret(const std::string &which, const std::string &value)
-{
-    wxSecretStore store = wxSecretStore::GetDefault();
-    const wxString service = wxString(kService) + "/" + wxString::FromUTF8(which);
-    if (value.empty()) {
-        session().erase(which);
-        if (store.IsOk())
-            store.Delete(service);
-        return true;
-    }
-    if (store.IsOk() && store.Save(service, wxString::FromUTF8(which), wxSecretValue(value.size(), value.data()))) {
-        session().erase(which);
-        return true;
-    }
-    session()[which] = value;
-    BOOST_LOG_TRIVIAL(warning) << "myminifactory: no system keychain; " << which << " kept for this run only";
-    return false;
-}
+// Kept in the system keychain by the shared code of the model sources, or for the run only where there is none.
+std::string load_secret(const std::string &which) { return ModelSources::load_secret(kService, which); }
+bool        save_secret(const std::string &which, const std::string &value) { return ModelSources::save_secret(kService, which, value); }
 
 namespace {
 std::string get(const std::string &url, bool signed_in, std::string *error)

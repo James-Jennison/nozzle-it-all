@@ -10847,6 +10847,20 @@ bool GUI_App::check_url_association(std::wstring url_prefix, std::wstring& reg_b
     boost::filesystem::path binary_path(boost::filesystem::canonical(boost::dll::program_location()));
     wxString key_string = "\"" + from_path(binary_path) + "\" \"%1\"";
     return key_string == reg_value;
+#elif defined(__linux__) && defined(SLIC3R_DESKTOP_INTEGRATION)
+    // The desktop's own answer: which entry opens this kind of link. Ours is the one desktop integration writes.
+    const std::string prefix = into_u8(wxString(url_prefix));
+    std::string       out;
+    if (FILE *pipe = popen(("xdg-mime query default x-scheme-handler/" + prefix + " 2>/dev/null").c_str(), "r")) {
+        char buf[512];
+        while (fgets(buf, sizeof(buf), pipe) != nullptr)
+            out += buf;
+        pclose(pipe);
+    }
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' '))
+        out.pop_back();
+    reg_bin = from_u8(out).ToStdWstring();
+    return out.rfind("OrcaSlicerURLProtocol-" + prefix, 0) == 0;
 #else
     return false;
 #endif // WIN32

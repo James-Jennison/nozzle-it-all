@@ -1,4 +1,5 @@
 #include "slic3r/Utils/MyMiniFactory.hpp"
+#include "slic3r/Utils/ModelSources.hpp"
 #include "Preferences.hpp"
 #include "CloudProvider.hpp"
 #include "OptionsGroup.hpp"
@@ -1290,15 +1291,19 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
 {
     auto        *box = new wxBoxSizer(wxVERTICAL);
     const wxSize wide(FromDIP(200), -1);
-    auto        *intro = new ::Label(m_parent, _L("Find models on MyMiniFactory uses these. Browsing needs the API key; downloading needs you signed in, "
+    auto        *intro = new ::Label(m_parent, _L("Find models uses these. MyMiniFactory: browsing needs the API key; downloading needs you signed in, "
                                                   "which needs the client ID and secret of your MyMiniFactory API client, as shown in your MyMiniFactory "
-                                                  "account settings. All three are kept in the system keychain, never in a settings file."),
+                                                  "account settings. The Smithsonian needs a free api.data.gov key. Wikimedia Commons and NASA need nothing. "
+                                                  "Keys are kept in the system keychain, never in a settings file."),
                                          LB_AUTO_WRAP, wxSize(FromDIP(570), -1));
     auto *intro_row = new wxBoxSizer(wxHORIZONTAL);
     intro_row->AddSpacer(FromDIP(DESIGN_LEFT_MARGIN));
     intro_row->Add(intro, 0, wxTOP | wxBOTTOM, FromDIP(3));
     box->Add(intro_row, 0, wxEXPAND);
-    const std::pair<const char *, wxString> fields[] = {{"api_key", _L("API key")}, {"client_id", _L("Client ID")}, {"client_secret", _L("Client secret")}};
+    const std::pair<const char *, wxString> fields[] = {{"api_key", _L("MyMiniFactory API key")},
+                                                        {"client_id", _L("MyMiniFactory client ID")},
+                                                        {"client_secret", _L("MyMiniFactory client secret")},
+                                                        {"smithsonian_api_key", _L("Smithsonian (api.data.gov) key")}};
     for (const auto &[which, title] : fields) {
         wxBoxSizer *sizer = create_item_label(title, title);
         auto *field = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wide, wxTE_PASSWORD | wxTE_PROCESS_ENTER);
@@ -1306,14 +1311,17 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
         sizer->Add(field, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
         sizer->Add(state, 0, wxALIGN_CENTER_VERTICAL);
         box->Add(sizer, 0, wxEXPAND);
-        const std::string key  = which;
-        auto              show = [state, key] { state->SetLabel(MyMiniFactory::load_secret(key).empty() ? _L("not saved") : _L("saved")); };
+        const std::string key   = which;
+        const bool        mmf   = key != "smithsonian_api_key";
+        auto load = [key, mmf] { return mmf ? MyMiniFactory::load_secret(key) : ModelSources::load_secret(ModelSources::kKeysService, key); };
+        auto store = [key, mmf](const std::string &v) { return mmf ? MyMiniFactory::save_secret(key, v) : ModelSources::save_secret(ModelSources::kKeysService, key, v); };
+        auto              show = [state, load] { state->SetLabel(load().empty() ? _L("not saved") : _L("saved")); };
         show();
-        auto keep = [field, state, key, show] {
+        auto keep = [field, state, store, show] {
             const std::string typed = into_u8(field->GetTextCtrl()->GetValue());
             if (typed.empty())
                 return;
-            if (MyMiniFactory::save_secret(key, typed)) {
+            if (store(typed)) {
                 field->GetTextCtrl()->ChangeValue(wxEmptyString);
                 show();
             } else {
@@ -1336,6 +1344,34 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
     });
     out_row->Add(sign_out, 0, wxALIGN_CENTER_VERTICAL);
     box->Add(out_row, 0, wxEXPAND);
+#if defined(__linux__) && defined(SLIC3R_DESKTOP_INTEGRATION)
+    // Model sites hand a model to a slicer through a link of their own kind. On Linux the desktop decides which app
+    // opens each kind; these make it this app, with OrcaSlicer's own desktop integration.
+    const std::pair<const wchar_t *, const char *> links[] = {{L"orcaslicer", "NexPrint"}, {L"bambustudioopen", "MakerWorld"}, {L"prusaslicer", "Printables"}};
+    for (const auto &[prefix, site] : links) {
+        // TRN %1% is a kind of web link, such as "orcaslicer", %2% a website.
+        wxBoxSizer *sizer = create_item_label(format_wxstr(_L("%1%:// links (%2%)"), wxString(prefix), site),
+                                              format_wxstr(_L("Makes this app open %1%:// links, which %2% sends to a slicer"), wxString(prefix), site));
+        auto *use   = new Button(m_parent, _L("Open them here"));
+        use->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
+        auto *state = new ::Label(m_parent, wxEmptyString);
+        sizer->Add(use, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
+        sizer->Add(state, 0, wxALIGN_CENTER_VERTICAL);
+        box->Add(sizer, 0, wxEXPAND);
+        const std::wstring p    = prefix;
+        auto               show = [state, p] {
+            std::wstring bin;
+            const bool   ours = wxGetApp().check_url_association(p, bin);
+            state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), wxString(bin)));
+        };
+        show();
+        use->Bind(wxEVT_BUTTON, [p, show](wxCommandEvent &) {
+            wxGetApp().associate_url(p);
+            BOOST_LOG_TRIVIAL(info) << "model sources: asked to open " << into_u8(wxString(p)) << ":// links here";
+            show();
+        });
+    }
+#endif
     return box;
 }
 
@@ -2615,7 +2651,7 @@ void PreferencesDialog::create_items()
     g_sizer->Add(create_item_title(_L("AI services")), 1, wxEXPAND);
     g_sizer->Add(create_item_ai_services(), 1, wxEXPAND);
     g_sizer->AddSpacer(FromDIP(10));
-    g_sizer->Add(create_item_title(_L("MyMiniFactory")), 1, wxEXPAND);
+    g_sizer->Add(create_item_title(_L("Model sources")), 1, wxEXPAND);
     g_sizer->Add(create_item_myminifactory(), 1, wxEXPAND);
     g_sizer->AddSpacer(FromDIP(10));
     sizer_page->Add(g_sizer, 0, wxEXPAND);

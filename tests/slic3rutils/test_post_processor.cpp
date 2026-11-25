@@ -19,6 +19,7 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "slic3r/GUI/BackgroundSlicingProcess.hpp"
 #include "slic3r/GUI/PostProcessor.hpp"
+#include "slic3r/Utils/PostProcessApproval.hpp"
 #include "test_utils.hpp"
 
 using namespace Slic3r;
@@ -34,6 +35,9 @@ std::exception_ptr post_process_with(const std::string& script)
     std::ofstream(gcode.string()) << "G1 X10 Y10\n";
     DynamicPrintConfig config;
     config.set_key_value("post_process", new ConfigOptionStrings({script}));
+    // The runner runs only a list a person has allowed on this computer (PostProcessApproval); these tests are about
+    // what happens once it runs, so the list is allowed first, as the person's "Allow and continue" does.
+    PostProcessApproval::allow(PostProcessApproval::digest(PostProcessApproval::scripts_that_run({script})));
     std::string path        = gcode.string();
     std::string output_name = gcode.string();
     try {

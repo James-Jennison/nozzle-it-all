@@ -73,7 +73,7 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
             out.push_back({Kind::ThinWall, i, thin_area, thinnest});
         const double height = box.max.z() - box.min.z();
         // A part much taller than its contact with the bed is wide may tip or lift at the corners.
-        if (height > 2. * std::sqrt(std::max(contact, 0.)) && height > 10. && contact < 0.5 * box.size().x() * box.size().y())
+        if (height > 2. * std::sqrt(std::max(contact, 0.)) && height > 10.)
             out.push_back({Kind::Adhesion, i, contact, height});
         if (limits.bed.defined && (box.min.x() < limits.bed.min.x() - 1e-3 || box.min.y() < limits.bed.min.y() - 1e-3 ||
                                    box.max.x() > limits.bed.max.x() + 1e-3 || box.max.y() > limits.bed.max.y() + 1e-3))

@@ -1289,7 +1289,7 @@ wxBoxSizer* PreferencesDialog::create_item_button(wxString title, wxString title
 wxBoxSizer *PreferencesDialog::create_item_myminifactory()
 {
     auto        *box = new wxBoxSizer(wxVERTICAL);
-    const wxSize wide(FromDIP(290), -1);
+    const wxSize wide(FromDIP(200), -1);
     auto        *intro = new ::Label(m_parent, _L("Find models on MyMiniFactory uses these. Browsing needs the API key; downloading needs you signed in, "
                                                   "which needs the client ID and secret of your MyMiniFactory API client, as shown in your MyMiniFactory "
                                                   "account settings. All three are kept in the system keychain, never in a settings file."),

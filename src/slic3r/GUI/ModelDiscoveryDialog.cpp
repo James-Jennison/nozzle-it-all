@@ -56,6 +56,14 @@ std::string random_state()
     return out;
 }
 
+// An empty picture frame: white, as the window is.
+wxBitmap blank(int w, int h)
+{
+    wxImage image(w, h);
+    image.Clear(255);
+    return wxBitmap(image);
+}
+
 wxString size_text(long long bytes)
 {
     if (bytes < 0)
@@ -100,10 +108,10 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
     m_list->AppendColumn(_L("Remixing"), wxLIST_FORMAT_LEFT, FromDIP(100));
     middle->Add(m_list, 1, wxEXPAND | wxRIGHT, FromDIP(10));
     auto *side = new wxBoxSizer(wxVERTICAL);
-    m_picture  = new wxStaticBitmap(this, wxID_ANY, wxBitmap(FromDIP(180), FromDIP(180)));
+    m_picture  = new wxStaticBitmap(this, wxID_ANY, blank(FromDIP(180), FromDIP(180)));
     side->Add(m_picture, 0, wxBOTTOM, FromDIP(6));
     m_details = new Label(this, wxEmptyString, LB_AUTO_WRAP);
-    m_details->SetMinSize(wxSize(FromDIP(320), -1));
+    m_details->SetMinSize(wxSize(FromDIP(320), FromDIP(105))); // room for five lines, so the buttons below never move
     side->Add(m_details, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
     m_page_button = new ::Button(this, _L("Open its page"));
     m_page_button->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
@@ -223,7 +231,7 @@ void ModelDiscoveryDialog::show_selected()
     if (it.remix() == 0)
         text += "\n" + _L("The designer does not allow remixes of this model.");
     m_details->SetLabel(text);
-    m_picture->SetBitmap(wxBitmap(FromDIP(180), FromDIP(180)));
+    m_picture->SetBitmap(blank(FromDIP(180), FromDIP(180)));
     auto              alive = m_alive;
     const std::string thumb = it.thumbnail;
     const long long   id    = it.id;
@@ -247,6 +255,7 @@ void ModelDiscoveryDialog::show_selected()
     load_files_of(it);
     BOOST_LOG_TRIVIAL(info) << "myminifactory: shown object " << it.id << " by " << it.designer << ", remix " << it.remix();
     Layout();
+    GetSizer()->SetSizeHints(this);
 }
 
 void ModelDiscoveryDialog::load_files_of(const MMF::Item &item)

@@ -10,7 +10,7 @@
 #include "slic3r/Utils/Printability.hpp"
 
 using namespace Slic3r;
-using P = Printability::Kind;
+using PK = Printability::Kind;
 using Catch::Matchers::WithinAbs;
 
 namespace {
@@ -22,7 +22,7 @@ Printability::Object box(double x, double y, double z, Vec3d at, double tilt_deg
     mesh.translate(at.cast<float>());
     return {"box", mesh.its};
 }
-size_t count(const std::vector<Printability::Finding> &f, P kind) { return std::count_if(f.begin(), f.end(), [kind](const auto &x) { return x.kind == kind; }); }
+size_t count_of(const std::vector<Printability::Finding> &f, PK kind) { return std::count_if(f.begin(), f.end(), [kind](const auto &x) { return x.kind == kind; }); }
 Printability::Limits bed()
 {
     Printability::Limits l;
@@ -41,27 +41,27 @@ TEST_CASE("Each kind of likely problem is found from the shape", "[Printability]
 {
     // A slab lifted off the bed: its underside is a bridge (or needs support) over 400 mm².
     auto lifted = Printability::check({box(20., 20., 5., Vec3d(50., 50., 10.))}, bed());
-    REQUIRE(count(lifted, P::Bridge) == 1);
+    REQUIRE(count_of(lifted, PK::Bridge) == 1);
     CHECK_THAT(lifted.front().amount, WithinAbs(400., 1.));
 
     // Tilted 30 degrees and lifted, the underside leans out past 45 degrees from vertical: an overhang.
-    CHECK(count(Printability::check({box(20., 20., 20., Vec3d(50., 50., 15.), 30.)}, bed()), P::Overhang) == 1);
+    CHECK(count_of(Printability::check({box(20., 20., 20., Vec3d(50., 50., 15.), 30.)}, bed()), PK::Overhang) == 1);
 
     // A standing sheet 0.5 mm thick: thinner than two 0.4 mm lines.
     const auto sheet = Printability::check({box(30., 0.5, 30., Vec3d(50., 50., 0.))}, bed());
-    REQUIRE(count(sheet, P::ThinWall) == 1);
-    const auto thin = *std::find_if(sheet.begin(), sheet.end(), [](const auto &x) { return x.kind == P::ThinWall; });
+    REQUIRE(count_of(sheet, PK::ThinWall) == 1);
+    const auto thin = *std::find_if(sheet.begin(), sheet.end(), [](const auto &x) { return x.kind == PK::ThinWall; });
     CHECK_THAT(thin.other, WithinAbs(0.5, 0.01));
 
     // A pillar 5 mm across and 60 mm tall stands on 25 mm².
     const auto pillar = Printability::check({box(5., 5., 60., Vec3d(50., 50., 0.))}, bed());
-    REQUIRE(count(pillar, P::Adhesion) == 1);
+    REQUIRE(count_of(pillar, PK::Adhesion) == 1);
 
     // Off the bed, too tall, and two parts 1 mm apart.
-    CHECK(count(Printability::check({box(20., 20., 20., Vec3d(240., 50., 0.))}, bed()), P::OffBed) == 1);
-    CHECK(count(Printability::check({box(20., 20., 260., Vec3d(50., 50., 0.))}, bed()), P::TooTall) == 1);
+    CHECK(count_of(Printability::check({box(20., 20., 20., Vec3d(240., 50., 0.))}, bed()), PK::OffBed) == 1);
+    CHECK(count_of(Printability::check({box(20., 20., 260., Vec3d(50., 50., 0.))}, bed()), PK::TooTall) == 1);
     const auto close = Printability::check({box(20., 20., 20., Vec3d(50., 50., 0.)), box(20., 20., 20., Vec3d(71., 50., 0.))}, bed());
-    REQUIRE(count(close, P::TooClose) == 1);
+    REQUIRE(count_of(close, PK::TooClose) == 1);
     CHECK_THAT(close.front().amount, WithinAbs(1., 1e-6));
 }
 

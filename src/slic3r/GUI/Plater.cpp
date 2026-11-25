@@ -9512,9 +9512,12 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     // never written. Where something is lost, it is shown first and the copy is made only if agreed: the
                     // parts of the file the reader skips, the source's project settings left unused, the settings the
                     // reader did not know and the values it changed. Cancel opens nothing.
+                    // A Bambu Studio project is measured and logged but opens as before, without the question: OrcaSlicer
+                    // chose to show nothing for these files (#16153), and whether NIA asks for them is the Owner's to say.
                     bool losses_said = false;
                     if (load_model && load_config && !(strategy & LoadStrategy::Restore) && !(strategy & LoadStrategy::Silence) && !published_config.published &&
                         (en_3mf_file_type == En3mfType::From_Prusa || en_3mf_file_type == En3mfType::From_Other || is_bambu_studio_project)) {
+                        const bool ask_first = !is_bambu_studio_project;
                         namespace CL = ConversionLosses;
                         const CL::Source source = en_3mf_file_type == En3mfType::From_Prusa ? CL::Source::PrusaSlicer :
                                                   en_3mf_file_type == En3mfType::From_Other ? CL::Source::Other : CL::Source::BambuStudio;
@@ -9529,7 +9532,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         BOOST_LOG_TRIVIAL(info) << "converted copy: " << path.string() << ": from " << source_name << ": " << lost.unread_parts.size() << " unread parts, "
                                                 << lost.project_settings.size() << " project settings, " << lost.unknown_settings.size() << " unknown settings, "
                                                 << lost.replaced_values.size() << " replaced values";
-                        if (!lost.empty()) {
+                        if (!lost.empty() && ask_first) {
                             auto section = [](const wxString &heading, const std::vector<std::string> &items) {
                                 if (items.empty())
                                     return wxString();
@@ -9563,7 +9566,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             losses_said = true;
                         }
                         // Another slicer's file is never the project's file, lost data or not: a save asks where.
-                        m_opened_converted_copy = true;
+                        m_opened_converted_copy = ask_first;
                     }
                     if (en_3mf_file_type == En3mfType::From_Prusa) {
                         // do not reset the model config

@@ -21888,6 +21888,7 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
         const std::string printer_name = wxGetApp().preset_bundle->printers.get_edited_preset().name;
         const auto        v = keep_project_version("sent", printer_name + ": " + job_origin.file_name);
         job_origin.version  = v.id;
+        keep_print_inputs(v, dlg.options().filament_to_toolhead);
     }
 
     PrintHostJob upload_job;

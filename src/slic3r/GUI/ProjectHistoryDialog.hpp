@@ -44,9 +44,14 @@ private:
     void     show_selected();
     int      selected() const;
     wxString outcome(const ProjectVersions::Version &v) const;
+    wxString compared(size_t index) const;
 };
 
 // Keeps a copy of the open project as a version of it; returns the version (an empty id when none could be kept).
 ProjectVersions::Version keep_project_version(const std::string &kind, const std::string &label);
+
+// Keeps beside a version what the current plate is being sent with: its input fingerprint and canonical text, the
+// engine build, the presets and the tool mapping, in "<version>.inputs.json".
+void keep_print_inputs(const ProjectVersions::Version &version, const std::vector<int> &toolhead_map);
 
 }} // namespace Slic3r::GUI

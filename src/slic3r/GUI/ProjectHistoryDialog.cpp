@@ -29,6 +29,12 @@
 #include "slic3r/GUI/Widgets/TextInput.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/ConversionLosses.hpp"
+#include "slic3r/Utils/InputFingerprint.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r_version.h"
+#include "slic3r/GUI/PartPlate.hpp"
+#include <boost/nowide/fstream.hpp>
+#include <nlohmann/json.hpp>
 
 namespace fs = boost::filesystem;
 
@@ -73,6 +79,58 @@ ProjectVersions::Version keep_project_version(const std::string &kind, const std
     const ProjectVersions::Version v = ProjectVersions::keep(folder, copy, kind, label, into_u8(plater->get_project_filename(".3mf")), now_ms());
     BOOST_LOG_TRIVIAL(info) << "project history: kept " << kind << " version " << v.id << " \"" << label << "\" in " << folder;
     return v;
+}
+
+namespace {
+nlohmann::json read_inputs(const std::string &folder, const std::string &id)
+{
+    try {
+        boost::nowide::ifstream in((fs::path(folder) / (id + ".inputs.json")).string(), std::ios::binary);
+        if (in)
+            return nlohmann::json::parse(in);
+    } catch (const std::exception &) {}
+    return nlohmann::json();
+}
+} // namespace
+
+void keep_print_inputs(const ProjectVersions::Version &version, const std::vector<int> &toolhead_map)
+{
+    if (version.id.empty())
+        return;
+    Plater       *plater = wxGetApp().plater();
+    PresetBundle &bundle = *wxGetApp().preset_bundle;
+    PartPlateList &plates = plater->get_partplate_list();
+    const int      index  = plates.get_curr_plate_index();
+    PartPlate     *plate  = plates.get_curr_plate();
+    InputFingerprint::PlateObjects objects;
+    const Model &model = plater->model();
+    for (size_t o = 0; o < model.objects.size(); ++o) {
+        std::vector<int> instances;
+        for (size_t i = 0; i < model.objects[o]->instances.size(); ++i)
+            if (plate != nullptr && plate->contain_instance(int(o), int(i)))
+                instances.push_back(int(i));
+        if (!instances.empty())
+            objects.emplace_back(model.objects[o], instances);
+    }
+    const std::string text = InputFingerprint::canonical(bundle.full_config(), objects, index + 1);
+    nlohmann::json    j;
+    j["fingerprint_version"] = InputFingerprint::kVersion;
+    j["fingerprint"]         = InputFingerprint::sha256_hex(text);
+    j["canonical"]           = text;
+    j["engine"]              = std::string("NIA ") + NIA_DESKTOP_VERSION + ", engine " + SoftFever_VERSION + ", build " + SLIC3R_BUILD_ID;
+    j["plate"]               = index + 1;
+    j["printer"]             = bundle.printers.get_edited_preset().name;
+    j["process"]             = bundle.prints.get_edited_preset().name;
+    j["filaments"]           = bundle.filament_presets;
+    j["toolhead_map"]        = toolhead_map;
+    try {
+        const std::string folder = fs::path(versions_folder()).string();
+        boost::nowide::ofstream out((fs::path(folder) / (version.id + ".inputs.json")).string(), std::ios::binary | std::ios::trunc);
+        out << j.dump(1);
+        BOOST_LOG_TRIVIAL(info) << "project history: inputs of " << version.id << ": fingerprint " << j["fingerprint"].get<std::string>() << ", plate " << index + 1;
+    } catch (const std::exception &ex) {
+        BOOST_LOG_TRIVIAL(error) << "project history: inputs of " << version.id << " not kept: " << ex.what();
+    }
 }
 
 ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
@@ -249,9 +307,58 @@ void ProjectHistoryDialog::show_selected()
     const wxString printed = outcome(v);
     if (!printed.empty())
         details += "\n" + format_wxstr(_L("Print: %1%"), printed);
+    const wxString against = compared(size_t(i));
+    if (!against.empty())
+        details += "\n\n" + against;
     m_details->SetLabel(details);
     BOOST_LOG_TRIVIAL(info) << "project history: preview of " << v.id << ": " << objects << " objects, " << plates << " plates, picture " << (image.IsOk() ? "yes" : "no");
     Layout();
+}
+
+wxString ProjectHistoryDialog::compared(size_t index) const
+{
+    // A send is compared with the send before it of the same plate: the inputs by their fingerprints, the known
+    // differences named, and the outputs by the digests of the files the printer was sent.
+    const ProjectVersions::Version &v      = m_versions[index];
+    const nlohmann::json            inputs = read_inputs(m_folder, v.id);
+    if (v.kind != "sent" || !inputs.is_object())
+        return {};
+    wxString text = format_wxstr(_L("Inputs %1% (%2%); %3%; printer %4%, process %5%"), inputs.value("fingerprint", std::string()).substr(0, 12),
+                                 from_u8(inputs.value("fingerprint_version", std::string())), from_u8(inputs.value("engine", std::string())),
+                                 from_u8(inputs.value("printer", std::string())), from_u8(inputs.value("process", std::string())));
+    auto outputs = [this](const std::string &id) {
+        std::vector<std::string> out;
+        for (const U1Jobs::Job &job : m_jobs)
+            if (job.origin.version == id)
+                out.push_back(job.source_sha256.empty() ? job.sha256 : job.source_sha256);
+        return out;
+    };
+    const std::vector<std::string> mine = outputs(v.id);
+    if (!mine.empty())
+        text += "\n" + format_wxstr(_L("Output %1%"), from_u8(mine.front().substr(0, 12)));
+    for (size_t k = index + 1; k < m_versions.size(); ++k) { // older, as the list is newest first
+        const nlohmann::json before = read_inputs(m_folder, m_versions[k].id);
+        if (m_versions[k].kind != "sent" || !before.is_object() || before.value("plate", 0) != inputs.value("plate", -1))
+            continue;
+        const std::vector<std::string> diff = InputFingerprint::differences(before.value("canonical", std::string()), inputs.value("canonical", std::string()));
+        const std::vector<std::string> theirs = outputs(m_versions[k].id);
+        text += "\n" + format_wxstr(_L("Against the send of %1%:"), when(m_versions[k].created_ms));
+        if (diff.empty())
+            text += " " + _L("same inputs.");
+        else {
+            text += " " + format_wxstr(_L_PLURAL("%1% input differs:", "%1% inputs differ:", diff.size()), diff.size());
+            for (size_t d = 0; d < diff.size() && d < 12; ++d)
+                text += "\n    " + from_u8(diff[d]);
+            if (diff.size() > 12)
+                text += "\n    …";
+        }
+        if (!mine.empty() && !theirs.empty())
+            text += "\n" + (mine.front() == theirs.front() ? _L("Output: the same bytes.") : _L("Output: different bytes. Each print's own file is kept."));
+        BOOST_LOG_TRIVIAL(info) << "project history: " << v.id << " against " << m_versions[k].id << ": " << diff.size() << " input differences, output "
+                                << (mine.empty() || theirs.empty() ? "unknown" : mine.front() == theirs.front() ? "same" : "different");
+        break;
+    }
+    return text;
 }
 
 void ProjectHistoryDialog::on_dpi_changed(const wxRect &)

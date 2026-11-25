@@ -891,6 +891,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ConversionLosses.hpp
     Utils/TaskNames.cpp
     Utils/ProjectVersions.cpp
+    Utils/InputFingerprint.cpp
+    Utils/InputFingerprint.hpp
     Utils/ProjectVersions.hpp
     Utils/TaskNames.hpp
     Utils/SetupCompare.hpp

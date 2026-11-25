@@ -41,6 +41,7 @@ add_executable(${_TEST_NAME}_tests
     test_conversion_losses.cpp
     test_task_names.cpp
     test_project_versions.cpp
+    test_input_fingerprint.cpp
     test_layer_timeline.cpp
     test_printer_discovery.cpp
     test_spool_jobs.cpp

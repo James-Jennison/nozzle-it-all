@@ -468,6 +468,7 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         estimate = wxString::Format(_L("Estimated material: %.2f g"), total_grams);
     else
         estimate = _L("Estimated time unavailable");
+    BOOST_LOG_TRIVIAL(info) << "u1 send: estimate shown: " << into_u8(estimate);
     details->Add(new Label(model, estimate), 0);
     model_row->Add(details, 1, wxALIGN_CENTER_VERTICAL);
     // The file name spans the section, so it is shortened only when the whole section is too narrow for it.
@@ -719,8 +720,10 @@ void U1SendDialog::update_state()
     const std::vector<int> filament_to_toolhead = mapping();
     // What the spool list has to say about this mapping: a warning among the notes, and nothing more.
     if (m_spool_note)
-        if (const wxString spools = m_spool_note(filament_to_toolhead); !spools.IsEmpty())
+        if (const wxString spools = m_spool_note(filament_to_toolhead); !spools.IsEmpty()) {
             note += (note.IsEmpty() ? wxString() : "\n") + spools;
+            BOOST_LOG_TRIVIAL(info) << "u1 send: spool note: " << into_u8(spools);
+        }
     wxString mix_said;
     if (m_mix_note) {
         const MixNote mixes = m_mix_note(filament_to_toolhead);

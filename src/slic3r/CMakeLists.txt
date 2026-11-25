@@ -105,6 +105,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/SetupCompareDialog.cpp
     GUI/ProjectHistoryDialog.cpp
     GUI/PrintGoalDialog.cpp
+    GUI/PrintEvidenceDialog.cpp
+    GUI/PrintEvidenceDialog.hpp
     GUI/PrintGoalDialog.hpp
     GUI/ProjectHistoryDialog.hpp
     GUI/SetupCompareDialog.hpp
@@ -895,6 +897,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ProjectVersions.cpp
     Utils/InputFingerprint.cpp
     Utils/Printability.cpp
+    Utils/PrintEvidence.cpp
+    Utils/PrintEvidence.hpp
     Utils/Printability.hpp
     Utils/InputFingerprint.hpp
     Utils/ProjectVersions.hpp

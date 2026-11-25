@@ -213,6 +213,7 @@
 #include "../Utils/ConversionLosses.hpp"
 #include "../Utils/ProjectVersions.hpp"
 #include "ProjectHistoryDialog.hpp"
+#include "PrintEvidenceDialog.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -21781,8 +21782,8 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
 
     const wxString model_name = slots ? (printer_model.empty() ? _L("the printer") : from_u8(printer_model)) : wxString();
     U1SendDialog dlg(this, default_output_file, filaments, *printer, project_name,
-                     get_partplate_list().get_curr_plate_index() + 1, estimated_time, thumbnail, filament_grams, from_u8(host), read_readiness,
-                     model_name, true, other_names);
+                     get_partplate_list().get_curr_plate_index() + 1, estimate_with_evidence(estimated_time, base_url), thumbnail, filament_grams,
+                     from_u8(host), read_readiness, model_name, true, other_names);
     // A warning from the person's spool list, when a spool said to be in a slot holds less than the print takes.
     dlg.set_spool_note([base_url, filament_grams, slots](const std::vector<int> &map) {
         bool              damaged   = false;
@@ -21800,6 +21801,36 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                                                          _L("Spool %1% on toolhead %2% is estimated to have %3% left; this print takes %4% from it.")),
                                  low.spool, slot, wxString::Format("%d g", int(std::lround(low.left_g))), wxString::Format("%d g", int(std::lround(low.needed_g))));
         }
+        // What the spool list records about drying the spools this print takes from. It is the record only: it
+        // does not say whether the filament is dry.
+        long long now_ms = (long long) std::time(nullptr) * 1000;
+        std::vector<int> said;
+        for (size_t f = 0; f < map.size() && f < filament_grams.size(); ++f) {
+            if (filament_grams[f] <= 0. || map[f] < 0)
+                continue;
+            const Spools::Spool *spool = inventory.at(base_url, map[f]);
+            if (spool == nullptr || std::find(said.begin(), said.end(), spool->number) != said.end())
+                continue;
+            said.push_back(spool->number);
+            const Spools::Drying *last = nullptr;
+            for (const Spools::Drying &d : spool->drying)
+                if (last == nullptr || d.start_ms > last->start_ms)
+                    last = &d;
+            wxString line;
+            if (last == nullptr)
+                // TRN %1% is the app's number for a spool, %2% its material.
+                line = format_wxstr(_L("Spool %1% (%2%): no drying recorded."), spool->number, from_u8(spool->material));
+            else if (last->end_ms == 0)
+                line = format_wxstr(_L("Spool %1% (%2%): a drying session recorded as still going."), spool->number, from_u8(spool->material));
+            else
+                // TRN %3% is a number of days.
+                line = format_wxstr(_L_PLURAL("Spool %1% (%2%): last recorded out of the dryer %3% day ago.", "Spool %1% (%2%): last recorded out of the dryer %3% days ago.",
+                                              size_t(std::max(0LL, (now_ms - last->end_ms) / 86400000))),
+                                    spool->number, from_u8(spool->material), int(std::max(0LL, (now_ms - last->end_ms) / 86400000)));
+            text += (text.IsEmpty() ? wxString() : "\n") + line;
+        }
+        if (!said.empty())
+            text += "\n" + _L("Drying records say when a spool was in a dryer, not that the filament is dry.");
         if (!text.IsEmpty())
             text += "\n" + _L("This comes from your spool list and does not stop the print.");
         return text;

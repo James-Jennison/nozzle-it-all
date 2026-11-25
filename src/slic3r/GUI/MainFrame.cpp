@@ -3,6 +3,7 @@
 #include "SetupCompareDialog.hpp"
 #include "ProjectHistoryDialog.hpp"
 #include "PrintGoalDialog.hpp"
+#include "PrintEvidenceDialog.hpp"
 #include "NIATheme.hpp"
 
 #include <wx/event.h>
@@ -3983,6 +3984,9 @@ void MainFrame::init_menubar_as_editor()
         top_menu, wxID_ANY, _L("Printability and print goals") + dots, _L("Likely problems read from the model before slicing, and setting changes for a goal"),
         [this](wxCommandEvent &) { PrintGoalDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Estimates and finished prints") + dots, _L("Finished prints against their estimates, per printer"),
+        [this](wxCommandEvent &) { PrintEvidenceDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
     top_menu->AppendSeparator();
 
     append_menu_item(
@@ -4112,6 +4116,9 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, wxID_ANY, _L("Printability and print goals") + dots, _L("Likely problems read from the model before slicing, and setting changes for a goal"),
         [this](wxCommandEvent &) { PrintGoalDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Estimates and finished prints") + dots, _L("Finished prints against their estimates, per printer"),
+        [this](wxCommandEvent &) { PrintEvidenceDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Preset Bundle"), "",
         [this](wxCommandEvent&) {

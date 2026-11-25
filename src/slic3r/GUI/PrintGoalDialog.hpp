@@ -53,6 +53,7 @@ private:
     void choose(const std::string &goal);
     void preview();
     void apply();
+    void refit();
 };
 
 // The setting changes a goal proposes from the current values: only those that differ.

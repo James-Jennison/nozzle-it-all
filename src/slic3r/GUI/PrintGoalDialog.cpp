@@ -279,7 +279,7 @@ void PrintGoalDialog::preview()
                 m_estimate->SetLabel(_L("The slicer gave no estimate for one of the two."));
             BOOST_LOG_TRIVIAL(info) << "print goal: preview " << goal << ": now " << now.time << " " << now.total_g << " g, with the goal " << with.time << " "
                                     << with.total_g << " g";
-            Layout();
+            refit();
         });
     }).detach();
 }
@@ -302,8 +302,19 @@ void PrintGoalDialog::apply()
     }
     wxGetApp().obj_list()->reload_all_plates();
     BOOST_LOG_TRIVIAL(info) << "print goal: applied " << m_goal << ": " << m_changes.size() << " settings to " << m_objects.size() << " objects";
-    m_estimate->SetLabel(format_wxstr(_L("Applied to %1% objects as their own settings. Edit > Undo takes it back."), m_objects.size()));
+    m_estimate->SetLabel(format_wxstr(_L_PLURAL("Applied to %1% object as its own settings. Edit > Undo takes it back.",
+                                                "Applied to %1% objects as their own settings. Edit > Undo takes it back.", m_objects.size()),
+                                      m_objects.size()));
     m_apply->Enable(false);
+    refit();
+}
+
+void PrintGoalDialog::refit()
+{
+    // A longer line under the buttons wraps and the window grows with it, so OK stays in view.
+    Layout();
+    GetSizer()->SetSizeHints(this);
+    Fit();
 }
 
 void PrintGoalDialog::on_dpi_changed(const wxRect &)

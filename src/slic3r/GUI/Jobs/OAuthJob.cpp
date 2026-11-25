@@ -83,10 +83,14 @@ void OAuthJob::process(Ctl& ctl)
                 .form_add("client_id", _data.params.client_id)
                 .form_add("redirect_uri", _data.params.callback_url)
                 .form_add("grant_type", "authorization_code")
-                .form_add("code", code)
-                .form_add("code_verifier", _data.params.verification_code)
-                .form_add("scope", _data.params.scope)
-                .on_complete([&](std::string body, unsigned status) { parse_token_response(body, false, r); })
+                .form_add("code", code);
+            if (!_data.params.verification_code.empty())
+                http.form_add("code_verifier", _data.params.verification_code);
+            if (!_data.params.scope.empty())
+                http.form_add("scope", _data.params.scope);
+            if (!_data.params.client_secret.empty())
+                http.auth_basic(_data.params.client_id, _data.params.client_secret);
+            http.on_complete([&](std::string body, unsigned status) { parse_token_response(body, false, r); })
                 .on_error([&](std::string body, std::string error, unsigned status) { parse_token_response(body, true, r); })
                 .perform_sync();
 

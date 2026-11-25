@@ -44,6 +44,7 @@ add_executable(${_TEST_NAME}_tests
     test_input_fingerprint.cpp
     test_printability.cpp
     test_print_evidence.cpp
+    test_myminifactory.cpp
     test_layer_timeline.cpp
     test_printer_discovery.cpp
     test_spool_jobs.cpp

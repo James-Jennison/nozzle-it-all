@@ -107,6 +107,9 @@ set(SLIC3R_GUI_SOURCES
     GUI/PrintGoalDialog.cpp
     GUI/PrintEvidenceDialog.cpp
     GUI/PrintEvidenceDialog.hpp
+    GUI/ModelDiscoveryDialog.cpp
+    GUI/ModelDiscoveryDialog.hpp
+    GUI/PrintEvidenceDialog.hpp
     GUI/PrintGoalDialog.hpp
     GUI/ProjectHistoryDialog.hpp
     GUI/SetupCompareDialog.hpp
@@ -898,6 +901,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/InputFingerprint.cpp
     Utils/Printability.cpp
     Utils/PrintEvidence.cpp
+    Utils/MyMiniFactory.cpp
+    Utils/MyMiniFactory.hpp
     Utils/PrintEvidence.hpp
     Utils/Printability.hpp
     Utils/InputFingerprint.hpp

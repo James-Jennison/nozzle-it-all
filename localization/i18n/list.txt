@@ -342,6 +342,8 @@ src/slic3r/GUI/SetupCompareDialog.cpp
 src/slic3r/GUI/ProjectHistoryDialog.cpp
 src/slic3r/GUI/PrintGoalDialog.cpp
 src/slic3r/GUI/PrintEvidenceDialog.cpp
+src/slic3r/GUI/ModelDiscoveryDialog.cpp
+src/slic3r/Utils/MyMiniFactory.cpp
 src/slic3r/Utils/TaskNames.cpp
 src/slic3r/Utils/MeshRepairSummary.cpp
 src/slic3r/Utils/ImportLimits.cpp

@@ -4,6 +4,7 @@
 #include "ProjectHistoryDialog.hpp"
 #include "PrintGoalDialog.hpp"
 #include "PrintEvidenceDialog.hpp"
+#include "ModelDiscoveryDialog.hpp"
 #include "NIATheme.hpp"
 
 #include <wx/event.h>
@@ -3989,6 +3990,9 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(
         top_menu, wxID_ANY, _L("Estimates and finished prints") + dots, _L("Finished prints against their estimates, per printer"),
         [this](wxCommandEvent &) { PrintEvidenceDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Find models on MyMiniFactory") + dots, _L("Search MyMiniFactory and import a model with its designer and page kept"),
+        [this](wxCommandEvent &) { ModelDiscoveryDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     top_menu->AppendSeparator();
 
     append_menu_item(
@@ -4121,6 +4125,9 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(
         fileMenu, wxID_ANY, _L("Estimates and finished prints") + dots, _L("Finished prints against their estimates, per printer"),
         [this](wxCommandEvent &) { PrintEvidenceDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Find models on MyMiniFactory") + dots, _L("Search MyMiniFactory and import a model with its designer and page kept"),
+        [this](wxCommandEvent &) { ModelDiscoveryDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Preset Bundle"), "",
         [this](wxCommandEvent&) {

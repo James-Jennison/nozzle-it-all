@@ -122,6 +122,7 @@ public:
     wxBoxSizer *create_item_bambu_cloud(wxString title, wxString tooltip);
     wxBoxSizer *create_item_network_plugin_version(wxString title, wxString tooltip);
     wxBoxSizer *create_item_ai_services();
+    wxBoxSizer *create_item_myminifactory();
 #ifdef WIN32
     wxBoxSizer *create_item_link_association(wxString url_prefix, wxString website_name);
 #endif // WIN32

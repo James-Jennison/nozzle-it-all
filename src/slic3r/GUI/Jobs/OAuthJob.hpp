@@ -32,6 +32,9 @@ struct OAuthParams
     std::string token_url;
     std::string verification_code;
     std::string state;
+    // For a service whose token endpoint takes the client's own credentials (HTTP Basic), its secret. Empty for a
+    // public client using PKCE, which sends verification_code instead.
+    std::string client_secret;
 };
 
 struct OAuthResult

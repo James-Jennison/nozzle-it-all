@@ -1,3 +1,4 @@
+#include "slic3r/Utils/MyMiniFactory.hpp"
 #include "Preferences.hpp"
 #include "CloudProvider.hpp"
 #include "OptionsGroup.hpp"
@@ -1283,6 +1284,61 @@ wxBoxSizer* PreferencesDialog::create_item_button(wxString title, wxString title
     return m_sizer;
 }
 
+// MyMiniFactory: the API key for browsing, and the API client's ID and secret for signing in to download. Each is kept
+// in the system keychain when the field is left or Enter is pressed, and the field is emptied again.
+wxBoxSizer *PreferencesDialog::create_item_myminifactory()
+{
+    auto        *box = new wxBoxSizer(wxVERTICAL);
+    const wxSize wide(FromDIP(290), -1);
+    auto        *intro = new ::Label(m_parent, _L("Find models on MyMiniFactory uses these. Browsing needs the API key; downloading needs you signed in, "
+                                                  "which needs the client ID and secret of your MyMiniFactory API client, as shown in your MyMiniFactory "
+                                                  "account settings. All three are kept in the system keychain, never in a settings file."),
+                                         LB_AUTO_WRAP, wxSize(FromDIP(570), -1));
+    auto *intro_row = new wxBoxSizer(wxHORIZONTAL);
+    intro_row->AddSpacer(FromDIP(DESIGN_LEFT_MARGIN));
+    intro_row->Add(intro, 0, wxTOP | wxBOTTOM, FromDIP(3));
+    box->Add(intro_row, 0, wxEXPAND);
+    const std::pair<const char *, wxString> fields[] = {{"api_key", _L("API key")}, {"client_id", _L("Client ID")}, {"client_secret", _L("Client secret")}};
+    for (const auto &[which, title] : fields) {
+        wxBoxSizer *sizer = create_item_label(title, title);
+        auto *field = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wide, wxTE_PASSWORD | wxTE_PROCESS_ENTER);
+        auto *state = new ::Label(m_parent, wxEmptyString);
+        sizer->Add(field, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
+        sizer->Add(state, 0, wxALIGN_CENTER_VERTICAL);
+        box->Add(sizer, 0, wxEXPAND);
+        const std::string key  = which;
+        auto              show = [state, key] { state->SetLabel(MyMiniFactory::load_secret(key).empty() ? _L("not saved") : _L("saved")); };
+        show();
+        auto keep = [field, state, key, show] {
+            const std::string typed = into_u8(field->GetTextCtrl()->GetValue());
+            if (typed.empty())
+                return;
+            if (MyMiniFactory::save_secret(key, typed)) {
+                field->GetTextCtrl()->ChangeValue(wxEmptyString);
+                show();
+            } else {
+                field->GetTextCtrl()->ChangeValue(wxEmptyString);
+                state->SetLabel(_L("No system keychain: kept until the app closes."));
+            }
+        };
+        field->GetTextCtrl()->Bind(wxEVT_KILL_FOCUS, [keep](wxFocusEvent &e) {
+            keep();
+            e.Skip();
+        });
+        field->GetTextCtrl()->Bind(wxEVT_TEXT_ENTER, [keep](wxCommandEvent &) { keep(); });
+    }
+    wxBoxSizer *out_row = create_item_label(wxEmptyString, wxEmptyString);
+    auto       *sign_out = new Button(m_parent, _L("Sign out of MyMiniFactory"));
+    sign_out->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
+    sign_out->Bind(wxEVT_BUTTON, [](wxCommandEvent &) {
+        MyMiniFactory::save_secret("access_token", std::string());
+        MyMiniFactory::save_secret("refresh_token", std::string());
+    });
+    out_row->Add(sign_out, 0, wxALIGN_CENTER_VERTICAL);
+    box->Add(out_row, 0, wxEXPAND);
+    return box;
+}
+
 // The one place where the AI service is chosen and set up. Features that use it show what they send before sending.
 wxBoxSizer *PreferencesDialog::create_item_ai_services()
 {
@@ -2558,6 +2614,9 @@ void PreferencesDialog::create_items()
     g_sizer->AddGrowableCol(0, 1);
     g_sizer->Add(create_item_title(_L("AI services")), 1, wxEXPAND);
     g_sizer->Add(create_item_ai_services(), 1, wxEXPAND);
+    g_sizer->AddSpacer(FromDIP(10));
+    g_sizer->Add(create_item_title(_L("MyMiniFactory")), 1, wxEXPAND);
+    g_sizer->Add(create_item_myminifactory(), 1, wxEXPAND);
     g_sizer->AddSpacer(FromDIP(10));
     sizer_page->Add(g_sizer, 0, wxEXPAND);
 

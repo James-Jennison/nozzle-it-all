@@ -109,7 +109,6 @@ set(SLIC3R_GUI_SOURCES
     GUI/PrintEvidenceDialog.hpp
     GUI/ModelDiscoveryDialog.cpp
     GUI/ModelDiscoveryDialog.hpp
-    GUI/PrintEvidenceDialog.hpp
     GUI/PrintGoalDialog.hpp
     GUI/ProjectHistoryDialog.hpp
     GUI/SetupCompareDialog.hpp

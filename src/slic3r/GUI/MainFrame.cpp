@@ -947,6 +947,8 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
             m_plater->save_project(true);
         break;
     case Shortcut::SaveProject:
+        BOOST_LOG_TRIVIAL(info) << "shortcut: save project: " << (can_save() ? "saving" : "not saving") << " (unsaved changes "
+                                << (m_plater != nullptr && m_plater->is_project_dirty()) << ")";
         if (can_save())
             m_plater->save_project();
         break;

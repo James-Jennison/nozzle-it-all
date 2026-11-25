@@ -77,8 +77,8 @@ PrintEvidenceDialog::PrintEvidenceDialog(wxWindow *parent)
     sizer->Add(m_printer, 0, wxLEFT | wxRIGHT, FromDIP(12));
 
     m_list = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(760), FromDIP(220)), wxLC_REPORT);
-    const std::pair<wxString, int> columns[] = {{_L("Print"), 200}, {_L("Estimated"), 90}, {_L("Took"), 90}, {_L("Filament estimated"), 120},
-                                                {_L("Fed, by the printer"), 120}, {_L("Printer"), 100}, {_L("You"), 80}};
+    const std::pair<wxString, int> columns[] = {{_L("Print"), 170}, {_L("Estimated"), 90}, {_L("Took"), 90}, {_L("Filament estimated"), 120},
+                                                {_L("Fed, by the printer"), 120}, {_L("Printer"), 100}, {_L("You"), 110}};
     for (const auto &[name, width] : columns)
         m_list->AppendColumn(name, wxLIST_FORMAT_LEFT, FromDIP(width));
     sizer->Add(m_list, 1, wxEXPAND | wxALL, FromDIP(12));

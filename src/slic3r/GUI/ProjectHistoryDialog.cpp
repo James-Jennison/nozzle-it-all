@@ -302,7 +302,8 @@ void ProjectHistoryDialog::show_selected()
         ++objects;
     boost::system::error_code ec;
     const auto                bytes = fs::file_size(path, ec);
-    wxString details = format_wxstr(_L("%1%\n%2%\n%3% objects on %4% plates, %5% KB"), when(v.created_ms), v.kind == "named" ? from_u8(v.label) : kind_text(v.kind),
+    // TRN %3% and %4% are counts, %5% a size in KB.
+    wxString details = format_wxstr(_L("%1%\n%2%\nObjects: %3%, plates: %4%, %5% KB"), when(v.created_ms), v.kind == "named" ? from_u8(v.label) : kind_text(v.kind),
                                     objects, plates, ec ? 0 : int(bytes / 1024));
     const wxString printed = outcome(v);
     if (!printed.empty())

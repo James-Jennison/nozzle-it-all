@@ -50,7 +50,15 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
                     tree = std::make_unique<AABBMesh>(its);
                 const Vec3d centre = (a + b + c) / 3.;
                 const auto  hit    = tree->query_ray_hit(centre - n * 1e-4, -n);
-                if (hit.is_valid() && std::isfinite(hit.distance()) && hit.distance() > 1e-3) {
+                // A wall's thickness is where the ray leaves the solid: the face it meets must face the way the ray goes
+                // (the far side of the wall). A face met at a crease, or one turned towards the ray, is not a wall.
+                bool through = false;
+                if (hit.is_hit() && hit.face() >= 0 && size_t(hit.face()) < its.indices.size() && size_t(hit.face()) != f && hit.distance() > 0.02) {
+                    const auto &t  = its.indices[size_t(hit.face())];
+                    Vec3d       hn = (its.vertices[t[1]] - its.vertices[t[0]]).cast<double>().cross((its.vertices[t[2]] - its.vertices[t[0]]).cast<double>());
+                    through        = hn.norm() > 0. && hn.normalized().dot(-n) > 0.7;
+                }
+                if (through) {
                     thinnest = std::min(thinnest, hit.distance());
                     if (hit.distance() < thin)
                         thin_area += area * double(step);

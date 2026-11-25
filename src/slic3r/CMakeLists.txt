@@ -103,6 +103,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/RepairPreviewDialog.hpp
     GUI/CalibrationResultDialog.cpp
     GUI/SetupCompareDialog.cpp
+    GUI/ProjectHistoryDialog.cpp
+    GUI/ProjectHistoryDialog.hpp
     GUI/SetupCompareDialog.hpp
     GUI/CalibrationResultDialog.hpp
     GUI/SettingOverridesPanel.cpp
@@ -888,6 +890,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ConversionLosses.cpp
     Utils/ConversionLosses.hpp
     Utils/TaskNames.cpp
+    Utils/ProjectVersions.cpp
+    Utils/ProjectVersions.hpp
     Utils/TaskNames.hpp
     Utils/SetupCompare.hpp
     Utils/PostProcessApproval.hpp

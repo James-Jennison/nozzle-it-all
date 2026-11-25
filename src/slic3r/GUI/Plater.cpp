@@ -211,6 +211,8 @@
 #include "../Utils/CalibrationJournal.hpp"
 #include "../Utils/PostProcessApproval.hpp"
 #include "../Utils/ConversionLosses.hpp"
+#include "../Utils/ProjectVersions.hpp"
+#include "ProjectHistoryDialog.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -7604,6 +7606,8 @@ struct Plater::priv
     // Set by load_files() when a person agreed to open another slicer's project as a converted copy (S14): the
     // project then keeps no path, so a save asks where and the source file is never written.
     bool m_opened_converted_copy{false};
+    // Set by Plater::open_project_as_copy() for the load it makes: the name the copy opens under.
+    wxString m_open_copy_name;
     // The files a caller has asked about itself, as a group (those picked out of a ZIP archive), while it hands
     // them on to load_files(const wxArrayString&): that asks about every file but these.
     std::multiset<std::string> m_import_limits_asked;
@@ -8510,7 +8514,41 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
             std::string last_backup = last;
             std::string originfile;
             if (Slic3r::has_restore_data(last_backup, originfile)) {
-                auto result = MessageDialog(this->q, _L("Previously unsaved items have been detected. Do you want to restore them\?"), wxString(SLIC3R_APP_FULL_NAME) + " - " + _L("Restore"), wxYES_NO | wxYES_DEFAULT | wxCENTRE).ShowModal();
+                // The draft is shown against the project as saved: when each was last written, and a warning when the
+                // saved file is the newer. Restoring and discarding are both explicit: closing the box asks again.
+                auto newest = [](const fs::path &dir) {
+                    std::time_t               t = 0;
+                    boost::system::error_code ec;
+                    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+                        if (fs::is_regular_file(it->path(), ec))
+                            t = std::max(t, fs::last_write_time(it->path(), ec));
+                    return t;
+                };
+                auto when = [](std::time_t t) {
+                    char text[32];
+                    std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", std::localtime(&t));
+                    return wxString(text);
+                };
+                const std::time_t         draft_time = newest(fs::path(last_backup));
+                boost::system::error_code ec;
+                const bool        has_saved  = !originfile.empty() && originfile != "<lock>" && fs::exists(originfile, ec);
+                const std::time_t saved_time = has_saved ? fs::last_write_time(originfile, ec) : 0;
+                wxString          text       = format_wxstr(_L("Changes that were not saved were found, last written %1%."), when(draft_time));
+                if (has_saved) {
+                    text += "\n\n" + format_wxstr(_L("They are changes to %1%, last saved %2%."), from_u8(fs::path(originfile).filename().string()), when(saved_time));
+                    if (saved_time > draft_time)
+                        text += "\n\n" + _L("The saved project was written after these changes. Restoring them puts the project back as the changes left it, over what was saved later.");
+                } else
+                    text += "\n\n" + _L("They are changes to a project that was never saved.");
+                int result = wxID_CANCEL;
+                while (result != wxID_YES && result != wxID_NO) {
+                    MessageDialog ask(this->q, text, wxString(SLIC3R_APP_FULL_NAME) + " - " + _L("Restore"), wxYES | wxNO | wxYES_DEFAULT | wxCENTRE);
+                    ask.SetButtonLabel(wxID_YES, _L("Restore the changes"));
+                    ask.SetButtonLabel(wxID_NO, _L("Discard the changes"));
+                    result = ask.ShowModal();
+                }
+                BOOST_LOG_TRIVIAL(info) << "project history: unsaved changes found (draft " << (long long) draft_time << ", saved " << (long long) saved_time
+                                        << (saved_time > draft_time ? ", saved is newer" : "") << "): " << (result == wxID_YES ? "restore" : "discard");
                 if (result == wxID_YES) {
                     this->q->load_project(from_path(last_backup), from_path(originfile));
                     // A backup holds only what changed; the rest is read from the project it was made from. When
@@ -16589,7 +16627,7 @@ void Plater::load_project(wxString const& filename2,
     bool loaded_published   = false;
     p->m_opened_converted_copy = false;
     std::vector<size_t> res = load_files(input_paths, strategy, false, &loaded_published);
-    const bool converted_copy  = p->m_opened_converted_copy && !res.empty();
+    const bool converted_copy  = (p->m_opened_converted_copy || !p->m_open_copy_name.IsEmpty()) && !res.empty();
 
     reset_project_dirty_initial_presets();
     update_project_dirty_from_presets();
@@ -16611,7 +16649,11 @@ void Plater::load_project(wxString const& filename2,
         }
 
     } else {
-        if (converted_copy) {
+        if (converted_copy && !p->m_open_copy_name.IsEmpty()) {
+            // A saved version, opened as a copy: it keeps no path, so a save asks where.
+            p->set_project_name(p->m_open_copy_name);
+            BOOST_LOG_TRIVIAL(info) << "project history: opened a version as a copy: " << path.string();
+        } else if (converted_copy) {
             // Another slicer's project, opened as a converted copy: it keeps no path, so a save asks where.
             p->set_project_name(format_wxstr(_L("%1% (converted)"), from_u8(path.stem().string())));
             wxGetApp().mainframe->add_to_recent_projects(filename);
@@ -16724,6 +16766,16 @@ int Plater::save_project(bool saveAs)
 
     p->set_project_filename(filename);
     BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << __LINE__ << " call set_project_filename: " << filename;
+
+    // A copy of what was just written is kept as a version of the project, so a later save does not lose it.
+    {
+        const std::string folder = ProjectVersions::folder(data_dir(), into_u8(filename), into_u8(get_project_name()));
+        const std::string copy   = ProjectVersions::new_copy_path(folder);
+        boost::system::error_code ec;
+        boost::filesystem::copy_file(into_path(filename), copy, boost::filesystem::copy_options::overwrite_existing, ec);
+        const auto v = ec ? ProjectVersions::Version() : ProjectVersions::keep(folder, copy, "saved", "Saved", into_u8(filename), (long long) std::time(nullptr) * 1000);
+        BOOST_LOG_TRIVIAL(info) << "project history: kept saved version " << (v.id.empty() ? std::string("none") : v.id) << " in " << folder;
+    }
 
     up_to_date(true, false);
     up_to_date(true, true);
@@ -20193,6 +20245,13 @@ void Plater::export_core_3mf()
     export_3mf(path_u8, SaveStrategy::Silence);
 }
 
+void Plater::open_project_as_copy(const wxString& path, const wxString& name)
+{
+    p->m_open_copy_name = name;
+    ScopeGuard clear_name([this]() { p->m_open_copy_name.clear(); });
+    load_project(path, "<loadall>");
+}
+
 bool Plater::export_3mf_copy(const boost::filesystem::path& output_path)
 {
     Model&                  model = p->model;
@@ -21822,6 +21881,13 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
             filament.grams = i < filament_grams.size() ? filament_grams[i] : 0.;
             origin.filaments.push_back(std::move(filament));
         }
+    }
+
+    // The project as it is now is kept as a version, and the job names it, so the print's outcome is found from it.
+    {
+        const std::string printer_name = wxGetApp().preset_bundle->printers.get_edited_preset().name;
+        const auto        v = keep_project_version("sent", printer_name + ": " + job_origin.file_name);
+        job_origin.version  = v.id;
     }
 
     PrintHostJob upload_job;

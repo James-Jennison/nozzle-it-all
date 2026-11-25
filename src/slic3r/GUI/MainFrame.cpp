@@ -1,6 +1,7 @@
 #include "MainFrame.hpp"
 #include "CalibrationResultDialog.hpp"
 #include "SetupCompareDialog.hpp"
+#include "ProjectHistoryDialog.hpp"
 #include "NIATheme.hpp"
 
 #include <wx/event.h>
@@ -3973,6 +3974,10 @@ void MainFrame::init_menubar_as_editor()
         top_menu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
         [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Project history") + dots, _L("Saved versions of this project, what became of their prints, and this session's Undo steps"),
+        [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        [this]() { return m_plater != nullptr; }, this);
     top_menu->AppendSeparator();
 
     append_menu_item(
@@ -4094,6 +4099,10 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
         [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Project history") + dots, _L("Saved versions of this project, what became of their prints, and this session's Undo steps"),
+        [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Preset Bundle"), "",
         [this](wxCommandEvent&) {

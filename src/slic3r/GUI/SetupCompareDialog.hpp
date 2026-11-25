@@ -43,6 +43,7 @@ private:
     bool                               m_running{false};
 
     void start();
+    void fit_table();
 };
 
 }} // namespace Slic3r::GUI

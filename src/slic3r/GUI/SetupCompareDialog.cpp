@@ -17,6 +17,7 @@
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
+#include <wx/gdicmn.h>
 #include <wx/grid.h>
 #include <wx/scrolwin.h>
 #include <wx/sizer.h>
@@ -169,7 +170,7 @@ SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
     m_grid->CreateGrid(rCount, 0);
     m_grid->EnableEditing(false);
     m_grid->EnableDragGridSize(false);
-    m_grid->SetRowLabelSize(FromDIP(150));
+    m_grid->SetRowLabelSize(FromDIP(190));
     const wxString labels[rCount] = {_L("Process"), _L("Filaments"), _L("Printer"), _L("Print time"), _L("Material, total"), _L("Material per filament"),
                                      _L("Filament changes"), _L("Purged material"), _L("Warnings"), _L("Result")};
     for (int r = 0; r < rCount; ++r)
@@ -304,8 +305,7 @@ void SetupCompareDialog::start()
             m_grid->SetCellValue(rResult, job.column, _L("Waiting"));
         jobs.push_back(std::move(job));
     }
-    m_grid->AutoSize();
-    Layout();
+    fit_table();
 
     m_running = true;
     m_compare->Enable(false);
@@ -370,8 +370,7 @@ void SetupCompareDialog::start()
                                      ok ? _L("Sliced") :
                                           format_wxstr(_L("Not sliced: %1%"), o.error.empty() ? format_wxstr(_L("the slicer ended with code %1%"), result.exit_code) :
                                                                                                  from_u8(o.error)));
-                m_grid->AutoSize();
-                Layout();
+                fit_table();
                 if (ok)
                     BOOST_LOG_TRIVIAL(info) << "setup compare: " << job.printer << ": time " << e.time << ", total " << e.total_g << " g, changes "
                                             << e.filament_changes << ", purge " << (e.flush_g < 0. ? std::string("not reported") : std::to_string(e.flush_g))
@@ -391,6 +390,18 @@ void SetupCompareDialog::start()
             BOOST_LOG_TRIVIAL(info) << "setup compare: done";
         });
     }).detach();
+}
+
+void SetupCompareDialog::fit_table()
+{
+    // The window grows with the table, to the size of the screen; past that the table scrolls.
+    m_grid->AutoSize();
+    const wxSize best   = m_grid->GetBestSize();
+    const wxSize screen = wxGetDisplaySize();
+    m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)), std::min(best.y + FromDIP(24), screen.y * 9 / 10 - FromDIP(360))));
+    GetSizer()->SetSizeHints(this);
+    Fit();
+    Layout();
 }
 
 void SetupCompareDialog::on_dpi_changed(const wxRect &)

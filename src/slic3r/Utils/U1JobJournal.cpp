@@ -87,6 +87,7 @@ json origin_json(const Origin &origin)
             {"plate", origin.plate},
             {"plateName", origin.plate_name},
             {"reprintOf", origin.reprint_of},
+            {"version", origin.version},
             {"filaments", filaments},
             {"estimatedTime", origin.estimated_time}};
 }
@@ -103,6 +104,7 @@ Origin origin_of(const json &doc)
     origin.plate            = doc.value("plate", 0);
     origin.plate_name       = doc.value("plateName", std::string());
     origin.reprint_of       = doc.value("reprintOf", std::string());
+    origin.version          = doc.value("version", std::string());
     origin.estimated_time   = doc.value("estimatedTime", std::string());
     if (doc.contains("filaments") && doc["filaments"].is_array())
         for (const json &entry : doc["filaments"]) {

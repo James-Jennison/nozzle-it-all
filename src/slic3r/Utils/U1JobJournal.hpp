@@ -56,6 +56,8 @@ struct Origin
     std::string plate_name;
     /// The job whose prepared file was sent again to make this one; empty for a job sliced and sent.
     std::string reprint_of;
+    /// The saved version of the project kept when this was sent (ProjectVersions); empty when none was kept.
+    std::string version;
     /// What the plate was sliced with, as the send dialog showed it; indexed by slicer filament.
     struct Filament
     {

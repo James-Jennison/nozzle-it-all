@@ -16653,10 +16653,12 @@ void Plater::load_project(wxString const& filename2,
         if (converted_copy && !p->m_open_copy_name.IsEmpty()) {
             // A saved version, opened as a copy: it keeps no path, so a save asks where.
             p->set_project_name(p->m_open_copy_name);
+            set_plater_dirty(true); // a copy nothing has saved yet: Save asks where, closing asks first
             BOOST_LOG_TRIVIAL(info) << "project history: opened a version as a copy: " << path.string();
         } else if (converted_copy) {
             // Another slicer's project, opened as a converted copy: it keeps no path, so a save asks where.
             p->set_project_name(format_wxstr(_L("%1% (converted)"), from_u8(path.stem().string())));
+            set_plater_dirty(true); // a copy nothing has saved yet: Save asks where, closing asks first
             wxGetApp().mainframe->add_to_recent_projects(filename);
             BOOST_LOG_TRIVIAL(info) << "converted copy: opened as a new project from " << path.string();
         } else if (using_exported_file()) {

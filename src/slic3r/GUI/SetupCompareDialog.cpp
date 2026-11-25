@@ -27,6 +27,7 @@
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
+#include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
@@ -48,7 +49,7 @@ namespace {
 enum GridRow { rProcess, rFilaments, rPrinter, rTime, rTotal, rEach, rChanges, rPurge, rWarnings, rResult, rCount };
 
 // One column: what is sliced, prepared on the GUI thread, then run on a worker.
-struct Job
+struct CompareJob
 {
     int                      column = 0;
     std::string              printer;
@@ -222,11 +223,11 @@ void SetupCompareDialog::start()
     const size_t      filaments     = std::max<size_t>(1, bundle.filament_presets.size());
     const std::string selected      = bundle.printers.get_selected_preset_name();
     const int         plate         = plater->get_partplate_list().get_curr_plate_index() + 1;
-    std::vector<Job>  jobs;
+    std::vector<CompareJob>  jobs;
     if (m_grid->GetNumberCols() > 0)
         m_grid->DeleteCols(0, m_grid->GetNumberCols());
     for (const std::string &name : printers) {
-        Job job;
+        CompareJob job;
         job.column = int(jobs.size());
         job.printer = name;
         m_grid->AppendCols(1);
@@ -314,7 +315,7 @@ void SetupCompareDialog::start()
     std::shared_ptr<std::atomic<bool>> alive = m_alive;
     const std::string                  exe   = self_executable();
     std::thread([this, alive, jobs, exe, work, project, plate]() {
-        for (const Job &job : jobs) {
+        for (const CompareJob &job : jobs) {
             if (!alive->load())
                 break;
             Result result;

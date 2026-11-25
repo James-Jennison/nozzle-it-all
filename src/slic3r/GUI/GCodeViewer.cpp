@@ -5673,7 +5673,14 @@ void GCodeViewer::render_issues_summary(int canvas_width, int canvas_height)
         ImGui::TextUnformatted(into_u8(head).c_str());
         ImGui::PopStyleColor();
         ImGui::SameLine();
-        if (ImGui::SmallButton(into_u8(m_issues_open ? _L("Hide") : _L("Show")).c_str())) {
+        // As Play on the move slider: dark and see-through, white text.
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.45f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.f, 0.f, 0.f, 0.6f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.f, 0.f, 0.f, 0.75f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
+        const bool toggled = ImGui::SmallButton(into_u8(m_issues_open ? _L("Hide") : _L("Show")).c_str());
+        ImGui::PopStyleColor(4);
+        if (toggled) {
             m_issues_open = !m_issues_open;
             wxGetApp().plater()->get_current_canvas3D()->schedule_extra_frame(0);
         }

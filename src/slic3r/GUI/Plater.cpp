@@ -17721,7 +17721,8 @@ void Plater::calib_temp(const Calib_Params& params) {
 
     const auto calib_temp_name = _L("Nozzle temperature test");
     new_project(false, false, calib_temp_name);
-    record_calibration_test(CalibrationJournal::Kind::Temperature, params.start, params.end, params.step, params.extruder_id);
+    // The tower's blocks are a fixed step apart; the parameters' own step is not used by it.
+    record_calibration_test(CalibrationJournal::Kind::Temperature, params.start, params.end, base_temp_tower_temp_step, params.extruder_id);
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     if (params.mode != CalibMode::Calib_Temp_Tower)
         return;

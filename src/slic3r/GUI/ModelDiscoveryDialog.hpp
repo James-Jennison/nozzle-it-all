@@ -59,6 +59,7 @@ private:
     void show_selected();
     void load_files_of(const ModelSources::Item &item);
     void choose_source(int index);
+    void status(const wxString &text);
     bool sign_in();
     void import_selected();
     int  selected_item() const;

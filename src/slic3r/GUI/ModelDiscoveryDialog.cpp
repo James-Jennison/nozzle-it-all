@@ -121,6 +121,7 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
         m_source_choice->Append(from_u8(s->name()));
     m_rules = new Label(this, wxEmptyString, LB_AUTO_WRAP);
     m_rules->SetMinSize(wxSize(FromDIP(560), FromDIP(40)));
+    m_rules->SetMaxSize(wxSize(FromDIP(560), -1));
     source_row->Add(m_source_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
     source_row->Add(m_rules, 1, wxALIGN_CENTER_VERTICAL);
     sizer->Add(source_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
@@ -132,7 +133,9 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
     m_go->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
     m_more = new ::Button(this, _L("More results"));
     m_more->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
-    m_status = new Label(this, wxEmptyString);
+    m_status = new Label(this, wxEmptyString, LB_AUTO_WRAP);
+    m_status->SetMinSize(wxSize(FromDIP(300), -1));
+    m_status->SetMaxSize(wxSize(FromDIP(300), -1));
     search_row->Add(m_search, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
     search_row->Add(m_go, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
     search_row->Add(m_more, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
@@ -215,6 +218,13 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
 
 ModelDiscoveryDialog::~ModelDiscoveryDialog() { m_alive->store(false); }
 
+void ModelDiscoveryDialog::status(const wxString &text)
+{
+    m_status->SetLabel(text);
+    m_status->Wrap(FromDIP(300));
+    Layout();
+}
+
 void ModelDiscoveryDialog::choose_source(int index)
 {
     if (index < 0 || size_t(index) >= m_sources.size())
@@ -227,9 +237,10 @@ void ModelDiscoveryDialog::choose_source(int index)
     m_file_list->DeleteAllItems();
     m_more->Enable(false);
     m_rules->SetLabel(rules_of(*m_source));
+    m_rules->Wrap(FromDIP(560));
     m_sign_in->Show(m_source->sign_in_to_download());
     const std::string missing = m_source->missing();
-    m_status->SetLabel(missing.empty() ? wxString() : missing_text(*m_source));
+    status(missing.empty() ? wxString() : missing_text(*m_source));
     BOOST_LOG_TRIVIAL(info) << "model sources: chose " << m_source->id() << (missing.empty() ? "" : ", " + missing);
     show_selected();
     Layout();
@@ -247,14 +258,14 @@ void ModelDiscoveryDialog::run_search(int page)
     if (!m_source || (query.empty() && m_source->id() != "nasa"))
         return;
     if (!m_source->missing().empty()) {
-        m_status->SetLabel(missing_text(*m_source));
+        status(missing_text(*m_source));
         return;
     }
     if (page == 1)
         m_query = query;
     m_go->Enable(false);
     m_more->Enable(false);
-    m_status->SetLabel(_L("Searching…"));
+    status(_L("Searching…"));
     auto              alive  = m_alive;
     auto              source = m_source;
     const std::string q      = m_query;
@@ -267,7 +278,7 @@ void ModelDiscoveryDialog::run_search(int page)
                 return;
             m_go->Enable(true);
             if (!result.error.empty()) {
-                m_status->SetLabel(format_wxstr(_L("%1% did not answer the search: %2%"), from_u8(source->name()), from_u8(result.error)));
+                status(format_wxstr(_L("%1% did not answer the search: %2%"), from_u8(source->name()), from_u8(result.error)));
                 return;
             }
             if (page == 1) {
@@ -282,7 +293,7 @@ void ModelDiscoveryDialog::run_search(int page)
                 m_items.push_back(it);
             }
             m_more->Enable(result.more);
-            m_status->SetLabel(result.total >= 0 ? format_wxstr(_L("%1% of %2% shown."), m_items.size(), result.total) :
+            status(result.total >= 0 ? format_wxstr(_L("%1% of %2% shown."), m_items.size(), result.total) :
                                                    format_wxstr(_L("%1% shown."), m_items.size()));
         });
     }).detach();
@@ -359,7 +370,7 @@ void ModelDiscoveryDialog::load_files_of(const MS::Item &item)
                 m_file_list->SetItem(row, 2, f.printable ? from_u8(f.note) : from_u8(f.note) + " - " + _L("not made for printing"));
             }
             if (!error.empty())
-                m_status->SetLabel(format_wxstr(_L("The model's files could not be listed: %1%"), from_u8(error)));
+                status(format_wxstr(_L("The model's files could not be listed: %1%"), from_u8(error)));
         });
     }).detach();
 }
@@ -436,7 +447,7 @@ void ModelDiscoveryDialog::import_selected()
     const std::string source_name = m_source->name();
     m_downloading                 = true;
     m_import->Enable(false);
-    m_status->SetLabel(format_wxstr(_L("Downloading %1%…"), from_u8(file.name)));
+    status(format_wxstr(_L("Downloading %1%…"), from_u8(file.name)));
     auto alive = m_alive;
     std::thread([this, alive, it, file, path, bearer, source_name]() {
         std::string error;
@@ -446,7 +457,7 @@ void ModelDiscoveryDialog::import_selected()
             if (alive->load()) {
                 m_downloading = false;
                 if (!ok) {
-                    m_status->SetLabel(format_wxstr(_L("The file could not be downloaded: %1%"), from_u8(error)));
+                    status(format_wxstr(_L("The file could not be downloaded: %1%"), from_u8(error)));
                     return;
                 }
                 EndModal(wxID_OK);

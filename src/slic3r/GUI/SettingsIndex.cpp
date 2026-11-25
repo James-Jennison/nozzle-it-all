@@ -16,6 +16,7 @@
 #include "GUI.hpp"
 #include "I18N.hpp"
 #include "Tab.hpp"
+#include "slic3r/Utils/SettingsWithoutPage.hpp"
 
 #include "libslic3r/PrintConfig.hpp"
 
@@ -122,8 +123,21 @@ void SettingsIndex::append_options(DynamicPrintConfig *config, Preset::Type type
             ++found;
             if (!in_filtered)
                 ++of_higher_mode;
-        } else
+        } else {
             no_page += (no_page.empty() ? "" : " ") + opt_key;
+            // On no settings page: listed all the same, once, under a category of its own, so that every setting
+            // a preset holds can be found. It is found in Advanced mode and above whatever its own mode.
+            const std::string      bare = opt_key.substr(0, opt_key.find('#'));
+            const ConfigOptionMode shown_from = std::min(opt.mode, comAdvanced);
+            GroupAndCategory       none;
+            none.group    = L("Other settings");
+            none.category = SettingsWithoutPage::category;
+            const wxString name = label.IsEmpty() ? wxString::FromUTF8(bare) : label;
+            const std::string tooltip = into_u8(_(opt.tooltip));
+            if (shown_from <= mode)
+                m_options.emplace_back(make_option(get_key(bare, type), type, name, none, shown_from, tooltip, false));
+            m_all_modes.emplace_back(make_option(get_key(bare, type), type, name, none, shown_from, tooltip, false));
+        }
     }
     static std::map<int, std::string> said;
     const std::string                 now = std::to_string(found) + " of " + std::to_string(config->keys().size()) + " settings are on a page (" +

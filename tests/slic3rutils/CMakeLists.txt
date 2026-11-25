@@ -34,6 +34,7 @@ add_executable(${_TEST_NAME}_tests
     test_import_limits.cpp
     test_mesh_repair_summary.cpp
     test_setting_overrides.cpp
+    test_settings_without_page.cpp
     test_layer_timeline.cpp
     test_printer_discovery.cpp
     test_spool_jobs.cpp

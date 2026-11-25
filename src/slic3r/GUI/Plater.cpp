@@ -207,6 +207,7 @@
 #include "../Utils/U1LanPrintHost.hpp"
 #include "../Utils/U1JobJournal.hpp"
 #include "../Utils/U1MixCheck.hpp"
+#include "../Utils/SettingsWithoutPage.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -5747,6 +5748,30 @@ void Sidebar::search()
 
 void Sidebar::jump_to_option(const std::string& opt_key, Preset::Type type, const std::wstring& category)
 {
+    if (category == boost::nowide::widen(SettingsWithoutPage::category)) {
+        // No page to open: the setting is shown, with its value as the preset holds it.
+        const std::string  key  = opt_key.substr(0, opt_key.find('#'));
+        const auto        &defs = print_config_def.options;
+        const auto         def  = defs.find(key);
+        const wxString     name = def != defs.end() && !def->second.label.empty() ? _(def->second.label) : wxString::FromUTF8(key);
+        bool               held = false;
+        const std::string  value = SettingsWithoutPage::shown_value(wxGetApp().preset_bundle->full_config(), key, 400, &held);
+        wxString text = _L("No settings page shows this setting. It is listed so that it can be found.");
+        // TRN %1% is a setting's internal name, as preset files write it.
+        text += "\n\n" + format_wxstr(_L("Name in preset files: %1%"), key);
+        if (SettingsWithoutPage::is_secret(key))
+            text += "\n" + _L("Value: not shown, because it is a password, a key or an account.");
+        else if (!held)
+            text += "\n" + _L("Value: the current presets do not hold this setting.");
+        else
+            // TRN %1% is a setting's value as preset files write it.
+            text += "\n" + format_wxstr(_L("Value: %1%"), value.empty() ? _L("(empty)") : wxString::FromUTF8(value));
+        if (def != defs.end() && !def->second.tooltip.empty())
+            text += "\n\n" + _(def->second.tooltip);
+        BOOST_LOG_TRIVIAL(info) << "settings search: shown a setting on no page: " << key << (SettingsWithoutPage::is_secret(key) ? " (value not shown)" : "");
+        MessageDialog(wxGetApp().mainframe, text, name, wxOK | wxICON_INFORMATION).ShowModal();
+        return;
+    }
     Tab* tab = get_tab_for_option(opt_key, type);
     if (!tab)
         return;

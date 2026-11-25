@@ -877,6 +877,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/LayerTimeline.hpp
     Utils/SettingOverrides.cpp
     Utils/SettingOverrides.hpp
+    Utils/SettingsWithoutPage.cpp
+    Utils/SettingsWithoutPage.hpp
     Utils/U1JobJournal.cpp
     Utils/U1JobJournal.hpp
     Utils/U1MixCheck.cpp

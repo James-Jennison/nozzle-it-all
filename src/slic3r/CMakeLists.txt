@@ -887,6 +887,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SetupCompare.cpp
     Utils/ConversionLosses.cpp
     Utils/ConversionLosses.hpp
+    Utils/TaskNames.cpp
+    Utils/TaskNames.hpp
     Utils/SetupCompare.hpp
     Utils/PostProcessApproval.hpp
     Utils/CalibrationJournal.hpp

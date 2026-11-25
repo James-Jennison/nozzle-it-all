@@ -13,6 +13,11 @@
 #include "Plater.hpp"
 #include "SettingsIndex.hpp"
 #include "Tab.hpp"
+#include "GUI_ObjectList.hpp"
+#include "slic3r/Utils/TaskNames.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include <boost/log/trivial.hpp>
 #include "slic3r/plugin/PluginManager.hpp"
 
 #include <cassert>
@@ -268,6 +273,7 @@ std::unique_ptr<AppAction> make_page_action(const std::string& plugin_key, const
 constexpr const char* kSettingPrefix       = "orca_setting";
 constexpr const char* kPlateGotoPrefix     = "orca_plate_goto";
 constexpr const char* kRecentProjectPrefix = "orca_recent_project";
+constexpr const char* kTaskPrefix          = "nia_task";
 
 // Display context for a setting action's eyebrow, e.g. the "Process" in "Process : Quality : Layers".
 // Keyed by the option's preset type so the palette reads like the settings sidebar tabs. Untranslated:
@@ -362,6 +368,42 @@ struct SettingAction : AppAction
     AppActionRunResult run(const std::string& /*param*/) const override
     {
         wxGetApp().sidebar().jump_to_option(opt_key, type, category);
+        return {AppActionRunResult::Level::Success};
+    }
+};
+
+// An everyday name for a task (TaskNames), shown with the technical names it stands for. Activating it jumps to the
+// first of its settings as a SettingAction does, or runs the tool it names.
+struct TaskAction : AppAction
+{
+    const TaskNames::Task* task;
+    Preset::Type           type;
+    std::wstring           category; // English category of the first setting, forwarded to jump_to_option
+
+    static std::string id_for(const TaskNames::Task& t) { return std::string(kTaskPrefix) + ":" + t.id; }
+
+    TaskAction(const TaskNames::Task& t, std::string title, std::string source_name, Preset::Type type_in, std::wstring category_in, ConfigOptionMode mode_in)
+        : AppAction(AppActionId{id_for(t)}, std::move(title), kOrcaSourceKey, std::move(source_name)), task(&t), type(type_in), category(std::move(category_in))
+    {
+        this->kind          = AppActionKind::Command;
+        this->required_mode = mode_in;
+    }
+
+    AppActionRunResult run(const std::string& /*param*/) const override
+    {
+        if (task->command != nullptr) {
+            // The one tool so far: a cylinder cut out of the selected object, as the object's "Negative Part" menu adds.
+            ObjectList* list = wxGetApp().obj_list();
+            if (list == nullptr || list->get_selected_obj_idx() < 0) {
+                BOOST_LOG_TRIVIAL(info) << "task: " << task->id << ": no object selected";
+                return {AppActionRunResult::Level::Info, _L("Select an object first, then add the hole to it.")};
+            }
+            BOOST_LOG_TRIVIAL(info) << "task: " << task->id << " -> negative cylinder";
+            list->load_generic_subobject(L("Cylinder"), ModelVolumeType::NEGATIVE_VOLUME);
+            return {AppActionRunResult::Level::Success};
+        }
+        BOOST_LOG_TRIVIAL(info) << "task: " << task->id << " -> " << task->settings.front().key;
+        wxGetApp().sidebar().jump_to_option(task->settings.front().key, type, category);
         return {AppActionRunResult::Level::Success};
     }
 };
@@ -844,6 +886,46 @@ void ActionRegistry::materialize_setting_actions()
     // Drop SettingActions whose option no longer exists in the current configs (e.g. the printer
     // technology / UI mode changed). Non-setting actions are untouched.
     drop_stale(m_actions, kSettingPrefix, seen);
+
+    // Tasks by their everyday names, each shown with the technical names it stands for ("Task : Brim type, Brim
+    // width"); a task whose first setting is not in the current configs is left out, as its setting is.
+    std::unordered_set<std::string> tasks_seen;
+    for (const TaskNames::Task& task : TaskNames::tasks()) {
+        Preset::Type     type = Preset::TYPE_INVALID;
+        std::wstring     category;
+        ConfigOptionMode mode = comSimple;
+        std::string      technical, technical_en;
+        if (task.command == nullptr) {
+            const TaskNames::Setting& first = task.settings.front();
+            const Preset::Type want = first.kind == 'f' ? Preset::TYPE_FILAMENT : first.kind == 'm' ? Preset::TYPE_PRINTER : Preset::TYPE_PRINT;
+            const auto it = std::find_if(options.begin(), options.end(), [&](const Search::Option& o) {
+                const std::string k = o.opt_key();
+                return o.type == want && k.substr(0, k.find('#')) == first.key;
+            });
+            if (it == options.end())
+                continue;
+            type = want; category = it->category; mode = it->mode;
+            for (const TaskNames::Setting& setting : task.settings)
+                if (const ConfigOptionDef* def = print_config_def.get(setting.key)) {
+                    const std::string& label = !def->full_label.empty() ? def->full_label : def->label;
+                    technical    += (technical.empty() ? "" : ", ") + I18N::translate_utf8(label.c_str());
+                    technical_en += (technical_en.empty() ? "" : ", ") + label;
+                }
+        } else {
+            technical_en = std::string(L("Negative part")) + ": " + L("Cylinder");
+            technical    = I18N::translate_utf8(L("Negative part")) + ": " + I18N::translate_utf8(L("Cylinder"));
+        }
+        const char* task_word = L("Task");
+        auto action = std::make_unique<TaskAction>(task, I18N::translate_utf8(task.name), I18N::translate_utf8(task_word) + " : " + technical, type, category, mode);
+        action->title_en  = task.name;
+        action->source_en = std::string(task_word) + " : " + technical_en;
+        action->tooltip   = I18N::translate_utf8(task.explanation);
+        const std::string id = action->id();
+        tasks_seen.insert(id);
+        seed_from(stats, favs, id, *action);
+        m_actions.insert_or_assign(id, std::shared_ptr<AppAction>(std::move(action)));
+    }
+    drop_stale(m_actions, kTaskPrefix, tasks_seen);
 }
 
 void ActionRegistry::materialize_plate_actions()

@@ -235,7 +235,8 @@ private:
 
     // (Re)materialise the current visible config settings as SettingActions from the live
     // searcher (respecting printer-tech + user-mode + visibility filtering), removing stale ones.
-    // Called at the top of snapshot() so the palette always reflects the current configs.
+    // Called at the top of snapshot() so the palette always reflects the current configs. Also lists the tasks by
+    // their everyday names (TaskNames), each leading to its first setting or to its tool.
     void materialize_setting_actions();
 
     // (Re)materialise one "Go to Plate N" action per live plate, so the palette lists every plate

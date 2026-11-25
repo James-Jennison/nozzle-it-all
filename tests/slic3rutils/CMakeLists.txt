@@ -39,6 +39,7 @@ add_executable(${_TEST_NAME}_tests
     test_post_process_approval.cpp
     test_setup_compare.cpp
     test_conversion_losses.cpp
+    test_task_names.cpp
     test_layer_timeline.cpp
     test_printer_discovery.cpp
     test_spool_jobs.cpp

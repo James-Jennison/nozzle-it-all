@@ -160,6 +160,7 @@ std::string set_flow(int percent);              ///< M221
 std::string set_part_fan(int percent);          ///< M106
 std::string set_fan(const Control &fan, int percent);
 std::string set_light(const Control &light, bool on);
+/// Empty when *name* holds a quote, a backslash or a control character, which could change the command.
 std::string exclude_object(const std::string &name);
 std::string home_all();                         ///< G28
 std::string motors_off();                       ///< M84

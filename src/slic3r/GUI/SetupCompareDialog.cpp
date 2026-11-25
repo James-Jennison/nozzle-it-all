@@ -294,7 +294,7 @@ void SetupCompareDialog::start()
                 auto           args = SetupCompare::slicer_arguments(project.string(), dir.string(), (work / "data").string(), job.printer_file,
                                                                      job.process_file, job.filament_files);
                 args[3]             = std::to_string(plate); // --slice <plate>
-                const auto run      = ProcessRunner::run_sync(exe, args);
+                const auto run      = ProcessRunner::run_sync(exe, args, alive.get()); // stopped when the window closes
                 result.ran          = true;
                 result.exit_code    = run.exit_code;
                 std::string json;

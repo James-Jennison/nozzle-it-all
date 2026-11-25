@@ -259,17 +259,21 @@ void CalibrationWizard::set_cali_method(CalibrationMethod method)
 bool CalibrationWizard::save_preset(const std::string &old_preset_name, const std::string &new_preset_name, const std::map<std::string, ConfigOption *> &key_values, wxString& message,
                                     bool from_saved)
 {
-    if (new_preset_name.empty()) {
-        message = _L("The name cannot be empty.");
+    // The options are handed over: set_key_value() below takes each of them. A refusal before that deletes them, so
+    // no caller has to know how far the save got.
+    auto refuse = [&key_values](wxString &message, const wxString &why) {
+        message = why;
+        for (const auto &item : key_values)
+            delete item.second;
         return false;
-    }
+    };
+    if (new_preset_name.empty())
+        return refuse(message, _L("The name cannot be empty."));
 
     PresetCollection *filament_presets = &wxGetApp().preset_bundle->filaments;
     Preset* preset = filament_presets->find_preset(old_preset_name, false, from_saved);
-    if (!preset) {
-        message = wxString::Format(_L("The selected preset: %s was not found."), old_preset_name);
-        return false;
-    }
+    if (!preset)
+        return refuse(message, wxString::Format(_L("The selected preset: %s was not found."), old_preset_name));
 
     Preset temp_preset = *preset;
 
@@ -278,16 +282,12 @@ bool CalibrationWizard::save_preset(const std::string &old_preset_name, const st
     // If name is current, get the editing preset
     Preset *new_preset = filament_presets->find_preset(new_name);
     if (new_preset) {
-        if (new_preset->is_system) {
-            message = _L("The name cannot be the same as the system preset name.");
-            return false;
-        }
+        if (new_preset->is_system)
+            return refuse(message, _L("The name cannot be the same as the system preset name."));
 
         if (new_preset != preset && !(from_saved && new_preset == &filament_presets->get_edited_preset() &&
-                                      filament_presets->find_preset(new_name, false, true) == preset)) {
-            message = _L("The name is the same as another existing preset name");
-            return false;
-        }
+                                      filament_presets->find_preset(new_name, false, true) == preset))
+            return refuse(message, _L("The name is the same as another existing preset name"));
         if (from_saved || new_preset != &filament_presets->get_edited_preset()) new_preset = &temp_preset;
         exist_preset = true;
     } else {

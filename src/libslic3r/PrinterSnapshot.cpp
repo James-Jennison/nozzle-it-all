@@ -339,7 +339,14 @@ std::string set_light(const Control &light, bool on)
         return "SET_PIN PIN=" + light.name + " VALUE=" + v;
     return "SET_LED LED=" + light.name + " RED=" + v + " GREEN=" + v + " BLUE=" + v + " WHITE=" + v;
 }
-std::string exclude_object(const std::string &name) { return "EXCLUDE_OBJECT NAME=\"" + name + "\""; }
+std::string exclude_object(const std::string &name)
+{
+    // The name comes from the printer's status. One that could end the quoted parameter or the command line is not
+    // put into a command at all: an empty command is never sent.
+    if (name.empty() || std::any_of(name.begin(), name.end(), [](char c) { return c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20 || c == 0x7f; }))
+        return {};
+    return "EXCLUDE_OBJECT NAME=\"" + name + "\"";
+}
 std::string home_all() { return "G28"; }
 std::string motors_off() { return "M84"; }
 std::string set_heater(const std::string &heater, int target)

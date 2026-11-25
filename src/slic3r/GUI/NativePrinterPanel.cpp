@@ -1321,8 +1321,14 @@ void NativePrinterPanel::confirm_exclude()
         BOOST_LOG_TRIVIAL(info) << "printer panel: exclude " << name << " not sent; the print no longer allows it";
         return;
     }
+    const std::string command = PP::Commands::exclude_object(name);
+    if (command.empty()) {
+        BOOST_LOG_TRIVIAL(warning) << "printer panel: exclude not sent; the object's name has characters a command can't carry";
+        show_error(this, _L("This object's name has characters that can't be sent in a command, so nothing was sent to the printer."), false);
+        return;
+    }
     BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object " << name << " confirmed";
-    m_client->send_once(PP::Commands::exclude_object(name), [lifetime = m_lifetime, name](MoonrakerLiveClient::Sent sent, const std::string &detail) {
+    m_client->send_once(command, [lifetime = m_lifetime, name](MoonrakerLiveClient::Sent sent, const std::string &detail) {
         wxGetApp().CallAfter([lifetime, name, sent, detail] {
             BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object " << name << ": "
                                     << (sent == MoonrakerLiveClient::Sent::Accepted ? "accepted" : sent == MoonrakerLiveClient::Sent::Rejected ? "refused" : "not known")

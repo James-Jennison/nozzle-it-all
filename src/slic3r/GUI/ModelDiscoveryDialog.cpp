@@ -384,6 +384,11 @@ bool ModelDiscoveryDialog::sign_in()
             .ShowModal();
         return false;
     }
+    if (!MS::may_send_secret(auth_base(), "myminifactory.com")) {
+        show_error(this, _L("The MyMiniFactory sign-in address in the configuration is not MyMiniFactory's own, so the client secret is not sent to it."), false);
+        BOOST_LOG_TRIVIAL(warning) << "myminifactory: sign-in refused; the configured sign-in address is not MyMiniFactory's";
+        return false;
+    }
     OAuthParams p;
     p.client_id     = client_id;
     p.client_secret = secret;
@@ -396,7 +401,9 @@ bool ModelDiscoveryDialog::sign_in()
                   "&response_type=code&state=" + p.state;
     p.auth_success_redirect_url = "https://www.myminifactory.com/";
     p.auth_fail_redirect_url    = "https://www.myminifactory.com/";
-    BOOST_LOG_TRIVIAL(info) << "myminifactory: sign-in waiting on port " << kCallbackPort << ", state " << p.state;
+    // The port is fixed because the address MyMiniFactory sends the browser back to must match the one registered for
+    // the API client. The state value is not logged.
+    BOOST_LOG_TRIVIAL(info) << "myminifactory: sign-in waiting on port " << kCallbackPort;
     OAuthDialog dlg(this, p);
     dlg.ShowModal();
     const OAuthResult r = dlg.get_result();
@@ -443,7 +450,10 @@ void ModelDiscoveryDialog::import_selected()
     boost::system::error_code ec;
     fs::create_directories(dir, ec);
     const fs::path    path        = dir / MMF::safe_filename(file.name);
-    const std::string bearer      = mmf ? MMF::load_secret("access_token") : std::string();
+    // The download address comes from MyMiniFactory's own answer; the sign-in goes with it only over https.
+    const std::string bearer = mmf && (file.url.rfind("https://", 0) == 0 || MS::may_send_secret(file.url, "myminifactory.com")) ?
+                                   MMF::load_secret("access_token") :
+                                   std::string();
     const std::string source_name = m_source->name();
     m_downloading                 = true;
     m_import->Enable(false);

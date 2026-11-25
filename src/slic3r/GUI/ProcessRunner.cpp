@@ -10,6 +10,9 @@
 #include <system_error>
 #include <memory>
 #include <exception>
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 namespace Slic3r { namespace GUI {
 
@@ -217,7 +220,8 @@ bool ProcessRunner::is_running() const
 }
 
 ProcessRunner::SyncResult ProcessRunner::run_sync(const std::string& executable,
-                                                    const std::vector<std::string>& args)
+                                                    const std::vector<std::string>& args,
+                                                    const std::atomic<bool>* keep_going)
 {
     SyncResult result;
 
@@ -244,11 +248,24 @@ ProcessRunner::SyncResult ProcessRunner::run_sync(const std::string& executable,
                 result.stderr_output += line + '\n';
         });
 
-        child.wait();
+        bool stopped = false;
+        if (keep_going != nullptr) {
+            while (child.running()) {
+                if (!keep_going->load()) {
+                    std::error_code ec;
+                    child.terminate(ec);
+                    stopped = true;
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        }
+        if (!stopped)
+            child.wait();
         stdout_reader.join();
         stderr_reader.join();
 
-        result.exit_code = child.exit_code();
+        result.exit_code = stopped ? -1 : child.exit_code();
     } catch (const std::exception&) {
         result.exit_code = -1;
     }

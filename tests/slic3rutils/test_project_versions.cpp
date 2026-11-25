@@ -49,3 +49,41 @@ TEST_CASE("Versions of a project are kept apart from it and listed in order", "[
 
     fs::remove_all(data);
 }
+
+TEST_CASE("Only the newest saved copies are kept, and sent ones are never removed", "[ProjectVersions]")
+{
+    const fs::path    data = fs::temp_directory_path() / fs::unique_path("versions-keep-%%%%-%%%%");
+    const std::string a    = ProjectVersions::folder(data.string(), "/p/many.3mf", "many");
+    auto              keep = [&](const std::string &kind, long long ms) {
+        const std::string copy = ProjectVersions::new_copy_path(a);
+        boost::nowide::ofstream(copy, std::ios::binary) << kind << ms;
+        return ProjectVersions::keep(a, copy, kind, kind, "/p/many.3mf", ms);
+    };
+    const auto sent = keep("sent", 1);
+    const auto first_saved = keep("saved", 2);
+    for (long long ms = 3; ms < 3 + static_cast<long long>(ProjectVersions::kKeepSaved); ++ms)
+        keep("saved", ms);
+    const auto all = ProjectVersions::load(a);
+    REQUIRE(all.size() == ProjectVersions::kKeepSaved + 1);
+    CHECK(all.front().id == sent.id);
+    CHECK(fs::exists(fs::path(a) / sent.file));
+    CHECK_FALSE(fs::exists(fs::path(a) / first_saved.file)); // the oldest saved copy went
+    for (const auto &v : all)
+        CHECK(v.id != first_saved.id);
+    fs::remove_all(data);
+}
+
+TEST_CASE("A record that cannot be read is moved aside, not written over", "[ProjectVersions]")
+{
+    const fs::path    data = fs::temp_directory_path() / fs::unique_path("versions-bad-%%%%-%%%%");
+    const std::string a    = ProjectVersions::folder(data.string(), "/p/bad.3mf", "bad");
+    fs::create_directories(a);
+    boost::nowide::ofstream((fs::path(a) / "index.json").string(), std::ios::binary) << "{ not json";
+    const std::string copy = ProjectVersions::new_copy_path(a);
+    boost::nowide::ofstream(copy, std::ios::binary) << "copy";
+    const auto v = ProjectVersions::keep(a, copy, "saved", "Saved", "/p/bad.3mf", 5000);
+    REQUIRE_FALSE(v.id.empty());
+    CHECK(fs::exists(fs::path(a) / "index.json.unreadable-5000"));
+    REQUIRE(ProjectVersions::load(a).size() == 1);
+    fs::remove_all(data);
+}

@@ -38,6 +38,8 @@ TEST_CASE("The fingerprint follows what changes the slice and nothing else", "[I
     renamed.set_key_value("print_settings_id", new ConfigOptionString("another name"));
     CHECK(IF::canonical(renamed, plate, 1) == base);
     CHECK(IF::volatile_key("printhost_apikey"));
+    CHECK(IF::volatile_key("flashforge_serial_number"));
+    CHECK(IF::volatile_key("printhost_password"));
     CHECK_FALSE(IF::volatile_key("layer_height"));
 
     // A setting that does is named with both values.

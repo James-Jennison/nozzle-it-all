@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <openssl/evp.h>
+#include "SettingsWithoutPage.hpp"
 
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -85,7 +86,8 @@ bool volatile_key(const std::string &key)
                                                "compatible_printers_condition", "compatible_prints", "compatible_prints_condition",
                                                "different_settings_to_system", "version", "upward_compatible_machine", "print_host", "print_host_webui",
                                                "host_type"};
-    return keys.count(key) != 0 || key.rfind("printhost_", 0) == 0;
+    // Credentials (a printer's serial number, keys, passwords) are never part of what is kept or compared.
+    return keys.count(key) != 0 || key.rfind("printhost_", 0) == 0 || SettingsWithoutPage::is_secret(key);
 }
 
 std::string canonical(const DynamicPrintConfig &config, const PlateObjects &objects, int plate)

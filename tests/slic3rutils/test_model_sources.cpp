@@ -66,8 +66,9 @@ TEST_CASE("Smithsonian answers list only files the app can open, and mark the on
         CHECK(f.note.find("scale in m") != std::string::npos);
         CHECK_FALSE(f.printable); // none of these is marked watertight or print-ready
     }
-    CHECK(MS::smithsonian_search_url("k", "skull", 0).find("q=skull%20AND%20online_media_type%3A%223D%20Models%22&start=0&rows=24&api_key=k") !=
-          std::string::npos);
+    const std::string url = MS::smithsonian_search_url("skull", 0);
+    CHECK(url.find("q=skull%20AND%20online_media_type%3A%223D%20Models%22&start=0&rows=24") != std::string::npos);
+    CHECK(url.find("api_key") == std::string::npos); // the key goes in a header
     CHECK_FALSE(MS::parse_smithsonian(R"({"error": {"code": "API_KEY_MISSING", "message": "No api_key was supplied."}})").error.empty());
 }
 
@@ -98,4 +99,21 @@ TEST_CASE("The credit line names the model, its creator, the source, its page an
     it.licence = "CC0";
     CHECK(MS::attribution(it, "Wikimedia Commons") == "\"Skull\" by Smithsonian, from Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Skull.stl. Licence: CC0");
     CHECK(MS::strip_html("<a href=\"x\">A &amp; B</a> ") == "A & B");
+}
+
+TEST_CASE("A key or token is sent only to the service's own https address or to this computer", "[ModelSources]")
+{
+    CHECK(MS::may_send_secret("https://www.myminifactory.com/api/v2/search", "myminifactory.com"));
+    CHECK(MS::may_send_secret("https://auth.MyMiniFactory.com/v1/oauth/tokens", "myminifactory.com"));
+    CHECK(MS::may_send_secret("https://myminifactory.com", "myminifactory.com"));
+    CHECK(MS::may_send_secret("http://127.0.0.1:8765/api/v2", "myminifactory.com"));
+    CHECK(MS::may_send_secret("http://localhost:8765/x", "myminifactory.com"));
+    CHECK(MS::may_send_secret("http://[::1]:8765/x", "myminifactory.com"));
+    CHECK_FALSE(MS::may_send_secret("http://www.myminifactory.com/api/v2", "myminifactory.com"));
+    CHECK_FALSE(MS::may_send_secret("https://evilmyminifactory.com/api", "myminifactory.com"));
+    CHECK_FALSE(MS::may_send_secret("https://myminifactory.com.example.org/api", "myminifactory.com"));
+    CHECK_FALSE(MS::may_send_secret("https://www.myminifactory.com@example.org/api", "myminifactory.com"));
+    CHECK_FALSE(MS::may_send_secret("https://example.org/?u=https://www.myminifactory.com", "myminifactory.com"));
+    CHECK_FALSE(MS::may_send_secret("ftp://localhost/x", "myminifactory.com"));
+    CHECK_FALSE(MS::may_send_secret("www.myminifactory.com", "myminifactory.com"));
 }

@@ -217,4 +217,8 @@ TEST_CASE("A printer that does not list objects, or a file that labels none, can
     unlabelled.merge(json::parse(R"({"print_stats": {"state": "printing"}, "exclude_object": {"objects": [], "excluded_objects": []}})"));
     CHECK(can_exclude(caps, unlabelled.snapshot()) == ExcludeRefusal::NoObjects);
     CHECK(Commands::exclude_object("Cube 1") == "EXCLUDE_OBJECT NAME=\"Cube 1\"");
+    CHECK(Commands::exclude_object("A\"\nG28") == "");
+    CHECK(Commands::exclude_object("A\\B") == "");
+    CHECK(Commands::exclude_object("A\rB") == "");
+    CHECK(Commands::exclude_object("") == "");
 }

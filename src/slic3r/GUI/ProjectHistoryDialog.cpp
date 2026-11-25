@@ -265,6 +265,9 @@ wxString ProjectHistoryDialog::outcome(const ProjectVersions::Version &v) const
             one += " (" + format_wxstr(_L("judged: %1%"), from_u8(job.assessment)) + ")";
         out += (out.empty() ? "" : ", ") + one;
     }
+    // The version is kept as the send starts; with no job recorded the send did not finish or was only queued.
+    if (out.empty() && v.kind == "sent")
+        out = _L("No print job recorded: the send did not finish, or the file is waiting in the queue");
     return out;
 }
 

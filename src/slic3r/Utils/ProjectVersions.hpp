@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -27,8 +28,12 @@ std::string folder(const std::string &data_dir, const std::string &project_path,
 // The versions recorded in *folder*, oldest first; none if there is no record or it cannot be read.
 std::vector<Version> load(const std::string &folder);
 
+// How many copies made by saving are kept per project; the oldest beyond this are removed when a new one is kept.
+constexpr size_t kKeepSaved = 30;
+
 // Keeps *copy* (a project file already written) as a new version in *folder*: the file is moved in, its digest taken,
-// and the record written. Returns the version, or one with an empty id when it could not be kept.
+// and the record written. A record that cannot be read is moved aside ("index.json.unreadable-<ms>") first. Returns
+// the version, or one with an empty id when it could not be kept.
 Version keep(const std::string &folder, const std::string &copy, const std::string &kind, const std::string &label, const std::string &project,
              long long now_ms);
 

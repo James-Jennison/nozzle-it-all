@@ -2,6 +2,8 @@
 
 #include <memory>
 #include <string>
+#include <cstddef>
+#include <utility>
 #include <vector>
 
 // Where "Find models" looks: one interface, one adapter per provider, each using only that provider's official,
@@ -44,7 +46,7 @@ std::string commons_search_url(const std::string &query, int offset);
 Page        parse_commons(const std::string &json);
 
 // Smithsonian Open Access: api.si.edu with an api.data.gov key, 3D models only.
-std::string smithsonian_search_url(const std::string &key, const std::string &query, int start);
+std::string smithsonian_search_url(const std::string &query, int start); // the key goes in the X-Api-Key header, never in the address
 Page        parse_smithsonian(const std::string &json);
 
 // NASA 3D Resources: the official GitHub mirror (nasa/NASA-3D-Resources), its "3D Printing" folder, one item a folder.
@@ -74,8 +76,17 @@ std::vector<std::unique_ptr<Source>> make_sources();
 
 // --- network and keychain -------------------------------------------------------------------------------------------
 
+using Headers = std::vector<std::pair<std::string, std::string>>;
+
+constexpr size_t kAnswerLimit = size_t(32) << 20;  // an API answer or a thumbnail
+constexpr size_t kFileLimit   = size_t(512) << 20; // one model file
+
 std::string user_agent();
-std::string get(const std::string &url, std::string *error, const std::string &bearer = {});
+// Whether a key, token or secret may be sent to *url*: https to *domain* or one of its subdomains, or this computer
+// itself (a stand-in service for tests). Anything else, such as an address changed in the configuration, is refused.
+bool        may_send_secret(const std::string &url, const std::string &domain);
+std::string get(const std::string &url, std::string *error, const std::string &bearer = {}, const Headers &headers = {}, size_t limit = kAnswerLimit);
+// At most kFileLimit bytes; written to "<path>.part" and renamed, so a failed download leaves no file at *path*.
 bool        download(const std::string &url, const std::string &path, std::string *error, const std::string &bearer = {});
 std::string load_secret(const std::string &service, const std::string &which);
 bool        save_secret(const std::string &service, const std::string &which, const std::string &value); // false: kept for this run only

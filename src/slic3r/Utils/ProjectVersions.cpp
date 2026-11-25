@@ -65,13 +65,15 @@ std::string folder(const std::string &data_dir, const std::string &project_path,
     return (fs::path(data_dir) / "nia" / "versions" / key).string();
 }
 
-std::vector<Version> load(const std::string &folder)
+namespace {
+// False when there is a record that cannot be read; true with no record (none kept yet) or a readable one.
+bool read_index(const std::string &folder, std::vector<Version> &out)
 {
-    std::vector<Version> out;
+    out.clear();
     try {
         boost::nowide::ifstream in((fs::path(folder) / "index.json").string(), std::ios::binary);
         if (!in)
-            return out;
+            return true;
         const nlohmann::json j = nlohmann::json::parse(in);
         for (const auto &v : j.at("versions")) {
             Version one;
@@ -87,7 +89,16 @@ std::vector<Version> load(const std::string &folder)
         }
     } catch (const std::exception &) {
         out.clear();
+        return false;
     }
+    return true;
+}
+} // namespace
+
+std::vector<Version> load(const std::string &folder)
+{
+    std::vector<Version> out;
+    read_index(folder, out);
     return out;
 }
 
@@ -122,11 +133,41 @@ Version keep(const std::string &folder, const std::string &copy, const std::stri
     v.file       = dest.filename().string();
     v.sha256     = NozzleSession::sha256_file_hex(dest.string());
     v.project    = project;
-    std::vector<Version> all = load(folder);
+    std::vector<Version> all;
+    if (!read_index(folder, all)) {
+        // A record that cannot be read is moved aside, never written over, so the versions it lists can still be found.
+        const fs::path index = fs::path(folder) / "index.json";
+        fs::rename(index, index.string() + ".unreadable-" + std::to_string(now_ms), ec);
+        if (ec) {
+            fs::remove(dest, ec);
+            return Version();
+        }
+    }
     all.push_back(v);
+    // Only the newest kKeepSaved copies made by saving are kept; sent and named versions are never removed.
+    std::vector<Version> dropped;
+    size_t               saved = 0;
+    for (const Version &one : all)
+        saved += one.kind == "saved";
+    if (saved > kKeepSaved) {
+        size_t               excess = saved - kKeepSaved;
+        std::vector<Version> kept;
+        for (Version &one : all) {
+            if (excess > 0 && one.kind == "saved") {
+                dropped.push_back(std::move(one));
+                --excess;
+            } else
+                kept.push_back(std::move(one));
+        }
+        all = std::move(kept);
+    }
     if (!write_index(folder, all)) {
         fs::remove(dest, ec);
         return Version();
+    }
+    for (const Version &one : dropped) {
+        fs::remove(fs::path(folder) / one.file, ec);
+        fs::remove(fs::path(folder) / (one.id + ".inputs.json"), ec);
     }
     return v;
 }

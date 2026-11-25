@@ -8514,9 +8514,11 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         this->q->Bind(EVT_RESTORE_PROJECT, [this, last = last_backup](wxCommandEvent& e) {
             std::string last_backup = last;
             std::string originfile;
+            bool        keep_draft = false;
             if (Slic3r::has_restore_data(last_backup, originfile)) {
                 // The draft is shown against the project as saved: when each was last written, and a warning when the
-                // saved file is the newer. Restoring and discarding are both explicit: closing the box asks again.
+                // saved file is the newer. Restoring and discarding are both explicit: closing the box does neither. The
+                // changes are then left on disk where they are (logged), and the app starts with an empty project.
                 auto newest = [](const fs::path &dir) {
                     std::time_t               t = 0;
                     boost::system::error_code ec;
@@ -8542,15 +8544,14 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
                         text += "\n\n" + _L("The saved project was written after these changes. Restoring them puts the project back as the changes left it, over what was saved later.");
                 } else
                     text += "\n\n" + _L("They are changes to a project that was never saved.");
-                int result = wxID_CANCEL;
-                while (result != wxID_YES && result != wxID_NO) {
-                    MessageDialog ask(this->q, text, wxString(SLIC3R_APP_FULL_NAME) + " - " + _L("Restore"), wxYES | wxNO | wxYES_DEFAULT | wxCENTRE);
-                    ask.SetButtonLabel(wxID_YES, _L("Restore the changes"));
-                    ask.SetButtonLabel(wxID_NO, _L("Discard the changes"));
-                    result = ask.ShowModal();
-                }
+                MessageDialog ask(this->q, text, wxString(SLIC3R_APP_FULL_NAME) + " - " + _L("Restore"), wxYES | wxNO | wxYES_DEFAULT | wxCENTRE);
+                ask.SetButtonLabel(wxID_YES, _L("Restore the changes"));
+                ask.SetButtonLabel(wxID_NO, _L("Discard the changes"));
+                const int result = ask.ShowModal();
+                keep_draft       = result != wxID_YES && result != wxID_NO;
                 BOOST_LOG_TRIVIAL(info) << "project history: unsaved changes found (draft " << (long long) draft_time << ", saved " << (long long) saved_time
-                                        << (saved_time > draft_time ? ", saved is newer" : "") << "): " << (result == wxID_YES ? "restore" : "discard");
+                                        << (saved_time > draft_time ? ", saved is newer" : "")
+                                        << "): " << (result == wxID_YES ? "restore" : keep_draft ? "closed; left on disk in " + last : "discard");
                 if (result == wxID_YES) {
                     this->q->load_project(from_path(last_backup), from_path(originfile));
                     // A backup holds only what changed; the rest is read from the project it was made from. When
@@ -8570,7 +8571,7 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
             }
 
             try {
-                if (originfile != "<lock>") // see bbs_3mf.cpp for lock detail
+                if (originfile != "<lock>" && !keep_draft) // see bbs_3mf.cpp for lock detail
                     boost::filesystem::remove_all(last);
             }
 
@@ -11951,11 +11952,19 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
 }
 
 // Restart background processing thread based on a bitmask of UpdateBackgroundProcessReturnState.
+static bool post_process_allowed_or_ask(wxWindow *parent);
+
 bool Plater::priv::restart_background_process(unsigned int state)
 {
     if (!m_worker.is_idle()) {
         // Avoid a race condition
         BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << boost::format(", Line %1%: ui jobs running, return false")%__LINE__;
+        return false;
+    }
+    // BBL printers run the post-processing scripts while slicing (BackgroundSlicingProcess edits the previewed
+    // G-code in place), so a list not allowed yet is asked about before slicing starts, not only before an export.
+    if (printer_technology == ptFFF && wxGetApp().preset_bundle->is_bbl_vendor() && !post_process_allowed_or_ask(q)) {
+        BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": post-processing scripts not allowed; slicing not started";
         return false;
     }
 

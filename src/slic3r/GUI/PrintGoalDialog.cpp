@@ -251,11 +251,11 @@ void PrintGoalDialog::preview()
     std::thread([this, alive, work, project, plate, exe, filaments, goal]() {
         SetupCompare::Estimate e[2];
         const char            *names[2] = {"now", "goal"};
-        for (int k = 0; k < 2; ++k) {
+        for (int k = 0; k < 2 && alive->load(); ++k) {
             auto args = SetupCompare::slicer_arguments(project.string(), (work / names[k]).string(), (work / "data").string(), (work / "machine.json").string(),
                                                        (work / (std::string(names[k]) + ".json")).string(), filaments);
             args[3] = std::to_string(plate);
-            ProcessRunner::run_sync(exe, args);
+            ProcessRunner::run_sync(exe, args, alive.get()); // stopped when the window closes
             boost::system::error_code ec;
             for (fs::directory_iterator it(work / names[k], ec), end; !ec && it != end; it.increment(ec))
                 if (it->path().extension() == ".gcode") {

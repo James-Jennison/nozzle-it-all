@@ -168,6 +168,8 @@ std::string safe_filename(const std::string &name)
 
 namespace {
 constexpr const char *kService = "NozzleItAll/MyMiniFactory";
+constexpr const char *kDomain  = "myminifactory.com";
+constexpr const char *kForeign = "The MyMiniFactory address in the configuration is not MyMiniFactory's own, so the key is not sent to it.";
 } // namespace
 
 std::string api_base()
@@ -185,10 +187,12 @@ std::string get(const std::string &url, bool signed_in, std::string *error)
 {
     std::string body;
     auto        http  = Http::get(url);
-    const std::string token = signed_in ? load_secret("access_token") : std::string();
+    // The sign-in is sent only to MyMiniFactory's own https addresses (or a stand-in service on this computer).
+    const std::string token = signed_in && ModelSources::may_send_secret(url, kDomain) ? load_secret("access_token") : std::string();
     if (!token.empty())
         http.header("Authorization", "Bearer " + token);
     http.timeout_connect(10)
+        .redirect_https_only()
         .timeout_max(30)
         .on_complete([&](std::string b, unsigned) { body = std::move(b); })
         .on_error([&](std::string b, std::string e, unsigned status) {
@@ -210,6 +214,11 @@ Page search(const std::string &query, int page)
         p.error = "No MyMiniFactory API key is saved.";
         return p;
     }
+    if (!ModelSources::may_send_secret(api_base(), kDomain)) {
+        Page p;
+        p.error = kForeign;
+        return p;
+    }
     const std::string body = get(search_url(api_base(), key, query, page, 24), false, &error);
     Page              p    = parse_search(body);
     if (!error.empty())
@@ -220,6 +229,11 @@ Page search(const std::string &query, int page)
 
 std::vector<File> files(long long object_id, std::string *error)
 {
+    if (!ModelSources::may_send_secret(api_base(), kDomain)) {
+        if (error)
+            *error = kForeign;
+        return {};
+    }
     const std::string body = get(files_url(api_base(), load_secret("api_key"), object_id), true, error);
     std::vector<File> out  = parse_files(body, error && error->empty() ? error : nullptr);
     BOOST_LOG_TRIVIAL(info) << "myminifactory: object " << object_id << ": " << out.size() << " files";

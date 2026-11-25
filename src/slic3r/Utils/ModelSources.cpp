@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
@@ -142,10 +143,10 @@ Page parse_commons(const std::string &body)
 
 // --- Smithsonian Open Access ---------------------------------------------------------------------------------------
 
-std::string smithsonian_search_url(const std::string &key, const std::string &query, int start)
+std::string smithsonian_search_url(const std::string &query, int start)
 {
     return "https://api.si.edu/openaccess/api/v1.0/search?q=" + encode(query + " AND online_media_type:\"3D Models\"", false) + "&start=" +
-           std::to_string(std::max(0, start)) + "&rows=" + std::to_string(kPerPage) + "&api_key=" + encode(key, false);
+           std::to_string(std::max(0, start)) + "&rows=" + std::to_string(kPerPage);
 }
 
 Page parse_smithsonian(const std::string &body)
@@ -297,14 +298,46 @@ std::string attribution(const Item &item, const std::string &source_name)
 
 std::string user_agent() { return std::string("NozzleItAllDesktop/") + NIA_DESKTOP_VERSION + " (3D printing slicer; model search)"; }
 
-std::string get(const std::string &url, std::string *error, const std::string &bearer)
+bool may_send_secret(const std::string &url, const std::string &domain)
+{
+    const size_t sep = url.find("://");
+    if (sep == std::string::npos)
+        return false;
+    std::string scheme = url.substr(0, sep);
+    const size_t start = sep + 3;
+    const size_t end   = url.find_first_of("/?#", start);
+    std::string  host  = url.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    if (host.find('@') != std::string::npos)
+        return false; // credentials in the address: never
+    if (!host.empty() && host.front() == '[') {
+        const size_t close = host.find(']');
+        host               = close == std::string::npos ? std::string() : host.substr(0, close + 1);
+    } else
+        host = host.substr(0, host.find(':'));
+    for (std::string *s : {&scheme, &host})
+        std::transform(s->begin(), s->end(), s->begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    if (host == "localhost" || host == "127.0.0.1" || host == "[::1]")
+        return scheme == "http" || scheme == "https";
+    if (scheme != "https" || domain.empty())
+        return false;
+    return host == domain || (host.size() > domain.size() + 1 && host.compare(host.size() - domain.size(), domain.size(), domain) == 0 &&
+                              host[host.size() - domain.size() - 1] == '.');
+}
+
+std::string get(const std::string &url, std::string *error, const std::string &bearer, const Headers &headers, size_t limit)
 {
     std::string body;
     auto        http = Http::get(url);
     http.header("User-Agent", user_agent());
+    // A redirect may only go to https. curl sends neither this Authorization header nor other credentials on to another
+    // host when it follows one.
+    http.redirect_https_only();
     if (!bearer.empty())
         http.header("Authorization", "Bearer " + bearer);
-    http.timeout_connect(10)
+    for (const auto &h : headers)
+        http.header(h.first, h.second);
+    http.size_limit(limit)
+        .timeout_connect(10)
         .timeout_max(600)
         .on_complete([&](std::string b, unsigned) { body = std::move(b); })
         .on_error([&](std::string, std::string e, unsigned status) {
@@ -319,15 +352,34 @@ std::string get(const std::string &url, std::string *error, const std::string &b
 bool download(const std::string &url, const std::string &path, std::string *error, const std::string &bearer)
 {
     std::string err;
-    const std::string body = get(url, &err, bearer);
+    const std::string body = get(url, &err, bearer, {}, kFileLimit);
     if (!err.empty() || body.empty()) {
         if (error)
             *error = err.empty() ? "The file was empty." : err;
         return false;
     }
-    boost::nowide::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out.write(body.data(), std::streamsize(body.size()));
-    return bool(out);
+    const std::string part = path + ".part";
+    {
+        boost::nowide::ofstream out(part, std::ios::binary | std::ios::trunc);
+        out.write(body.data(), std::streamsize(body.size()));
+        out.close();
+        if (!out) {
+            boost::system::error_code ec;
+            boost::filesystem::remove(part, ec);
+            if (error)
+                *error = "The file could not be written.";
+            return false;
+        }
+    }
+    boost::system::error_code ec;
+    boost::filesystem::rename(part, path, ec);
+    if (ec) {
+        boost::filesystem::remove(part, ec);
+        if (error)
+            *error = "The file could not be written.";
+        return false;
+    }
+    return true;
 }
 
 namespace {
@@ -492,7 +544,8 @@ public:
     Page search(const std::string &query, int page) override
     {
         std::string       error;
-        const std::string body = get(smithsonian_search_url(load_secret(kKeysService, "smithsonian_api_key"), query, (page - 1) * kPerPage), &error);
+        const std::string body = get(smithsonian_search_url(query, (page - 1) * kPerPage), &error, {},
+                                     {{"X-Api-Key", load_secret(kKeysService, "smithsonian_api_key")}});
         Page              p    = parse_smithsonian(body);
         if (!error.empty())
             p.error = error;

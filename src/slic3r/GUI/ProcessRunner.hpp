@@ -45,8 +45,11 @@ public:
 
     // Blocking: runs the process and waits for it to finish.
     // Safe to call from any thread (no wx dependency).
+    // With keep_going set, the process is stopped as soon as it reads false (checked every 100 ms), and
+    // exit_code is then -1.
     static SyncResult run_sync(const std::string& executable,
-                               const std::vector<std::string>& args);
+                               const std::vector<std::string>& args,
+                               const std::atomic<bool>* keep_going = nullptr);
 
     // Write data to the running process's stdin (async mode only).
     void write_stdin(const std::string& data);

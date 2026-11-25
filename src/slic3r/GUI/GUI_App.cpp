@@ -10850,6 +10850,11 @@ bool GUI_App::check_url_association(std::wstring url_prefix, std::wstring& reg_b
 #elif defined(__linux__) && defined(SLIC3R_DESKTOP_INTEGRATION)
     // The desktop's own answer: which entry opens this kind of link. Ours is the one desktop integration writes.
     const std::string prefix = into_u8(wxString(url_prefix));
+    // Only a URL scheme's own characters (RFC 3986) go into the command line.
+    if (prefix.empty() || !std::all_of(prefix.begin(), prefix.end(), [](unsigned char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
+        }))
+        return false;
     std::string       out;
     if (FILE *pipe = popen(("xdg-mime query default x-scheme-handler/" + prefix + " 2>/dev/null").c_str(), "r")) {
         char buf[512];

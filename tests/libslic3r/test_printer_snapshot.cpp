@@ -216,5 +216,5 @@ TEST_CASE("A printer that does not list objects, or a file that labels none, can
     StatusTracker unlabelled(caps);
     unlabelled.merge(json::parse(R"({"print_stats": {"state": "printing"}, "exclude_object": {"objects": [], "excluded_objects": []}})"));
     CHECK(can_exclude(caps, unlabelled.snapshot()) == ExcludeRefusal::NoObjects);
-    CHECK(exclude_object("Cube 1") == "EXCLUDE_OBJECT NAME=\"Cube 1\"");
+    CHECK(Commands::exclude_object("Cube 1") == "EXCLUDE_OBJECT NAME=\"Cube 1\"");
 }

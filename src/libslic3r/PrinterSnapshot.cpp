@@ -290,29 +290,6 @@ Snapshot StatusTracker::snapshot(std::optional<double> estimated_time) const
     return s;
 }
 
-namespace Commands {
-
-std::string set_speed(int percent) { return "M220 S" + std::to_string(std::clamp(percent, 10, 500)); }
-std::string set_flow(int percent) { return "M221 S" + std::to_string(std::clamp(percent, 50, 200)); }
-std::string set_part_fan(int percent)
-{
-    return "M106 S" + std::to_string(int(std::lround(std::clamp(percent, 0, 100) * 2.55)));
-}
-std::string set_fan(const Control &fan, int percent)
-{
-    char speed[16];
-    std::snprintf(speed, sizeof(speed), "%.2f", std::clamp(percent, 0, 100) / 100.);
-    return "SET_FAN_SPEED FAN=" + fan.name + " SPEED=" + speed;
-}
-std::string set_light(const Control &light, bool on)
-{
-    const char *v = on ? "1" : "0";
-    if (light.object.rfind("output_pin ", 0) == 0)
-        return "SET_PIN PIN=" + light.name + " VALUE=" + v;
-    return "SET_LED LED=" + light.name + " RED=" + v + " GREEN=" + v + " BLUE=" + v + " WHITE=" + v;
-}
-std::string exclude_object(const std::string &name) { return "EXCLUDE_OBJECT NAME=\"" + name + "\""; }
-
 std::vector<std::string> excludable_objects(const Capabilities &caps, const Snapshot &s)
 {
     std::vector<std::string> out;
@@ -340,6 +317,29 @@ ExcludeRefusal can_exclude(const Capabilities &caps, const Snapshot &s, const st
         return ExcludeRefusal::AlreadyExcluded;
     return left > 1 ? ExcludeRefusal::None : ExcludeRefusal::LastObject;
 }
+
+namespace Commands {
+
+std::string set_speed(int percent) { return "M220 S" + std::to_string(std::clamp(percent, 10, 500)); }
+std::string set_flow(int percent) { return "M221 S" + std::to_string(std::clamp(percent, 50, 200)); }
+std::string set_part_fan(int percent)
+{
+    return "M106 S" + std::to_string(int(std::lround(std::clamp(percent, 0, 100) * 2.55)));
+}
+std::string set_fan(const Control &fan, int percent)
+{
+    char speed[16];
+    std::snprintf(speed, sizeof(speed), "%.2f", std::clamp(percent, 0, 100) / 100.);
+    return "SET_FAN_SPEED FAN=" + fan.name + " SPEED=" + speed;
+}
+std::string set_light(const Control &light, bool on)
+{
+    const char *v = on ? "1" : "0";
+    if (light.object.rfind("output_pin ", 0) == 0)
+        return "SET_PIN PIN=" + light.name + " VALUE=" + v;
+    return "SET_LED LED=" + light.name + " RED=" + v + " GREEN=" + v + " BLUE=" + v + " WHITE=" + v;
+}
+std::string exclude_object(const std::string &name) { return "EXCLUDE_OBJECT NAME=\"" + name + "\""; }
 std::string home_all() { return "G28"; }
 std::string motors_off() { return "M84"; }
 std::string set_heater(const std::string &heater, int target)

@@ -1309,7 +1309,7 @@ void NativePrinterPanel::confirm_exclude()
         return;
     }
     BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object " << name << " confirmed";
-    m_client->send_once(PP::exclude_object(name), [lifetime = m_lifetime, name](MoonrakerLiveClient::Sent sent, const std::string &detail) {
+    m_client->send_once(PP::Commands::exclude_object(name), [lifetime = m_lifetime, name](MoonrakerLiveClient::Sent sent, const std::string &detail) {
         wxGetApp().CallAfter([lifetime, name, sent, detail] {
             BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object " << name << ": "
                                     << (sent == MoonrakerLiveClient::Sent::Accepted ? "accepted" : sent == MoonrakerLiveClient::Sent::Rejected ? "refused" : "not known")

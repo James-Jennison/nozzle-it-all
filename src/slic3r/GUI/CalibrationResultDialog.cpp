@@ -170,8 +170,11 @@ void CalibrationResultDialog::show_selected()
         const Preset *preset = wxGetApp().preset_bundle->filaments.find_preset(test->filament_preset, false, true);
         if (preset == nullptr)
             text = format_wxstr(_L("The filament preset \"%1%\" no longer exists; the result can be recorded only."), wxString::FromUTF8(test->filament_preset));
+        else if (!preset->config.has(key))
+            // TRN %1% is a filament preset.
+            text = format_wxstr(_L("The filament preset \"%1%\" holds no such setting; the result can be recorded only."), wxString::FromUTF8(test->filament_preset));
         else {
-            const std::string before = preset->config.has(key) ? preset->config.opt_serialize(key) : std::string();
+            const std::string before = preset->config.opt_serialize(key);
             // TRN %1% is a setting, %2% a filament preset, %3% its value now.
             text  = format_wxstr(_L("Saving changes \"%1%\" in the filament preset \"%2%\". It is %3% now."), setting_label(key),
                                 wxString::FromUTF8(test->filament_preset), wxString::FromUTF8(before));
@@ -220,7 +223,7 @@ bool CalibrationResultDialog::finish(bool save)
     if (preset != nullptr && preset->config.has(key))
         result.before = preset->config.opt_serialize(key);
 
-    if (save && preset != nullptr) {
+    if (save && preset != nullptr && preset->config.has(key)) {
         const ConfigOption *old = preset->config.option(key);
         std::unique_ptr<ConfigOption> changed(old->clone());
         // Every variant of the setting gets the value read.

@@ -58,7 +58,7 @@ wxString when(long long ms)
 wxString kind_text(const std::string &kind)
 {
     if (kind == "saved") return _L("Saved");
-    if (kind == "sent") return _L("Sent to a printer");
+    if (kind == "sent") return _L("Send started"); // kept as a send starts; its outcome says whether a job came of it
     return _L("Saved by name");
 }
 

@@ -439,9 +439,17 @@ public:
     std::string rules() const override { return "Searching needs your MyMiniFactory API key; downloading needs you signed in to your MyMiniFactory account."; }
     std::string missing() const override { return MyMiniFactory::load_secret("api_key").empty() ? "No MyMiniFactory API key is saved." : std::string(); }
     bool        sign_in_to_download() const override { return true; }
-    Page        search(const std::string &query, int page) override
+    Access      access() const override
     {
-        const MyMiniFactory::Page m = MyMiniFactory::search(query, page);
+        Access a;
+        a.base  = MyMiniFactory::api_base();
+        a.key   = MyMiniFactory::load_secret("api_key");
+        a.token = MyMiniFactory::load_secret("access_token");
+        return a;
+    }
+    Page search(const std::string &query, int page, const Access &access) override
+    {
+        const MyMiniFactory::Page m = MyMiniFactory::search(access.base, access.key, query, page);
         Page                      p;
         p.total = m.total;
         p.error = m.error;
@@ -460,7 +468,7 @@ public:
         }
         return p;
     }
-    std::vector<File> files(const Item &item, std::string *error) override
+    std::vector<File> files(const Item &item, std::string *error, const Access &access) override
     {
         std::vector<File> out;
         long long         oid = 0;
@@ -469,7 +477,7 @@ public:
         } catch (const std::exception &) {
             return out;
         }
-        for (const MyMiniFactory::File &x : MyMiniFactory::files(oid, error)) {
+        for (const MyMiniFactory::File &x : MyMiniFactory::files(access.base, access.key, access.token, oid, error)) {
             File f;
             f.id   = std::to_string(x.id);
             f.name = x.filename;
@@ -487,7 +495,7 @@ public:
     std::string id() const override { return "commons"; }
     std::string name() const override { return "Wikimedia Commons"; }
     std::string rules() const override { return "STL files, each under its own licence; its creator is credited where the licence asks for it."; }
-    Page        search(const std::string &query, int page) override
+    Page        search(const std::string &query, int page, const Access &) override
     {
         std::string error;
         const std::string body = get(commons_search_url(query, (page - 1) * kPerPage), &error);
@@ -511,7 +519,7 @@ public:
         return "NASA's printable models, from its official GitHub copy. Generally not copyrighted in the US; NASA is credited, and no NASA "
                "endorsement is implied.";
     }
-    Page search(const std::string &query, int page) override
+    Page search(const std::string &query, int page, const Access &) override
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_all.empty()) {
@@ -541,11 +549,16 @@ public:
     {
         return load_secret(kKeysService, "smithsonian_api_key").empty() ? "No api.data.gov key for the Smithsonian is saved." : std::string();
     }
-    Page search(const std::string &query, int page) override
+    Access access() const override
+    {
+        Access a;
+        a.key = load_secret(kKeysService, "smithsonian_api_key");
+        return a;
+    }
+    Page search(const std::string &query, int page, const Access &access) override
     {
         std::string       error;
-        const std::string body = get(smithsonian_search_url(query, (page - 1) * kPerPage), &error, {},
-                                     {{"X-Api-Key", load_secret(kKeysService, "smithsonian_api_key")}});
+        const std::string body = get(smithsonian_search_url(query, (page - 1) * kPerPage), &error, {}, {{"X-Api-Key", access.key}});
         Page              p    = parse_smithsonian(body);
         if (!error.empty())
             p.error = error;

@@ -9567,8 +9567,10 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             BOOST_LOG_TRIVIAL(info) << "converted copy: " << path.string() << ": agreed";
                             losses_said = true;
                         }
-                        // Another slicer's file is never the project's file, lost data or not: a save asks where.
-                        m_opened_converted_copy = ask_first;
+                        // Another slicer's file is never the project's file, lost data or not: a save asks where. Only the
+                        // first file decides: load_project's project file (a restore's second file is the one it came from).
+                        if (i == 0)
+                            m_opened_converted_copy = ask_first;
                     }
                     if (en_3mf_file_type == En3mfType::From_Prusa) {
                         // do not reset the model config
@@ -11952,7 +11954,7 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
 }
 
 // Restart background processing thread based on a bitmask of UpdateBackgroundProcessReturnState.
-static bool post_process_allowed_or_ask(wxWindow *parent);
+static bool post_process_allowed_or_ask(wxWindow *parent, bool *declined_before = nullptr);
 
 bool Plater::priv::restart_background_process(unsigned int state)
 {
@@ -11963,8 +11965,15 @@ bool Plater::priv::restart_background_process(unsigned int state)
     }
     // BBL printers run the post-processing scripts while slicing (BackgroundSlicingProcess edits the previewed
     // G-code in place), so a list not allowed yet is asked about before slicing starts, not only before an export.
-    if (printer_technology == ptFFF && wxGetApp().preset_bundle->is_bbl_vendor() && !post_process_allowed_or_ask(q)) {
+    // A list declined once is not asked about again at every restart in this run: slicing does not start, and a
+    // notification says why (an export or upload still asks).
+    bool declined_before = false;
+    if (printer_technology == ptFFF && wxGetApp().preset_bundle->is_bbl_vendor() && !post_process_allowed_or_ask(q, &declined_before)) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": post-processing scripts not allowed; slicing not started";
+        if (declined_before)
+            notification_manager->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::WarningNotificationLevel,
+                                                    _u8L("Not sliced: the post-processing scripts in the process settings were not allowed. "
+                                                         "Export or send to be asked again."));
         return false;
     }
 
@@ -11999,8 +12008,9 @@ bool Plater::priv::restart_background_process(unsigned int state)
 
 // Post-processing scripts run on the G-code of every export and upload. Before one starts, a list of scripts that has
 // not been allowed on this computer is shown, and runs only if the person allows it; otherwise nothing is started.
-static bool post_process_allowed_or_ask(wxWindow *parent)
+static bool post_process_allowed_or_ask(wxWindow *parent, bool *declined_before)
 {
+    static std::set<std::string> declined; // lists declined in this run, asked again only from an export or upload
     const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
     const auto *post_process = config.option<ConfigOptionStrings>("post_process");
     const std::vector<std::string> scripts = post_process != nullptr ? PostProcessApproval::scripts_that_run(post_process->values) : std::vector<std::string>();
@@ -12009,6 +12019,10 @@ static bool post_process_allowed_or_ask(wxWindow *parent)
     const std::string digest = PostProcessApproval::digest(scripts);
     if (PostProcessApproval::is_allowed(digest))
         return true;
+    if (declined_before != nullptr && declined.count(digest) != 0) {
+        *declined_before = true;
+        return false;
+    }
     wxString list;
     for (const std::string &script : scripts)
         list += "\n    " + from_u8(script);
@@ -12016,14 +12030,16 @@ static bool post_process_allowed_or_ask(wxWindow *parent)
     MessageDialog dlg(parent,
                       format_wxstr(_L("The process settings run these post-processing scripts on the G-code before it is written or sent:%1%\n\n"
                                       "They run as programs on this computer, with your rights. Allow them only if you know what they do. "
-                                      "They are asked about again if they change."),
+                                      "They are asked about again if this list changes; a change inside a script file is not noticed."),
                                    list),
                       _L("Post-processing scripts"), wxYES | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
     dlg.SetButtonLabel(wxID_YES, _L("Allow and continue"));
     if (dlg.ShowModal() != wxID_YES) {
         BOOST_LOG_TRIVIAL(info) << "post-processing: " << scripts.size() << " scripts not allowed; nothing started";
+        declined.insert(digest);
         return false;
     }
+    declined.erase(digest);
     wxGetApp().app_config->set("nia_post_process_allowed", PostProcessApproval::allow(digest));
     BOOST_LOG_TRIVIAL(info) << "post-processing: " << scripts.size() << " scripts allowed";
     return true;

@@ -183,13 +183,21 @@ std::string load_secret(const std::string &which) { return ModelSources::load_se
 bool        save_secret(const std::string &which, const std::string &value) { return ModelSources::save_secret(kService, which, value); }
 
 namespace {
-std::string get(const std::string &url, bool signed_in, std::string *error)
+// The key out of an error text, in case an address that carries it is quoted back.
+std::string redacted(std::string text, const std::string &key)
+{
+    for (const std::string &k : {Http::url_encode(key), key})
+        for (size_t at; !k.empty() && (at = text.find(k)) != std::string::npos;)
+            text.replace(at, k.size(), "(key)");
+    return text;
+}
+
+std::string get(const std::string &url, const std::string &token, const std::string &key, std::string *error)
 {
     std::string body;
-    auto        http  = Http::get(url);
+    auto        http = Http::get(url);
     // The sign-in is sent only to MyMiniFactory's own https addresses (or a stand-in service on this computer).
-    const std::string token = signed_in && ModelSources::may_send_secret(url, kDomain) ? load_secret("access_token") : std::string();
-    if (!token.empty())
+    if (!token.empty() && ModelSources::may_send_secret(url, kDomain))
         http.header("Authorization", "Bearer " + token);
     http.timeout_connect(10)
         .redirect_https_only()
@@ -197,7 +205,7 @@ std::string get(const std::string &url, bool signed_in, std::string *error)
         .on_complete([&](std::string b, unsigned) { body = std::move(b); })
         .on_error([&](std::string b, std::string e, unsigned status) {
             if (error)
-                *error = "HTTP " + std::to_string(status) + (e.empty() ? std::string() : ": " + e);
+                *error = redacted("HTTP " + std::to_string(status) + (e.empty() ? std::string() : ": " + e), key);
             body.clear();
         })
         .perform_sync();
@@ -205,21 +213,20 @@ std::string get(const std::string &url, bool signed_in, std::string *error)
 }
 } // namespace
 
-Page search(const std::string &query, int page)
+Page search(const std::string &base, const std::string &key, const std::string &query, int page)
 {
     std::string error;
-    const std::string key  = load_secret("api_key");
     if (key.empty()) {
         Page p;
         p.error = "No MyMiniFactory API key is saved.";
         return p;
     }
-    if (!ModelSources::may_send_secret(api_base(), kDomain)) {
+    if (!ModelSources::may_send_secret(base, kDomain)) {
         Page p;
         p.error = kForeign;
         return p;
     }
-    const std::string body = get(search_url(api_base(), key, query, page, 24), false, &error);
+    const std::string body = get(search_url(base, key, query, page, 24), std::string(), key, &error);
     Page              p    = parse_search(body);
     if (!error.empty())
         p.error = error;
@@ -227,29 +234,17 @@ Page search(const std::string &query, int page)
     return p;
 }
 
-std::vector<File> files(long long object_id, std::string *error)
+std::vector<File> files(const std::string &base, const std::string &key, const std::string &token, long long object_id, std::string *error)
 {
-    if (!ModelSources::may_send_secret(api_base(), kDomain)) {
+    if (!ModelSources::may_send_secret(base, kDomain)) {
         if (error)
             *error = kForeign;
         return {};
     }
-    const std::string body = get(files_url(api_base(), load_secret("api_key"), object_id), true, error);
+    const std::string body = get(files_url(base, key, object_id), token, key, error);
     std::vector<File> out  = parse_files(body, error && error->empty() ? error : nullptr);
     BOOST_LOG_TRIVIAL(info) << "myminifactory: object " << object_id << ": " << out.size() << " files";
     return out;
-}
-
-std::string fetch(const std::string &url, std::string *error) { return get(url, false, error); }
-
-bool download(const std::string &url, const std::string &path, std::string *error)
-{
-    const std::string body = get(url, true, error);
-    if (body.empty() || (error && !error->empty()))
-        return false;
-    boost::nowide::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out.write(body.data(), std::streamsize(body.size()));
-    return bool(out);
 }
 
 }} // namespace Slic3r::MyMiniFactory

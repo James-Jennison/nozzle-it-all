@@ -269,8 +269,9 @@ void ModelDiscoveryDialog::run_search(int page)
     auto              alive  = m_alive;
     auto              source = m_source;
     const std::string q      = m_query;
-    std::thread([this, alive, source, q, page]() {
-        const MS::Page result = source->search(q, page);
+    const MS::Access  access = source->access(); // settings and keys read here, on the main thread
+    std::thread([this, alive, source, q, page, access]() {
+        const MS::Page result = source->search(q, page, access);
         BOOST_LOG_TRIVIAL(info) << "model sources: " << source->id() << " search page " << page << ": " << result.items.size() << " of " << result.total
                                 << (result.error.empty() ? "" : ", " + result.error);
         wxGetApp().CallAfter([this, alive, source, result, page]() {
@@ -356,9 +357,10 @@ void ModelDiscoveryDialog::load_files_of(const MS::Item &item)
     auto              source = m_source;
     const MS::Item    it     = item;
     const std::string key    = m_files_of;
-    std::thread([this, alive, source, it, key]() {
+    const MS::Access  access = source->access(); // read here, on the main thread
+    std::thread([this, alive, source, it, key, access]() {
         std::string                  error;
-        const std::vector<MS::File> files = source->files(it, &error);
+        const std::vector<MS::File> files = source->files(it, &error, access);
         BOOST_LOG_TRIVIAL(info) << "model sources: " << key << ": " << files.size() << " files";
         wxGetApp().CallAfter([this, alive, files, error, key]() {
             if (!alive->load() || m_files_of != key)
@@ -428,14 +430,39 @@ void ModelDiscoveryDialog::import_selected()
     if (mmf && MMF::load_secret("access_token").empty() && !sign_in())
         return;
     const MS::Item it   = m_items[size_t(item)];
-    MS::File       file = m_files[size_t(f)];
+    const MS::File file = m_files[size_t(f)];
     if (mmf && file.url.empty()) {
-        // Listed before signing in: asked again now that there is a sign-in.
-        std::string error;
-        for (const MS::File &again : m_source->files(it, &error))
-            if (again.id == file.id)
-                file = again;
+        // Listed before signing in: asked again now that there is a sign-in, in the background.
+        m_downloading = true;
+        m_import->Enable(false);
+        status(_L("Asking for the download…"));
+        auto             alive  = m_alive;
+        auto             source = m_source;
+        const MS::Access access = source->access(); // read here, on the main thread
+        std::thread([this, alive, source, it, file, access]() {
+            std::string error;
+            MS::File    found = file;
+            for (const MS::File &again : source->files(it, &error, access))
+                if (again.id == file.id)
+                    found = again;
+            wxGetApp().CallAfter([this, alive, source, it, found]() {
+                if (!alive->load())
+                    return;
+                m_downloading = false;
+                m_import->Enable(true);
+                status(wxEmptyString);
+                if (source == m_source)
+                    start_download(it, found);
+            });
+        }).detach();
+        return;
     }
+    start_download(it, file);
+}
+
+void ModelDiscoveryDialog::start_download(const MS::Item &it, const MS::File &file)
+{
+    const bool mmf = m_source->sign_in_to_download();
     if (file.url.empty()) {
         show_error(this, _L("The source gave no download for this file. Sign in again, or open its page to download it there."), false);
         BOOST_LOG_TRIVIAL(warning) << "model sources: no download link for " << it.source << " " << file.id;

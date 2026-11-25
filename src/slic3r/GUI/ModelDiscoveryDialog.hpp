@@ -62,6 +62,8 @@ private:
     void status(const wxString &text);
     bool sign_in();
     void import_selected();
+    // The checks before a download and the download itself, once the file has its address.
+    void start_download(const ModelSources::Item &it, const ModelSources::File &file);
     int  selected_item() const;
 };
 

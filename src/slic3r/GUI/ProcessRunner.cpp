@@ -13,6 +13,9 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace Slic3r { namespace GUI {
 
@@ -262,6 +265,10 @@ ProcessRunner::SyncResult ProcessRunner::run_sync(const std::string& executable,
         }
         if (!stopped)
             child.wait();
+#ifdef _WIN32
+        else // POSIX terminate() reaps the child; TerminateProcess() returns before the process has gone
+            ::WaitForSingleObject(child.native_handle(), 10000);
+#endif
         stdout_reader.join();
         stderr_reader.join();
 

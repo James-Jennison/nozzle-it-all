@@ -59,9 +59,10 @@ std::string api_base();      // app config "myminifactory_api_base" when set (a 
 std::string load_secret(const std::string &which);           // "api_key", "client_secret", "access_token", "refresh_token"
 bool        save_secret(const std::string &which, const std::string &value); // empty removes it
 
-Page              search(const std::string &query, int page);
-std::vector<File> files(long long object_id, std::string *error);  // with the person's sign-in when there is one
-bool              download(const std::string &url, const std::string &path, std::string *error);
-std::string       fetch(const std::string &url, std::string *error); // a picture, for the preview
+// Safe off the main thread: everything they need is passed in (read on the main thread with api_base() and
+// load_secret()). The key and the sign-in go only to MyMiniFactory's own https addresses or to this computer.
+Page              search(const std::string &base, const std::string &key, const std::string &query, int page);
+std::vector<File> files(const std::string &base, const std::string &key, const std::string &token, long long object_id,
+                        std::string *error); // with the person's sign-in when there is one
 
 }} // namespace Slic3r::MyMiniFactory

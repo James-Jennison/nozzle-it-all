@@ -59,6 +59,15 @@ std::string attribution(const Item &item, const std::string &source_name);
 
 // --- the sources ----------------------------------------------------------------------------------------------------
 
+// What a source needs from the app's settings and the keychain: read on the main thread by Source::access() and
+// handed by value to the worker that searches or lists files, so neither is read off the main thread.
+struct Access
+{
+    std::string base;  // the service's API address
+    std::string key;   // the API key
+    std::string token; // the person's sign-in, where there is one
+};
+
 class Source
 {
 public:
@@ -68,8 +77,9 @@ public:
     virtual std::string rules() const = 0;                         // untranslated: what this source gives and asks
     virtual std::string missing() const { return {}; }            // untranslated: what it still needs (a key), empty when ready
     virtual bool        sign_in_to_download() const { return false; }
-    virtual Page        search(const std::string &query, int page) = 0;
-    virtual std::vector<File> files(const Item &item, std::string *error) { return item.files; }
+    virtual Access      access() const { return {}; } // main thread only
+    virtual Page        search(const std::string &query, int page, const Access &access) = 0;
+    virtual std::vector<File> files(const Item &item, std::string *error, const Access &) { return item.files; }
 };
 
 std::vector<std::unique_ptr<Source>> make_sources();

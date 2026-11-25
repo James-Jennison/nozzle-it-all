@@ -158,6 +158,7 @@ private:
     wxButton     *m_stop_button   = nullptr;
     wxButton     *m_exclude_button = nullptr;
     int           m_exclude_logged = -1; ///< the reason last logged for the exclude button
+    bool          m_caps_received  = false; ///< the printer's capabilities have arrived on this connection
 
     // Telemetry
     wxStaticText *m_nozzle_value  = nullptr;

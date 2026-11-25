@@ -550,7 +550,8 @@ void NativePrinterPanel::on_link(MoonrakerLiveClient::Link link, const std::stri
 
 void NativePrinterPanel::on_capabilities(const PP::Capabilities &caps)
 {
-    m_caps = caps;
+    m_caps          = caps;
+    m_caps_received = true;
     // The toolheads whose nozzle can be set.
     m_nozzle_choice->Clear();
     for (size_t i = 0; i < caps.extruders.size(); ++i)
@@ -644,10 +645,14 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
     m_stop_button->Enable(running && m_client);
     {
         // Shown always; disabled with the reason when no object can be excluded now.
+        // Until the printer has said what it has, nothing is known about objects.
+        const int  not_connected = 100;
         const PP::ExcludeRefusal why = PP::can_exclude(m_caps, s);
-        m_exclude_button->Enable(m_client && why == PP::ExcludeRefusal::None);
+        m_exclude_button->Enable(m_client && m_caps_received && why == PP::ExcludeRefusal::None);
         wxString reason;
-        switch (why) {
+        if (!m_client || !m_caps_received)
+            reason = _L("Not connected to the printer.");
+        else switch (why) {
         case PP::ExcludeRefusal::None: reason = _L("Stop printing one object of this print and go on with the others."); break;
         case PP::ExcludeRefusal::NotSupported: reason = _L("This printer does not list the objects of a print. Excluding needs [exclude_object] in its Klipper configuration."); break;
         case PP::ExcludeRefusal::NoActivePrint: reason = _L("No print is running."); break;
@@ -656,9 +661,10 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
         default: break;
         }
         m_exclude_button->SetToolTip(reason);
-        if (int(why) != m_exclude_logged) {
-            m_exclude_logged = int(why);
-            BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object: " << (why == PP::ExcludeRefusal::None ? "available" : into_u8(reason)) << " (" << m_snapshot.objects.size()
+        const int shown = (!m_client || !m_caps_received) ? not_connected : int(why);
+        if (shown != m_exclude_logged) {
+            m_exclude_logged = shown;
+            BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object: " << (shown == int(PP::ExcludeRefusal::None) ? "available" : into_u8(reason)) << " (" << m_snapshot.objects.size()
                                     << " objects, " << m_snapshot.excluded_objects.size() << " excluded)";
         }
     }

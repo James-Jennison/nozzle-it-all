@@ -1,0 +1,134 @@
+#include "SetupCompare.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <exception>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <boost/nowide/fstream.hpp>
+#include <nlohmann/json.hpp>
+
+namespace Slic3r { namespace SetupCompare {
+
+namespace {
+std::vector<double> numbers(const std::string &list)
+{
+    std::vector<double> out;
+    std::stringstream   in(list);
+    std::string         one;
+    while (std::getline(in, one, ','))
+        try {
+            out.push_back(std::stod(one));
+        } catch (const std::exception &) {
+            return {};
+        }
+    return out;
+}
+} // namespace
+
+Estimate read_gcode_text(const std::string &text)
+{
+    Estimate    e;
+    std::smatch m;
+    // The time: the normal mode's estimate, or, where the slicer writes only the line of a Bambu file, its total.
+    static const std::regex time_normal(R"(^; estimated printing time \(normal mode\) = ([^\r\n]+))", std::regex::multiline);
+    static const std::regex time_total(R"(^; model printing time: [^;\r\n]*; total estimated time: ([^\r\n]+))", std::regex::multiline);
+    static const std::regex total_g(R"(^; total filament used \[g\] = ([0-9.]+))", std::regex::multiline);
+    static const std::regex each_g(R"(^; filament used \[g\] = ([0-9., ]+))", std::regex::multiline);
+    static const std::regex changes(R"(^; total filament change = ([0-9]+))", std::regex::multiline);
+    static const std::regex flush(R"(^; (?:total )?flush(?:ed)? filament(?: used)? \[g\] = ([0-9.]+))", std::regex::multiline);
+    if (std::regex_search(text, m, time_normal) || std::regex_search(text, m, time_total))
+        e.time = m[1].str();
+    if (std::regex_search(text, m, each_g))
+        e.filament_g = numbers(m[1].str());
+    if (std::regex_search(text, m, total_g))
+        e.total_g = std::stod(m[1].str());
+    else
+        for (const double g : e.filament_g)
+            e.total_g += g;
+    if (std::regex_search(text, m, changes))
+        e.filament_changes = std::stoi(m[1].str());
+    if (std::regex_search(text, m, flush))
+        e.flush_g = std::stod(m[1].str());
+    e.ok = !e.time.empty() && (e.total_g > 0. || !e.filament_g.empty());
+    return e;
+}
+
+Estimate read_gcode(const std::string &path)
+{
+    boost::nowide::ifstream in(path, std::ios::binary);
+    if (!in)
+        return {};
+    std::string head(64 * 1024, '\0');
+    in.read(&head[0], std::streamsize(head.size()));
+    head.resize(size_t(in.gcount()));
+    in.clear();
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    const std::streamoff from = size > 512 * 1024 ? size - 512 * 1024 : 0;
+    in.seekg(from);
+    std::string tail(size_t(size - from), '\0');
+    in.read(&tail[0], std::streamsize(tail.size()));
+    tail.resize(size_t(in.gcount()));
+    return read_gcode_text(head + "\n" + tail);
+}
+
+Outcome read_outcome(const std::string &json, const std::string &printed)
+{
+    Outcome o;
+    auto    add = [&o](const std::string &w) {
+        if (!w.empty() && std::find(o.warnings.begin(), o.warnings.end(), w) == o.warnings.end())
+            o.warnings.push_back(w);
+    };
+    if (!json.empty())
+        try {
+            const nlohmann::json j = nlohmann::json::parse(json);
+            o.result_file          = true;
+            o.return_code          = j.value("return_code", 0);
+            o.error                = j.value("error_string", std::string());
+            if (j.contains("sliced_plates") && j["sliced_plates"].is_array())
+                for (const auto &plate : j["sliced_plates"])
+                    if (plate.contains("warning_message") && plate["warning_message"].is_string())
+                        add(plate["warning_message"].get<std::string>());
+            if (j.contains("warnings") && j["warnings"].is_array())
+                for (const auto &w : j["warnings"])
+                    if (w.is_object()) {
+                        std::string one = w.value("class", std::string());
+                        if (w.contains("key") && w["key"].is_string())
+                            one += ": " + w["key"].get<std::string>();
+                        add(one);
+                    }
+        } catch (const std::exception &) {
+            o.result_file = false;
+        }
+    std::stringstream in(printed);
+    std::string       line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.rfind("warning: ", 0) == 0)
+            add(line.substr(9));
+    }
+    return o;
+}
+
+std::vector<std::string> slicer_arguments(const std::string &project, const std::string &outdir, const std::string &datadir, const std::string &printer_file,
+                                          const std::string &process_file, const std::vector<std::string> &filament_files)
+{
+    std::string filaments;
+    for (const std::string &f : filament_files)
+        filaments += (filaments.empty() ? "" : ";") + f;
+    std::vector<std::string> args = {"--datadir", datadir, "--slice", "0", "--outputdir", outdir, "--load-settings", printer_file + ";" + process_file};
+    if (!filaments.empty()) {
+        args.push_back("--load-filaments");
+        args.push_back(filaments);
+    }
+    args.push_back(project);
+    return args;
+}
+
+}} // namespace Slic3r::SetupCompare

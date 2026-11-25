@@ -1,5 +1,6 @@
 #include "MainFrame.hpp"
 #include "CalibrationResultDialog.hpp"
+#include "SetupCompareDialog.hpp"
 #include "NIATheme.hpp"
 
 #include <wx/event.h>
@@ -3968,6 +3969,10 @@ void MainFrame::init_menubar_as_editor()
         top_menu, Shortcut::SpeedDial, false, _L("Open Speed Dial"), "",
         [](wxCommandEvent &) { wxGetApp().open_speed_dial(); },
         "", nullptr, []() { return true; }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
+        [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     top_menu->AppendSeparator();
 
     append_menu_item(
@@ -4085,6 +4090,10 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, Shortcut::SpeedDial, false, _L("Open Speed Dial"), "",
         [](wxCommandEvent&) { wxGetApp().open_speed_dial(); },
         "", nullptr, []() { return true; }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
+        [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Preset Bundle"), "",
         [this](wxCommandEvent&) {

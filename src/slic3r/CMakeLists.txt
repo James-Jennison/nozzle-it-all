@@ -102,6 +102,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/RepairPreviewDialog.cpp
     GUI/RepairPreviewDialog.hpp
     GUI/CalibrationResultDialog.cpp
+    GUI/SetupCompareDialog.cpp
+    GUI/SetupCompareDialog.hpp
     GUI/CalibrationResultDialog.hpp
     GUI/SettingOverridesPanel.cpp
     GUI/SettingOverridesPanel.hpp
@@ -882,6 +884,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SettingsWithoutPage.cpp
     Utils/CalibrationJournal.cpp
     Utils/PostProcessApproval.cpp
+    Utils/SetupCompare.cpp
+    Utils/SetupCompare.hpp
     Utils/PostProcessApproval.hpp
     Utils/CalibrationJournal.hpp
     Utils/SettingsWithoutPage.hpp

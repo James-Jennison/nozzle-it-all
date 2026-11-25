@@ -21813,7 +21813,7 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
         for (size_t f = 0; f < map.size() && f < filament_grams.size(); ++f) {
             if (filament_grams[f] <= 0. || map[f] < 0)
                 continue;
-            const Spools::Spool *spool = inventory.at(base_url, map[f]);
+            const Spools::Spool *spool = SpoolJobs::spool_in(inventory, base_url, map[f]); // matched as the shortfalls are
             if (spool == nullptr || std::find(said.begin(), said.end(), spool->number) != said.end())
                 continue;
             said.push_back(spool->number);

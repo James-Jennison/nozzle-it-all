@@ -1341,8 +1341,15 @@ bool IMSlider::render(int canvas_width, int canvas_height)
         imgui.set_next_window_pos(left, canvas_height - 0.5f * HORIZONTAL_SLIDER_WINDOW_HEIGHT * m_scale, ImGuiCond_Always, 1.0f, 0.5f);
         imgui.begin(std::string("moves_play"), windows_flag | ImGuiWindowFlags_AlwaysAutoResize);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.f * m_scale, 4.f * m_scale));
+        // As the canvas's other overlay buttons: dark and see-through, white text.
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.45f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.f, 0.f, 0.f, 0.6f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.f, 0.f, 0.f, 0.75f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
         const std::string play = into_u8(m_playing ? _L("Pause") : _L("Play"));
-        if (ImGui::Button(play.c_str())) {
+        const bool        pressed = ImGui::Button(play.c_str());
+        ImGui::PopStyleColor(4);
+        if (pressed) {
             m_playing = !m_playing;
             if (m_playing && GetHigherValue() >= GetMaxValue())
                 SetHigherValue(GetMinValue());

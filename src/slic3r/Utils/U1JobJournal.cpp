@@ -80,16 +80,19 @@ json origin_json(const Origin &origin)
     for (const Origin::Filament &filament : origin.filaments)
         filaments.push_back({{"used", filament.used}, {"name", filament.name}, {"type", filament.type}, {"color", filament.color},
                              {"grams", filament.grams}});
-    return {{"fileName", origin.file_name},
-            {"project", origin.project},
-            {"projectSavedAt", origin.project_saved_ms},
-            {"projectChanged", origin.project_changed},
-            {"plate", origin.plate},
-            {"plateName", origin.plate_name},
-            {"reprintOf", origin.reprint_of},
-            {"version", origin.version},
-            {"filaments", filaments},
-            {"estimatedTime", origin.estimated_time}};
+    json out = {{"fileName", origin.file_name},
+                {"project", origin.project},
+                {"projectSavedAt", origin.project_saved_ms},
+                {"projectChanged", origin.project_changed},
+                {"plate", origin.plate},
+                {"plateName", origin.plate_name},
+                {"reprintOf", origin.reprint_of},
+                {"filaments", filaments},
+                {"estimatedTime", origin.estimated_time}};
+    // Written only when there is one, so a record without it comes back as the companion wrote it.
+    if (!origin.version.empty())
+        out["version"] = origin.version;
+    return out;
 }
 
 Origin origin_of(const json &doc)

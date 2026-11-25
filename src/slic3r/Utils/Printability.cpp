@@ -24,7 +24,7 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
         boxes.push_back(box);
         if (!box.defined)
             continue;
-        const double z0 = box.min.z();
+        const double z0 = 0.; // the bed: a part placed on it starts here; one held above it does not
         double overhang = 0., bridge = 0., contact = 0., thin_area = 0., thinnest = 1e9;
         std::unique_ptr<AABBMesh> tree;
         const size_t step = std::max<size_t>(1, its.indices.size() / 3000); // sample at most about 3000 faces for thickness

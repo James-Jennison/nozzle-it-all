@@ -364,8 +364,12 @@ static bool run_post_process_scripts_impl(
         const std::vector<std::string> scripts = PostProcessApproval::scripts_that_run(post_process->values);
         if (!scripts.empty() && !PostProcessApproval::is_allowed(PostProcessApproval::digest(scripts))) {
             BOOST_LOG_TRIVIAL(warning) << "post-processing: scripts not allowed on this computer; nothing run";
-            throw Slic3r::RuntimeError(_u8L("The post-processing scripts in the process settings have not been allowed on this computer, so nothing was run "
-                                            "and nothing was written. Export again and allow them when asked."));
+            std::string list;
+            for (const std::string &script : scripts)
+                list += (list.empty() ? "" : ", ") + script;
+            // TRN %1% is a list of commands.
+            throw Slic3r::RuntimeError((boost::format(_u8L("The post-processing scripts in the process settings (%1%) have not been allowed on this computer, "
+                                                           "so nothing was run and nothing was written. Export again and allow them when asked.")) % list).str());
         }
     }
 

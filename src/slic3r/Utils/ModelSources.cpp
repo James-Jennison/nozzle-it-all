@@ -16,7 +16,7 @@
 #include <wx/secretstore.h>
 #include <wx/string.h>
 
-#include "libslic3r/libslic3r_version.h"
+#include "libslic3r_version.h"
 #include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/MyMiniFactory.hpp"
 

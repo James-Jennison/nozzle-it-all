@@ -170,3 +170,51 @@ TEST_CASE("U1 toolheads report vendor, sub-type and whether a tag set them", "[P
     CHECK(s.toolheads[2].vendor.empty());
     CHECK(s.toolheads[3].vendor == "amazon basics");
 }
+
+TEST_CASE("The objects of a live print are read, and an object is excluded only while the print runs and others are left", "[PrinterSnapshot]")
+{
+    Capabilities caps;
+    caps.exclude_object = true;
+    StatusTracker tracker(caps);
+    tracker.merge(json::parse(R"({"print_stats": {"state": "printing", "filename": "a.gcode"},
+                                  "exclude_object": {"objects": [{"name": "Cube_1"}, {"name": "Cube_2"}, {"name": "Cube_3"}],
+                                                     "excluded_objects": ["Cube_2"], "current_object": "Cube_1"}})"));
+    Snapshot s = tracker.snapshot();
+    REQUIRE(s.objects == std::vector<std::string>{"Cube_1", "Cube_2", "Cube_3"});
+    CHECK(s.excluded_objects == std::vector<std::string>{"Cube_2"});
+    CHECK(s.current_object == "Cube_1");
+
+    CHECK(can_exclude(caps, s) == ExcludeRefusal::None);
+    CHECK(can_exclude(caps, s, "Cube_1") == ExcludeRefusal::None); // the one being printed may be excluded too
+    CHECK(can_exclude(caps, s, "Cube_2") == ExcludeRefusal::AlreadyExcluded);
+    CHECK(can_exclude(caps, s, "Cube_9") == ExcludeRefusal::UnknownObject);
+    CHECK(excludable_objects(caps, s) == std::vector<std::string>{"Cube_1", "Cube_3"});
+
+    // Two left of three: one more may go; then the last is Stop's.
+    tracker.merge(json::parse(R"({"exclude_object": {"excluded_objects": ["Cube_2", "Cube_3"]}})"));
+    s = tracker.snapshot();
+    CHECK(can_exclude(caps, s) == ExcludeRefusal::LastObject);
+    CHECK(can_exclude(caps, s, "Cube_1") == ExcludeRefusal::LastObject);
+    CHECK(excludable_objects(caps, s).empty());
+
+    // Paused: still possible; finished: not.
+    tracker.merge(json::parse(R"({"print_stats": {"state": "paused"}, "exclude_object": {"excluded_objects": []}})"));
+    CHECK(can_exclude(caps, tracker.snapshot(), "Cube_3") == ExcludeRefusal::None);
+    tracker.merge(json::parse(R"({"print_stats": {"state": "complete"}})"));
+    CHECK(can_exclude(caps, tracker.snapshot(), "Cube_3") == ExcludeRefusal::NoActivePrint);
+}
+
+TEST_CASE("A printer that does not list objects, or a file that labels none, cannot exclude", "[PrinterSnapshot]")
+{
+    Capabilities none;
+    StatusTracker without(none);
+    without.merge(json::parse(R"({"print_stats": {"state": "printing"}})"));
+    CHECK(can_exclude(none, without.snapshot()) == ExcludeRefusal::NotSupported);
+
+    Capabilities caps;
+    caps.exclude_object = true;
+    StatusTracker unlabelled(caps);
+    unlabelled.merge(json::parse(R"({"print_stats": {"state": "printing"}, "exclude_object": {"objects": [], "excluded_objects": []}})"));
+    CHECK(can_exclude(caps, unlabelled.snapshot()) == ExcludeRefusal::NoObjects);
+    CHECK(exclude_object("Cube 1") == "EXCLUDE_OBJECT NAME=\"Cube 1\"");
+}

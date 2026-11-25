@@ -276,6 +276,17 @@ Snapshot StatusTracker::snapshot(std::optional<double> estimated_time) const
                         on = on || (channel.is_number() && channel.get<double>() > 0.);
         s.lights.emplace_back(l, on);
     }
+    // The print's labelled objects, as Klipper's exclude_object reports them.
+    const json &excl = object_or_empty(m_state, "exclude_object");
+    if (excl.contains("objects") && excl["objects"].is_array())
+        for (const json &o : excl["objects"])
+            if (o.is_object() && o.contains("name") && o["name"].is_string())
+                s.objects.push_back(o["name"].get<std::string>());
+    if (excl.contains("excluded_objects") && excl["excluded_objects"].is_array())
+        for (const json &o : excl["excluded_objects"])
+            if (o.is_string())
+                s.excluded_objects.push_back(o.get<std::string>());
+    s.current_object = str(excl, "current_object");
     return s;
 }
 
@@ -301,6 +312,34 @@ std::string set_light(const Control &light, bool on)
     return "SET_LED LED=" + light.name + " RED=" + v + " GREEN=" + v + " BLUE=" + v + " WHITE=" + v;
 }
 std::string exclude_object(const std::string &name) { return "EXCLUDE_OBJECT NAME=\"" + name + "\""; }
+
+std::vector<std::string> excludable_objects(const Capabilities &caps, const Snapshot &s)
+{
+    std::vector<std::string> out;
+    for (const std::string &name : s.objects)
+        if (can_exclude(caps, s, name) == ExcludeRefusal::None)
+            out.push_back(name);
+    return out;
+}
+
+ExcludeRefusal can_exclude(const Capabilities &caps, const Snapshot &s, const std::string &name)
+{
+    if (!caps.exclude_object)
+        return ExcludeRefusal::NotSupported;
+    if (s.job_state != JobState::Printing && s.job_state != JobState::Paused)
+        return ExcludeRefusal::NoActivePrint;
+    if (s.objects.empty())
+        return ExcludeRefusal::NoObjects;
+    const auto excluded = [&](const std::string &n) { return std::find(s.excluded_objects.begin(), s.excluded_objects.end(), n) != s.excluded_objects.end(); };
+    const size_t left = std::count_if(s.objects.begin(), s.objects.end(), [&](const std::string &n) { return !excluded(n); });
+    if (name.empty())
+        return left > 1 ? ExcludeRefusal::None : ExcludeRefusal::LastObject;
+    if (std::find(s.objects.begin(), s.objects.end(), name) == s.objects.end())
+        return ExcludeRefusal::UnknownObject;
+    if (excluded(name))
+        return ExcludeRefusal::AlreadyExcluded;
+    return left > 1 ? ExcludeRefusal::None : ExcludeRefusal::LastObject;
+}
 std::string home_all() { return "G28"; }
 std::string motors_off() { return "M84"; }
 std::string set_heater(const std::string &heater, int target)

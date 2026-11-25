@@ -111,7 +111,28 @@ struct Snapshot
 
     /// Printer problems for the status slot; empty means "printing normally".
     std::vector<std::string> warnings;
+
+    /// The objects the current print's file labels (Klipper's exclude_object), those excluded, and the one the
+    /// printer is on. Empty when the printer or the file has none.
+    std::vector<std::string> objects;
+    std::vector<std::string> excluded_objects;
+    std::string              current_object;
 };
+
+/// Why an object of a live print cannot be excluded now. Every value but None has a sentence in the GUI.
+enum class ExcludeRefusal {
+    None,
+    NotSupported,    ///< the printer does not list the objects of a print ([exclude_object] not set up)
+    NoActivePrint,   ///< no print is running or paused
+    NoObjects,       ///< the print's file labels no objects
+    UnknownObject,   ///< not one of the print's objects
+    AlreadyExcluded,
+    LastObject       ///< only this object is left: that is stopping the print, which is Stop's
+};
+/// Whether *name* may be excluded from the print *s* shows. With *name* empty: whether any object may be.
+ExcludeRefusal can_exclude(const Capabilities &caps, const Snapshot &s, const std::string &name = {});
+/// The objects that may be excluded now, in the file's order.
+std::vector<std::string> excludable_objects(const Capabilities &caps, const Snapshot &s);
 
 /// Accumulates Moonraker status: the initial query result, then each
 /// notify_status_update delta (which only carries changed fields).

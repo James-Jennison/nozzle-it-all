@@ -1,4 +1,6 @@
 #include "NativePrinterPanel.hpp"
+
+#include <wx/choicdlg.h>
 #include "NIATheme.hpp"
 
 #include "GUI_App.hpp"
@@ -293,9 +295,11 @@ void NativePrinterPanel::build()
     m_pause_button  = new wxButton(job, wxID_ANY, _L("Pause"));
     m_adjust_button = new wxButton(job, wxID_ANY, _L("Adjust"));
     m_stop_button   = new wxButton(job, wxID_ANY, _L("Stop print"));
+    m_exclude_button = new wxButton(job, wxID_ANY, _L("Exclude object") + "\u2026");
     actions->Add(m_pause_button, 0, wxRIGHT, FromDIP(8));
     actions->Add(m_adjust_button, 0);
     actions->AddStretchSpacer();
+    actions->Add(m_exclude_button, 0, wxRIGHT, FromDIP(8));
     actions->Add(m_stop_button, 0);
     job->body()->Add(actions, 0, wxEXPAND);
     m_left->Add(job, 0, wxEXPAND);
@@ -313,6 +317,8 @@ void NativePrinterPanel::build()
     });
     m_adjust_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_adjust_dialog(); });
     m_stop_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { confirm_stop(); });
+    // Not on the stack of the click: the choice and the confirmation are modal.
+    m_exclude_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { post([](NativePrinterPanel *self) { self->confirm_exclude(); }); });
 
     // Live essentials
     auto *essentials = new Card(this, _L("Live essentials"), _L("Current / target"));
@@ -636,6 +642,21 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
     m_pause_button->Enable(running && m_client && !resume_settling);
     m_adjust_button->Enable(m_client != nullptr);
     m_stop_button->Enable(running && m_client);
+    {
+        // Shown always; disabled with the reason when no object can be excluded now.
+        const PP::ExcludeRefusal why = PP::can_exclude(m_caps, s);
+        m_exclude_button->Enable(m_client && why == PP::ExcludeRefusal::None);
+        wxString reason;
+        switch (why) {
+        case PP::ExcludeRefusal::None: reason = _L("Stop printing one object of this print and go on with the others."); break;
+        case PP::ExcludeRefusal::NotSupported: reason = _L("This printer does not list the objects of a print. Excluding needs [exclude_object] in its Klipper configuration."); break;
+        case PP::ExcludeRefusal::NoActivePrint: reason = _L("No print is running."); break;
+        case PP::ExcludeRefusal::NoObjects: reason = _L("This print's file labels no objects. Slice with \"Exclude objects\" on to be able to exclude one."); break;
+        case PP::ExcludeRefusal::LastObject: reason = _L("Only one object is left. To end the print, use Stop print."); break;
+        default: break;
+        }
+        m_exclude_button->SetToolTip(reason);
+    }
     // A colour set on a button stays when it is disabled, so both say here whether they can be pressed: the
     // warning colour only while there is a print to stop.
     m_stop_button->SetForegroundColour(m_stop_button->IsEnabled() ? p.danger : p.muted);
@@ -1255,6 +1276,52 @@ void NativePrinterPanel::resume_finished(const MoonrakerLiveClient::ResumeResult
     on_snapshot(PP::Snapshot(m_snapshot));
     if (!message.empty())
         show_error(this, message, false);
+}
+
+void NativePrinterPanel::confirm_exclude()
+{
+    if (!m_client)
+        return;
+    const std::vector<std::string> names = PP::excludable_objects(m_caps, m_snapshot);
+    if (names.empty())
+        return;
+    wxArrayString choices;
+    for (const std::string &n : names)
+        // TRN An object of the print in a list; %1% is its name, the second form marks the one being printed now.
+        choices.Add(n == m_snapshot.current_object ? format_wxstr(_L("%1% (being printed now)"), from_u8(n)) : from_u8(n));
+    // TRN %1% is the file being printed.
+    wxSingleChoiceDialog pick(this, format_wxstr(_L("Which object of %1% should the printer stop printing?"), from_u8(m_snapshot.filename)),
+                              _L("Exclude object"), choices);
+    if (pick.ShowModal() != wxID_OK || !m_client)
+        return;
+    const std::string name = names[size_t(pick.GetSelection())];
+    // TRN %1% is an object's name, %2% the file being printed.
+    MessageDialog dlg(this,
+                      format_wxstr(_L("Exclude %1% from the print of %2%? The printer stops printing it for the rest of this print and goes on with the "
+                                      "others. This can't be undone."),
+                                   from_u8(name), from_u8(m_snapshot.filename)),
+                      _L("Exclude object"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING);
+    if (dlg.ShowModal() != wxID_YES || !m_client)
+        return;
+    // Asked again against the status now: the print may have ended or the object gone meanwhile.
+    if (PP::can_exclude(m_caps, m_snapshot, name) != PP::ExcludeRefusal::None) {
+        BOOST_LOG_TRIVIAL(info) << "printer panel: exclude " << name << " not sent; the print no longer allows it";
+        return;
+    }
+    BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object " << name << " confirmed";
+    m_client->send_once(PP::exclude_object(name), [lifetime = m_lifetime, name](MoonrakerLiveClient::Sent sent, const std::string &detail) {
+        wxGetApp().CallAfter([lifetime, name, sent, detail] {
+            BOOST_LOG_TRIVIAL(info) << "printer panel: exclude object " << name << ": "
+                                    << (sent == MoonrakerLiveClient::Sent::Accepted ? "accepted" : sent == MoonrakerLiveClient::Sent::Rejected ? "refused" : "not known")
+                                    << (detail.empty() ? "" : " (" + detail + ")");
+            if (lifetime->load() == nullptr || sent == MoonrakerLiveClient::Sent::Accepted)
+                return;
+            // TRN %1% is an object's name, %2% what the printer answered.
+            show_error(nullptr, sent == MoonrakerLiveClient::Sent::Rejected ?
+                                    format_wxstr(_L("The printer refused to exclude %1%: %2%"), from_u8(name), from_u8(detail)) :
+                                    format_wxstr(_L("No answer came back for excluding %1%. Look at the printer before trying again."), from_u8(name)));
+        });
+    });
 }
 
 void NativePrinterPanel::confirm_stop()

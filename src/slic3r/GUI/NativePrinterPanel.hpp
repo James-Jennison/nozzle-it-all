@@ -83,6 +83,8 @@ private:
     void show_adjust_dialog();
     void show_toolhead_dialog(size_t index);
     void confirm_stop();
+    // Excludes one labelled object of the live print, after a person has chosen it and confirmed.
+    void confirm_exclude();
     /// Asks, then sends one guarded Resume for the print the button was shown for.
     void confirm_resume();
     /// After a Resume the printer took or may have taken: none is offered again for RESUME_HOLD_S while it still says paused.
@@ -154,6 +156,7 @@ private:
     static constexpr int RESUME_HOLD_S = 10;
     wxButton     *m_adjust_button = nullptr;
     wxButton     *m_stop_button   = nullptr;
+    wxButton     *m_exclude_button = nullptr;
 
     // Telemetry
     wxStaticText *m_nozzle_value  = nullptr;

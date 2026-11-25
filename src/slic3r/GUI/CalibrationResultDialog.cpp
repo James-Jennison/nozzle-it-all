@@ -53,7 +53,10 @@ wxString kind_label(CalibrationJournal::Kind kind)
 wxString setting_label(const std::string &key)
 {
     const auto it = print_config_def.options.find(key);
-    return it != print_config_def.options.end() && !it->second.label.empty() ? _(it->second.label) : wxString::FromUTF8(key);
+    if (it == print_config_def.options.end())
+        return wxString::FromUTF8(key);
+    const std::string &name = !it->second.full_label.empty() ? it->second.full_label : it->second.label;
+    return name.empty() ? wxString::FromUTF8(key) : _(name);
 }
 
 std::string now_text()
@@ -163,7 +166,8 @@ void CalibrationResultDialog::show_selected()
     else if (const std::string key = CalibrationJournal::filament_setting(test->kind); key.empty())
         text = _L("This test's result is kept on record only; no filament setting is changed.");
     else {
-        const Preset *preset = wxGetApp().preset_bundle->filaments.find_preset(test->filament_preset, false);
+        // As last saved: a calibration test edits the selected preset's copy, and that is not what is saved.
+        const Preset *preset = wxGetApp().preset_bundle->filaments.find_preset(test->filament_preset, false, true);
         if (preset == nullptr)
             text = format_wxstr(_L("The filament preset \"%1%\" no longer exists; the result can be recorded only."), wxString::FromUTF8(test->filament_preset));
         else {
@@ -212,7 +216,7 @@ bool CalibrationResultDialog::finish(bool save)
         result.setting = key;
 
     PresetCollection &filaments = wxGetApp().preset_bundle->filaments;
-    const Preset     *preset    = key.empty() ? nullptr : filaments.find_preset(test->filament_preset, false);
+    const Preset     *preset    = key.empty() ? nullptr : filaments.find_preset(test->filament_preset, false, true);
     if (preset != nullptr && preset->config.has(key))
         result.before = preset->config.opt_serialize(key);
 
@@ -240,7 +244,7 @@ bool CalibrationResultDialog::finish(bool save)
         }
         const std::string name = into_u8(m_name->GetTextCtrl()->GetValue().Strip(wxString::both));
         wxString          message;
-        if (!CalibrationWizard::save_preset(test->filament_preset, name, values, message)) {
+        if (!CalibrationWizard::save_preset(test->filament_preset, name, values, message, /*from_saved=*/true)) {
             MessageDialog(this, message, _L("Record a calibration result"), wxOK | wxICON_WARNING).ShowModal();
             return false;
         }

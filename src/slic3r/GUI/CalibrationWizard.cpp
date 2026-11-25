@@ -256,7 +256,8 @@ void CalibrationWizard::set_cali_method(CalibrationMethod method)
     }
 }
 
-bool CalibrationWizard::save_preset(const std::string &old_preset_name, const std::string &new_preset_name, const std::map<std::string, ConfigOption *> &key_values, wxString& message)
+bool CalibrationWizard::save_preset(const std::string &old_preset_name, const std::string &new_preset_name, const std::map<std::string, ConfigOption *> &key_values, wxString& message,
+                                    bool from_saved)
 {
     if (new_preset_name.empty()) {
         message = _L("The name cannot be empty.");
@@ -264,7 +265,7 @@ bool CalibrationWizard::save_preset(const std::string &old_preset_name, const st
     }
 
     PresetCollection *filament_presets = &wxGetApp().preset_bundle->filaments;
-    Preset* preset = filament_presets->find_preset(old_preset_name);
+    Preset* preset = filament_presets->find_preset(old_preset_name, false, from_saved);
     if (!preset) {
         message = wxString::Format(_L("The selected preset: %s was not found."), old_preset_name);
         return false;
@@ -282,11 +283,12 @@ bool CalibrationWizard::save_preset(const std::string &old_preset_name, const st
             return false;
         }
 
-        if (new_preset != preset) {
+        if (new_preset != preset && !(from_saved && new_preset == &filament_presets->get_edited_preset() &&
+                                      filament_presets->find_preset(new_name, false, true) == preset)) {
             message = _L("The name is the same as another existing preset name");
             return false;
         }
-        if (new_preset != &filament_presets->get_edited_preset()) new_preset = &temp_preset;
+        if (from_saved || new_preset != &filament_presets->get_edited_preset()) new_preset = &temp_preset;
         exist_preset = true;
     } else {
         new_preset = &temp_preset;

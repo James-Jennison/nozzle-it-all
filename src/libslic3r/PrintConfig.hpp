@@ -208,6 +208,21 @@ enum class IroningType {
     Count,
 };
 
+// Whether a filament whose "filament_printable" value is `status` may print on extruder `extruder_idx` (0 based).
+// The value is a bit mask, bit i for extruder i. Every value in use (the option's default 3, and 0 to 3 in the
+// profiles) was written for printers with one or two extruders, so a value with no bit above the second extruder
+// says nothing about a third or later one: there it allows printing only when it allows both of the first two (3,
+// "every extruder"). A restriction written for two extruders stays one on the others. A value with any bit above
+// the second extruder is read bit by bit.
+inline bool filament_printable_on_extruder(int status, int extruder_idx)
+{
+    if (extruder_idx < 0 || extruder_idx >= 32)
+        return false;
+    if (extruder_idx >= 2 && (static_cast<unsigned int>(status) >> 2) == 0)
+        return (status & 3) == 3;
+    return (static_cast<unsigned int>(status) >> extruder_idx & 1u) != 0;
+}
+
 // Smallest usable ironing line spacing. Anything tighter yields an unprintable number of lines,
 // and zero stops the fillers from making progress.
 constexpr double IRONING_SPACING_MIN = 0.05;

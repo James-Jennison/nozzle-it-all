@@ -4953,7 +4953,7 @@ std::vector<std::set<int>> Print::get_physical_unprintable_filaments(const std::
         int status = m_config.filament_printable.get_at(filament_idx);
         // An int has bits for the first 32 extruders only.
         for (int i = 0; i < std::min(extruder_num, 32); ++i) {
-            if (!(status >> i & 1)) {
+            if (!filament_printable_on_extruder(status, i)) {
                 return i;
             }
         }

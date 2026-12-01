@@ -105,7 +105,7 @@ bool check_filament_printable_after_group(const std::vector<unsigned int> &used_
         std::string filament_type = print_config->filament_type.get_at(filament_id);
         int printable_status = print_config->filament_printable.get_at(filament_id);
         int extruder_idx = filament_maps[filament_id];
-        if (!(printable_status >> extruder_idx & 1)) {
+        if (!filament_printable_on_extruder(printable_status, extruder_idx)) {
             std::string error_msg = extruder_idx == 0 ?
                                         Slic3r::format(_L("Grouping error: %1% cannot be placed in the left nozzle"), filament_type) :
                                         Slic3r::format(_L("Grouping error: %1% cannot be placed in the right nozzle"), filament_type);

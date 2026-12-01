@@ -3995,10 +3995,19 @@ int CLI::run(int argc, char **argv)
                 if(m_extra_config.has("nozzle_volume_type")) // get volume type from input
                     volume_types = m_extra_config.option<ConfigOptionEnumsGeneric>("nozzle_volume_type")->values;
 
+                // A project may list fewer types than extruders (a U1 project keeps one nozzle_volume_type for
+                // four): past the end, the first entry stands for the rest, as ConfigOptionVector::get_at() reads it.
+                auto at = [](const std::vector<int> &values, int i, int fallback) {
+                    return values.empty() ? fallback : values[size_t(i) < values.size() ? size_t(i) : 0];
+                };
                 for (int eidx = 0; eidx < new_extruder_count; ++eidx) {
                     int index = 0;
                     if (m_print_config.has("printer_extruder_id") && m_print_config.has("printer_extruder_variant"))
-                        index = m_print_config.get_index_for_extruder(eidx + 1, "printer_extruder_id", ExtruderType(extruders[eidx]), NozzleVolumeType(volume_types[eidx]), "printer_extruder_variant");
+                        index = m_print_config.get_index_for_extruder(eidx + 1, "printer_extruder_id", ExtruderType(at(extruders, eidx, int(etDirectDrive))),
+                                                                      NozzleVolumeType(at(volume_types, eidx, int(nvtStandard))), "printer_extruder_variant");
+                    // No matching variant (-1) takes the first entry, as the matching loop's default does.
+                    if (index < 0 || index >= int(nozzle_flush_dataset_full.size()))
+                        index = 0;
                     nozzle_flush_dataset[eidx] = nozzle_flush_dataset_full[index];
                 }
             }
@@ -6921,7 +6930,7 @@ int CLI::run(int argc, char **argv)
                                                 auto *filament_printable_status = dynamic_cast<const ConfigOptionInts *>(m_print_config.option("filament_printable"));
                                                 if (filament_printable_status && (filament_printable_status->values.size() >= plate_filaments[f_index])) {
                                                     int status = filament_printable_status->values.at(plate_filaments[f_index] - 1);
-                                                    if (!(status >> (filament_extruder - 1) & 1)) {
+                                                    if (!filament_printable_on_extruder(status, filament_extruder - 1)) {
                                                         BOOST_LOG_TRIVIAL(error)
                                                             << boost::format(
                                                                    "plate %1% : filament %2% can not be printed on extruder %3%, under manual mode for multi extruder printer") %

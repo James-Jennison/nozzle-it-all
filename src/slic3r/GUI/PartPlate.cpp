@@ -3689,9 +3689,14 @@ bool PartPlate::check_filament_printable(const DynamicPrintConfig &config, wxStr
             std::string filament_type = filament_types[filament_id];
             int filament_printable_status = filament_printables[filament_id];
             int extruder_idx = filament_map[filament_id] - 1;
-            if (!(filament_printable_status >> extruder_idx & 1)) {
-                error_message = wxString::Format(extruder_idx == 0 ? _L("The left nozzle cannot print %s.") : _L("The right nozzle cannot print %s."),
-                                                 filament_type);
+            if (!filament_printable_on_extruder(filament_printable_status, extruder_idx)) {
+                const auto *nozzles = config.option<ConfigOptionFloats>("nozzle_diameter");
+                if (nozzles != nullptr && nozzles->values.size() > 2)
+                    // TRN %1% is a filament type, %2% an extruder's number counted from 1.
+                    error_message = format_wxstr(_L("Extruder %2% cannot print %1%."), filament_type, extruder_idx + 1);
+                else
+                    error_message = wxString::Format(extruder_idx == 0 ? _L("The left nozzle cannot print %s.") : _L("The right nozzle cannot print %s."),
+                                                     filament_type);
                 return false;
             }
         }
@@ -3712,7 +3717,7 @@ bool PartPlate::check_single_extruder_mixed_filament_risk(const DynamicPrintConf
 {
     warning_text.clear();
 
-    auto *nozzle_diameter_opt = config.option<ConfigOptionFloatsNullable>("nozzle_diameter");
+    auto *nozzle_diameter_opt = config.option<ConfigOptionFloats>("nozzle_diameter");
     if (!nozzle_diameter_opt || nozzle_diameter_opt->values.size() > 1)
         return false;
 

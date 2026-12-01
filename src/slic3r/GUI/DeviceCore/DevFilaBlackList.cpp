@@ -360,7 +360,7 @@ void check_filaments_printable(const DevFilaBlacklist::CheckFilamentInfo& check_
         obj->printer_type, bl_ext_id, ToolHeadComponent::Extruder, ToolHeadNameCase::LowerCase, true));
 
     // Prohibition-only bit check; keeps fila_type in the "%s" to preserve current behaviour.
-    if (!(filament_info->filament_printable >> extruder_idx & 1)) {
+    if (!filament_printable_on_extruder(filament_info->filament_printable, extruder_idx)) {
         DevFilaBlacklist::CheckResultItem item;
         item.action   = "prohibition";
         item.info_msg = wxString::Format(_L("%s is not supported by %s extruder."), check_info.fila_type, extruder_name);

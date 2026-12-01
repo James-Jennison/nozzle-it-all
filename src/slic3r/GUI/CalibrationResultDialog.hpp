@@ -23,6 +23,7 @@ protected:
 
 private:
     CalibrationJournal::Journal m_journal;
+    bool                        m_journal_damaged = false; // the record could not be read: kept aside before the first save
     std::vector<size_t>         m_order; // indices into m_journal.tests, newest first
     ::ComboBox                 *m_tests{nullptr};
     ::Label                    *m_change{nullptr};

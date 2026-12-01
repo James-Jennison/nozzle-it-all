@@ -106,7 +106,10 @@ bool check_filament_printable_after_group(const std::vector<unsigned int> &used_
         int printable_status = print_config->filament_printable.get_at(filament_id);
         int extruder_idx = filament_maps[filament_id];
         if (!filament_printable_on_extruder(printable_status, extruder_idx)) {
-            std::string error_msg = extruder_idx == 0 ?
+            std::string error_msg = print_config->nozzle_diameter.size() > 2 ?
+                                        // TRN %1% is a filament type, %2% an extruder's number counted from 1.
+                                        Slic3r::format(_L("Grouping error: %1% cannot be placed on extruder %2%"), filament_type, extruder_idx + 1) :
+                                    extruder_idx == 0 ?
                                         Slic3r::format(_L("Grouping error: %1% cannot be placed in the left nozzle"), filament_type) :
                                         Slic3r::format(_L("Grouping error: %1% cannot be placed in the right nozzle"), filament_type);
             throw Slic3r::RuntimeError(error_msg);

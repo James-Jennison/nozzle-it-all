@@ -477,10 +477,9 @@ void ModelDiscoveryDialog::start_download(const MS::Item &it, const MS::File &fi
     boost::system::error_code ec;
     fs::create_directories(dir, ec);
     const fs::path    path        = dir / MMF::safe_filename(file.name);
-    // The download address comes from MyMiniFactory's own answer; the sign-in goes with it only over https.
-    const std::string bearer = mmf && (file.url.rfind("https://", 0) == 0 || MS::may_send_secret(file.url, "myminifactory.com")) ?
-                                   MMF::load_secret("access_token") :
-                                   std::string();
+    // The sign-in goes only to MyMiniFactory's own https addresses (or a stand-in service on this computer), as every
+    // other key and token does; a download address elsewhere gets none.
+    const std::string bearer = mmf && MS::may_send_secret(file.url, "myminifactory.com") ? MMF::load_secret("access_token") : std::string();
     const std::string source_name = m_source->name();
     m_downloading                 = true;
     m_import->Enable(false);

@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/log/trivial.hpp>
 #include <wx/panel.h>
 #include <wx/sizer.h>
@@ -76,6 +77,7 @@ CalibrationResultDialog::CalibrationResultDialog(wxWindow *parent)
     SetFont(Label::Body_14);
     bool damaged = false;
     m_journal    = CalibrationJournal::Journal::load(CalibrationJournal::journal_path(data_dir()), &damaged);
+    m_journal_damaged = damaged;
     for (size_t i = m_journal.tests.size(); i > 0; --i)
         m_order.push_back(i - 1);
 
@@ -260,7 +262,14 @@ bool CalibrationResultDialog::finish(bool save)
             frame->update_side_preset_ui();
     }
     m_journal.results.push_back(result);
-    const bool written = m_journal.save(CalibrationJournal::journal_path(data_dir()));
+    const std::string journal_file = CalibrationJournal::journal_path(data_dir());
+    if (m_journal_damaged) {
+        // Kept aside, not overwritten, as the calibration tests' own record does: a person may want what it held.
+        boost::system::error_code ec;
+        boost::filesystem::rename(journal_file, journal_file + ".unreadable", ec);
+        m_journal_damaged = false;
+    }
+    const bool written = m_journal.save(journal_file);
     BOOST_LOG_TRIVIAL(info) << "calibration result: " << CalibrationJournal::kind_name(test->kind) << " " << value << (result.saved_to.empty() ? " recorded" : " saved to " + result.saved_to)
                             << (result.setting.empty() ? "" : " (" + result.setting + " was " + result.before + ")") << (written ? "" : "; the record could not be written");
     if (!written)

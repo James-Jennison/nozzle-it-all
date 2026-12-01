@@ -16805,6 +16805,11 @@ int Plater::save_project(bool saveAs)
         const std::string copy   = ProjectVersions::new_copy_path(folder);
         boost::system::error_code ec;
         boost::filesystem::copy_file(into_path(filename), copy, boost::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            // A copy cut short is not kept as a version, nor left behind.
+            boost::system::error_code rm;
+            boost::filesystem::remove(copy, rm);
+        }
         const auto v = ec ? ProjectVersions::Version() : ProjectVersions::keep(folder, copy, "saved", "Saved", into_u8(filename), (long long) std::time(nullptr) * 1000);
         BOOST_LOG_TRIVIAL(info) << "project history: kept saved version " << (v.id.empty() ? std::string("none") : v.id) << " in " << folder;
     }

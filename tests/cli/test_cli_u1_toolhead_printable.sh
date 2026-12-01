@@ -6,7 +6,8 @@
 # has its object moved to filament 3 or 4 and the filament map, the project's and the plate's, set to Manual
 # 1,2,3,4; it must slice, with that
 # filament printed by the toolhead it was mapped to. A filament restricted to the first extruder (1) and mapped
-# to the fourth must still be refused.
+# to the fourth must still be refused. The project, as the CLI writes it from the shipped U1 presets, lists one
+# nozzle_volume_type for four extruders, which the CLI must read within bounds.
 #
 # usage: test_cli_u1_toolhead_printable.sh <orca-slicer binary> <python3> <resources/profiles/Snapmaker>
 set -u
@@ -65,6 +66,8 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
         if item.filename == "Metadata/project_settings.config":
             c = json.loads(data)
             assert len(c["filament_settings_id"]) == 4, c["filament_settings_id"]
+            # A U1 project keeps one nozzle_volume_type for its four extruders; the CLI reads it per extruder.
+            assert len(c["nozzle_volume_type"]) < len(c["nozzle_diameter"]), (c["nozzle_volume_type"], c["nozzle_diameter"])
             c["filament_map_mode"] = "Manual"
             c["filament_map"] = ["1", "2", "3", "4"]
             if printable is not None:

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <boost/filesystem.hpp>
+#include <boost/nowide/cstdio.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
@@ -75,9 +76,20 @@ bool set_aside(const std::string &path)
         const std::string target = path + ".unreadable-" + std::to_string(n);
         if (there(target, known) || !known)
             continue;
+        // The name is reserved first by creating it only if nothing is there ("x"), so a file that appeared since the
+        // check is never replaced; the rename then replaces only that empty reservation.
+        std::FILE *reserved = boost::nowide::fopen(target.c_str(), "wbx");
+        if (reserved == nullptr)
+            continue;
+        std::fclose(reserved);
         boost::system::error_code ec;
         boost::filesystem::rename(path, target, ec);
-        return !ec;
+        if (ec) {
+            boost::system::error_code rm;
+            boost::filesystem::remove(target, rm);
+            return false;
+        }
+        return true;
     }
     return false;
 }

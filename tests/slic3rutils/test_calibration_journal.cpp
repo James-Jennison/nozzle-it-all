@@ -114,3 +114,36 @@ TEST_CASE("An unreadable record is moved aside without replacing one kept earlie
     CHECK(text(path + ".unreadable-2") == "{ second");
     fs::remove_all(dir);
 }
+
+#ifndef _WIN32
+TEST_CASE("A record that cannot be moved aside is left where it is", "[CalibrationJournal]")
+{
+    // A folder that cannot be written: nothing can be renamed out of it nor created in it.
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("calib-stuck-%%%%-%%%%");
+    fs::create_directories(dir);
+    const std::string path = (dir / "calibration-journal.json").string();
+    boost::nowide::ofstream(path, std::ios::binary) << "{ damaged";
+    fs::permissions(dir, fs::owner_read | fs::owner_exe);
+    const bool moved = CalibrationJournal::set_aside(path);
+    fs::permissions(dir, fs::owner_all);
+    CHECK_FALSE(moved);
+    CHECK(fs::exists(path));
+    CHECK_FALSE(fs::exists(path + ".unreadable-1"));
+    fs::remove_all(dir);
+}
+#endif
+
+TEST_CASE("A name taken since it was looked at is not replaced", "[CalibrationJournal]")
+{
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("calib-taken-%%%%-%%%%");
+    fs::create_directories(dir);
+    const std::string path = (dir / "calibration-journal.json").string();
+    boost::nowide::ofstream(path + ".unreadable-1", std::ios::binary) << "kept";
+    boost::nowide::ofstream(path, std::ios::binary) << "{ damaged";
+    REQUIRE(CalibrationJournal::set_aside(path));
+    std::string kept;
+    boost::nowide::ifstream(path + ".unreadable-1", std::ios::binary) >> kept;
+    CHECK(kept == "kept");
+    CHECK(fs::exists(path + ".unreadable-2"));
+    fs::remove_all(dir);
+}

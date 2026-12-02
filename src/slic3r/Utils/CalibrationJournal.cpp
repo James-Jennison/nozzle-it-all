@@ -60,13 +60,22 @@ std::string journal_path(const std::string &data_dir) { return (boost::filesyste
 
 bool set_aside(const std::string &path)
 {
-    boost::system::error_code ec;
-    if (!boost::filesystem::exists(path, ec))
-        return !ec;
+    // Whether something is at *p*, and whether that could be told: Boost reports a missing file through the error
+    // code as well, with the status file_not_found, which is an answer here, not a failure.
+    auto there = [](const std::string &p, bool &known) {
+        boost::system::error_code ec;
+        const boost::filesystem::file_status st = boost::filesystem::symlink_status(p, ec);
+        known = !ec || st.type() == boost::filesystem::file_not_found;
+        return st.type() != boost::filesystem::file_not_found && st.type() != boost::filesystem::status_error;
+    };
+    bool known = false;
+    if (!there(path, known))
+        return known;
     for (int n = 1; n < 10000; ++n) {
         const std::string target = path + ".unreadable-" + std::to_string(n);
-        if (boost::filesystem::exists(target, ec) || ec)
+        if (there(target, known) || !known)
             continue;
+        boost::system::error_code ec;
         boost::filesystem::rename(path, target, ec);
         return !ec;
     }

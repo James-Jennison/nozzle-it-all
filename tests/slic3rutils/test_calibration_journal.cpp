@@ -97,3 +97,20 @@ TEST_CASE("Each kind of test names the filament setting its result changes, or n
         CHECK(back == kind);
     }
 }
+
+TEST_CASE("An unreadable record is moved aside without replacing one kept earlier", "[CalibrationJournal]")
+{
+    const fs::path dir  = fs::temp_directory_path() / fs::unique_path("calib-aside-%%%%-%%%%");
+    fs::create_directories(dir);
+    const std::string path = (dir / "calibration-journal.json").string();
+    CHECK(CalibrationJournal::set_aside(path)); // nothing there: nothing to move
+    boost::nowide::ofstream(path, std::ios::binary) << "{ first";
+    REQUIRE(CalibrationJournal::set_aside(path));
+    CHECK_FALSE(fs::exists(path));
+    boost::nowide::ofstream(path, std::ios::binary) << "{ second";
+    REQUIRE(CalibrationJournal::set_aside(path));
+    auto text = [](const std::string &p) { std::string s; boost::nowide::ifstream in(p, std::ios::binary); std::getline(in, s); return s; };
+    CHECK(text(path + ".unreadable-1") == "{ first");
+    CHECK(text(path + ".unreadable-2") == "{ second");
+    fs::remove_all(dir);
+}

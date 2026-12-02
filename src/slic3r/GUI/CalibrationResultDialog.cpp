@@ -200,6 +200,19 @@ bool CalibrationResultDialog::finish(bool save)
     const CalibrationJournal::Test *test = selected();
     if (test == nullptr)
         return false;
+    const std::string journal_file = CalibrationJournal::journal_path(data_dir());
+    if (m_journal_damaged) {
+        // Kept aside, never written over, as the calibration tests' own record is: a person may want what it held.
+        // Done first, so nothing is saved to a preset when the result cannot be recorded.
+        if (!CalibrationJournal::set_aside(journal_file)) {
+            BOOST_LOG_TRIVIAL(warning) << "calibration result: the unreadable record could not be moved aside; nothing written";
+            MessageDialog(this, _L("The calibration record could not be read, nor moved aside, so the result was not recorded."), _L("Record a calibration result"),
+                          wxOK | wxICON_WARNING)
+                .ShowModal();
+            return false;
+        }
+        m_journal_damaged = false;
+    }
     const std::string value = into_u8(m_value->GetTextCtrl()->GetValue().Strip(wxString::both));
     const std::string key   = CalibrationJournal::filament_setting(test->kind);
     double            number = 0.;
@@ -262,13 +275,6 @@ bool CalibrationResultDialog::finish(bool save)
             frame->update_side_preset_ui();
     }
     m_journal.results.push_back(result);
-    const std::string journal_file = CalibrationJournal::journal_path(data_dir());
-    if (m_journal_damaged) {
-        // Kept aside, not overwritten, as the calibration tests' own record does: a person may want what it held.
-        boost::system::error_code ec;
-        boost::filesystem::rename(journal_file, journal_file + ".unreadable", ec);
-        m_journal_damaged = false;
-    }
     const bool written = m_journal.save(journal_file);
     BOOST_LOG_TRIVIAL(info) << "calibration result: " << CalibrationJournal::kind_name(test->kind) << " " << value << (result.saved_to.empty() ? " recorded" : " saved to " + result.saved_to)
                             << (result.setting.empty() ? "" : " (" + result.setting + " was " + result.before + ")") << (written ? "" : "; the record could not be written");

@@ -61,5 +61,10 @@ struct Journal
 /// The file in *data_dir*.
 std::string journal_path(const std::string &data_dir);
 
+/// Moves a record that could not be read out of the way, to "<path>.unreadable-<n>" with the first n not in use, so
+/// no earlier kept record is replaced. True when it is moved (or there is nothing at *path*); false when it is still
+/// there, and must then not be written over.
+bool set_aside(const std::string &path);
+
 } // namespace CalibrationJournal
 } // namespace Slic3r

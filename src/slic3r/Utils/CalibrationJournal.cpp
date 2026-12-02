@@ -58,6 +58,21 @@ std::string filament_setting(Kind kind)
 
 std::string journal_path(const std::string &data_dir) { return (boost::filesystem::path(data_dir) / "nia" / "calibration-journal.json").string(); }
 
+bool set_aside(const std::string &path)
+{
+    boost::system::error_code ec;
+    if (!boost::filesystem::exists(path, ec))
+        return !ec;
+    for (int n = 1; n < 10000; ++n) {
+        const std::string target = path + ".unreadable-" + std::to_string(n);
+        if (boost::filesystem::exists(target, ec) || ec)
+            continue;
+        boost::filesystem::rename(path, target, ec);
+        return !ec;
+    }
+    return false;
+}
+
 Journal Journal::load(const std::string &path, bool *damaged)
 {
     if (damaged != nullptr)

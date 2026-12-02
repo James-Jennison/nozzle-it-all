@@ -12010,7 +12010,9 @@ bool Plater::priv::restart_background_process(unsigned int state)
 // not been allowed on this computer is shown, and runs only if the person allows it; otherwise nothing is started.
 static bool post_process_allowed_or_ask(wxWindow *parent, bool *declined_before)
 {
-    static std::set<std::string> declined; // lists declined in this run, asked again only from an export or upload
+    // Lists declined in this run, asked again only from an export or upload. Main thread only, as every caller is
+    // (the slicing thread reads PostProcessApproval, which has its own lock).
+    static std::set<std::string> declined;
     const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
     const auto *post_process = config.option<ConfigOptionStrings>("post_process");
     const std::vector<std::string> scripts = post_process != nullptr ? PostProcessApproval::scripts_that_run(post_process->values) : std::vector<std::string>();
@@ -17338,10 +17340,10 @@ static void record_calibration_test(CalibrationJournal::Kind kind, double start,
     const std::string path    = CalibrationJournal::journal_path(data_dir());
     bool              damaged = false;
     CalibrationJournal::Journal journal = CalibrationJournal::Journal::load(path, &damaged);
-    if (damaged) {
-        // Kept aside, not overwritten: a person may want what it held.
-        boost::system::error_code ec;
-        boost::filesystem::rename(path, path + ".unreadable", ec);
+    if (damaged && !CalibrationJournal::set_aside(path)) {
+        // Never written over: a person may want what it held.
+        BOOST_LOG_TRIVIAL(warning) << "calibration test not recorded: the unreadable record could not be moved aside";
+        return;
     }
     journal.add_test(test);
     const bool written = journal.save(path);

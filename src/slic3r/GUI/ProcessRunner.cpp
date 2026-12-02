@@ -256,8 +256,8 @@ ProcessRunner::SyncResult ProcessRunner::run_sync(const std::string& executable,
             while (child.running()) {
                 if (!keep_going->load()) {
                     std::error_code ec;
-                    child.terminate(ec);
-                    stopped = true;
+                    child.terminate(ec); // on POSIX this also reaps the child
+                    stopped = !ec;       // when it could not be stopped, it is waited for below
                     break;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));

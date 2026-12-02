@@ -58,7 +58,12 @@ jobs:
           # branches are left to a maintainer. Each workflow is listed on its own, so pending runs of
           # other workflows cannot fill the endpoint's 1000-result window. A failed listing exits
           # rather than passing for an empty one.
+          # GitHub lists a workflow, and answers for its file name, only once it has run. One that
+          # has never run (no pull request has touched it yet) has no pending runs and is skipped.
+          registered=$(gh api --paginate "repos/${GH_REPO}/actions/workflows?per_page=100" --jq '.workflows[].path') \
+            || exit 1
           runs=$(for workflow in $workflows; do
+            grep -qxF ".github/workflows/${workflow}" <<< "$registered" || continue
             gh api --paginate "repos/${GH_REPO}/actions/workflows/${workflow}/runs?event=pull_request&status=action_required&per_page=100${HEAD_SHA:+&head_sha=${HEAD_SHA}}" \
               --jq '.workflow_runs[] | select(.head_repository.full_name != .repository.full_name) | [.id, .workflow_id, .head_sha, .name] | @tsv' \
               || exit 1

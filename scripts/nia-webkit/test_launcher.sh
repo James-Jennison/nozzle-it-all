@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Each check's condition is single-quoted on purpose: check() evaluates it, so its variables expand
+# there, after "out" and "path" are set.
+# shellcheck disable=SC2016
 # Checks what the AppImage's launcher hands to the application, without starting the application:
 #   test_launcher.sh <appdir>
 # Run on a machine (or in a container) that can run the application. Prints one line per check and
@@ -6,7 +9,9 @@
 set -euo pipefail
 
 APPDIR="$(cd -- "$1" && pwd)"
-LAUNCHER="$(ls "$APPDIR"/libexec/*-env | head -n1)"
+launchers=("$APPDIR"/libexec/*-env)
+[ -e "${launchers[0]}" ] || { echo "FAIL  no launcher in $APPDIR/libexec"; exit 1; }
+LAUNCHER="${launchers[0]}"
 PROBE='printf "LD=%s\nEXEC=%s\nBUNDLE=%s\nENGINE=%s\n" "$LD_LIBRARY_PATH" "${WEBKIT_EXEC_PATH:-}" "${WEBKIT_INJECTED_BUNDLE_PATH:-}" "${NIA_BROWSER_ENGINE:-}"'
 
 probe() { env "$@" APPDIR="$APPDIR" "$LAUNCHER" /bin/sh -c "$PROBE" 2>/dev/null; }
@@ -33,6 +38,7 @@ check "NIA_HOST_WEBKIT=1: nothing of the engine is set, inherited values include
 
 # A bundled library is on the path exactly when this machine has none of that name.
 out="$(probe)"
+# shellcheck disable=SC2034  # read by the checks below, through eval
 path=":$(value "$out" LD):"
 for dir in "$APPDIR"/lib/orca-runtime/only/*; do
     name="$(basename "$dir")"

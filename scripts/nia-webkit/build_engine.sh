@@ -36,13 +36,13 @@ if [ ! -f "$SRC/.nia-patched" ]; then
     for patch in "$HERE"/patches/*.patch; do
         patch -d "$SRC" -p1 --no-backup-if-mismatch < "$patch"
     done
-    (cd "$HERE/patches" && sha256sum *.patch) > "$SRC/.nia-patched"
+    (cd "$HERE/patches" && sha256sum -- *.patch) > "$SRC/.nia-patched"
 fi
 if [ "$(dpkg-parsechangelog -l "$SRC/debian/changelog" -S Version)" != "$ENGINE_SOURCE_VERSION" ]; then
     echo "Error: the source in $SRC is not webkit2gtk $ENGINE_SOURCE_VERSION"
     exit 1
 fi
-if ! (cd "$HERE/patches" && sha256sum *.patch) | cmp -s - "$SRC/.nia-patched"; then
+if ! (cd "$HERE/patches" && sha256sum -- *.patch) | cmp -s - "$SRC/.nia-patched"; then
     echo "Error: the source in $SRC was patched with other patches than these; use a new work directory"
     exit 1
 fi
@@ -68,9 +68,10 @@ DESTDIR="$WORK/out" ninja -C "$WORK/build" install > "$WORK/install.log" 2>&1
 {
     echo "source package: $(dpkg-parsechangelog -l "$SRC/debian/changelog" -S Source) $(dpkg-parsechangelog -l "$SRC/debian/changelog" -S Version)"
     (cd "$WORK/src" && sha256sum webkit2gtk_*.dsc webkit2gtk_*.orig.tar.* 2>/dev/null | sed 's/^/source file: /') || true
+    # shellcheck source=/dev/null
     echo "base: $(. /etc/os-release && echo "$PRETTY_NAME")"
     echo "compiler: $(grep -m1 'CMAKE_CXX_COMPILER:' "$WORK/build/CMakeCache.txt")"
-    (cd "$HERE/patches" && sha256sum *.patch)
+    (cd "$HERE/patches" && sha256sum -- *.patch)
     (cd "$WORK/out$PREFIX" && sha256sum lib/libwebkit2gtk-4.1.so.0 lib/libjavascriptcoregtk-4.1.so.0)
 } > "$WORK/out$PREFIX/engine-record.txt"
 echo ENGINE-BUILD-OK

@@ -11,8 +11,9 @@ updates:
       - dependency-name: "actions/*"
         update-types: ["version-update:semver-patch", "version-update:semver-minor"]
   # Docker dependencies
+  # The Dockerfiles live in scripts/ (the root has none since #10475, so "/" failed every run)
   - package-ecosystem: "docker"
-    directory: "/"
+    directory: "/scripts"
     schedule:
       interval: "monthly"
   # no support for c/cpp

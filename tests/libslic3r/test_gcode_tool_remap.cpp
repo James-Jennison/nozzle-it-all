@@ -141,6 +141,11 @@ TEST_CASE("The temperature list is put into tool order", "[GCodeToolRemap]")
     CHECK(temps("; nozzle_temperature = 200,20000", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,20000");
     CHECK(temps("; nozzle_temperature = 200,", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,");
     CHECK(temps("; nozzle_temperature = ", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = ");
+    CHECK(temps("; nozzle_temperature = \r", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = \r");
+    CHECK(temps("; nozzle_temperature =", {1, 0}, TemperatureLine::None) == "; nozzle_temperature =");
+    CHECK(temps("; nozzle_temperature = +200,230", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = +200,230");
+    CHECK(temps("; nozzle_temperature = -5,230", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = -5,230");
+    CHECK(temps("; tool ; nozzle_temperature = 200,230", {1, 0}, TemperatureLine::NotUnderstood) == "; tool ; nozzle_temperature = 200,230");
     CHECK(temps("; nozzle_temperature = 200,230", {UNMAPPED, UNMAPPED}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,230");
     // The map names a filament the list has no temperature for.
     CHECK(temps("; nozzle_temperature = 200", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200");
@@ -185,6 +190,26 @@ TEST_CASE("A file is copied with only its tool numbers changed", "[GCodeToolRema
         CHECK_FALSE(r.ok);
         CHECK(r.failed_line == 2);
         CHECK(r.temperature_failure);
+        // A list Moonraker would read across a line break: its \s may be the newline.
+        for (const std::string text : {"T0\n;\nnozzle_temperature = 190,200\n", "T0\n; nozzle_temperature\n= 190,200\n",
+                                       "T0\n; nozzle_temperature =\n190,200\n"}) {
+            write_all(source, text);
+            r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
+            CHECK_FALSE(r.ok);
+            CHECK(r.failed_line == 3);
+            CHECK(r.temperature_failure);
+        }
+        // With CRLF the carriage return is the \s after "=", and the list on that line is empty.
+        write_all(source, "T0\r\n; nozzle_temperature =\r\n190,200\r\n");
+        r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
+        CHECK_FALSE(r.ok);
+        CHECK(r.failed_line == 2);
+        CHECK(r.temperature_failure);
+        // The refused line is cut to 120 bytes on a whole UTF-8 character.
+        write_all(source, "T0\n; nozzle_temperature = 1" + std::string(95, 'x') + "\xC3\xA9\n");
+        r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
+        CHECK_FALSE(r.ok);
+        CHECK(r.failed_text.size() == 119);
         // A tool line refusal is not a temperature refusal.
         write_all(source, "T0\nM104 S200 T1\n");
         r = GCodeToolRemap::remap_file(source.string(), target.string(), map);

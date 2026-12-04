@@ -69,8 +69,12 @@ enum class TemperatureLine {
 ///   no colder than the file prints.
 /// - two filaments printing from one tool are one spool: the tool gets the higher of their temperatures.
 ///
-/// Refused (NotUnderstood): the pattern anywhere but at the start of a line on its own, a value that is not a
-/// whole number, or a map naming a filament the list has no entry for.
+/// Refused (NotUnderstood): the pattern anywhere but at the start of a line on its own, an empty list, a value
+/// that is not a whole number from 0 to 9999 written in digits only (Moonraker's int() would also take a sign, a
+/// leading `+` or more digits; none is a temperature Orca writes, so such a file is refused, not guessed at), or a
+/// map naming a filament the list has no entry for. remap_file also refuses a second matching line and a match that
+/// runs across a line break. Moonraker searches only the first and last MiB of a file; every line is checked here,
+/// which can refuse a file Moonraker would read correctly, never the other way round.
 TemperatureLine remap_temperature_line(std::string &line, const std::vector<int> &filament_to_tool);
 
 /// True when every used filament prints from the tool of its own number, so the file needs no rewriting.

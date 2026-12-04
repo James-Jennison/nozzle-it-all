@@ -100,6 +100,33 @@ TEST_CASE("A map that keeps every used filament on its own tool is the identity"
     CHECK_FALSE(GCodeToolRemap::is_identity({0, 1, 3}));
 }
 
+TEST_CASE("The temperature list is put into tool order", "[GCodeToolRemap]")
+{
+    const auto temps = [](std::string line, const std::vector<int> &map, bool expected) {
+        CHECK(GCodeToolRemap::remap_temperature_line(line, map) == expected);
+        return line;
+    };
+    using GCodeToolRemap::UNMAPPED;
+    // The 2026-12-03 CC1 print: filament 2 printed from lane 4, so AFC looked up entry 3 of a two-entry list.
+    CHECK(temps("; nozzle_temperature = 210,210", {0, 3}, true) == "; nozzle_temperature = 210,210,210,210");
+    // Tools no filament prints from get the hottest used temperature, never 0.
+    CHECK(temps("; nozzle_temperature = 200,245", {0, 3}, true) == "; nozzle_temperature = 200,245,245,245");
+    CHECK(temps("; nozzle_temperature = 190,200,210,220", {3, 2, 1, 0}, true) == "; nozzle_temperature = 220,210,200,190");
+    CHECK(temps("; temperature = 200,230\r", {1, 0}, true) == "; temperature = 230,200\r");
+    // An unused filament is left out and does not raise the fill-in temperature.
+    CHECK(temps("; nozzle_temperature = 200,260,215", {1, UNMAPPED, 0}, true) == "; nozzle_temperature = 215,200");
+    // Two filaments on one tool: the higher one.
+    CHECK(temps("; nozzle_temperature = 200,230", {1, 1}, true) == "; nozzle_temperature = 230,230");
+    // Semicolon-separated lists are read too and written with commas, as Moonraker reads either.
+    CHECK(temps("; nozzle_temperature = 200;230", {1, 0}, true) == "; nozzle_temperature = 230,200");
+    // Other lines and lists that are not whole numbers stay as they are.
+    CHECK(temps("; nozzle_temperature_initial_layer = 200,230", {1, 0}, false) == "; nozzle_temperature_initial_layer = 200,230");
+    CHECK(temps("; nozzle_temperature = 200,abc", {1, 0}, false) == "; nozzle_temperature = 200,abc");
+    CHECK(temps("; nozzle_temperature = ", {1, 0}, false) == "; nozzle_temperature = ");
+    CHECK(temps("; nozzle_temperature = 200,230", {UNMAPPED, UNMAPPED}, false) == "; nozzle_temperature = 200,230");
+    CHECK(temps("M104 S200", {1, 0}, false) == "M104 S200");
+}
+
 TEST_CASE("A file is copied with only its tool numbers changed", "[GCodeToolRemap]")
 {
     const boost::filesystem::path dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("nia-remap-%%%%%%%%");
@@ -115,6 +142,15 @@ TEST_CASE("A file is copied with only its tool numbers changed", "[GCodeToolRema
         CHECK(r.tool_lines == 3);
         CHECK(r.changed_lines == 3);
         CHECK(read_all(target) == "; HEADER T1\nPRINT_START BED=60 TOOL=3\r\nG1 X1\nT2 PURGE_LENGTH=90\n; T2\nT3\nG1 X2 ; end");
+    }
+    SECTION("the settings' temperature list follows the tools")
+    {
+        write_all(source, "T0\nG1 X1\nT1\n; CONFIG_BLOCK_START\n; nozzle_temperature = 190,200,210,220\n; nozzle_temperature_initial_layer = 1,2,3,4\n");
+        const GCodeToolRemap::Result r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
+        REQUIRE(r.ok);
+        CHECK(r.tool_lines == 2);
+        CHECK(r.temperature_lines == 1);
+        CHECK(read_all(target) == "T3\nG1 X1\nT2\n; CONFIG_BLOCK_START\n; nozzle_temperature = 220,210,200,190\n; nozzle_temperature_initial_layer = 1,2,3,4\n");
     }
     SECTION("the identity map gives the same bytes")
     {

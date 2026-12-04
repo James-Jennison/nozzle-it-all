@@ -632,7 +632,7 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
                         "Slice it with the printer's COSMOS AFC profile, or print each filament from the slot of its own number.") + nothing_sent);
             return false;
         }
-        BOOST_LOG_TRIVIAL(warning) << "U1 LAN: tool numbers rewritten for the slots chosen: " << result.tool_lines << " tool lines, " << result.changed_lines << " changed";
+        BOOST_LOG_TRIVIAL(warning) << "U1 LAN: tool numbers rewritten for the slots chosen: " << result.tool_lines << " tool lines, " << result.changed_lines << " changed, " << result.temperature_lines << " temperature lists";
         remapped.path           = target;
         upload_data.source_path = target;
     }

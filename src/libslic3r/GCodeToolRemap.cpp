@@ -5,6 +5,7 @@
 #include <boost/nowide/fstream.hpp>
 #include <boost/system/error_code.hpp>
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <initializer_list>
@@ -153,6 +154,58 @@ LineResult remap_line(std::string &line, const std::vector<int> &filament_to_too
     return names_a_tool(code, 0) || selects_a_source(code) ? LineResult::NotUnderstood : LineResult::Unchanged;
 }
 
+bool remap_temperature_line(std::string &line, const std::vector<int> &filament_to_tool)
+{
+    // The form Moonraker reads: ";", one space, "nozzle_temperature" or "temperature", " = ", the list.
+    size_t prefix = 0;
+    for (const std::string_view key : {std::string_view("; nozzle_temperature = "), std::string_view("; temperature = ")})
+        if (line.compare(0, key.size(), key) == 0) {
+            prefix = key.size();
+            break;
+        }
+    if (prefix == 0)
+        return false;
+    size_t end = line.size();
+    if (end > prefix && line[end - 1] == '\r')
+        --end;
+
+    std::vector<int> temps;
+    for (size_t i = prefix; i <= end;) {
+        size_t sep = line.find_first_of(",;", i);
+        if (sep == std::string::npos || sep > end)
+            sep = end;
+        int    value = 0;
+        size_t number_end = 0;
+        if (!read_number(std::string_view(line).substr(0, sep), i, value, number_end) || number_end != sep)
+            return false;
+        temps.push_back(value);
+        i = sep + 1;
+    }
+
+    int max_tool = -1;
+    int hottest  = 0;
+    for (size_t f = 0; f < temps.size(); ++f)
+        if (const int tool = mapped(filament_to_tool, static_cast<int>(f)); tool >= 0) {
+            hottest = std::max(hottest, temps[f]);
+            max_tool = std::max(max_tool, tool);
+        }
+    if (max_tool < 0)
+        return false;
+    std::vector<int> by_tool(static_cast<size_t>(max_tool) + 1, -1);
+    for (size_t f = 0; f < temps.size(); ++f)
+        if (const int tool = mapped(filament_to_tool, static_cast<int>(f)); tool >= 0)
+            by_tool[tool] = std::max(by_tool[tool], temps[f]);
+
+    std::string list;
+    for (size_t t = 0; t < by_tool.size(); ++t) {
+        if (t != 0)
+            list += ',';
+        list += std::to_string(by_tool[t] < 0 ? hottest : by_tool[t]);
+    }
+    line.replace(prefix, end - prefix, list);
+    return true;
+}
+
 bool is_identity(const std::vector<int> &filament_to_tool)
 {
     for (size_t f = 0; f < filament_to_tool.size(); ++f)
@@ -181,6 +234,13 @@ Result remap_file(const std::string &source, const std::string &target, const st
         ++number;
         const bool        had_newline = !in.eof();
         const std::string before = line;
+        if (remap_temperature_line(line, filament_to_tool)) {
+            ++result.temperature_lines;
+            out.write(line.data(), static_cast<std::streamsize>(line.size()));
+            if (had_newline)
+                out.put('\n');
+            continue;
+        }
         const LineResult  r = remap_line(line, filament_to_tool);
         if (r == LineResult::NotUnderstood || r == LineResult::NoTool) {
             result.failed_line = number;

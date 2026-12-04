@@ -51,7 +51,7 @@ struct Result
 
 enum class TemperatureLine {
     None,          ///< the line holds no temperature list Moonraker would read
-    Unchanged,     ///< the list is already in tool order
+    Unchanged,     ///< the list is already in tool order and no longer than the highest used tool needs: left byte for byte
     Rewritten,     ///< the list was put into tool order
     NotUnderstood  ///< Moonraker would read a list here that this code cannot put into tool order
 };
@@ -65,14 +65,16 @@ enum class TemperatureLine {
 ///
 /// Two decisions, both because AFC reads one number per tool and applies 0 if it is given 0:
 /// - a tool below the highest one that no printed filament uses gets the hottest printed temperature. The file
-///   never selects it; only a lane loaded by hand on it during the print would read that entry, and it is heated
-///   no colder than the file prints.
+///   never selects it (remap_line refuses a tool change to a filament the map has no tool for, so the rewritten
+///   file selects only mapped tools); only a lane loaded by hand on it during the print would read that entry,
+///   and it is heated no colder than the file prints. A 0 in the list is a temperature like any other.
 /// - two filaments printing from one tool are one spool: the tool gets the higher of their temperatures.
 ///
 /// Refused (NotUnderstood): the pattern anywhere but at the start of a line on its own, an empty list, a value
 /// that is not a whole number from 0 to 9999 written in digits only (Moonraker's int() would also take a sign, a
 /// leading `+` or more digits; none is a temperature Orca writes, so such a file is refused, not guessed at), or a
-/// map naming a filament the list has no entry for. remap_file also refuses a second matching line and a match that
+/// map naming a filament the list has no entry for. Spaces and tabs around a value are allowed; any other white
+/// space there is refused (Moonraker would strip it). remap_file also refuses a second matching line and a match that
 /// runs across a line break. Moonraker searches only the first and last MiB of a file; every line is checked here,
 /// which can refuse a file Moonraker would read correctly, never the other way round.
 TemperatureLine remap_temperature_line(std::string &line, const std::vector<int> &filament_to_tool);

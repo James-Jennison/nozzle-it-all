@@ -118,6 +118,10 @@ TEST_CASE("The temperature list is put into tool order", "[GCodeToolRemap]")
     CHECK(temps("; temperature = 200,230\r", {1, 0}, TemperatureLine::Rewritten) == "; temperature = 230,200\r");
     // An unused filament is left out and does not raise the fill-in temperature.
     CHECK(temps("; nozzle_temperature = 200,260,215", {1, UNMAPPED, 0}, TemperatureLine::Rewritten) == "; nozzle_temperature = 215,200");
+    // A 0 is a temperature like any other; the fill-in is the hottest printed one.
+    CHECK(temps("; nozzle_temperature = 0,230", {0, 2}, TemperatureLine::Rewritten) == "; nozzle_temperature = 0,230,230");
+    // Already in order but longer than the used tools need: shortened, so tools past the last used one keep AFC's fallback.
+    CHECK(temps("; nozzle_temperature = 210,210,200", {1, 0, UNMAPPED}, TemperatureLine::Rewritten) == "; nozzle_temperature = 210,210");
     // Two filaments on one tool are one spool: the higher temperature.
     CHECK(temps("; nozzle_temperature = 200,230", {1, 1}, TemperatureLine::Rewritten) == "; nozzle_temperature = 230,230");
     // Every spacing Moonraker's pattern accepts, and its separators, with spaces around values.
@@ -196,7 +200,7 @@ TEST_CASE("A file is copied with only its tool numbers changed", "[GCodeToolRema
             write_all(source, text);
             r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
             CHECK_FALSE(r.ok);
-            CHECK(r.failed_line == 3);
+            CHECK(r.failed_line == 2);
             CHECK(r.temperature_failure);
         }
         // With CRLF the carriage return is the \s after "=", and the list on that line is empty.

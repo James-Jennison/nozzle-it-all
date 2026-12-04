@@ -311,10 +311,16 @@ Result remap_file(const std::string &source, const std::string &target, const st
         // Moonraker reads the first temperature list it finds: a second one, one that runs across a line break, or
         // one this code cannot put into tool order, would leave AFC reading filament order for renumbered tools, so
         // the file is refused instead.
-        const bool spans = number > 1 && temperature_key_spans_lines(previous, before);
+        if (number > 1 && temperature_key_spans_lines(previous, before)) {
+            // Reported at the line the key starts on.
+            result.failed_line = number - 1;
+            result.failure = LineResult::NotUnderstood;
+            result.temperature_failure = true;
+            result.failed_text = utf8_prefix(previous, 120);
+            break;
+        }
         previous = before;
-        if (const TemperatureLine t = spans ? TemperatureLine::NotUnderstood : remap_temperature_line(line, filament_to_tool);
-            t != TemperatureLine::None) {
+        if (const TemperatureLine t = remap_temperature_line(line, filament_to_tool); t != TemperatureLine::None) {
             if (t == TemperatureLine::NotUnderstood || ++temperature_seen > 1) {
                 result.failed_line = number;
                 result.failure = LineResult::NotUnderstood;

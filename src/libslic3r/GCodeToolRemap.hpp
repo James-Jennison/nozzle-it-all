@@ -17,7 +17,8 @@ namespace Slic3r {
 /// The per-filament temperature list in the file's settings comment (`; nozzle_temperature = a,b,...`) is
 /// rewritten into tool order with it: Moonraker reports that list as the file's `filament_temps`, and AFC
 /// heats for a tool change from the entry at the tool's number. Left in filament order, a renumbered tool
-/// reads another filament's temperature, or none at all.
+/// reads another filament's temperature, or none at all; a file whose list cannot be rewritten, or that has
+/// two, is refused like any other line this code does not understand.
 ///
 /// No wxWidgets or network dependency, so it can be unit-tested directly.
 namespace GCodeToolRemap {
@@ -40,20 +41,37 @@ struct Result
     bool        ok = false;
     size_t      tool_lines = 0;   ///< lines that select a tool, rewritten or already right
     size_t      changed_lines = 0;///< of those, lines whose number changed
-    size_t      temperature_lines = 0; ///< temperature lists put into tool order
+    size_t      temperature_lines = 0; ///< temperature lists whose order changed
     size_t      failed_line = 0;  ///< 1-based line number of the first refusal, 0 if none
     LineResult  failure = LineResult::Unchanged;
+    bool        temperature_failure = false; ///< the refused line is a temperature list, or a second one
     std::string failed_text;      ///< that line, shortened
     std::string io_error;         ///< set when a file could not be read or written
 };
 
-/// Rewrites a `; nozzle_temperature = ...` (or `; temperature = ...`) settings line so entry `t` is the
-/// temperature of the filament printing from tool `t`. A tool no filament prints from gets the highest
-/// temperature of the filaments the file prints, so a lane loaded by hand during the print is never set colder than the file
-/// prints. Two filaments on one tool give it the higher of their two. Any other line, a list that is not
-/// all whole numbers, or a map that leaves no filament on a tool, is left as it is; returns whether the
-/// line was rewritten.
-bool remap_temperature_line(std::string &line, const std::vector<int> &filament_to_tool);
+enum class TemperatureLine {
+    None,          ///< the line holds no temperature list Moonraker would read
+    Unchanged,     ///< the list is already in tool order
+    Rewritten,     ///< the list was put into tool order
+    NotUnderstood  ///< Moonraker would read a list here that this code cannot put into tool order
+};
+
+/// Puts the temperature list Moonraker reports as `filament_temps` into tool order. Moonraker reads the first
+/// match of `;\s(?:nozzle_)?temperature\s=\s(.*)` and splits it on `,` and `;`; Orca writes it as the settings
+/// line `; nozzle_temperature = a,b,...`, one entry per filament in filament order, the same order as its other
+/// per-filament settings and as the `T<n>` numbers it writes before any renumbering. Rewritten, entry `t` is the
+/// temperature of the filament printing from tool `t`, and the list ends at the highest tool the map uses, so a
+/// tool past it still gets AFC's own fallback to the lane's temperature.
+///
+/// Two decisions, both because AFC reads one number per tool and applies 0 if it is given 0:
+/// - a tool below the highest one that no printed filament uses gets the hottest printed temperature. The file
+///   never selects it; only a lane loaded by hand on it during the print would read that entry, and it is heated
+///   no colder than the file prints.
+/// - two filaments printing from one tool are one spool: the tool gets the higher of their temperatures.
+///
+/// Refused (NotUnderstood): the pattern anywhere but at the start of a line on its own, a value that is not a
+/// whole number, or a map naming a filament the list has no entry for.
+TemperatureLine remap_temperature_line(std::string &line, const std::vector<int> &filament_to_tool);
 
 /// True when every used filament prints from the tool of its own number, so the file needs no rewriting.
 bool is_identity(const std::vector<int> &filament_to_tool);

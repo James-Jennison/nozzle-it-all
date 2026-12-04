@@ -102,29 +102,49 @@ TEST_CASE("A map that keeps every used filament on its own tool is the identity"
 
 TEST_CASE("The temperature list is put into tool order", "[GCodeToolRemap]")
 {
-    const auto temps = [](std::string line, const std::vector<int> &map, bool expected) {
+    using GCodeToolRemap::TemperatureLine;
+    using GCodeToolRemap::UNMAPPED;
+    const auto temps = [](std::string line, const std::vector<int> &map, TemperatureLine expected) {
         CHECK(GCodeToolRemap::remap_temperature_line(line, map) == expected);
         return line;
     };
-    using GCodeToolRemap::UNMAPPED;
     // The 2026-12-03 CC1 print: filament 2 printed from lane 4, so AFC looked up entry 3 of a two-entry list.
-    CHECK(temps("; nozzle_temperature = 210,210", {0, 3}, true) == "; nozzle_temperature = 210,210,210,210");
-    // Tools no filament prints from get the hottest used temperature, never 0.
-    CHECK(temps("; nozzle_temperature = 200,245", {0, 3}, true) == "; nozzle_temperature = 200,245,245,245");
-    CHECK(temps("; nozzle_temperature = 190,200,210,220", {3, 2, 1, 0}, true) == "; nozzle_temperature = 220,210,200,190");
-    CHECK(temps("; temperature = 200,230\r", {1, 0}, true) == "; temperature = 230,200\r");
+    CHECK(temps("; nozzle_temperature = 210,210", {0, 3}, TemperatureLine::Rewritten) == "; nozzle_temperature = 210,210,210,210");
+    // A tool below the highest used one that no filament uses gets the hottest printed temperature, never 0;
+    // the list ends at the highest used tool, so tools past it keep AFC's own fallback.
+    CHECK(temps("; nozzle_temperature = 200,245", {0, 3}, TemperatureLine::Rewritten) == "; nozzle_temperature = 200,245,245,245");
+    CHECK(temps("; nozzle_temperature = 245,200", {1, 0}, TemperatureLine::Rewritten) == "; nozzle_temperature = 200,245");
+    CHECK(temps("; nozzle_temperature = 190,200,210,220", {3, 2, 1, 0}, TemperatureLine::Rewritten) == "; nozzle_temperature = 220,210,200,190");
+    CHECK(temps("; temperature = 200,230\r", {1, 0}, TemperatureLine::Rewritten) == "; temperature = 230,200\r");
     // An unused filament is left out and does not raise the fill-in temperature.
-    CHECK(temps("; nozzle_temperature = 200,260,215", {1, UNMAPPED, 0}, true) == "; nozzle_temperature = 215,200");
-    // Two filaments on one tool: the higher one.
-    CHECK(temps("; nozzle_temperature = 200,230", {1, 1}, true) == "; nozzle_temperature = 230,230");
-    // Semicolon-separated lists are read too and written with commas, as Moonraker reads either.
-    CHECK(temps("; nozzle_temperature = 200;230", {1, 0}, true) == "; nozzle_temperature = 230,200");
-    // Other lines and lists that are not whole numbers stay as they are.
-    CHECK(temps("; nozzle_temperature_initial_layer = 200,230", {1, 0}, false) == "; nozzle_temperature_initial_layer = 200,230");
-    CHECK(temps("; nozzle_temperature = 200,abc", {1, 0}, false) == "; nozzle_temperature = 200,abc");
-    CHECK(temps("; nozzle_temperature = ", {1, 0}, false) == "; nozzle_temperature = ");
-    CHECK(temps("; nozzle_temperature = 200,230", {UNMAPPED, UNMAPPED}, false) == "; nozzle_temperature = 200,230");
-    CHECK(temps("M104 S200", {1, 0}, false) == "M104 S200");
+    CHECK(temps("; nozzle_temperature = 200,260,215", {1, UNMAPPED, 0}, TemperatureLine::Rewritten) == "; nozzle_temperature = 215,200");
+    // Two filaments on one tool are one spool: the higher temperature.
+    CHECK(temps("; nozzle_temperature = 200,230", {1, 1}, TemperatureLine::Rewritten) == "; nozzle_temperature = 230,230");
+    // Every spacing Moonraker's pattern accepts, and its separators, with spaces around values.
+    CHECK(temps(";\tnozzle_temperature\t=\t200;230", {1, 0}, TemperatureLine::Rewritten) == ";\tnozzle_temperature\t=\t230,200");
+    CHECK(temps("; nozzle_temperature = 200, 230", {1, 0}, TemperatureLine::Rewritten) == "; nozzle_temperature = 230,200");
+    // Already in tool order: left byte for byte.
+    CHECK(temps("; nozzle_temperature = 200;200", {1, 0}, TemperatureLine::Unchanged) == "; nozzle_temperature = 200;200");
+    CHECK(temps("; nozzle_temperature = 200,230", {0, 1}, TemperatureLine::Unchanged) == "; nozzle_temperature = 200,230");
+    // Not a list Moonraker reads.
+    CHECK(temps("; nozzle_temperature_initial_layer = 200,230", {1, 0}, TemperatureLine::None) == "; nozzle_temperature_initial_layer = 200,230");
+    CHECK(temps("; chamber_temperature = 40", {1, 0}, TemperatureLine::None) == "; chamber_temperature = 40");
+    CHECK(temps(";nozzle_temperature = 200,230", {1, 0}, TemperatureLine::None) == ";nozzle_temperature = 200,230");
+    CHECK(temps("; nozzle_temperature  = 200,230", {1, 0}, TemperatureLine::None) == "; nozzle_temperature  = 200,230");
+    CHECK(temps("; Nozzle_temperature = 200,230", {1, 0}, TemperatureLine::None) == "; Nozzle_temperature = 200,230");
+    CHECK(temps("M104 S200", {1, 0}, TemperatureLine::None) == "M104 S200");
+    // Moonraker would read these, and they cannot be put into tool order: refused.
+    CHECK(temps(" ; nozzle_temperature = 200,230", {1, 0}, TemperatureLine::NotUnderstood) == " ; nozzle_temperature = 200,230");
+    CHECK(temps("; nozzle_temperature = 200,230 ; note", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,230 ; note");
+    CHECK(temps("G1 X1 ; temperature = 200", {1, 0}, TemperatureLine::NotUnderstood) == "G1 X1 ; temperature = 200");
+    CHECK(temps("; nozzle_temperature = 200,abc", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,abc");
+    CHECK(temps("; nozzle_temperature = 200,20000", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,20000");
+    CHECK(temps("; nozzle_temperature = 200,", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,");
+    CHECK(temps("; nozzle_temperature = ", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = ");
+    CHECK(temps("; nozzle_temperature = 200,230", {UNMAPPED, UNMAPPED}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200,230");
+    // The map names a filament the list has no temperature for.
+    CHECK(temps("; nozzle_temperature = 200", {1, 0}, TemperatureLine::NotUnderstood) == "; nozzle_temperature = 200");
+    CHECK(temps("; nozzle_temperature = 200", {1, UNMAPPED}, TemperatureLine::Rewritten) == "; nozzle_temperature = 200,200");
 }
 
 TEST_CASE("A file is copied with only its tool numbers changed", "[GCodeToolRemap]")
@@ -151,6 +171,25 @@ TEST_CASE("A file is copied with only its tool numbers changed", "[GCodeToolRema
         CHECK(r.tool_lines == 2);
         CHECK(r.temperature_lines == 1);
         CHECK(read_all(target) == "T3\nG1 X1\nT2\n; CONFIG_BLOCK_START\n; nozzle_temperature = 220,210,200,190\n; nozzle_temperature_initial_layer = 1,2,3,4\n");
+    }
+    SECTION("a second temperature list, or one that cannot be reordered, refuses the file")
+    {
+        write_all(source, "T0\n; nozzle_temperature = 190,200,210,220\nT1\n; temperature = 190,200,210,220\n");
+        GCodeToolRemap::Result r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
+        CHECK_FALSE(r.ok);
+        CHECK(r.failed_line == 4);
+        CHECK(r.temperature_failure);
+        CHECK_FALSE(boost::filesystem::exists(target));
+        write_all(source, "T0\n; nozzle_temperature = 190,x\n");
+        r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
+        CHECK_FALSE(r.ok);
+        CHECK(r.failed_line == 2);
+        CHECK(r.temperature_failure);
+        // A tool line refusal is not a temperature refusal.
+        write_all(source, "T0\nM104 S200 T1\n");
+        r = GCodeToolRemap::remap_file(source.string(), target.string(), map);
+        CHECK_FALSE(r.ok);
+        CHECK_FALSE(r.temperature_failure);
     }
     SECTION("the identity map gives the same bytes")
     {

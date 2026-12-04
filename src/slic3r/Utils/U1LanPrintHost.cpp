@@ -616,7 +616,12 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
         target += ".slots.gcode";
         const GCodeToolRemap::Result result = GCodeToolRemap::remap_file(upload_data.source_path.string(), target.string(), m_options.filament_to_toolhead);
         if (!result.ok) {
-            error_fn((result.failed_line != 0 ?
+            error_fn((result.temperature_failure ?
+                          GUI::format_wxstr(_L("The file's list of filament temperatures cannot be put in the order of the slots chosen (line %1%: %2%), "
+                                               "so the printer would heat a slot for another filament. Print each filament from the slot of its own number, "
+                                               "or slice the file again."),
+                                            result.failed_line, GUI::from_u8(result.failed_text)) :
+                      result.failed_line != 0 ?
                           GUI::format_wxstr(_L("The file selects a filament in a way that cannot be changed to another slot (line %1%: %2%). "
                                                "Print each filament from the slot of its own number, or change the printer's filament change G-code."),
                                             result.failed_line, GUI::from_u8(result.failed_text)) :

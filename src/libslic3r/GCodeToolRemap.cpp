@@ -154,31 +154,64 @@ LineResult remap_line(std::string &line, const std::vector<int> &filament_to_too
     return names_a_tool(code, 0) || selects_a_source(code) ? LineResult::NotUnderstood : LineResult::Unchanged;
 }
 
-bool remap_temperature_line(std::string &line, const std::vector<int> &filament_to_tool)
+namespace {
+
+bool is_regex_space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'; }
+
+// Finds Moonraker's temperature-list pattern, `;\s(?:nozzle_)?temperature\s=\s`, anywhere in `line`, from `from` on.
+// Returns where the `;` is and sets `value` to where the list starts, or npos.
+size_t find_temperature_key(std::string_view line, size_t from, size_t &value)
 {
-    // The form Moonraker reads: ";", one space, "nozzle_temperature" or "temperature", " = ", the list.
-    size_t prefix = 0;
-    for (const std::string_view key : {std::string_view("; nozzle_temperature = "), std::string_view("; temperature = ")})
-        if (line.compare(0, key.size(), key) == 0) {
-            prefix = key.size();
-            break;
+    for (size_t semi = line.find(';', from); semi != std::string_view::npos; semi = line.find(';', semi + 1)) {
+        size_t i = semi + 1;
+        if (i >= line.size() || !is_regex_space(line[i]))
+            continue;
+        ++i;
+        if (line.compare(i, 7, "nozzle_") == 0)
+            i += 7;
+        if (line.compare(i, 11, "temperature") != 0)
+            continue;
+        i += 11;
+        if (i + 2 < line.size() && is_regex_space(line[i]) && line[i + 1] == '=' && is_regex_space(line[i + 2])) {
+            value = i + 3;
+            return semi;
         }
-    if (prefix == 0)
-        return false;
+    }
+    return std::string_view::npos;
+}
+
+} // namespace
+
+TemperatureLine remap_temperature_line(std::string &line, const std::vector<int> &filament_to_tool)
+{
+    size_t value = 0;
+    const size_t semi = find_temperature_key(line, 0, value);
+    if (semi == std::string::npos)
+        return TemperatureLine::None;
+    // Only the settings comment's own form is rewritten: the key at the start of the line, nothing else on it.
+    size_t probe = 0;
+    if (semi != 0 || find_temperature_key(line, value, probe) != std::string::npos)
+        return TemperatureLine::NotUnderstood;
     size_t end = line.size();
-    if (end > prefix && line[end - 1] == '\r')
+    if (end > value && line[end - 1] == '\r')
         --end;
 
+    // Moonraker splits on ',' and ';' and strips white space around each value.
     std::vector<int> temps;
-    for (size_t i = prefix; i <= end;) {
+    for (size_t i = value; i <= end;) {
         size_t sep = line.find_first_of(",;", i);
         if (sep == std::string::npos || sep > end)
             sep = end;
-        int    value = 0;
+        size_t b = i, e = sep;
+        while (b < e && is_space(line[b]))
+            ++b;
+        while (e > b && is_space(line[e - 1]))
+            --e;
+        int    t = 0;
         size_t number_end = 0;
-        if (!read_number(std::string_view(line).substr(0, sep), i, value, number_end) || number_end != sep)
-            return false;
-        temps.push_back(value);
+        if (!read_number(std::string_view(line).substr(0, e), b, t, number_end) || number_end != e)
+            return TemperatureLine::NotUnderstood;
+        temps.push_back(t);
         i = sep + 1;
     }
 
@@ -186,24 +219,33 @@ bool remap_temperature_line(std::string &line, const std::vector<int> &filament_
     int hottest  = 0;
     for (size_t f = 0; f < temps.size(); ++f)
         if (const int tool = mapped(filament_to_tool, static_cast<int>(f)); tool >= 0) {
-            hottest = std::max(hottest, temps[f]);
+            hottest  = std::max(hottest, temps[f]);
             max_tool = std::max(max_tool, tool);
         }
+    // A map naming filaments the list has no temperature for: the file and the map disagree.
+    for (size_t f = temps.size(); f < filament_to_tool.size(); ++f)
+        if (filament_to_tool[f] != UNMAPPED)
+            return TemperatureLine::NotUnderstood;
     if (max_tool < 0)
-        return false;
+        return TemperatureLine::NotUnderstood;
     std::vector<int> by_tool(static_cast<size_t>(max_tool) + 1, -1);
     for (size_t f = 0; f < temps.size(); ++f)
         if (const int tool = mapped(filament_to_tool, static_cast<int>(f)); tool >= 0)
             by_tool[tool] = std::max(by_tool[tool], temps[f]);
+    std::vector<int> result(by_tool.size());
+    for (size_t t = 0; t < by_tool.size(); ++t)
+        result[t] = by_tool[t] < 0 ? hottest : by_tool[t];
+    if (result == temps)
+        return TemperatureLine::Unchanged;
 
     std::string list;
-    for (size_t t = 0; t < by_tool.size(); ++t) {
+    for (size_t t = 0; t < result.size(); ++t) {
         if (t != 0)
             list += ',';
-        list += std::to_string(by_tool[t] < 0 ? hottest : by_tool[t]);
+        list += std::to_string(result[t]);
     }
-    line.replace(prefix, end - prefix, list);
-    return true;
+    line.replace(value, end - value, list);
+    return TemperatureLine::Rewritten;
 }
 
 bool is_identity(const std::vector<int> &filament_to_tool)
@@ -230,12 +272,23 @@ Result remap_file(const std::string &source, const std::string &target, const st
 
     std::string line;
     size_t      number = 0;
+    size_t      temperature_seen = 0;
     while (std::getline(in, line)) {
         ++number;
         const bool        had_newline = !in.eof();
         const std::string before = line;
-        if (remap_temperature_line(line, filament_to_tool)) {
-            ++result.temperature_lines;
+        // Moonraker reads the first temperature list it finds: a second one, or one this code cannot put into tool
+        // order, would leave AFC reading filament order for renumbered tools, so the file is refused instead.
+        if (const TemperatureLine t = remap_temperature_line(line, filament_to_tool); t != TemperatureLine::None) {
+            if (t == TemperatureLine::NotUnderstood || ++temperature_seen > 1) {
+                result.failed_line = number;
+                result.failure = LineResult::NotUnderstood;
+                result.temperature_failure = true;
+                result.failed_text = before.substr(0, 120);
+                break;
+            }
+            if (t == TemperatureLine::Rewritten)
+                ++result.temperature_lines;
             out.write(line.data(), static_cast<std::streamsize>(line.size()));
             if (had_newline)
                 out.put('\n');

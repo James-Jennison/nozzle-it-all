@@ -9244,3 +9244,81 @@ TEST_CASE("The cloud diff force-emits a disabled override only where the cloud w
     // An ironing override defaults to nil: an absent key stays nil, so it is not sent.
     CHECK(key_values.count("filament_ironing_flow") == 0);
 }
+
+// Choosing another nozzle in the printer's nozzle list asks for the preset of the same model with that nozzle.
+// A user preset's alias is its own name; when that name does not contain the nozzle size, the lookup found the
+// selected preset again and the nozzle list snapped back.
+TEST_CASE("Another nozzle for a user printer named without its nozzle selects a preset for that nozzle", "[Preset][Bundle][Regression]")
+{
+    ScopedTemporaryDir dir;
+    const fs::path     root    = dir.path() / "profiles";
+    const fs::path     machine = root / "Acme" / "machine";
+    fs::create_directories(machine);
+    std::ofstream((root / "Acme.json").string())
+        << R"J({"version":"1.0.0","name":"Acme",)J"
+        << R"J("machine_model_list":[{"name":"Acme One","sub_path":"machine/model.json"}],"machine_list":[)J"
+        << R"J({"name":"fdm_acme_root","sub_path":"machine/root.json"},)J"
+        << R"J({"name":"Acme One (0.2 nozzle)","sub_path":"machine/p02.json"},)J"
+        << R"J({"name":"Acme One (0.4 nozzle)","sub_path":"machine/p04.json"}]})J";
+    std::ofstream((machine / "model.json").string())
+        << R"J({"type":"machine_model","name":"Acme One","nozzle_diameter":"0.2;0.4"})J";
+    std::ofstream((machine / "root.json").string())
+        << R"J({"type":"machine","name":"fdm_acme_root","from":"system","instantiation":"false","nozzle_diameter":["0.4"]})J";
+    std::ofstream((machine / "p02.json").string())
+        << R"J({"type":"machine","name":"Acme One (0.2 nozzle)","from":"system","instantiation":"true","inherits":"fdm_acme_root",)J"
+        << R"J("printer_model":"Acme One","printer_variant":"0.2","nozzle_diameter":["0.2"]})J";
+    std::ofstream((machine / "p04.json").string())
+        << R"J({"type":"machine","name":"Acme One (0.4 nozzle)","from":"system","instantiation":"true","inherits":"fdm_acme_root",)J"
+        << R"J("printer_model":"Acme One","printer_variant":"0.4","nozzle_diameter":["0.4"]})J";
+
+    PresetBundle bundle;
+    REQUIRE_NOTHROW(bundle.load_vendor_configs_from_json(root.string(), "Acme", PresetBundle::LoadSystem,
+                                                         ForwardCompatibilitySubstitutionRule::EnableSilent));
+
+    const fs::path user = dir.path() / "user";
+    fs::create_directories(user / PRESET_PRINTER_NAME);
+    auto write_user = [&](const std::string &name, const std::string &parent) {
+        std::ofstream((user / PRESET_PRINTER_NAME / (name + ".json")).string())
+            << R"J({"type":"machine","from":"User","name":")J" << name << R"J(","inherits":")J" << parent
+            << R"J(","print_host":"192.0.2.10","version":"1.0.0"})J";
+    };
+    write_user("Acme One", "Acme One (0.2 nozzle)");
+    PresetsConfigSubstitutions substitutions;
+    bundle.printers.load_presets(user.string(), PRESET_PRINTER_NAME, substitutions, ForwardCompatibilitySubstitutionRule::EnableSilent);
+    REQUIRE(bundle.printers.find_preset("Acme One") != nullptr);
+
+    SECTION("with no user preset for the other nozzle, the system preset for it")
+    {
+        REQUIRE(bundle.printers.select_preset_by_name("Acme One", true));
+        const Preset *found = bundle.get_similar_printer_preset({}, "0.4");
+        REQUIRE(found != nullptr);
+        CHECK(found->name == "Acme One (0.4 nozzle)");
+    }
+
+    SECTION("with a user preset for the other nozzle, that user preset")
+    {
+        write_user("Acme One 0.4", "Acme One (0.4 nozzle)");
+        bundle.printers.load_presets(user.string(), PRESET_PRINTER_NAME, substitutions, ForwardCompatibilitySubstitutionRule::EnableSilent);
+        REQUIRE(bundle.printers.find_preset("Acme One 0.4") != nullptr);
+        REQUIRE(bundle.printers.select_preset_by_name("Acme One", true));
+        const Preset *found = bundle.get_similar_printer_preset({}, "0.4");
+        REQUIRE(found != nullptr);
+        CHECK(found->name == "Acme One 0.4");
+    }
+
+    SECTION("a system preset still switches by its name")
+    {
+        REQUIRE(bundle.printers.select_preset_by_name("Acme One (0.2 nozzle)", true));
+        const Preset *found = bundle.get_similar_printer_preset({}, "0.4");
+        REQUIRE(found != nullptr);
+        CHECK(found->name == "Acme One (0.4 nozzle)");
+    }
+
+    SECTION("asking for the nozzle the user preset already has keeps it")
+    {
+        REQUIRE(bundle.printers.select_preset_by_name("Acme One", true));
+        const Preset *found = bundle.get_similar_printer_preset({}, "0.2");
+        REQUIRE(found != nullptr);
+        CHECK(found->name == "Acme One");
+    }
+}

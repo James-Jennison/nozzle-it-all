@@ -5489,21 +5489,38 @@ Preset *PresetBundle::get_similar_printer_preset(std::string printer_model, std:
     }
     if (printer_presets.empty())
         return nullptr;
-    auto prefer_printer = printers.get_selected_preset().alias; //.name ORCA use alias instead "name" for calling system presets. otherwise nozzle combo will not change printer presets if they custom named
+    const Preset &selected       = printers.get_selected_preset();
+    auto          prefer_printer = selected.alias; //.name ORCA use alias instead "name" for calling system presets. otherwise nozzle combo will not change printer presets if they custom named
+    const bool    variant_asked  = !printer_variant.empty();
 
-    if (!printer_variant.empty())
+    if (variant_asked)
         boost::replace_all(prefer_printer, printer_variant_old, printer_variant);
     else if (auto n = prefer_printer.find(printer_variant_old); n != std::string::npos)
         prefer_printer = printer_model + " " + printer_variant_old + prefer_printer.substr(n + printer_variant_old.length());
     if (auto iter = printer_presets.find(prefer_printer); iter != printer_presets.end()) {
-        return iter->second;
+        // A user preset's alias is its own name. When that name does not contain the nozzle size ("Snapmaker U1"
+        // on the 0.2 nozzle), the replacement above leaves it unchanged and finds the selected preset again, so
+        // asking for another nozzle re-selected the same printer. Take the preferred name only when it really is
+        // the nozzle asked for.
+        if (!variant_asked || iter->second->config.opt_string("printer_variant") == printer_variant)
+            return iter->second;
     }
     if (printer_variant.empty())
         printer_variant = printer_variant_old;
+    // Among the presets for that nozzle, keep the kind the user was on: from a user preset (which carries the
+    // user's own settings, such as the printer's address) a user preset of the same model, from a system preset
+    // a system one; otherwise any preset for that nozzle.
+    Preset *any_kind = nullptr;
     for (auto& preset : printer_presets) {
-        if (preset.second->config.opt_string("printer_variant") == printer_variant)
+        if (preset.second->config.opt_string("printer_variant") != printer_variant)
+            continue;
+        if (preset.second->is_system == selected.is_system)
             return preset.second;
+        if (any_kind == nullptr)
+            any_kind = preset.second;
     }
+    if (any_kind != nullptr)
+        return any_kind;
     return printer_presets.begin()->second;
 }
 

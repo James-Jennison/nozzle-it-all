@@ -497,7 +497,17 @@ public:
         bool dark_mode = m_fg_color != wxColour("#6B6A6A");
         wxSize sz  = m_window->GetClientSize();
         BitmapCache bmp_cache;
+#if NOZZLE_BRANDING
+        // Orca's splash pictures carry its own logo and name. The NIA build draws Tippy's tile in the place of
+        // Orca's mark (142 of 480 units, 80 units from the top) and writes the product name under it in OnPaint.
+        m_logo_side = sz.GetHeight() * 142 / 480;
+        if (wxBitmap* logo = bmp_cache.load_png(SLIC3R_APP_ICON_BASE "_512px", m_logo_side, m_logo_side))
+            m_logo_bmp = *logo;
+        m_name_color = StateColor::darkModeColorFor(wxColour("#009688")); // NIA violet in both themes
+        (void) dark_mode;
+#else
         m_logo_bmp = *bmp_cache.load_svg(dark_mode ? "splash_logo_dark" : "splash_logo", sz.GetWidth(), sz.GetHeight());
+#endif
 
         m_window->Bind(wxEVT_PAINT, &SplashScreen::OnPaint, this);
         m_window->Refresh();
@@ -511,10 +521,27 @@ public:
 
         dc.SetBackground(wxBrush(m_bg_color));
         dc.Clear();
+        wxRect rc = wxRect(0, 0, c_sz.GetWidth(), 0);
+#if NOZZLE_BRANDING
+        if (m_logo_bmp.IsOk())
+            dc.DrawBitmap(m_logo_bmp, (c_sz.GetWidth() - m_logo_bmp.GetWidth()) / 2, c_sz.GetHeight() * 80 / 480, true);
+
+        dc.SetTextForeground(m_name_color);
+        dc.SetFont(m_font_name);
+        rc.y      = c_sz.GetHeight() * 236 / 480;
+        rc.height = dc.GetTextExtent(m_text_name).GetHeight();
+        dc.DrawLabel(m_text_name, rc, wxALIGN_CENTER);
+
+        dc.SetTextForeground(m_fg_color);
+        dc.SetFont(m_font_edition);
+        rc.y      = rc.GetBottom() + 1 + c_sz.GetHeight() / 80;
+        rc.height = dc.GetTextExtent(m_text_edition).GetHeight();
+        dc.DrawLabel(m_text_edition, rc, wxALIGN_CENTER);
+#else
         if (m_logo_bmp.IsOk())
             dc.DrawBitmap(m_logo_bmp, 0, 0, true);
+#endif
 
-        wxRect rc = wxRect(0, 0, c_sz.GetWidth(), 0);
         dc.SetTextForeground(m_fg_color);
 
         dc.SetFont(m_font_version);
@@ -597,6 +624,15 @@ private:
 
     wxFont m_font_version = Label::Body_16;
     wxFont m_font_action  = Label::Body_16;
+#if NOZZLE_BRANDING
+    // Product names, not translated.
+    int      m_logo_side    = 0;
+    wxColour m_name_color;
+    wxString m_text_name    = wxString::FromUTF8("Nozzle It All");
+    wxString m_text_edition = wxString::FromUTF8("DESKTOP");
+    wxFont   m_font_name    = Label::Head_32;
+    wxFont   m_font_edition = Label::Head_14;
+#endif
 };
 
 #ifdef __linux__

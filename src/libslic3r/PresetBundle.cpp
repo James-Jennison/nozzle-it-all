@@ -5507,20 +5507,18 @@ Preset *PresetBundle::get_similar_printer_preset(std::string printer_model, std:
     }
     if (printer_variant.empty())
         printer_variant = printer_variant_old;
-    // Among the presets for that nozzle, keep the kind the user was on: from a user preset (which carries the
-    // user's own settings, such as the printer's address) a user preset of the same model, from a system preset
-    // a system one; otherwise any preset for that nozzle.
-    Preset *any_kind = nullptr;
-    for (auto& preset : printer_presets) {
-        if (preset.second->config.opt_string("printer_variant") != printer_variant)
-            continue;
-        if (preset.second->is_system == selected.is_system)
-            return preset.second;
-        if (any_kind == nullptr)
-            any_kind = preset.second;
+    // Switching the nozzle of a user preset: a user preset of the same model for that nozzle comes first, as it
+    // carries the user's own settings such as the printer's address. Every other lookup keeps the first preset
+    // for that nozzle by name, as before.
+    if (variant_asked && !selected.is_system) {
+        for (auto &preset : printer_presets)
+            if (!preset.second->is_system && preset.second->config.opt_string("printer_variant") == printer_variant)
+                return preset.second;
     }
-    if (any_kind != nullptr)
-        return any_kind;
+    for (auto& preset : printer_presets) {
+        if (preset.second->config.opt_string("printer_variant") == printer_variant)
+            return preset.second;
+    }
     return printer_presets.begin()->second;
 }
 

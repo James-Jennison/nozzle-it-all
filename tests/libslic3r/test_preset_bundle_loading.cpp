@@ -9304,14 +9304,30 @@ TEST_CASE("Another nozzle for a user printer named without its nozzle selects a 
         const Preset *found = bundle.get_similar_printer_preset({}, "0.4");
         REQUIRE(found != nullptr);
         CHECK(found->name == "Acme One 0.4");
+        CHECK(found->config.opt_string("print_host") == "192.0.2.10");
     }
 
-    SECTION("a system preset still switches by its name")
+    SECTION("a system preset still switches by its name, also when a user preset for that nozzle exists")
     {
+        write_user("Acme One 0.4", "Acme One (0.4 nozzle)");
+        bundle.printers.load_presets(user.string(), PRESET_PRINTER_NAME, substitutions, ForwardCompatibilitySubstitutionRule::EnableSilent);
+        REQUIRE(bundle.printers.find_preset("Acme One 0.4") != nullptr);
         REQUIRE(bundle.printers.select_preset_by_name("Acme One (0.2 nozzle)", true));
         const Preset *found = bundle.get_similar_printer_preset({}, "0.4");
         REQUIRE(found != nullptr);
         CHECK(found->name == "Acme One (0.4 nozzle)");
+    }
+
+    SECTION("a user preset named with its nozzle size still switches by its name and keeps the user's settings")
+    {
+        write_user("Acme One 0.2", "Acme One (0.2 nozzle)");
+        write_user("Acme One 0.4", "Acme One (0.4 nozzle)");
+        bundle.printers.load_presets(user.string(), PRESET_PRINTER_NAME, substitutions, ForwardCompatibilitySubstitutionRule::EnableSilent);
+        REQUIRE(bundle.printers.select_preset_by_name("Acme One 0.2", true));
+        const Preset *found = bundle.get_similar_printer_preset({}, "0.4");
+        REQUIRE(found != nullptr);
+        CHECK(found->name == "Acme One 0.4");
+        CHECK(found->config.opt_string("print_host") == "192.0.2.10");
     }
 
     SECTION("asking for the nozzle the user preset already has keeps it")

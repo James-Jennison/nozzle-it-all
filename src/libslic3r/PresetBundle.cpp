@@ -4651,7 +4651,15 @@ PresetBundle::MixedFilaments PresetBundle::mixed_filaments() const
         const auto *opt = project_config.option<ConfigOptionBools>(key);
         return opt != nullptr && i < opt->values.size() && opt->values[i];
     };
-    const size_t slot_count = project_config.option<ConfigOptionStrings>("filament_colour")->values.size();
+    const auto *colours = project_config.option<ConfigOptionStrings>("filament_colour");
+    if (colours == nullptr)
+        return mixes;
+    const size_t slot_count = colours->values.size();
+    // Only a mixed tail is carried: restore_mixed_filaments() puts the mixes back right after the physical slots,
+    // so a mix sitting among physical slots would come back under another slot number.
+    for (size_t i = 0; i < mixes.physical_count && i < slot_count; ++i)
+        if (is_mixed_filament(i))
+            return mixes;
     for (size_t i = 0; i < slot_count; ++i) {
         if (!is_mixed_filament(i))
             continue;
@@ -4671,11 +4679,14 @@ PresetBundle::MixedFilaments PresetBundle::mixed_filaments() const
 
 bool PresetBundle::restore_mixed_filaments(const MixedFilaments &mixes)
 {
+    const auto *colours = project_config.option<ConfigOptionStrings>("filament_colour");
+    if (colours == nullptr)
+        return false;
     const size_t physical = num_physical_filaments();
     if (mixes.slots.empty() || physical != mixes.physical_count)
         return false;
     // The mixes sit at the tail; anything else would be renumbered by trimming the list below.
-    const size_t slot_count = project_config.option<ConfigOptionStrings>("filament_colour")->values.size();
+    const size_t slot_count = colours->values.size();
     for (size_t i = 0; i < physical; ++i)
         if (is_mixed_filament(i))
             return false;

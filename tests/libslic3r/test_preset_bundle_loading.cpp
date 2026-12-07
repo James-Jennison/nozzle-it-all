@@ -6216,6 +6216,9 @@ TEST_CASE("A project's mixed filaments go back on top of the selected printer's 
     cfg.option<ConfigOptionStrings>("filament_mixed_sublayer_ratios")->values    = { "", "", "", "", "0.6667,0.3333", "0.7500,0.2500" };
     cfg.option<ConfigOptionBools>("filament_mixed_gradient")->values             = { false, false, false, false, false, true };
     cfg.option<ConfigOptionStrings>("filament_mixed_gradient_range")->values     = { "", "", "", "", "", "0.9000,0.1000" };
+    cfg.option<ConfigOptionStrings>("filament_mixed_gradient_curve")->values     = { "", "", "", "", "", "0,0|1,1" };
+    cfg.option<ConfigOptionBools>("filament_mixed_gradient_per_part")->values    = { false, false, false, false, false, true };
+    cfg.option<ConfigOptionStrings>("filament_colour_type")->values[4]           = "0";
     const PresetBundle::MixedFilaments project_mixes = bundle.mixed_filaments();
     REQUIRE(project_mixes.physical_count == 4);
     REQUIRE(project_mixes.slots.size() == 2);
@@ -6239,6 +6242,14 @@ TEST_CASE("A project's mixed filaments go back on top of the selected printer's 
     CHECK(cfg.option<ConfigOptionStrings>("filament_multi_colour")->values[5] == "#4272BA");
     CHECK(cfg.option<ConfigOptionBools>("filament_mixed_gradient")->values[5]);
     CHECK(cfg.option<ConfigOptionStrings>("filament_mixed_gradient_range")->values[5] == "0.9000,0.1000");
+    CHECK(cfg.option<ConfigOptionStrings>("filament_mixed_gradient_curve")->values[5] == "0,0|1,1");
+    CHECK(cfg.option<ConfigOptionBools>("filament_mixed_gradient_per_part")->values[5]);
+    CHECK(cfg.option<ConfigOptionStrings>("filament_colour_type")->values[4] == "0");
+    // Every per-slot array still has one entry per slot.
+    for (const char *key : { "filament_multi_colour", "filament_colour_type", "filament_mixed_components", "filament_mixed_gradient_curve" })
+        CHECK(cfg.option<ConfigOptionStrings>(key)->values.size() == 6);
+    for (const char *key : { "filament_map", "filament_nozzle_map", "filament_volume_map" })
+        CHECK(cfg.option<ConfigOptionInts>(key)->values.size() == 6);
     // A mix takes the preset of its first component.
     CHECK(bundle.filament_presets[4] == bundle.filament_presets[1]);
     CHECK(bundle.filament_presets[5] == bundle.filament_presets[0]);
@@ -6271,6 +6282,18 @@ TEST_CASE("A project's mixed filaments are not put back where their slot numbers
     }
     CHECK(bundle.filament_presets.size() == 4);
     CHECK(bundle.num_mixed_filaments() == 0);
+}
+
+// A mix among the physical slots is not carried at all: it could only come back under another slot number.
+TEST_CASE("Mixed filaments that are not the tail of the list are not carried", "[Preset][Bundle][FilamentMixer]")
+{
+    PresetBundle bundle;
+    bundle.set_num_filaments(5u, std::string("#111111"));
+    bundle.project_config.option<ConfigOptionBools>("filament_is_mixed")->values          = { false, false, true, false, false };
+    bundle.project_config.option<ConfigOptionStrings>("filament_mixed_components")->values = { "", "", "1,2", "", "" };
+    REQUIRE(bundle.num_physical_filaments() == 4);
+
+    CHECK(bundle.mixed_filaments().slots.empty());
 }
 
 // After a published-3MF import relocated mixed-filament definitions, the freshly loaded

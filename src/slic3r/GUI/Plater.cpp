@@ -14947,10 +14947,11 @@ void Plater::priv::update_objects_position_when_select_preset(const std::functio
 
     wxGetApp().obj_list()->update_object_list_by_printer_technology();
 
-    // Re-clamp wipe tower positions to new bed boundaries after preset change
+    // Re-clamp wipe tower positions to new bed boundaries after preset change. Keep where the user put each tower:
+    // starting from the default position moved it onto the objects of a laid-out plate on every preset selection.
     PartPlateList &cur_plate_list = this->partplate_list;
     for (size_t plate_id = 0; plate_id < cur_plate_list.get_plate_list().size(); ++plate_id) {
-        cur_plate_list.set_default_wipe_tower_pos_for_plate(plate_id);
+        cur_plate_list.set_default_wipe_tower_pos_for_plate(plate_id, false, true);
     }
 
     update();

@@ -853,7 +853,9 @@ class PartPlateList : public ObjectBase
     friend class PartPlate;
 
 public:
-    void set_default_wipe_tower_pos_for_plate(int plate_idx, bool init_pos = false);
+    // keep_position starts from the plate's stored tower position instead of the default one; either is then
+    // pulled onto the bed.
+    void set_default_wipe_tower_pos_for_plate(int plate_idx, bool init_pos = false, bool keep_position = false);
     class BedTextureInfo {
     public:
         class TexturePart {

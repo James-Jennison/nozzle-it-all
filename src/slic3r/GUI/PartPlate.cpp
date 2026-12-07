@@ -6333,7 +6333,7 @@ void PartPlateList::release_icon_textures()
     }
 }
 
-void PartPlateList::set_default_wipe_tower_pos_for_plate(int plate_idx, bool init_pos)
+void PartPlateList::set_default_wipe_tower_pos_for_plate(int plate_idx, bool init_pos, bool keep_position)
 {
     DynamicConfig &     proj_cfg     = wxGetApp().preset_bundle->project_config;
     ConfigOptionFloats *wipe_tower_x = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x");
@@ -6354,6 +6354,10 @@ void PartPlateList::set_default_wipe_tower_pos_for_plate(int plate_idx, bool ini
     // Note: printer_type == "N9" and printer_structure_opt->value == PrinterStructure::psI3 can both be true
     if (printer_type == "N9") {
         y = N9_WIPE_TOWER_DEFAULT_Y_POS;
+    }
+    if (keep_position && plate_idx >= 0 && size_t(plate_idx) < wipe_tower_x->values.size()) {
+        x = float(wipe_tower_x->get_at(plate_idx));
+        y = float(wipe_tower_y->get_at(plate_idx));
     }
 
     PartPlate *part_plate = get_plate(plate_idx);

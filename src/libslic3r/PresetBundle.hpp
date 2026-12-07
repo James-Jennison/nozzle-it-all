@@ -491,6 +491,17 @@ public:
     // those slots, because the model refers to a mix by its slot number; otherwise returns false and leaves
     // the list alone. A restored mix takes the preset of its first component, as a newly made one does.
     bool restore_mixed_filaments(const MixedFilaments &mixes);
+    // The process the project is printed with, kept so a printer selection that loads that printer's remembered
+    // process can go back to it (see restore_process()).
+    struct ProcessSelection {
+        std::string        name;
+        DynamicPrintConfig config;
+        bool               modified = false;
+    };
+    ProcessSelection process_selection() const;
+    // Selects the kept process again, with its unsaved changes, when it is still a visible preset compatible with the
+    // selected printer; returns false and leaves the selection alone otherwise.
+    bool restore_process(const ProcessSelection &process);
     void         update_num_filaments(unsigned int to_del_flament_id);
 
     void get_ams_cobox_infos(AMSComboInfo &combox_info);

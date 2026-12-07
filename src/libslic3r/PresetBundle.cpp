@@ -4725,6 +4725,32 @@ bool PresetBundle::restore_mixed_filaments(const MixedFilaments &mixes)
     return true;
 }
 
+PresetBundle::ProcessSelection PresetBundle::process_selection() const
+{
+    ProcessSelection process;
+    process.name     = prints.get_selected_preset_name();
+    process.config   = prints.get_edited_preset().config;
+    process.modified = prints.current_is_dirty();
+    return process;
+}
+
+bool PresetBundle::restore_process(const ProcessSelection &process)
+{
+    const Preset *preset = process.name.empty() ? nullptr : prints.find_preset(process.name, false);
+    // is_compatible was set for the selected printer by the update_compatible() of the printer selection.
+    if (preset == nullptr || !preset->is_visible || !preset->is_compatible)
+        return false;
+    if (prints.get_selected_preset_name() != process.name && !prints.select_preset_by_name(process.name, true))
+        return false;
+    if (process.modified)
+        prints.get_edited_preset().config = process.config;
+    // Filament compatibility can depend on the process; refresh the flags without changing any selection.
+    update_compatible(PresetSelectCompatibleType::Never);
+    BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": kept process " << process.name << (process.modified ? " with its changes" : "")
+                            << " after the printer selection";
+    return true;
+}
+
 std::vector<size_t> PresetBundle::physical_filament_config_indices() const
 {
     std::vector<size_t> indices;

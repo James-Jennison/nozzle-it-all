@@ -6284,6 +6284,60 @@ TEST_CASE("A project's mixed filaments are not put back where their slot numbers
     CHECK(bundle.num_mixed_filaments() == 0);
 }
 
+// Selecting a printer with remember_printer_config on also selects that printer's remembered process. A project keeps
+// its own process, unsaved changes included, when the new printer can use it, and gets the remembered one when not.
+TEST_CASE("A project's process stays selected after a printer selection when the printer can use it", "[Preset][Bundle]")
+{
+    const bool compatible = GENERATE(true, false);
+    CAPTURE(compatible);
+    auto setup = [compatible](PresetBundle &bundle) {
+        add_inmemory_preset(bundle.printers, "Printer A");
+        add_inmemory_preset(bundle.printers, "Printer B");
+        add_inmemory_preset(bundle.prints, "Printer Process");
+        Preset &project = add_inmemory_preset(bundle.prints, "Project Process");
+        if (!compatible)
+            project.config.option<ConfigOptionStrings>("compatible_printers", true)->values = { "Printer A" };
+        add_inmemory_preset(bundle.filaments, "Test Filament");
+        bundle.filaments.select_preset_by_name("Test Filament", true);
+        bundle.filament_presets = { "Test Filament" };
+    };
+
+    // Printer B remembers its own process.
+    AppConfig app_config;
+    {
+        PresetBundle bundle;
+        setup(bundle);
+        bundle.printers.select_preset_by_name("Printer B", true);
+        bundle.prints.select_preset_by_name("Printer Process", true);
+        bundle.export_selections(app_config);
+    }
+
+    // The project is on printer A with its own process, changed and not saved.
+    PresetBundle bundle;
+    setup(bundle);
+    bundle.printers.select_preset_by_name("Printer A", true);
+    bundle.update_compatible(PresetSelectCompatibleType::Never);
+    REQUIRE(bundle.prints.select_preset_by_name("Project Process", true));
+    bundle.prints.get_edited_preset().config.opt_float("layer_height") = 0.1;
+    REQUIRE(bundle.prints.current_is_dirty());
+    const PresetBundle::ProcessSelection project_process = bundle.process_selection();
+
+    // What Tab::select_preset does for the printer.
+    bundle.printers.select_preset_by_name("Printer B", true);
+    bundle.update_compatible(PresetSelectCompatibleType::Never);
+    bundle.update_selections(app_config);
+    REQUIRE(bundle.prints.get_selected_preset_name() == "Printer Process");
+
+    CHECK(bundle.restore_process(project_process) == compatible);
+    if (compatible) {
+        CHECK(bundle.prints.get_selected_preset_name() == "Project Process");
+        CHECK_THAT(bundle.prints.get_edited_preset().config.opt_float("layer_height"), Catch::Matchers::WithinAbs(0.1, 1e-9));
+        CHECK(bundle.prints.current_is_dirty());
+    } else {
+        CHECK(bundle.prints.get_selected_preset_name() == "Printer Process");
+    }
+}
+
 // A mix among the physical slots is not carried at all: it could only come back under another slot number.
 TEST_CASE("Mixed filaments that are not the tail of the list are not carried", "[Preset][Bundle][FilamentMixer]")
 {

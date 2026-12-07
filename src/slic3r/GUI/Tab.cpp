@@ -7956,15 +7956,22 @@ bool Tab::select_preset(
 
         // Orca: update presets for the selected printer
         if (m_type == Preset::TYPE_PRINTER && wxGetApp().app_config->get_bool("remember_printer_config")) {
-            // The new printer's snapshot replaces the filament list, mixed filaments included. Objects on the
-            // plate are painted with the project's mixes by slot number, so those go back on top of it.
-            const Plater *plater = wxGetApp().plater();
+            // The new printer's snapshot replaces the filament list, mixed filaments included, and the process.
+            // Objects on the plate are painted with the project's mixes by slot number, so those go back on top of
+            // it; and they were set up for the project's process, which stays when the new printer can use it.
+            const Plater *plater      = wxGetApp().plater();
+            const bool    has_objects = plater != nullptr && !plater->model().objects.empty();
             const PresetBundle::MixedFilaments project_mixes =
-                plater != nullptr && !plater->model().objects.empty() ? m_preset_bundle->mixed_filaments() : PresetBundle::MixedFilaments{};
+                has_objects ? m_preset_bundle->mixed_filaments() : PresetBundle::MixedFilaments{};
+            const PresetBundle::ProcessSelection project_process =
+                has_objects ? m_preset_bundle->process_selection() : PresetBundle::ProcessSelection{};
             m_preset_bundle->update_selections(*wxGetApp().app_config);
             if (!project_mixes.slots.empty() && !m_preset_bundle->restore_mixed_filaments(project_mixes))
                 BOOST_LOG_TRIVIAL(warning) << "the project's mixed filaments do not fit the filament list of " << preset_name
                                            << "; the printer's own list is used";
+            if (has_objects && !m_preset_bundle->restore_process(project_process))
+                BOOST_LOG_TRIVIAL(info) << "the project's process " << project_process.name << " is not compatible with "
+                                        << preset_name << "; the printer's remembered process is used";
             wxGetApp().plater()->sidebar().on_filament_count_change(m_preset_bundle->filament_presets.size());
         }
         load_current_preset();

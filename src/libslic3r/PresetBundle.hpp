@@ -469,6 +469,28 @@ public:
     // Where restoring the saved selections moved mixed slots (see above), for the GUI to re-point the model on
     // the plate; the GUI takes it and clears it.
     std::map<int, int> restored_filament_relocations;
+    // The mixed filaments of the list as it stands, kept so a printer selection that reloads the list from the
+    // new printer's saved snapshot can put them back (see restore_mixed_filaments()).
+    struct MixedFilamentSlot {
+        std::string colour;
+        std::string colour_type;
+        std::string components;
+        std::string ratios;
+        bool        gradient = false;
+        std::string gradient_range;
+        std::string gradient_curve;
+        bool        gradient_per_part = false;
+    };
+    struct MixedFilaments {
+        size_t                         physical_count = 0;
+        std::vector<MixedFilamentSlot> slots;
+    };
+    MixedFilaments mixed_filaments() const;
+    // Replaces the mixed tail of the list with `mixes`, so a model painted with them keeps its colours. Only
+    // when the list still has the physical count they were made against and every component names one of
+    // those slots, because the model refers to a mix by its slot number; otherwise returns false and leaves
+    // the list alone. A restored mix takes the preset of its first component, as a newly made one does.
+    bool restore_mixed_filaments(const MixedFilaments &mixes);
     void         update_num_filaments(unsigned int to_del_flament_id);
 
     void get_ams_cobox_infos(AMSComboInfo &combox_info);

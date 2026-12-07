@@ -6173,6 +6173,106 @@ TEST_CASE("Sizing down to the nozzle count plus mixes is what eats the mixed tai
     }
 }
 
+// Selecting a printer with remember_printer_config on reloads the filament list from that printer's
+// snapshot, mixed filaments included. A project's objects are painted with its mixes by slot number,
+// so the GUI takes them before the selection and puts them back on top of the printer's list.
+TEST_CASE("A project's mixed filaments go back on top of the selected printer's filament list", "[Preset][Bundle][FilamentMixer]")
+{
+    auto make_toolchanger = [](PresetBundle &bundle) {
+        Preset &p = add_inmemory_preset(bundle.printers, "Tool Changer");
+        p.config.option<ConfigOptionFloats>("nozzle_diameter", true)->values = { 0.4, 0.4, 0.4, 0.4 };
+        p.config.option<ConfigOptionBool>("single_extruder_multi_material", true)->value = false;
+        bundle.printers.select_preset_by_name("Tool Changer", true);
+        add_inmemory_preset(bundle.filaments, "Printer Filament");
+        add_inmemory_preset(bundle.filaments, "Project Filament");
+    };
+    const bool printer_has_mixes = GENERATE(false, true);
+    CAPTURE(printer_has_mixes);
+
+    // The printer's snapshot: its own four filaments, with or without a mix of its own.
+    AppConfig app_config;
+    {
+        PresetBundle bundle;
+        make_toolchanger(bundle);
+        bundle.set_num_filaments(printer_has_mixes ? 5u : 4u, std::string("#111111"));
+        bundle.filament_presets.assign(bundle.filament_presets.size(), "Printer Filament");
+        if (printer_has_mixes) {
+            bundle.project_config.option<ConfigOptionBools>("filament_is_mixed")->values[4]          = true;
+            bundle.project_config.option<ConfigOptionStrings>("filament_mixed_components")->values[4] = "1,2";
+        }
+        bundle.export_selections(app_config);
+    }
+
+    // The open project: four filaments of its own and two mixes.
+    PresetBundle bundle;
+    make_toolchanger(bundle);
+    bundle.set_num_filaments(6u, std::string("#222222"));
+    bundle.filament_presets.assign(6, "Project Filament");
+    auto &cfg = bundle.project_config;
+    cfg.option<ConfigOptionStrings>("filament_colour")->values[4]                = "#F53D57";
+    cfg.option<ConfigOptionStrings>("filament_colour")->values[5]                = "#4272BA";
+    cfg.option<ConfigOptionBools>("filament_is_mixed")->values                   = { false, false, false, false, true, true };
+    cfg.option<ConfigOptionStrings>("filament_mixed_components")->values         = { "", "", "", "", "2,3", "1,2" };
+    cfg.option<ConfigOptionStrings>("filament_mixed_sublayer_ratios")->values    = { "", "", "", "", "0.6667,0.3333", "0.7500,0.2500" };
+    cfg.option<ConfigOptionBools>("filament_mixed_gradient")->values             = { false, false, false, false, false, true };
+    cfg.option<ConfigOptionStrings>("filament_mixed_gradient_range")->values     = { "", "", "", "", "", "0.9000,0.1000" };
+    const PresetBundle::MixedFilaments project_mixes = bundle.mixed_filaments();
+    REQUIRE(project_mixes.physical_count == 4);
+    REQUIRE(project_mixes.slots.size() == 2);
+
+    bundle.update_selections(app_config);
+    REQUIRE(bundle.num_physical_filaments() == 4);
+    REQUIRE(bundle.num_mixed_filaments() == (printer_has_mixes ? 1u : 0u));
+
+    REQUIRE(bundle.restore_mixed_filaments(project_mixes));
+
+    CHECK(bundle.filament_presets.size() == 6);
+    CHECK(cfg.option<ConfigOptionStrings>("filament_colour")->values.size() == 6);
+    CHECK(bundle.num_physical_filaments() == 4);
+    CHECK(bundle.num_mixed_filaments() == 2);
+    // The printer's own filaments stay; the mixes are the project's, in their old slots.
+    CHECK(bundle.filament_presets[0] == "Printer Filament");
+    CHECK(cfg.option<ConfigOptionStrings>("filament_mixed_components")->values[4] == "2,3");
+    CHECK(cfg.option<ConfigOptionStrings>("filament_mixed_components")->values[5] == "1,2");
+    CHECK(cfg.option<ConfigOptionStrings>("filament_mixed_sublayer_ratios")->values[4] == "0.6667,0.3333");
+    CHECK(cfg.option<ConfigOptionStrings>("filament_colour")->values[4] == "#F53D57");
+    CHECK(cfg.option<ConfigOptionStrings>("filament_multi_colour")->values[5] == "#4272BA");
+    CHECK(cfg.option<ConfigOptionBools>("filament_mixed_gradient")->values[5]);
+    CHECK(cfg.option<ConfigOptionStrings>("filament_mixed_gradient_range")->values[5] == "0.9000,0.1000");
+    // A mix takes the preset of its first component.
+    CHECK(bundle.filament_presets[4] == bundle.filament_presets[1]);
+    CHECK(bundle.filament_presets[5] == bundle.filament_presets[0]);
+    // The mixes are where they were, so nothing on the plate needs re-pointing.
+    CHECK(bundle.restored_filament_relocations.empty());
+}
+
+// Mixes refer to physical slots by number, and the model refers to mixes by slot number, so they only go
+// back when the physical count is the one they were made against and every component is one of those slots.
+TEST_CASE("A project's mixed filaments are not put back where their slot numbers would change", "[Preset][Bundle][FilamentMixer]")
+{
+    PresetBundle bundle;
+    bundle.set_num_filaments(4u, std::string("#111111"));
+    PresetBundle::MixedFilaments mixes;
+    mixes.slots.push_back({ "#F53D57", "1", "2,3", "0.5000,0.5000" });
+
+    SECTION("another physical count") {
+        mixes.physical_count = 3;
+        CHECK_FALSE(bundle.restore_mixed_filaments(mixes));
+    }
+    SECTION("a component past the physical slots") {
+        mixes.physical_count    = 4;
+        mixes.slots[0].components = "2,5";
+        CHECK_FALSE(bundle.restore_mixed_filaments(mixes));
+    }
+    SECTION("no components") {
+        mixes.physical_count    = 4;
+        mixes.slots[0].components = "";
+        CHECK_FALSE(bundle.restore_mixed_filaments(mixes));
+    }
+    CHECK(bundle.filament_presets.size() == 4);
+    CHECK(bundle.num_mixed_filaments() == 0);
+}
+
 // After a published-3MF import relocated mixed-filament definitions, the freshly loaded
 // model's slot references must follow: object/volume "extruder" configs and multi-material
 // color-painting states (which store the one-based slot number) are re-pointed to where each

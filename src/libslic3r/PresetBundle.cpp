@@ -4639,6 +4639,81 @@ size_t PresetBundle::num_physical_filaments() const
     return colors->values.size() - num_mixed_filaments();
 }
 
+PresetBundle::MixedFilaments PresetBundle::mixed_filaments() const
+{
+    MixedFilaments mixes;
+    mixes.physical_count = num_physical_filaments();
+    const auto string_at = [this](const char *key, size_t i) {
+        const auto *opt = project_config.option<ConfigOptionStrings>(key);
+        return opt != nullptr && i < opt->values.size() ? opt->values[i] : std::string();
+    };
+    const auto bool_at = [this](const char *key, size_t i) {
+        const auto *opt = project_config.option<ConfigOptionBools>(key);
+        return opt != nullptr && i < opt->values.size() && opt->values[i];
+    };
+    const size_t slot_count = project_config.option<ConfigOptionStrings>("filament_colour")->values.size();
+    for (size_t i = 0; i < slot_count; ++i) {
+        if (!is_mixed_filament(i))
+            continue;
+        MixedFilamentSlot slot;
+        slot.colour            = string_at("filament_colour", i);
+        slot.colour_type       = string_at("filament_colour_type", i);
+        slot.components        = string_at("filament_mixed_components", i);
+        slot.ratios            = string_at("filament_mixed_sublayer_ratios", i);
+        slot.gradient          = bool_at("filament_mixed_gradient", i);
+        slot.gradient_range    = string_at("filament_mixed_gradient_range", i);
+        slot.gradient_curve    = string_at("filament_mixed_gradient_curve", i);
+        slot.gradient_per_part = bool_at("filament_mixed_gradient_per_part", i);
+        mixes.slots.push_back(std::move(slot));
+    }
+    return mixes;
+}
+
+bool PresetBundle::restore_mixed_filaments(const MixedFilaments &mixes)
+{
+    const size_t physical = num_physical_filaments();
+    if (mixes.slots.empty() || physical != mixes.physical_count)
+        return false;
+    // The mixes sit at the tail; anything else would be renumbered by trimming the list below.
+    const size_t slot_count = project_config.option<ConfigOptionStrings>("filament_colour")->values.size();
+    for (size_t i = 0; i < physical; ++i)
+        if (is_mixed_filament(i))
+            return false;
+    std::vector<std::vector<unsigned int>> components;
+    for (const MixedFilamentSlot &slot : mixes.slots) {
+        components.push_back(parse_mixed_components(slot.components));
+        if (components.back().empty())
+            return false;
+        for (unsigned int id : components.back())
+            if (id < 1 || id > physical)
+                return false;
+    }
+
+    set_num_filaments(unsigned(physical)); // drops the mixes the new printer's snapshot brought
+    // Where update_selections() moved those mixes no longer describes the list; the project's mixes keep their slots.
+    restored_filament_relocations.clear();
+    set_num_filaments(unsigned(physical + mixes.slots.size()));
+    for (size_t k = 0; k < mixes.slots.size(); ++k) {
+        const MixedFilamentSlot &slot = mixes.slots[k];
+        const size_t             i    = physical + k;
+        filament_presets[i] = filament_presets[components[k].front() - 1];
+        project_config.option<ConfigOptionStrings>("filament_colour")->values[i]                  = slot.colour;
+        project_config.option<ConfigOptionStrings>("filament_multi_colour")->values[i]            = slot.colour;
+        project_config.option<ConfigOptionStrings>("filament_colour_type")->values[i]             = slot.colour_type;
+        project_config.option<ConfigOptionBools>("filament_is_mixed")->values[i]                  = true;
+        project_config.option<ConfigOptionStrings>("filament_mixed_components")->values[i]        = slot.components;
+        project_config.option<ConfigOptionStrings>("filament_mixed_sublayer_ratios")->values[i]   = slot.ratios;
+        project_config.option<ConfigOptionBools>("filament_mixed_gradient")->values[i]            = slot.gradient;
+        project_config.option<ConfigOptionStrings>("filament_mixed_gradient_range")->values[i]    = slot.gradient_range;
+        project_config.option<ConfigOptionStrings>("filament_mixed_gradient_curve")->values[i]    = slot.gradient_curve;
+        project_config.option<ConfigOptionBools>("filament_mixed_gradient_per_part")->values[i]   = slot.gradient_per_part;
+        ams_multi_color_filment[i] = { slot.colour };
+    }
+    BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": kept " << mixes.slots.size() << " mixed filament(s) of " << slot_count
+                            << " slot(s) after the printer selection";
+    return true;
+}
+
 std::vector<size_t> PresetBundle::physical_filament_config_indices() const
 {
     std::vector<size_t> indices;

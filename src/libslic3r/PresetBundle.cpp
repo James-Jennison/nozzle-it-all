@@ -4744,8 +4744,9 @@ bool PresetBundle::restore_process(const ProcessSelection &process)
         return false;
     if (process.modified)
         prints.get_edited_preset().config = process.config;
-    // Filament compatibility can depend on the process; refresh the flags without changing any selection.
-    update_compatible(PresetSelectCompatibleType::Never);
+    // Filament compatibility can depend on the process: a filament the restored process rules out is replaced, as when
+    // the process is picked by hand; the process itself stays.
+    update_compatible(PresetSelectCompatibleType::Never, PresetSelectCompatibleType::OnlyIfWasCompatible);
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": kept process " << process.name << (process.modified ? " with its changes" : "")
                             << " after the printer selection";
     return true;

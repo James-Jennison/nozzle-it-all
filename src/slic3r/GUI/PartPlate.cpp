@@ -6338,6 +6338,8 @@ void PartPlateList::set_default_wipe_tower_pos_for_plate(int plate_idx, bool ini
     DynamicConfig &     proj_cfg     = wxGetApp().preset_bundle->project_config;
     ConfigOptionFloats *wipe_tower_x = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x");
     ConfigOptionFloats *wipe_tower_y = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y");
+    // A plate past the stored entries gets the first plate's values as filler below; that is no position of its own to keep.
+    const bool has_stored_position = plate_idx >= 0 && size_t(plate_idx) < std::min(wipe_tower_x->values.size(), wipe_tower_y->values.size());
     wipe_tower_x->values.resize(m_plate_list.size(), wipe_tower_x->values.front());
     wipe_tower_y->values.resize(m_plate_list.size(), wipe_tower_y->values.front());
 
@@ -6355,7 +6357,7 @@ void PartPlateList::set_default_wipe_tower_pos_for_plate(int plate_idx, bool ini
     if (printer_type == "N9") {
         y = N9_WIPE_TOWER_DEFAULT_Y_POS;
     }
-    if (keep_position && plate_idx >= 0 && size_t(plate_idx) < wipe_tower_x->values.size()) {
+    if (keep_position && has_stored_position) {
         x = float(wipe_tower_x->get_at(plate_idx));
         y = float(wipe_tower_y->get_at(plate_idx));
     }

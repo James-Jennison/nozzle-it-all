@@ -6289,7 +6289,8 @@ TEST_CASE("A project's mixed filaments are not put back where their slot numbers
 TEST_CASE("A project's process stays selected after a printer selection when the printer can use it", "[Preset][Bundle]")
 {
     const bool compatible = GENERATE(true, false);
-    CAPTURE(compatible);
+    const bool modified   = GENERATE(true, false);
+    CAPTURE(compatible, modified);
     auto setup = [compatible](PresetBundle &bundle) {
         add_inmemory_preset(bundle.printers, "Printer A");
         add_inmemory_preset(bundle.printers, "Printer B");
@@ -6318,8 +6319,10 @@ TEST_CASE("A project's process stays selected after a printer selection when the
     bundle.printers.select_preset_by_name("Printer A", true);
     bundle.update_compatible(PresetSelectCompatibleType::Never);
     REQUIRE(bundle.prints.select_preset_by_name("Project Process", true));
-    bundle.prints.get_edited_preset().config.opt_float("layer_height") = 0.1;
-    REQUIRE(bundle.prints.current_is_dirty());
+    const double project_layer_height = modified ? 0.1 : bundle.prints.get_edited_preset().config.opt_float("layer_height");
+    if (modified)
+        bundle.prints.get_edited_preset().config.opt_float("layer_height") = 0.1;
+    REQUIRE(bundle.prints.current_is_dirty() == modified);
     const PresetBundle::ProcessSelection project_process = bundle.process_selection();
 
     // What Tab::select_preset does for the printer.
@@ -6331,8 +6334,8 @@ TEST_CASE("A project's process stays selected after a printer selection when the
     CHECK(bundle.restore_process(project_process) == compatible);
     if (compatible) {
         CHECK(bundle.prints.get_selected_preset_name() == "Project Process");
-        CHECK_THAT(bundle.prints.get_edited_preset().config.opt_float("layer_height"), Catch::Matchers::WithinAbs(0.1, 1e-9));
-        CHECK(bundle.prints.current_is_dirty());
+        CHECK_THAT(bundle.prints.get_edited_preset().config.opt_float("layer_height"), Catch::Matchers::WithinAbs(project_layer_height, 1e-9));
+        CHECK(bundle.prints.current_is_dirty() == modified);
     } else {
         CHECK(bundle.prints.get_selected_preset_name() == "Printer Process");
     }

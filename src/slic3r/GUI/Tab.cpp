@@ -7969,7 +7969,7 @@ bool Tab::select_preset(
             if (!project_mixes.slots.empty() && !m_preset_bundle->restore_mixed_filaments(project_mixes))
                 BOOST_LOG_TRIVIAL(warning) << "the project's mixed filaments do not fit the filament list of " << preset_name
                                            << "; the printer's own list is used";
-            if (has_objects && !m_preset_bundle->restore_process(project_process))
+            if (has_objects && !project_process.name.empty() && !m_preset_bundle->restore_process(project_process))
                 BOOST_LOG_TRIVIAL(info) << "the project's process " << project_process.name << " is not compatible with "
                                         << preset_name << "; the printer's remembered process is used";
             wxGetApp().plater()->sidebar().on_filament_count_change(m_preset_bundle->filament_presets.size());

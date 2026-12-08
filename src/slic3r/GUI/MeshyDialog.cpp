@@ -259,6 +259,17 @@ void MeshyDialog::size_book()
     if (wxSizer *s = m_book->GetPage(Describe)->GetSizer())
         most.y = s->GetMinSize().y;
     m_book->SetMinSize(most);
+    // Measured layout, to find what asks for height (diagnostic, one line per page and per describe item).
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i)
+        if (wxSizer *s = m_book->GetPage(i)->GetSizer())
+            BOOST_LOG_TRIVIAL(info) << "meshy dialog: page " << i << " min " << s->GetMinSize().x << "x" << s->GetMinSize().y << ", best "
+                                    << m_book->GetPage(i)->GetBestSize().x << "x" << m_book->GetPage(i)->GetBestSize().y;
+    if (wxSizer *s = m_book->GetPage(Describe)->GetSizer())
+        for (wxSizerItem *it : s->GetChildren())
+            BOOST_LOG_TRIVIAL(info) << "meshy dialog: describe item " << (it->GetWindow() ? it->GetWindow()->GetClassInfo()->GetClassName() : wxString("sizer"))
+                                    << " shown " << it->IsShown() << " min " << it->GetMinSizeWithBorder().x << "x" << it->GetMinSizeWithBorder().y;
+    BOOST_LOG_TRIVIAL(info) << "meshy dialog: book min " << m_book->GetMinSize().x << "x" << m_book->GetMinSize().y << ", book best "
+                            << m_book->GetBestSize().x << "x" << m_book->GetBestSize().y;
 }
 
 void MeshyDialog::fit_to_screen()
@@ -268,6 +279,8 @@ void MeshyDialog::fit_to_screen()
     const wxRect area    = wxDisplay(display == wxNOT_FOUND ? 0u : unsigned(display)).GetClientArea();
     const int    most    = area.GetHeight() - FromDIP(64);
     const int    asked   = GetSize().GetHeight();
+    BOOST_LOG_TRIVIAL(info) << "meshy dialog: sizer min " << GetSizer()->GetMinSize().x << "x" << GetSizer()->GetMinSize().y << ", client "
+                            << GetClientSize().x << "x" << GetClientSize().y;
     if (most > FromDIP(200) && asked > most) {
         // The page area gives up the excess (its pages scroll).
         const int over = asked - most;

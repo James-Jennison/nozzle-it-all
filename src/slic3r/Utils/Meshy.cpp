@@ -138,7 +138,14 @@ std::string earlier_app_key()
                         bp::std_out > out, bp::std_err > bp::null, io, ec);
         if (ec)
             return {};
-        io.run_for(std::chrono::seconds(60));
+        // In short slices: the child's exit handler keeps the io_context busy, so one long run_for would always last the
+        // whole deadline. It ends as soon as the output is in.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        while (out.wait_for(std::chrono::seconds(0)) != std::future_status::ready && std::chrono::steady_clock::now() < deadline) {
+            if (io.stopped())
+                io.restart();
+            io.run_for(std::chrono::milliseconds(100));
+        }
         if (out.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
             child.terminate();
             BOOST_LOG_TRIVIAL(warning) << "meshy: the earlier app's key was not read within 60 s";

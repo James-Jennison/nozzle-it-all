@@ -214,10 +214,22 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
 
     update_count();
     show_describe();
+    size_book();
     SetSizerAndFit(sizer);
     fit_to_screen();
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+}
+
+void MeshyDialog::size_book()
+{
+    // A scrolled page asks for almost no room by itself, so the book is given the size its largest page's content needs;
+    // fit_to_screen() then keeps the dialog within the screen, and a page that does not fit scrolls.
+    wxSize most(0, 0);
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i)
+        if (wxSizer *s = m_book->GetPage(i)->GetSizer())
+            most.IncTo(s->GetMinSize());
+    m_book->SetMinSize(most);
 }
 
 void MeshyDialog::fit_to_screen()
@@ -645,6 +657,7 @@ void MeshyDialog::on_dpi_changed(const wxRect &)
         b->Rescale();
     m_size->Rescale();
     m_bar->Rescale();
+    size_book();
     GetSizer()->SetSizeHints(this);
     fit_to_screen();
     Refresh();

@@ -84,6 +84,7 @@ private:
     void relayout();
     void show_page(Page p);
     void fit_to_screen();
+    void size_book();
 
     // The task Meshy has taken and NIA has not fetched yet, kept in the app config.
     static std::string pending_id();

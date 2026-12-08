@@ -88,10 +88,13 @@ Reply call(Http http, const std::string &url, const std::string &key, const std:
             r.status = status;
             r.body   = std::move(b);
         })
-        .on_error([&r](std::string, std::string, unsigned status) {
-            // Meshy's own words are dropped: only the status is kept, for a fixed text of ours.
+        .on_error([&r](std::string, std::string error, unsigned status) {
+            // Meshy's own words are dropped: only the status is kept, for a fixed text of ours. curl's own error text (no
+            // key or body in it) goes to the log only, so a failure to connect can be told apart.
             r.ok     = false;
             r.status = status;
+            if (status == 0)
+                BOOST_LOG_TRIVIAL(warning) << "meshy: request not completed: " << error;
         })
         .perform_sync();
     return r;
@@ -389,9 +392,10 @@ bool download(const std::string &url, const std::string &path, std::string &erro
             status = s;
             body   = std::move(b);
         })
-        .on_error([&](std::string, std::string, unsigned s) {
+        .on_error([&](std::string, std::string e, unsigned s) {
             ok     = false;
             status = s;
+            BOOST_LOG_TRIVIAL(warning) << "meshy: download not completed: HTTP " << s << " " << e;
         })
         .perform_sync();
     if (!ok || status != 200) {

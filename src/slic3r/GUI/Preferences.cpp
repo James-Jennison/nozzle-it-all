@@ -1302,7 +1302,7 @@ wxBoxSizer *PreferencesDialog::create_item_meshy()
 
     const wxString tip   = _L("Your Meshy API key, from your account on meshy.ai. It is sent only to Meshy's own https address.");
     wxBoxSizer    *sizer = create_item_label(_L("Meshy API key"), tip);
-    auto *field = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(200), -1),
+    auto *field = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(150), -1),
                                   wxTE_PASSWORD | wxTE_PROCESS_ENTER);
     field->SetToolTip(tip);
     field->SetName("meshy_key"); // select_tab() finds the row by this name

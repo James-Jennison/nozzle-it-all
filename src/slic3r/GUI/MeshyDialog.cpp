@@ -238,8 +238,12 @@ void MeshyDialog::fit_to_screen()
     const int display = wxDisplay::GetFromWindow(this);
     const wxRect area = wxDisplay(display == wxNOT_FOUND ? 0u : unsigned(display)).GetClientArea();
     const int    most = area.GetHeight() - FromDIP(24);
-    if (most > FromDIP(200) && GetSize().GetHeight() > most)
-        SetSize(GetSize().GetWidth(), most);
+    if (most > FromDIP(200) && GetSize().GetHeight() > most) {
+        // The page area gives up the excess (its pages scroll), so the button row stays inside the screen.
+        const int over = GetSize().GetHeight() - most;
+        m_book->SetMinSize(wxSize(m_book->GetMinSize().GetWidth(), std::max(FromDIP(120), m_book->GetMinSize().GetHeight() - over)));
+        GetSizer()->SetSizeHints(this);
+    }
 }
 
 void MeshyDialog::show_page(Page p)

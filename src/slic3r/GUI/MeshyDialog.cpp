@@ -69,12 +69,11 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     SetFont(Label::Body_14);
     const int width = FromDIP(560);
     auto      text  = [this, width](wxWindow *parent, const wxString &s) {
-        auto *l = new ::Label(parent, s, LB_AUTO_WRAP);
+        // The width is given to the constructor: Label wraps its text at its own width when made, and made without one it
+        // wraps a word or two to a line (measured: the intro asked for 560x2298), which made the dialog ask for the whole screen.
+        auto *l = new ::Label(parent, s, LB_AUTO_WRAP, wxSize(width, -1));
         l->SetMinSize(wxSize(width, -1));
         l->SetMaxSize(wxSize(width, -1));
-        // Wrapped at its real width now: before the first layout a label is about 20 px wide, and a wrap from that width
-        // would ask for a very tall page (the dialog asked for the whole 1080 px screen).
-        l->Wrap(width);
         return l;
     };
 

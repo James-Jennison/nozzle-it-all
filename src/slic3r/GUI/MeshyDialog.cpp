@@ -18,6 +18,8 @@
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -100,7 +102,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
 
     d->Add(new ::Label(describe, Label::Head_14, _L("Detail")), 0, wxBOTTOM, FromDIP(4));
     // TRN Two choices of how much detail Meshy keeps; the number is a count of triangles.
-    m_detail = new RadioGroup(describe, {_L("Full: the mesh as Meshy makes it"),
+    m_detail = new RadioGroup(describe, std::vector<wxString>{_L("Full: the mesh as Meshy makes it"),
                                          format_wxstr(_L("Reduced: about %1% triangles, a smaller file"), "300,000")},
                               wxVERTICAL);
     d->Add(m_detail, 0, wxBOTTOM, FromDIP(10));

@@ -48,27 +48,27 @@ private:
 
     wxSimplebook *m_book{nullptr};
     // Describe
-    wxStaticText      *m_pending{nullptr};
+    ::Label      *m_pending{nullptr};
     ::Button     *m_fetch{nullptr};
     ::Button     *m_forget{nullptr};
     wxTextCtrl   *m_prompt{nullptr};
     ::Label      *m_count{nullptr};
     RadioGroup   *m_detail{nullptr};
     SpinInput    *m_size{nullptr};
-    wxStaticText      *m_key_note{nullptr};
+    ::Label      *m_key_note{nullptr};
     ::Button     *m_setup{nullptr};
-    wxStaticText      *m_describe_error{nullptr};
+    ::Label      *m_describe_error{nullptr};
     ::Button     *m_review{nullptr};
     // Review
-    wxStaticText      *m_summary{nullptr};
-    wxStaticText      *m_balance{nullptr};
+    ::Label      *m_summary{nullptr};
+    ::Label      *m_balance{nullptr};
     wxTextCtrl   *m_body{nullptr};
     ::Button     *m_back{nullptr};
     ::Button     *m_generate{nullptr};
     // Wait
-    wxStaticText      *m_phase{nullptr};
+    ::Label      *m_phase{nullptr};
     ProgressBar  *m_bar{nullptr};
-    wxStaticText      *m_wait_note{nullptr};
+    ::Label      *m_wait_note{nullptr};
     ::Button     *m_stop_button{nullptr};
     ::Button     *m_again{nullptr};
     ::Button     *m_close{nullptr};
@@ -84,8 +84,8 @@ private:
     void update_count();
     void update_key_note();
     void relayout();
-    void say(wxStaticText *label, const wxString &text);
-    void fit_lines(wxStaticText *label); // minimum height of its wrapped lines // set and wrap at the dialog's text width
+    void say(::Label *label, const wxString &text);
+    void fit_lines(::Label *label); // minimum height of its wrapped lines // set and wrap at the dialog's text width
     void show_page(Page p);
     void fit_to_screen();
     void size_book();

@@ -71,17 +71,14 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     SetFont(Label::Body_14);
     const int width = FromDIP(560);
     auto      text  = [this, width](wxWindow *parent, const wxString &s) {
-        // Plain static text wrapped here at its width, and again by say() on each change. Orca's auto-wrapping Label
-        // re-wrapped at a near-zero width while the dialog was built (measured: the intro asked for 560x2298), which made
-        // the dialog ask for the whole screen.
-        auto *l = new wxStaticText(parent, wxID_ANY, s);
-        l->SetFont(Label::Body_14);
-        l->SetForegroundColour(wxColour("#262E30")); // the text colour UpdateDlgDarkUI maps for the dark theme, as Label's
+        // Orca's Label without its auto-wrap, made with its width and wrapped here and by say() with Label's own wrapper.
+        // Measured: with auto-wrap it re-wrapped at a near-zero width while the dialog was built (the intro asked for
+        // 560x2298); a plain wxStaticText::Wrap kept a line GTK then drew wider than 560 (the key note was cut).
+        auto *l = new ::Label(parent, s, 0, wxSize(width, -1));
         l->Wrap(width);
         fit_lines(l);
         return l;
-    };
-    auto *sizer = new wxBoxSizer(wxVERTICAL);
+    };    auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_book      = new wxSimplebook(this);
     m_book->SetBackgroundColour(*wxWHITE);
 
@@ -412,28 +409,21 @@ void MeshyDialog::look_for_task()
     }).detach();
 }
 
-void MeshyDialog::fit_lines(wxStaticText *label)
+void MeshyDialog::fit_lines(::Label *label)
 {
     // The height of the wrapped lines, measured with the label's font: after a re-wrap GTK's best size still gave the
     // earlier line count (the cost line's wrap was cut off on the review page). Measuring only, nothing is drawn.
     wxClientDC dc(label);
     dc.SetFont(label->GetFont());
-    const wxSize text = dc.GetMultiLineTextExtent(label->GetLabelText());
+    const wxSize text = dc.GetMultiLineTextExtent(label->GetLabel());
     label->SetMinSize(wxSize(FromDIP(560), text.GetHeight() + FromDIP(2)));
 }
 
-void MeshyDialog::say(wxStaticText *label, const wxString &text)
+void MeshyDialog::say(::Label *label, const wxString &text)
 {
     label->SetLabel(text);
     label->Wrap(FromDIP(560));
     fit_lines(label);
-    // Diagnostic: what the wrapped text holds and the room it gets, after the layout that follows.
-    if (label == m_key_note || label == m_summary)
-        CallAfter([this, label]() {
-            BOOST_LOG_TRIVIAL(info) << "meshy dialog: text " << (label == m_key_note ? "key note" : "summary") << " lines "
-                                    << (label->GetLabel().Freq('\n') + 1) << " min " << label->GetMinSize().x << "x" << label->GetMinSize().y
-                                    << " size " << label->GetSize().x << "x" << label->GetSize().y << " shown " << label->IsShown();
-        });
 }
 
 void MeshyDialog::relayout()

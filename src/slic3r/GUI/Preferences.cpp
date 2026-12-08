@@ -1,3 +1,4 @@
+#include "slic3r/Utils/Meshy.hpp"
 #include "slic3r/Utils/MyMiniFactory.hpp"
 #include "slic3r/Utils/ModelSources.hpp"
 #include "Preferences.hpp"
@@ -1287,6 +1288,77 @@ wxBoxSizer* PreferencesDialog::create_item_button(wxString title, wxString title
 
 // MyMiniFactory: the API key for browsing, and the API client's ID and secret for signing in to download. Each is kept
 // in the system keychain when the field is left or Enter is pressed, and the field is emptied again.
+wxBoxSizer *PreferencesDialog::create_item_meshy()
+{
+    auto *box   = new wxBoxSizer(wxVERTICAL);
+    auto *intro = new ::Label(m_parent, _L("Generate a model with Meshy (File menu) uses your own Meshy key. Meshy's API needs a paid Meshy plan; "
+                                           "on a paid plan the models you make are yours. Each generation shows what it sends and what it costs "
+                                           "before anything is sent. The key is kept in the system keychain, never in a settings file."),
+                              LB_AUTO_WRAP, wxSize(FromDIP(570), -1));
+    auto *intro_row = new wxBoxSizer(wxHORIZONTAL);
+    intro_row->AddSpacer(FromDIP(DESIGN_LEFT_MARGIN));
+    intro_row->Add(intro, 0, wxTOP | wxBOTTOM, FromDIP(3));
+    box->Add(intro_row, 0, wxEXPAND);
+
+    const wxString tip   = _L("Your Meshy API key, from your account on meshy.ai. It is sent only to Meshy's own https address.");
+    wxBoxSizer    *sizer = create_item_label(_L("Meshy API key"), tip);
+    auto *field = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(200), -1),
+                                  wxTE_PASSWORD | wxTE_PROCESS_ENTER);
+    field->SetToolTip(tip);
+    field->SetName("meshy_key"); // select_tab() finds the row by this name
+    auto *remove = new Button(m_parent, _L("Remove key"));
+    remove->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
+    sizer->Add(field, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
+    sizer->Add(remove, 0, wxALIGN_CENTER_VERTICAL);
+    box->Add(sizer, 0, wxEXPAND);
+    auto *state_row = new wxBoxSizer(wxHORIZONTAL);
+    state_row->AddSpacer(FromDIP(DESIGN_LEFT_MARGIN));
+    auto *state = new ::Label(m_parent, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(570), -1));
+    state_row->Add(state, 0, wxTOP | wxBOTTOM, FromDIP(3));
+    box->Add(state_row, 0, wxEXPAND);
+
+    // The earlier Nozzle It All app's key is looked for off the main thread: reading it runs secret-tool.
+    auto show = [this, state]() {
+        state->SetLabel(_L("Looking for a Meshy key..."));
+        std::thread([alive = m_ai_alive, state]() {
+            const bool own     = Meshy::own_key_saved();
+            const bool earlier = !own && !Meshy::earlier_app_key().empty();
+            wxGetApp().CallAfter([alive, state, own, earlier]() {
+                if (!alive->load())
+                    return;
+                state->SetLabel(own     ? _L("A Meshy key is saved in the system keychain. Type a new one to replace it.") :
+                                earlier ? _L("Using the Meshy key that the earlier Nozzle It All app saved in the system keychain. "
+                                             "Type a key here to use another one.") :
+                                          _L("No Meshy key is saved."));
+                state->Wrap(state->GetMinSize().x);
+                state->GetParent()->Layout();
+            });
+        }).detach();
+    };
+    show();
+    auto keep = [field, state, show] {
+        const std::string typed = into_u8(field->GetTextCtrl()->GetValue());
+        if (typed.empty())
+            return;
+        field->GetTextCtrl()->ChangeValue(wxEmptyString);
+        if (Meshy::save_key(typed))
+            show();
+        else
+            state->SetLabel(_L("No system keychain: the key is kept until the app closes."));
+    };
+    field->GetTextCtrl()->Bind(wxEVT_KILL_FOCUS, [keep](wxFocusEvent &e) {
+        keep();
+        e.Skip();
+    });
+    field->GetTextCtrl()->Bind(wxEVT_TEXT_ENTER, [keep](wxCommandEvent &) { keep(); });
+    remove->Bind(wxEVT_BUTTON, [field, show](wxCommandEvent &) {
+        field->GetTextCtrl()->ChangeValue(wxEmptyString);
+        Meshy::save_key(std::string());
+        show();
+    });
+    return box;
+}
+
 wxBoxSizer *PreferencesDialog::create_item_myminifactory()
 {
     auto        *box = new wxBoxSizer(wxVERTICAL);
@@ -2650,6 +2722,9 @@ void PreferencesDialog::create_items()
     g_sizer->AddGrowableCol(0, 1);
     g_sizer->Add(create_item_title(_L("AI services")), 1, wxEXPAND);
     g_sizer->Add(create_item_ai_services(), 1, wxEXPAND);
+    g_sizer->AddSpacer(FromDIP(10));
+    g_sizer->Add(create_item_title(_L("Model generation")), 1, wxEXPAND);
+    g_sizer->Add(create_item_meshy(), 1, wxEXPAND);
     g_sizer->AddSpacer(FromDIP(10));
     g_sizer->Add(create_item_title(_L("Model sources")), 1, wxEXPAND);
     g_sizer->Add(create_item_myminifactory(), 1, wxEXPAND);

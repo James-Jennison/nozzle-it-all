@@ -4,6 +4,7 @@
 #include "ProjectHistoryDialog.hpp"
 #include "PrintGoalDialog.hpp"
 #include "PrintEvidenceDialog.hpp"
+#include "MeshyDialog.hpp"
 #include "ModelDiscoveryDialog.hpp"
 #include "NIATheme.hpp"
 
@@ -3993,6 +3994,9 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(
         top_menu, wxID_ANY, _L("Find models") + dots, _L("Search MyMiniFactory, Wikimedia Commons, NASA or the Smithsonian and import a model with its creator and page kept"),
         [this](wxCommandEvent &) { ModelDiscoveryDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Generate a model with Meshy") + dots, _L("Make a 3D shape from a description, with your own Meshy key"),
+        [this](wxCommandEvent &) { MeshyDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     top_menu->AppendSeparator();
 
     append_menu_item(
@@ -4128,6 +4132,9 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(
         fileMenu, wxID_ANY, _L("Find models") + dots, _L("Search MyMiniFactory, Wikimedia Commons, NASA or the Smithsonian and import a model with its creator and page kept"),
         [this](wxCommandEvent &) { ModelDiscoveryDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Generate a model with Meshy") + dots, _L("Make a 3D shape from a description, with your own Meshy key"),
+        [this](wxCommandEvent &) { MeshyDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Preset Bundle"), "",
         [this](wxCommandEvent&) {

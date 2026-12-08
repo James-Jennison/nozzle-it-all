@@ -107,6 +107,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/PrintGoalDialog.cpp
     GUI/PrintEvidenceDialog.cpp
     GUI/PrintEvidenceDialog.hpp
+    GUI/MeshyDialog.cpp
+    GUI/MeshyDialog.hpp
     GUI/ModelDiscoveryDialog.cpp
     GUI/ModelDiscoveryDialog.hpp
     GUI/PrintGoalDialog.hpp
@@ -901,6 +903,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/Printability.cpp
     Utils/PrintEvidence.cpp
     Utils/MyMiniFactory.cpp
+    Utils/Meshy.cpp
+    Utils/Meshy.hpp
     Utils/ModelSources.cpp
     Utils/ModelSources.hpp
     Utils/MyMiniFactory.hpp

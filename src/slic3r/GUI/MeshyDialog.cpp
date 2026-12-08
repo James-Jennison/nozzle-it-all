@@ -1,0 +1,588 @@
+#include "MeshyDialog.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <boost/filesystem.hpp>
+#include <boost/log/trivial.hpp>
+#include <wx/simplebook.h>
+#include <wx/sizer.h>
+#include <wx/textctrl.h>
+
+#include "libslic3r/AppConfig.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/Utils.hpp"
+#include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/NotificationManager.hpp"
+#include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/Preferences.hpp"
+#include "slic3r/GUI/Widgets/Button.hpp"
+#include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/ProgressBar.hpp"
+#include "slic3r/GUI/Widgets/RadioGroup.hpp"
+#include "slic3r/GUI/Widgets/SpinInput.hpp"
+
+namespace fs = boost::filesystem;
+
+namespace Slic3r { namespace GUI {
+
+namespace {
+constexpr const char *kSection = "meshy";
+
+::Button *make_button(wxWindow *parent, const wxString &text, ButtonStyle style)
+{
+    auto *b = new ::Button(parent, text);
+    b->SetStyle(style, ButtonType::Choice);
+    return b;
+}
+
+// Sleeps in short steps so a stop is seen at once. False when stopped.
+bool wait_seconds(int seconds, const std::shared_ptr<std::atomic<bool>> &stop)
+{
+    for (int i = 0; i < seconds * 10; ++i) {
+        if (stop->load())
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return !stop->load();
+}
+} // namespace
+
+MeshyDialog::MeshyDialog(wxWindow *parent)
+    : DPIDialog(parent ? parent : static_cast<wxWindow *>(wxGetApp().mainframe), wxID_ANY, _L("Generate a model with Meshy"), wxDefaultPosition,
+                wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
+    , m_alive(std::make_shared<std::atomic<bool>>(true))
+    , m_stop(std::make_shared<std::atomic<bool>>(false))
+{
+    SetBackgroundColour(*wxWHITE);
+    SetFont(Label::Body_14);
+    const int width = FromDIP(560);
+    auto      text  = [this, width](wxWindow *parent, const wxString &s) {
+        auto *l = new ::Label(parent, s, LB_AUTO_WRAP);
+        l->SetMinSize(wxSize(width, -1));
+        l->SetMaxSize(wxSize(width, -1));
+        return l;
+    };
+
+    auto *sizer = new wxBoxSizer(wxVERTICAL);
+    m_book      = new wxSimplebook(this);
+    m_book->SetBackgroundColour(*wxWHITE);
+
+    // --- Describe ---------------------------------------------------------------------------------------------------
+    auto *describe = new wxPanel(m_book);
+    describe->SetBackgroundColour(*wxWHITE);
+    auto *d = new wxBoxSizer(wxVERTICAL);
+    m_pending = text(describe, wxEmptyString);
+    m_fetch   = make_button(describe, _L("Fetch it"), ButtonStyle::Confirm);
+    m_forget  = make_button(describe, _L("Forget it"), ButtonStyle::Regular);
+    auto *pending_row = new wxBoxSizer(wxHORIZONTAL);
+    pending_row->Add(m_fetch, 0, wxRIGHT, FromDIP(8));
+    pending_row->Add(m_forget, 0);
+    d->Add(m_pending, 0, wxBOTTOM, FromDIP(6));
+    d->Add(pending_row, 0, wxBOTTOM, FromDIP(14));
+    d->Add(text(describe, _L("Meshy makes a 3D shape from a description. It is a generated shape: its sizes and fit are not measured, "
+                             "so check it before you print anything that must fit.")),
+           0, wxBOTTOM, FromDIP(12));
+    auto *prompt_title = new ::Label(describe, Label::Head_14, _L("Describe the model"));
+    d->Add(prompt_title, 0, wxBOTTOM, FromDIP(4));
+    m_prompt = new wxTextCtrl(describe, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(96)), wxTE_MULTILINE);
+    m_prompt->SetHint(_L("For example: a small owl figurine sitting on a book, simple shapes, flat base"));
+    d->Add(m_prompt, 0, wxBOTTOM, FromDIP(2));
+    m_count = new ::Label(describe, wxEmptyString);
+    m_count->SetForegroundColour(wxColour("#6B6B6B"));
+    d->Add(m_count, 0, wxALIGN_RIGHT | wxBOTTOM, FromDIP(10));
+
+    d->Add(new ::Label(describe, Label::Head_14, _L("Detail")), 0, wxBOTTOM, FromDIP(4));
+    // TRN Two choices of how much detail Meshy keeps; the number is a count of triangles.
+    m_detail = new RadioGroup(describe, {_L("Full: the mesh as Meshy makes it"),
+                                         format_wxstr(_L("Reduced: about %1% triangles, a smaller file"), "300,000")},
+                              wxVERTICAL);
+    d->Add(m_detail, 0, wxBOTTOM, FromDIP(10));
+
+    auto *size_row = new wxBoxSizer(wxHORIZONTAL);
+    size_row->Add(new ::Label(describe, _L("Longest side on the plate (mm)")), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
+    m_size = new SpinInput(describe, "80", "", wxDefaultPosition, wxSize(FromDIP(90), -1), 0, 1, 500, 80);
+    size_row->Add(m_size, 0, wxALIGN_CENTER_VERTICAL);
+    d->Add(size_row, 0, wxBOTTOM, FromDIP(12));
+
+    m_key_note = text(describe, _L("Looking for a Meshy key..."));
+    m_setup    = make_button(describe, _L("Set up Meshy"), ButtonStyle::Regular);
+    d->Add(m_key_note, 0, wxBOTTOM, FromDIP(4));
+    d->Add(m_setup, 0, wxBOTTOM, FromDIP(8));
+    m_describe_error = text(describe, wxEmptyString);
+    m_describe_error->SetForegroundColour(wxColour("#D01B1B"));
+    d->Add(m_describe_error, 0, wxBOTTOM, FromDIP(6));
+    auto *describe_buttons = new wxBoxSizer(wxHORIZONTAL);
+    describe_buttons->AddStretchSpacer();
+    m_review = make_button(describe, _L("Review"), ButtonStyle::Confirm);
+    describe_buttons->Add(m_review, 0);
+    d->Add(describe_buttons, 0, wxEXPAND);
+    describe->SetSizer(d);
+
+    // --- Review -----------------------------------------------------------------------------------------------------
+    auto *review = new wxPanel(m_book);
+    review->SetBackgroundColour(*wxWHITE);
+    auto *r = new wxBoxSizer(wxVERTICAL);
+    r->Add(new ::Label(review, Label::Head_14, _L("Before anything is sent")), 0, wxBOTTOM, FromDIP(6));
+    m_summary = text(review, wxEmptyString);
+    r->Add(m_summary, 0, wxBOTTOM, FromDIP(6));
+    m_balance = text(review, wxEmptyString);
+    r->Add(m_balance, 0, wxBOTTOM, FromDIP(10));
+    r->Add(new ::Label(review, _L("Exactly what is sent, with your key:")), 0, wxBOTTOM, FromDIP(4));
+    m_body = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(150)), wxTE_MULTILINE | wxTE_READONLY);
+    r->Add(m_body, 0, wxBOTTOM, FromDIP(10));
+    r->Add(text(review, _L("Nothing has been sent yet. Meshy keeps the task and its file for 3 days; NIA downloads the file as soon as it is ready.")),
+           0, wxBOTTOM, FromDIP(12));
+    auto *review_buttons = new wxBoxSizer(wxHORIZONTAL);
+    m_back     = make_button(review, _L("Back"), ButtonStyle::Regular);
+    m_generate = make_button(review, _L("Generate"), ButtonStyle::Confirm);
+    review_buttons->Add(m_back, 0);
+    review_buttons->AddStretchSpacer();
+    review_buttons->Add(m_generate, 0);
+    r->Add(review_buttons, 0, wxEXPAND);
+    review->SetSizer(r);
+
+    // --- Wait -------------------------------------------------------------------------------------------------------
+    auto *wait = new wxPanel(m_book);
+    wait->SetBackgroundColour(*wxWHITE);
+    auto *w = new wxBoxSizer(wxVERTICAL);
+    m_phase = text(wait, wxEmptyString);
+    w->Add(m_phase, 0, wxBOTTOM, FromDIP(8));
+    m_bar = new ProgressBar(wait, wxID_ANY, 100, wxDefaultPosition, wxSize(width, FromDIP(8)), true);
+    w->Add(m_bar, 0, wxBOTTOM, FromDIP(8));
+    m_wait_note = text(wait, wxEmptyString);
+    w->Add(m_wait_note, 0, wxBOTTOM, FromDIP(12));
+    auto *wait_buttons = new wxBoxSizer(wxHORIZONTAL);
+    m_stop_button = make_button(wait, _L("Stop"), ButtonStyle::Regular);
+    m_again       = make_button(wait, _L("Back"), ButtonStyle::Regular);
+    m_close       = make_button(wait, _L("Close"), ButtonStyle::Regular);
+    wait_buttons->Add(m_stop_button, 0, wxRIGHT, FromDIP(8));
+    wait_buttons->Add(m_again, 0, wxRIGHT, FromDIP(8));
+    wait_buttons->AddStretchSpacer();
+    wait_buttons->Add(m_close, 0);
+    w->Add(wait_buttons, 0, wxEXPAND);
+    wait->SetSizer(w);
+
+    m_book->AddPage(describe, wxEmptyString);
+    m_book->AddPage(review, wxEmptyString);
+    m_book->AddPage(wait, wxEmptyString);
+    sizer->Add(m_book, 1, wxEXPAND | wxALL, FromDIP(16));
+
+    // --- Behaviour --------------------------------------------------------------------------------------------------
+    m_prompt->Bind(wxEVT_TEXT, [this](wxCommandEvent &e) {
+        update_count();
+        e.Skip();
+    });
+    m_review->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_review(); });
+    m_back->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_describe(); });
+    m_again->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_describe(); });
+    m_generate->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { generate(); });
+    m_stop_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_stop(); });
+    m_close->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { Close(); });
+    m_setup->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        wxGetApp().open_preferences(PreferencesTab::AI, "meshy_key");
+        update_key_note();
+    });
+    m_fetch->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        const std::string id = pending_id();
+        if (id.empty())
+            return;
+        m_size_mm = std::clamp(atoi(wxGetApp().app_config->get(kSection, "pending_size").c_str()), 1, 500);
+        m_task    = Meshy::Task{};
+        m_task.id = id;
+        m_book->SetSelection(Wait);
+        follow(id);
+    });
+    m_forget->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        forget();
+        show_describe();
+    });
+    // Closing the window while Meshy works stops the waiting here, not the task: it stays remembered, to be fetched later.
+    Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent &e) {
+        m_stop->store(true);
+        e.Skip();
+    });
+
+    update_count();
+    show_describe();
+    SetSizerAndFit(sizer);
+    CenterOnParent();
+    wxGetApp().UpdateDlgDarkUI(this);
+}
+
+MeshyDialog::~MeshyDialog()
+{
+    m_stop->store(true);
+    m_alive->store(false);
+}
+
+std::string MeshyDialog::pending_id() { return wxGetApp().app_config->get(kSection, "pending_task"); }
+
+void MeshyDialog::remember(const std::string &id, const std::string &prompt, int size_mm)
+{
+    AppConfig *c = wxGetApp().app_config;
+    c->set(kSection, "pending_task", id);
+    c->set(kSection, "pending_prompt", prompt.substr(0, 200));
+    c->set(kSection, "pending_size", std::to_string(size_mm));
+    c->save();
+}
+
+void MeshyDialog::forget()
+{
+    AppConfig *c = wxGetApp().app_config;
+    for (const char *k : {"pending_task", "pending_prompt", "pending_size"})
+        c->erase(kSection, k);
+    c->save();
+}
+
+void MeshyDialog::relayout()
+{
+    m_book->GetCurrentPage()->Layout();
+    GetSizer()->SetSizeHints(this);
+    Layout();
+    Refresh();
+}
+
+void MeshyDialog::update_count()
+{
+    const std::string p     = into_u8(m_prompt->GetValue());
+    const size_t      chars = size_t(std::count_if(p.begin(), p.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; }));
+    // TRN %1% characters typed of the %2% that Meshy takes.
+    m_count->SetLabel(format_wxstr(_L("%1% of %2% characters"), chars, Meshy::kPromptMax));
+    m_count->SetForegroundColour(chars > size_t(Meshy::kPromptMax) ? wxColour("#D01B1B") : wxColour("#6B6B6B"));
+}
+
+void MeshyDialog::update_key_note()
+{
+    m_key_note->SetLabel(_L("Looking for a Meshy key..."));
+    auto alive = m_alive;
+    std::thread([this, alive]() {
+        const bool own     = Meshy::own_key_saved();
+        const bool earlier = !own && !Meshy::earlier_app_key().empty();
+        wxGetApp().CallAfter([this, alive, own, earlier]() {
+            if (!alive->load())
+                return;
+            m_key_note->SetLabel(own     ? _L("Your Meshy key is saved in the system keychain.") :
+                                 earlier ? _L("Using the Meshy key that the earlier Nozzle It All app saved in the system keychain.") :
+                                           _L("No Meshy key is saved yet. Meshy's API needs a paid Meshy plan; enter your key under Preferences, AI services."));
+            m_key_note->Wrap(FromDIP(560));
+            m_setup->Show(!own && !earlier);
+            m_review->Enable(own || earlier);
+            relayout();
+        });
+    }).detach();
+}
+
+void MeshyDialog::show_describe()
+{
+    const std::string id = pending_id();
+    if (!id.empty()) {
+        const std::string prompt = wxGetApp().app_config->get(kSection, "pending_prompt");
+        // TRN %1% is the description sent to Meshy; %2% the number Meshy gave the task.
+        m_pending->SetLabel(format_wxstr(_L("A model asked for earlier has not been fetched yet: \"%1%\" (Meshy task %2%). It is paid for. "
+                                            "Fetch it, or forget it here (it stays in your Meshy account for 3 days)."),
+                                         from_u8(prompt), from_u8(id)));
+        m_pending->Wrap(FromDIP(560));
+    }
+    m_pending->Show(!id.empty());
+    m_fetch->Show(!id.empty());
+    m_forget->Show(!id.empty());
+    m_describe_error->SetLabel(wxEmptyString);
+    m_book->SetSelection(Describe);
+    update_key_note();
+    relayout();
+}
+
+void MeshyDialog::show_review()
+{
+    m_request.prompt = into_u8(m_prompt->GetValue());
+    m_request.detail = m_detail->GetSelection() == 1 ? Meshy::Detail::Reduced : Meshy::Detail::Full;
+    m_size_mm        = std::clamp(m_size->GetValue(), 1, 500);
+    if (const std::string problem = Meshy::prompt_problem(m_request.prompt); !problem.empty()) {
+        m_describe_error->SetLabel(from_u8(problem));
+        relayout();
+        return;
+    }
+    if (!pending_id().empty()) {
+        m_describe_error->SetLabel(_L("Fetch or forget the model asked for earlier first."));
+        relayout();
+        return;
+    }
+    // TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
+    m_summary->SetLabel(format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, shape only (no texture), as an STL file\n"
+                                        "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
+                                     from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
+    m_summary->Wrap(FromDIP(560));
+    m_body->ChangeValue(from_u8(Meshy::request_body(m_request)));
+    m_balance->SetLabel(_L("Your balance: asking Meshy..."));
+    m_generate->Enable(true);
+    m_book->SetSelection(Review);
+    relayout();
+    // The balance call is free and sends only the key.
+    auto alive = m_alive;
+    std::thread([this, alive]() {
+        int         credits = 0;
+        std::string error;
+        const bool  ok = Meshy::balance(Meshy::load_key(), credits, error);
+        wxGetApp().CallAfter([this, alive, ok, credits, error]() {
+            if (!alive->load() || m_book->GetSelection() != Review)
+                return;
+            m_balance->SetLabel(ok ? format_wxstr(_L("Your balance: %1% credits."), credits) :
+                                     format_wxstr(_L("Your balance could not be read: %1%"), from_u8(error)));
+            m_balance->Wrap(FromDIP(560));
+            relayout();
+        });
+    }).detach();
+}
+
+void MeshyDialog::generate()
+{
+    m_generate->Enable(false);
+    m_stop->store(false);
+    m_task = Meshy::Task{};
+    m_book->SetSelection(Wait);
+    m_phase->SetLabel(_L("Sending the description to Meshy..."));
+    m_wait_note->SetLabel(wxEmptyString);
+    m_bar->SetProgress(0);
+    m_stop_button->Show(true);
+    m_again->Show(false);
+    m_running = true;
+    relayout();
+    const Meshy::Request request = m_request;
+    const int            size    = m_size_mm;
+    auto                 alive = m_alive, stop = m_stop;
+    std::thread([this, alive, stop, request, size]() {
+        Meshy::Task task;
+        int         wait = 5;
+        std::string error;
+        const bool  ok = Meshy::create(request, Meshy::load_key(), task, wait, error, stop.get());
+        if (ok)
+            BOOST_LOG_TRIVIAL(info) << "meshy: task " << task.id << " created";
+        wxGetApp().CallAfter([this, alive, ok, task, error, request, size]() {
+            if (ok)
+                remember(task.id, request.prompt, size); // paid for: kept even if this window is gone
+            if (!alive->load())
+                return;
+            if (!ok) {
+                on_failed(from_u8(error));
+                return;
+            }
+            m_task = task;
+            follow(task.id);
+        });
+    }).detach();
+}
+
+void MeshyDialog::follow(const std::string &id)
+{
+    m_running = true;
+    m_stop->store(false);
+    m_stop_button->Show(true);
+    m_again->Show(false);
+    m_phase->SetLabel(_L("Asking Meshy how far it is..."));
+    relayout();
+    auto alive = m_alive, stop = m_stop;
+    std::thread([this, alive, stop, id]() {
+        const std::string key  = Meshy::load_key();
+        int               wait = 1;
+        for (;;) {
+            if (!wait_seconds(wait, stop))
+                return;
+            Meshy::Task task;
+            std::string error;
+            if (!Meshy::read(id, key, task, wait, error, stop.get())) {
+                if (stop->load())
+                    return;
+                wxGetApp().CallAfter([this, alive, error]() {
+                    if (alive->load())
+                        on_failed(from_u8(error));
+                });
+                return;
+            }
+            wxGetApp().CallAfter([this, alive, task]() {
+                if (alive->load())
+                    on_task(task);
+            });
+            if (task.status == Meshy::Status::Pending || task.status == Meshy::Status::InProgress)
+                continue;
+            if (task.status != Meshy::Status::Succeeded)
+                return; // on_task says why
+            if (task.stl_url.empty()) {
+                wxGetApp().CallAfter([this, alive]() {
+                    if (alive->load())
+                        on_failed(_L("Meshy finished but gave no STL file."));
+                });
+                return;
+            }
+            const fs::path dir = fs::path(data_dir()) / "nia" / "meshy";
+            boost::system::error_code ec;
+            fs::create_directories(dir, ec);
+            const std::string path = (dir / (id + ".stl")).string();
+            std::string       derr;
+            const bool        ok = Meshy::download(task.stl_url, path, derr, stop.get());
+            if (stop->load())
+                return;
+            wxGetApp().CallAfter([this, alive, ok, path, derr]() {
+                if (!alive->load())
+                    return;
+                if (ok)
+                    finish(path);
+                else
+                    on_failed(from_u8(derr));
+            });
+            return;
+        }
+    }).detach();
+}
+
+void MeshyDialog::on_task(const Meshy::Task &task)
+{
+    m_task = task;
+    switch (task.status) {
+    case Meshy::Status::Pending:
+        m_phase->SetLabel(task.queue > 0 ? format_wxstr(_L("Waiting in Meshy's queue: %1% ahead."), task.queue - 1) : _L("Waiting in Meshy's queue."));
+        m_wait_note->SetLabel(_L("Stop now and Meshy deletes the task and refunds it."));
+        break;
+    case Meshy::Status::InProgress:
+        m_phase->SetLabel(_L("Meshy is making the model."));
+        m_wait_note->SetLabel(_L("Meshy cannot stop a model it has started. It usually takes one to three minutes."));
+        break;
+    case Meshy::Status::Succeeded:
+        m_phase->SetLabel(_L("Meshy has made the model. Downloading it..."));
+        m_wait_note->SetLabel(task.credits >= 0 ? format_wxstr(_L("Meshy charged %1% credits."), task.credits) : wxString());
+        break;
+    case Meshy::Status::Failed:
+        forget();
+        on_failed(_L("Meshy could not make this model. It refunds a failed task. Try other words."));
+        return;
+    default:
+        forget();
+        on_failed(_L("Meshy ended the task without a model."));
+        return;
+    }
+    m_bar->SetProgress(task.status == Meshy::Status::Pending ? 0 : task.progress);
+    relayout();
+}
+
+void MeshyDialog::on_failed(const wxString &why)
+{
+    m_running = false;
+    m_phase->SetLabel(_L("No model was made."));
+    m_wait_note->SetLabel(why);
+    m_wait_note->Wrap(FromDIP(560));
+    m_stop_button->Show(false);
+    m_again->Show(true);
+    if (m_book->GetSelection() != Wait)
+        m_book->SetSelection(Wait);
+    relayout();
+}
+
+void MeshyDialog::on_stop()
+{
+    if (!m_running)
+        return;
+    const std::string id = m_task.id;
+    if (m_task.status == Meshy::Status::InProgress || m_task.status == Meshy::Status::Succeeded) {
+        if (MessageDialog(this,
+                          _L("Meshy cannot stop a model it has started, so its credits are used. Stop waiting here? "
+                             "NIA remembers the task: open this window again within 3 days to fetch the model."),
+                          _L("Generate a model with Meshy"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION)
+                .ShowModal() != wxID_YES)
+            return;
+        m_stop->store(true);
+        m_running = false;
+        m_phase->SetLabel(_L("Stopped waiting. The model is remembered and can be fetched later."));
+        m_wait_note->SetLabel(wxEmptyString);
+        m_stop_button->Show(false);
+        relayout();
+        return;
+    }
+    // Still queued, or not yet taken: Meshy deletes a queued task and refunds it.
+    m_stop->store(true);
+    m_running = false;
+    m_stop_button->Show(false);
+    m_phase->SetLabel(_L("Stopping..."));
+    relayout();
+    if (id.empty()) {
+        on_failed(_L("Stopped before Meshy took the task."));
+        return;
+    }
+    auto alive = m_alive;
+    std::thread([this, alive, id]() {
+        std::string error;
+        const bool  ok = Meshy::remove(id, Meshy::load_key(), error);
+        wxGetApp().CallAfter([this, alive, ok, error]() {
+            if (ok)
+                forget();
+            if (!alive->load())
+                return;
+            on_failed(ok ? _L("Stopped. Meshy deleted the task and refunds it.") :
+                           format_wxstr(_L("Meshy did not delete the task: %1% It is remembered, so it can be fetched later."), from_u8(error)));
+        });
+    }).detach();
+}
+
+void MeshyDialog::finish(const std::string &path)
+{
+    m_running = false;
+    const std::string prompt  = m_request.prompt.empty() ? wxGetApp().app_config->get(kSection, "pending_prompt") : m_request.prompt;
+    forget();
+    const std::string id      = m_task.id;
+    const int         credits = m_task.credits;
+    const int         size    = m_size_mm;
+    EndModal(wxID_OK);
+    // The normal import, then the shape scaled to the size asked for and named for what was asked.
+    wxGetApp().CallAfter([path, prompt, id, credits, size]() {
+        Plater *plater = wxGetApp().plater();
+        if (plater == nullptr || wxGetApp().is_closing())
+            return;
+        const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel);
+        if (added.empty())
+            return;
+        Model &model = plater->model();
+        {
+            Plater::TakeSnapshot snapshot(plater, "Scale generated model");
+            for (size_t idx : added) {
+                if (idx >= model.objects.size())
+                    continue;
+                ModelObject *mo  = model.objects[idx];
+                const double side = mo->instance_bounding_box(0).size().maxCoeff();
+                if (side > 1e-6)
+                    for (ModelInstance *inst : mo->instances)
+                        inst->set_scaling_factor(inst->get_scaling_factor() * (double(size) / side));
+                std::string name = prompt.substr(0, 40);
+                if (prompt.size() > 40)
+                    name += "...";
+                mo->name = "Meshy: " + name;
+                mo->ensure_on_bed();
+                plater->changed_object(int(idx));
+            }
+        }
+        if (model.model_info == nullptr)
+            model.model_info = std::make_shared<ModelInfo>();
+        model.model_info->metadata_items["NozzleItAll:Meshy:" + id] =
+            "Generated by Meshy (" + std::string(Meshy::kModel) + ") from: " + prompt + (credits >= 0 ? "; " + std::to_string(credits) + " credits" : "");
+        plater->set_plater_dirty(true);
+        if (NotificationManager *n = plater->get_notification_manager())
+            n->push_notification(_u8L("Generated by Meshy. Its dimensions are not verified: measure it before printing anything that must fit."));
+        BOOST_LOG_TRIVIAL(info) << "meshy: model of task " << id << " imported";
+    });
+}
+
+void MeshyDialog::on_dpi_changed(const wxRect &)
+{
+    for (::Button *b : {m_fetch, m_forget, m_setup, m_review, m_back, m_generate, m_stop_button, m_again, m_close})
+        b->Rescale();
+    m_size->Rescale();
+    m_bar->Rescale();
+    GetSizer()->SetSizeHints(this);
+    Refresh();
+}
+
+}} // namespace Slic3r::GUI

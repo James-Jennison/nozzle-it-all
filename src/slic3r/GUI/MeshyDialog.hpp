@@ -1,0 +1,89 @@
+#pragma once
+
+#include <atomic>
+#include <memory>
+#include <string>
+
+#include "slic3r/GUI/GUI_Utils.hpp"
+#include "slic3r/Utils/Meshy.hpp"
+
+class Button;
+class Label;
+class ProgressBar;
+class RadioGroup;
+class SpinInput;
+class wxSimplebook;
+class wxTextCtrl;
+class wxWindow;
+
+namespace Slic3r { namespace GUI {
+
+// A model made from a description by Meshy, with the user's own Meshy key. Three steps: describe; review exactly what will
+// be sent, to whom, and what it costs (nothing is sent before Generate); then wait, with a stop. The STL is downloaded at
+// once, imported like any other file, scaled to the size asked for, and said to be generated, its dimensions not verified.
+// A task Meshy has taken is remembered until its model is fetched, so a closed window or a crash never makes it be paid twice.
+class MeshyDialog : public DPIDialog
+{
+public:
+    explicit MeshyDialog(wxWindow *parent);
+    ~MeshyDialog() override;
+
+protected:
+    void on_dpi_changed(const wxRect &suggested_rect) override;
+
+private:
+    enum Page { Describe = 0, Review = 1, Wait = 2 };
+
+    std::shared_ptr<std::atomic<bool>> m_alive;
+    std::shared_ptr<std::atomic<bool>> m_stop;
+    Meshy::Request                     m_request;
+    Meshy::Task                        m_task;
+    int                                m_size_mm{80};
+    bool                               m_running{false};
+
+    wxSimplebook *m_book{nullptr};
+    // Describe
+    ::Label      *m_pending{nullptr};
+    ::Button     *m_fetch{nullptr};
+    ::Button     *m_forget{nullptr};
+    wxTextCtrl   *m_prompt{nullptr};
+    ::Label      *m_count{nullptr};
+    RadioGroup   *m_detail{nullptr};
+    SpinInput    *m_size{nullptr};
+    ::Label      *m_key_note{nullptr};
+    ::Button     *m_setup{nullptr};
+    ::Label      *m_describe_error{nullptr};
+    ::Button     *m_review{nullptr};
+    // Review
+    ::Label      *m_summary{nullptr};
+    ::Label      *m_balance{nullptr};
+    wxTextCtrl   *m_body{nullptr};
+    ::Button     *m_back{nullptr};
+    ::Button     *m_generate{nullptr};
+    // Wait
+    ::Label      *m_phase{nullptr};
+    ProgressBar  *m_bar{nullptr};
+    ::Label      *m_wait_note{nullptr};
+    ::Button     *m_stop_button{nullptr};
+    ::Button     *m_again{nullptr};
+    ::Button     *m_close{nullptr};
+
+    void show_describe();
+    void show_review();
+    void generate();
+    void follow(const std::string &id); // waits for a task Meshy has, then fetches its model
+    void on_task(const Meshy::Task &task);
+    void on_failed(const wxString &why);
+    void on_stop();
+    void finish(const std::string &path);
+    void update_count();
+    void update_key_note();
+    void relayout();
+
+    // The task Meshy has taken and NIA has not fetched yet, kept in the app config.
+    static std::string pending_id();
+    static void        remember(const std::string &id, const std::string &prompt, int size_mm);
+    static void        forget();
+};
+
+}} // namespace Slic3r::GUI

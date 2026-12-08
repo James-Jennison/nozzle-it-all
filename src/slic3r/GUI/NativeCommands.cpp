@@ -13,6 +13,7 @@
 #include "Shortcuts.hpp"
 #include "IMSlider.hpp"
 #include "MainFrame.hpp"
+#include "MeshyDialog.hpp"
 #include "NetworkTestDialog.hpp"
 #include "Plater.hpp"
 #include "PluginsDialog.hpp"
@@ -536,6 +537,13 @@ std::vector<NativeCommand> build_command_catalog()
 #else
                 plater->add_file();
 #endif
+        }
+        return AppActionRunResult{AppActionRunResult::Level::Success};
+    });
+    add_with_icon("generate_model_meshy", L("Generate a model with Meshy"), L("Import"), "menu_open", [](const std::string&) {
+        if (wxGetApp().plater() != nullptr) {
+            MeshyDialog dlg(wxGetApp().mainframe);
+            dlg.ShowModal();
         }
         return AppActionRunResult{AppActionRunResult::Level::Success};
     });

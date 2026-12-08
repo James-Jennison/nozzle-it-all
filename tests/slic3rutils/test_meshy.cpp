@@ -1,0 +1,117 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+#include <nlohmann/json.hpp>
+
+#include "slic3r/Utils/Meshy.hpp"
+
+using namespace Slic3r;
+
+TEST_CASE("A Meshy request is one call for an untextured Meshy 7.5 STL", "[Meshy]")
+{
+    Meshy::Request r;
+    r.prompt = "a small owl on a book";
+    const nlohmann::json full = nlohmann::json::parse(Meshy::request_body(r));
+    CHECK(full.at("prompt") == "a small owl on a book");
+    CHECK(full.at("ai_model") == "meshy-7.5");
+    CHECK(full.at("should_texture") == false);
+    CHECK(full.at("target_formats") == nlohmann::json::array({"stl"}));
+    CHECK_FALSE(full.contains("mode")); // the preview and refine steps stop working on 15 March 2027
+    CHECK_FALSE(full.contains("should_remesh"));
+
+    r.detail = Meshy::Detail::Reduced;
+    const nlohmann::json reduced = nlohmann::json::parse(Meshy::request_body(r));
+    CHECK(reduced.at("should_remesh") == true);
+    CHECK(reduced.at("topology") == "triangle");
+    CHECK(reduced.at("target_polycount") == 300000);
+    CHECK(Meshy::estimated_credits(r) == 20);
+}
+
+TEST_CASE("A Meshy description is checked before anything is sent", "[Meshy]")
+{
+    CHECK_FALSE(Meshy::prompt_problem("").empty());
+    CHECK_FALSE(Meshy::prompt_problem("  \n\t ").empty());
+    CHECK(Meshy::prompt_problem("a cat").empty());
+    CHECK(Meshy::prompt_problem(std::string(800, 'a')).empty());
+    CHECK_FALSE(Meshy::prompt_problem(std::string(801, 'a')).empty());
+    // Characters are counted, not bytes: 800 two-byte characters are allowed.
+    std::string wide;
+    for (int i = 0; i < 800; ++i)
+        wide += "\xC3\xA9";
+    CHECK(Meshy::prompt_problem(wide).empty());
+}
+
+TEST_CASE("Meshy's task object is read as its documentation describes it", "[Meshy]")
+{
+    Meshy::Task t;
+    REQUIRE(Meshy::parse_task(R"({"id":"018a210d-8ba4-705c-b111-1f1776f7f578","type":"text-to-3d","status":"PENDING","progress":0,
+        "preceding_tasks":3,"consumed_credits":20,"task_error":null,"output":null,"result":"018a210d-8ba4-705c-b111-1f1776f7f578"})", t));
+    CHECK(t.id == "018a210d-8ba4-705c-b111-1f1776f7f578");
+    CHECK(t.status == Meshy::Status::Pending);
+    CHECK(t.queue == 3);
+    CHECK(t.credits == 20);
+    CHECK(t.stl_url.empty());
+
+    REQUIRE(Meshy::parse_task(R"({"id":"abc","status":"IN_PROGRESS","progress":145})", t));
+    CHECK(t.status == Meshy::Status::InProgress);
+    CHECK(t.progress == 100); // kept within 0 to 100
+    CHECK(t.credits == -1);   // not said
+
+    REQUIRE(Meshy::parse_task(R"({"id":"abc","status":"SUCCEEDED","progress":100,"consumed_credits":20,
+        "output":{"model_urls":{"glb":"https://assets.meshy.ai/x/model.glb","stl":"https://assets.meshy.ai/x/model.stl?Expires=1&Signature=a"}}})", t));
+    CHECK(t.status == Meshy::Status::Succeeded);
+    CHECK(t.stl_url == "https://assets.meshy.ai/x/model.stl?Expires=1&Signature=a");
+
+    // A succeeded task whose STL address is not https gives no address to download.
+    REQUIRE(Meshy::parse_task(R"({"id":"abc","status":"SUCCEEDED","output":{"model_urls":{"stl":"ftp://example.com/a.stl"}}})", t));
+    CHECK(t.stl_url.empty());
+
+    REQUIRE(Meshy::parse_task(R"({"id":"abc","status":"FAILED","consumed_credits":0,"task_error":{"message":"words of Meshy's"}})", t));
+    CHECK(t.status == Meshy::Status::Failed);
+    REQUIRE(Meshy::parse_task(R"({"id":"abc","status":"CANCELED"})", t));
+    CHECK(t.status == Meshy::Status::Canceled);
+    REQUIRE(Meshy::parse_task(R"({"id":"abc","status":"SOMETHING_NEW"})", t));
+    CHECK(t.status == Meshy::Status::Unknown);
+
+    // Not a task: no id, an id that cannot go in an address, no status, not JSON.
+    CHECK_FALSE(Meshy::parse_task(R"({"status":"PENDING"})", t));
+    CHECK_FALSE(Meshy::parse_task(R"({"id":"../balance","status":"PENDING"})", t));
+    CHECK_FALSE(Meshy::parse_task(R"({"id":"abc"})", t));
+    CHECK_FALSE(Meshy::parse_task("<html>", t));
+}
+
+TEST_CASE("Meshy's balance, wait and download addresses", "[Meshy]")
+{
+    int b = -1;
+    CHECK(Meshy::parse_balance(R"({"balance":1234,"monthly_credits":1000,"permanent_credits":234,"monthly_resets_at":null})", b));
+    CHECK(b == 1234);
+    CHECK_FALSE(Meshy::parse_balance(R"({"credits":1})", b));
+
+    CHECK(Meshy::retry_after("HTTP/1.1 202 Accepted\r\nRetry-After: 12\r\n") == 12);
+    CHECK(Meshy::retry_after("HTTP/1.1 200 OK\r\n") == 5);
+    CHECK(Meshy::retry_after("retry-after: 0\r\n") == 1);
+    CHECK(Meshy::retry_after("Retry-After: 3600\r\n") == 60);
+
+    CHECK(Meshy::acceptable_file_url("https://assets.meshy.ai/a/model.stl?Signature=x"));
+    CHECK(Meshy::acceptable_file_url("http://127.0.0.1:8443/files/a.stl")); // a stand-in service on this computer
+    CHECK_FALSE(Meshy::acceptable_file_url("http://assets.meshy.ai/a/model.stl"));
+    CHECK_FALSE(Meshy::acceptable_file_url("https://user:pw@assets.meshy.ai/a.stl"));
+    CHECK_FALSE(Meshy::acceptable_file_url("file:///etc/passwd"));
+}
+
+TEST_CASE("The Meshy key goes only to Meshy's https address or a stand-in on this computer", "[Meshy]")
+{
+    CHECK(Meshy::may_send_key("https://api.meshy.ai/openapi/v2"));
+    CHECK(Meshy::may_send_key("https://127.0.0.1:9443/openapi/v2"));
+    CHECK_FALSE(Meshy::may_send_key("http://api.meshy.ai/openapi/v2"));
+    CHECK_FALSE(Meshy::may_send_key("https://api.meshy.ai.example.com/openapi/v2"));
+    CHECK_FALSE(Meshy::may_send_key("https://example.com/openapi/v2"));
+}
+
+TEST_CASE("Meshy's errors are said in fixed words of ours", "[Meshy]")
+{
+    for (unsigned status : {0u, 400u, 401u, 402u, 403u, 404u, 409u, 429u, 500u, 418u})
+        CHECK_FALSE(Meshy::status_text(status).empty());
+    CHECK(Meshy::status_text(401) != Meshy::status_text(402));
+}

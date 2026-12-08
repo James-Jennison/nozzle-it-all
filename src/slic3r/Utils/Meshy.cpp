@@ -10,8 +10,7 @@
 #include <boost/nowide/fstream.hpp>
 #ifdef __linux__
 #include <chrono>
-#include <future>
-#include <boost/asio/io_context.hpp>
+#include <thread>
 #include <boost/process.hpp>
 #endif
 #include <nlohmann/json.hpp>
@@ -131,30 +130,28 @@ std::string earlier_app_key()
         const boost::filesystem::path tool = bp::search_path("secret-tool");
         if (tool.empty())
             return {};
-        boost::asio::io_context  io;
-        std::future<std::string> out;
-        std::error_code          ec;
+        bp::ipstream    out;
+        std::error_code ec;
         bp::child child(tool, bp::args({"lookup", "application", "nozzle-it-all", "provider", "meshy"}), bp::std_in < bp::null,
-                        bp::std_out > out, bp::std_err > bp::null, io, ec);
+                        bp::std_out > out, bp::std_err > bp::null, ec);
         if (ec)
             return {};
-        // In short slices: the child's exit handler keeps the io_context busy, so one long run_for would always last the
-        // whole deadline. It ends as soon as the output is in.
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-        while (out.wait_for(std::chrono::seconds(0)) != std::future_status::ready && std::chrono::steady_clock::now() < deadline) {
-            if (io.stopped())
-                io.restart();
-            io.run_for(std::chrono::milliseconds(100));
-        }
-        if (out.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-            child.terminate();
+        // A reader thread takes the output while this one waits for the child; past the deadline the child is ended,
+        // which closes the pipe and ends the reader, and no key is used.
+        std::string key;
+        std::thread reader([&out, &key]() {
+            char c;
+            while (key.size() <= 4096 && out.get(c))
+                key.push_back(c);
+        });
+        const bool done = child.wait_for(std::chrono::seconds(60));
+        if (!done) {
+            std::error_code tec;
+            child.terminate(tec);
             BOOST_LOG_TRIVIAL(warning) << "meshy: the earlier app's key was not read within 60 s";
-            return {};
         }
-        if (!child.wait_for(std::chrono::seconds(5)))
-            child.terminate();
-        std::string key = out.get();
-        if (key.size() > 4096)
+        reader.join();
+        if (!done || key.size() > 4096)
             return {};
         while (!key.empty() && (key.back() == '\n' || key.back() == '\r'))
             key.pop_back();

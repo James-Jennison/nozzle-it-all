@@ -248,10 +248,13 @@ void MeshyDialog::size_book()
 {
     // A scrolled page asks for almost no room by itself, so the book is given the size its largest page's content needs;
     // fit_to_screen() then keeps the dialog within the screen, and a page that does not fit scrolls.
+    // Width: the widest page. Height: the describe page, which holds the most; a page that needs more scrolls.
     wxSize most(0, 0);
     for (size_t i = 0; i < m_book->GetPageCount(); ++i)
         if (wxSizer *s = m_book->GetPage(i)->GetSizer())
-            most.IncTo(s->GetMinSize());
+            most.x = std::max(most.x, s->GetMinSize().x);
+    if (wxSizer *s = m_book->GetPage(Describe)->GetSizer())
+        most.y = s->GetMinSize().y;
     m_book->SetMinSize(most);
 }
 

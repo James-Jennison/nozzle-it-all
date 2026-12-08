@@ -84,7 +84,8 @@ private:
     void update_count();
     void update_key_note();
     void relayout();
-    void say(wxStaticText *label, const wxString &text); // set and wrap at the dialog's text width
+    void say(wxStaticText *label, const wxString &text);
+    void fit_lines(wxStaticText *label); // minimum height of its wrapped lines // set and wrap at the dialog's text width
     void show_page(Page p);
     void fit_to_screen();
     void size_book();

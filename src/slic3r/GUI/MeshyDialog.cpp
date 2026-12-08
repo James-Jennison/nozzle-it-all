@@ -9,6 +9,7 @@
 
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
+#include <wx/dcclient.h>
 #include <wx/display.h>
 #include <wx/scrolwin.h>
 #include <wx/simplebook.h>
@@ -77,7 +78,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         l->SetFont(Label::Body_14);
         l->SetForegroundColour(wxColour("#262E30")); // the text colour UpdateDlgDarkUI maps for the dark theme, as Label's
         l->Wrap(width);
-        l->SetMinSize(l->GetBestSize());
+        fit_lines(l);
         return l;
     };
     auto *sizer = new wxBoxSizer(wxVERTICAL);
@@ -411,13 +412,21 @@ void MeshyDialog::look_for_task()
     }).detach();
 }
 
+void MeshyDialog::fit_lines(wxStaticText *label)
+{
+    // The height of the wrapped lines, measured with the label's font: after a re-wrap GTK's best size still gave the
+    // earlier line count (the cost line's wrap was cut off on the review page). Measuring only, nothing is drawn.
+    wxClientDC dc(label);
+    dc.SetFont(label->GetFont());
+    const wxSize text = dc.GetMultiLineTextExtent(label->GetLabelText());
+    label->SetMinSize(wxSize(FromDIP(560), text.GetHeight() + FromDIP(2)));
+}
+
 void MeshyDialog::say(wxStaticText *label, const wxString &text)
 {
     label->SetLabel(text);
     label->Wrap(FromDIP(560));
-    // A static text keeps the minimum size it was made with; it takes the size of its new lines.
-    label->InvalidateBestSize();
-    label->SetMinSize(label->GetBestSize());
+    fit_lines(label);
 }
 
 void MeshyDialog::relayout()

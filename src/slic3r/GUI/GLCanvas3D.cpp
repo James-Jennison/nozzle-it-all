@@ -65,6 +65,7 @@
 #include <string_view>
 #include "slic3r/GUI/Selection.hpp"
 #include "GLCanvas3D.hpp"
+#include "MeshyDialog.hpp"
 #include "SequentialPrintClearance.hpp"
 #ifdef SLIC3R_CAD
 #include "slic3r/GUI/CAD/DesignSketchTool.hpp"   // Design tab: interactive 2D sketch tool
@@ -7512,6 +7513,9 @@ void GLCanvas3D::_switch_toolbars_icon_filename()
         item = m_main_toolbar.get_item("addplate");
         item->set_icon_filename(m_is_dark ? "toolbar_add_plate_dark.svg" : "toolbar_add_plate.svg");
 
+        if ((item = m_main_toolbar.get_item("generate_model")) != nullptr)
+            item->set_icon_filename(m_is_dark ? "toolbar_ai_model_dark.svg" : "toolbar_ai_model.svg");
+
         item = m_main_toolbar.get_item("orient");
         item->set_icon_filename(m_is_dark ? "toolbar_orient_dark.svg" : "toolbar_orient.svg");
 
@@ -7626,6 +7630,24 @@ bool GLCanvas3D::_init_main_toolbar()
     item.sprite_id++;
     item.left.action_callback = [this]() { if (m_canvas != nullptr) wxPostEvent(m_canvas, SimpleEvent(EVT_GLTOOLBAR_ADD_PLATE)); };
     item.enabling_callback = []()->bool {return wxGetApp().plater()->can_add_plate(); };
+    if (!m_main_toolbar.add_item(item))
+        return false;
+
+    // NIA: a model made from a description by Meshy, beside the ways to add one. The dialog opens after the click has
+    // been handled, never on the stack of the toolbar's mouse handler.
+    item.name = "generate_model";
+    item.icon_filename = m_is_dark ? "toolbar_ai_model_dark.svg" : "toolbar_ai_model.svg";
+    item.tooltip = _utf8(L("Generate a model with Meshy"));
+    item.sprite_id++;
+    item.left.action_callback = []() {
+        wxGetApp().CallAfter([]() {
+            if (wxGetApp().plater() != nullptr && !wxGetApp().is_closing()) {
+                MeshyDialog dlg(wxGetApp().mainframe);
+                dlg.ShowModal();
+            }
+        });
+    };
+    item.enabling_callback = []()->bool { return wxGetApp().plater()->can_add_model(); };
     if (!m_main_toolbar.add_item(item))
         return false;
 

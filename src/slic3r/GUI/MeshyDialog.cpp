@@ -219,6 +219,17 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     fit_to_screen();
     CenterOnParent();
     keep_on_screen();
+    // GTK3 replays the sizer fit when the window is first shown, which undoes a cap set before; so it is set again then.
+    Bind(wxEVT_SHOW, [this](wxShowEvent &e) {
+        if (e.IsShown() && !m_fitted) {
+            m_fitted = true;
+            CallAfter([this]() {
+                fit_to_screen();
+                keep_on_screen();
+            });
+        }
+        e.Skip();
+    });
     wxGetApp().UpdateDlgDarkUI(this);
 }
 

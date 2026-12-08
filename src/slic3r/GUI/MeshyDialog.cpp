@@ -13,6 +13,7 @@
 #include <wx/scrolwin.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
+#include <wx/stattext.h>
 #include <wx/textctrl.h>
 
 #include "libslic3r/AppConfig.hpp"
@@ -69,14 +70,14 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     SetFont(Label::Body_14);
     const int width = FromDIP(560);
     auto      text  = [this, width](wxWindow *parent, const wxString &s) {
-        // The width is given to the constructor: Label wraps its text at its own width when made, and made without one it
-        // wraps a word or two to a line (measured: the intro asked for 560x2298), which made the dialog ask for the whole screen.
-        auto *l = new ::Label(parent, s, LB_AUTO_WRAP, wxSize(width, -1));
-        l->SetMinSize(wxSize(width, -1));
-        l->SetMaxSize(wxSize(width, -1));
+        // Plain static text wrapped here at its width, and again by say() on each change. Orca's auto-wrapping Label
+        // re-wrapped at a near-zero width while the dialog was built (measured: the intro asked for 560x2298), which made
+        // the dialog ask for the whole screen.
+        auto *l = new wxStaticText(parent, wxID_ANY, s);
+        l->SetFont(Label::Body_14);
+        l->Wrap(width);
         return l;
     };
-
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_book      = new wxSimplebook(this);
     m_book->SetBackgroundColour(*wxWHITE);
@@ -199,7 +200,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         // A remembered task belongs to the Meshy address it was asked of.
         const std::string base = wxGetApp().app_config->get(kSection, "pending_base");
         if (!base.empty() && base != Meshy::api_base()) {
-            m_describe_error->SetLabel(format_wxstr(_L("This model was asked of another Meshy address (%1%). Set that address back, or forget it here."),
+            say(m_describe_error, format_wxstr(_L("This model was asked of another Meshy address (%1%). Set that address back, or forget it here."),
                                                     from_u8(base)));
             relayout();
             return;
@@ -369,7 +370,7 @@ void MeshyDialog::look_for_task()
     // description, made since the request was sent (two minutes of clock difference allowed), is taken to be it.
     const std::string prompt = wxGetApp().app_config->get(kSection, "pending_prompt");
     const long long   sent   = atoll(wxGetApp().app_config->get(kSection, "pending_sent").c_str());
-    m_describe_error->SetLabel(_L("Looking in your Meshy account..."));
+    say(m_describe_error, _L("Looking in your Meshy account..."));
     relayout();
     auto alive = m_alive;
     std::thread([this, alive, prompt, sent]() {
@@ -389,12 +390,12 @@ void MeshyDialog::look_for_task()
             if (!alive->load())
                 return;
             if (!ok) {
-                m_describe_error->SetLabel(from_u8(error));
+                say(m_describe_error, from_u8(error));
                 relayout();
                 return;
             }
             if (found.empty()) {
-                m_describe_error->SetLabel(_L("No task with this description, made since it was sent, is in your Meshy account. Forget it here, "
+                say(m_describe_error, _L("No task with this description, made since it was sent, is in your Meshy account. Forget it here, "
                                               "or check your account on meshy.ai."));
                 relayout();
                 return;
@@ -406,6 +407,12 @@ void MeshyDialog::look_for_task()
             follow(found);
         });
     }).detach();
+}
+
+void MeshyDialog::say(wxStaticText *label, const wxString &text)
+{
+    label->SetLabel(text);
+    label->Wrap(FromDIP(560));
 }
 
 void MeshyDialog::relayout()
@@ -430,7 +437,7 @@ void MeshyDialog::update_count()
 
 void MeshyDialog::update_key_note()
 {
-    m_key_note->SetLabel(_L("Looking for a Meshy key..."));
+    say(m_key_note, _L("Looking for a Meshy key..."));
     auto alive = m_alive;
     std::thread([this, alive]() {
         const bool own     = Meshy::own_key_saved();
@@ -438,10 +445,9 @@ void MeshyDialog::update_key_note()
         wxGetApp().CallAfter([this, alive, own, earlier]() {
             if (!alive->load())
                 return;
-            m_key_note->SetLabel(own     ? _L("A Meshy key is set up.") :
+            say(m_key_note, own     ? _L("A Meshy key is set up.") :
                                  earlier ? _L("Using the Meshy key that the earlier Nozzle It All app saved in the system keychain.") :
                                            _L("No Meshy key is saved yet. Meshy's API needs a paid Meshy plan; enter your key under Preferences, AI services."));
-            m_key_note->Wrap(FromDIP(560));
             m_setup->Show(!own && !earlier);
             m_review->Enable(own || earlier);
             relayout();
@@ -456,22 +462,21 @@ void MeshyDialog::show_describe()
     const std::string prompt = wxGetApp().app_config->get(kSection, "pending_prompt");
     if (!id.empty())
         // TRN %1% is the description sent to Meshy; %2% the number Meshy gave the task.
-        m_pending->SetLabel(format_wxstr(_L("A model asked for earlier has not been fetched yet: \"%1%\" (Meshy task %2%). It is paid for. "
+        say(m_pending, format_wxstr(_L("A model asked for earlier has not been fetched yet: \"%1%\" (Meshy task %2%). It is paid for. "
                                             "Fetch it, or forget it here (it stays in your Meshy account for 3 days)."),
                                          from_u8(prompt), from_u8(id)));
     else if (any)
         // TRN %1% is the description sent to Meshy.
-        m_pending->SetLabel(format_wxstr(_L("A model was asked for earlier (\"%1%\"), but Meshy's answer with its task number did not arrive, so it may be "
+        say(m_pending, format_wxstr(_L("A model was asked for earlier (\"%1%\"), but Meshy's answer with its task number did not arrive, so it may be "
                                             "paid for. Look for it in your Meshy account, or forget it here."),
                                          from_u8(prompt)));
     if (any) {
-        m_pending->Wrap(FromDIP(560));
         m_fetch->SetLabel(id.empty() ? _L("Look for it") : _L("Fetch it"));
     }
     m_pending->Show(any);
     m_fetch->Show(any);
     m_forget->Show(any);
-    m_describe_error->SetLabel(wxEmptyString);
+    say(m_describe_error, wxEmptyString);
     show_page(Describe);
     update_key_note();
     relayout();
@@ -483,22 +488,21 @@ void MeshyDialog::show_review()
     m_request.detail = m_detail->GetSelection() == 1 ? Meshy::Detail::Reduced : Meshy::Detail::Full;
     m_size_mm        = std::clamp(m_size->GetValue(), 1, 500);
     if (const std::string problem = Meshy::prompt_problem(m_request.prompt); !problem.empty()) {
-        m_describe_error->SetLabel(from_u8(problem));
+        say(m_describe_error, from_u8(problem));
         relayout();
         return;
     }
     if (pending()) {
-        m_describe_error->SetLabel(_L("Fetch or forget the model asked for earlier first."));
+        say(m_describe_error, _L("Fetch or forget the model asked for earlier first."));
         relayout();
         return;
     }
     // TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
-    m_summary->SetLabel(format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, shape only (no texture), as an STL file\n"
+    say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, shape only (no texture), as an STL file\n"
                                         "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
                                      from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
-    m_summary->Wrap(FromDIP(560));
     m_body->ChangeValue(from_u8(Meshy::request_body(m_request)));
-    m_balance->SetLabel(_L("Your balance: asking Meshy..."));
+    say(m_balance, _L("Your balance: asking Meshy..."));
     m_generate->Enable(true);
     show_page(Review);
     relayout();
@@ -515,9 +519,8 @@ void MeshyDialog::show_review()
             // A key Meshy refuses cannot make a model: Generate stays off until the key is changed.
             if (status == 401)
                 m_generate->Enable(false);
-            m_balance->SetLabel(ok ? format_wxstr(_L("Your balance: %1% credits."), credits) :
+            say(m_balance, ok ? format_wxstr(_L("Your balance: %1% credits."), credits) :
                                      format_wxstr(_L("Your balance could not be read: %1%"), from_u8(error)));
-            m_balance->Wrap(FromDIP(560));
             relayout();
         });
     }).detach();
@@ -529,8 +532,8 @@ void MeshyDialog::generate()
     m_stop->store(false);
     m_task = Meshy::Task{};
     show_page(Wait);
-    m_phase->SetLabel(_L("Sending the description to Meshy..."));
-    m_wait_note->SetLabel(wxEmptyString);
+    say(m_phase, _L("Sending the description to Meshy..."));
+    say(m_wait_note, wxEmptyString);
     m_bar->SetProgress(0);
     m_bar->Show(true);
     m_stop_button->Show(true);
@@ -574,7 +577,7 @@ void MeshyDialog::follow(const std::string &id)
     m_stop->store(false);
     m_stop_button->Show(true);
     m_again->Show(false);
-    m_phase->SetLabel(_L("Asking Meshy how far it is..."));
+    say(m_phase, _L("Asking Meshy how far it is..."));
     m_bar->Show(true);
     relayout();
     auto alive = m_alive, stop = m_stop;
@@ -636,16 +639,16 @@ void MeshyDialog::on_task(const Meshy::Task &task)
     m_task = task;
     switch (task.status) {
     case Meshy::Status::Pending:
-        m_phase->SetLabel(task.queue > 0 ? format_wxstr(_L("Waiting in Meshy's queue: %1% ahead."), task.queue - 1) : _L("Waiting in Meshy's queue."));
-        m_wait_note->SetLabel(_L("Stop now and Meshy deletes the task and refunds it."));
+        say(m_phase, task.queue > 0 ? format_wxstr(_L("Waiting in Meshy's queue: %1% ahead."), task.queue - 1) : _L("Waiting in Meshy's queue."));
+        say(m_wait_note, _L("Stop now and Meshy deletes the task and refunds it."));
         break;
     case Meshy::Status::InProgress:
-        m_phase->SetLabel(_L("Meshy is making the model."));
-        m_wait_note->SetLabel(_L("Meshy cannot stop a model it has started. It usually takes one to three minutes."));
+        say(m_phase, _L("Meshy is making the model."));
+        say(m_wait_note, _L("Meshy cannot stop a model it has started. It usually takes one to three minutes."));
         break;
     case Meshy::Status::Succeeded:
-        m_phase->SetLabel(_L("Meshy has made the model. Downloading it..."));
-        m_wait_note->SetLabel(task.credits >= 0 ? format_wxstr(_L("Meshy charged %1% credits."), task.credits) : wxString());
+        say(m_phase, _L("Meshy has made the model. Downloading it..."));
+        say(m_wait_note, task.credits >= 0 ? format_wxstr(_L("Meshy charged %1% credits."), task.credits) : wxString());
         break;
     case Meshy::Status::Failed:
         forget();
@@ -669,10 +672,9 @@ void MeshyDialog::on_failed(const wxString &why)
     m_running = false;
     if (m_book->GetSelection() != Wait)
         show_page(Wait);
-    m_phase->SetLabel(_L("No model was made."));
+    say(m_phase, _L("No model was made."));
     m_bar->Show(false);
-    m_wait_note->SetLabel(why);
-    m_wait_note->Wrap(FromDIP(560));
+    say(m_wait_note, why);
     m_stop_button->Show(false);
     m_again->Show(true);
     relayout();
@@ -709,8 +711,8 @@ void MeshyDialog::on_stop()
             return;
         m_stop->store(true);
         m_running = false;
-        m_phase->SetLabel(_L("Stopped waiting. The model is remembered and can be fetched later."));
-        m_wait_note->SetLabel(wxEmptyString);
+        say(m_phase, _L("Stopped waiting. The model is remembered and can be fetched later."));
+        say(m_wait_note, wxEmptyString);
         m_stop_button->Show(false);
         relayout();
         return;
@@ -719,7 +721,7 @@ void MeshyDialog::on_stop()
     m_stop->store(true);
     m_running = false;
     m_stop_button->Show(false);
-    m_phase->SetLabel(_L("Stopping..."));
+    say(m_phase, _L("Stopping..."));
     relayout();
     if (id.empty()) {
         on_failed(_L("Stopped before Meshy took the task."));
@@ -737,7 +739,7 @@ void MeshyDialog::on_stop()
                 return;
             if (status == 409) {
                 // Meshy started the task between the last look and the stop: it cannot be stopped now, so it is followed.
-                m_wait_note->SetLabel(_L("Meshy had already started this model, so it cannot be stopped. NIA keeps waiting for it."));
+                say(m_wait_note, _L("Meshy had already started this model, so it cannot be stopped. NIA keeps waiting for it."));
                 follow(id);
                 return;
             }

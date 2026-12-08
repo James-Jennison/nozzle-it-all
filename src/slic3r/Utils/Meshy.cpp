@@ -10,6 +10,8 @@
 #include <boost/nowide/fstream.hpp>
 #ifdef __linux__
 #include <chrono>
+#include <future>
+#include <boost/asio/io_context.hpp>
 #include <boost/process.hpp>
 #endif
 #include <nlohmann/json.hpp>
@@ -123,23 +125,30 @@ std::string earlier_app_key()
 #ifdef __linux__
     // The earlier Nozzle It All app kept its Meshy key in the Secret Service through secret-tool, with these attributes.
     // The key is read from secret-tool's output pipe into memory only: never written to a file, a log or the terminal.
+    // The read has a deadline (a locked keyring may ask for its password); past it the child is ended and no key is used.
     namespace bp = boost::process;
     try {
         const boost::filesystem::path tool = bp::search_path("secret-tool");
         if (tool.empty())
             return {};
-        bp::ipstream    out;
-        std::error_code ec;
+        boost::asio::io_context  io;
+        std::future<std::string> out;
+        std::error_code          ec;
         bp::child child(tool, bp::args({"lookup", "application", "nozzle-it-all", "provider", "meshy"}), bp::std_in < bp::null,
-                        bp::std_out > out, bp::std_err > bp::null, ec);
+                        bp::std_out > out, bp::std_err > bp::null, io, ec);
         if (ec)
             return {};
-        std::string key;
-        char        c;
-        while (key.size() <= 4096 && out.get(c))
-            key.push_back(c);
+        io.run_for(std::chrono::seconds(60));
+        if (out.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            child.terminate();
+            BOOST_LOG_TRIVIAL(warning) << "meshy: the earlier app's key was not read within 60 s";
+            return {};
+        }
         if (!child.wait_for(std::chrono::seconds(5)))
             child.terminate();
+        std::string key = out.get();
+        if (key.size() > 4096)
+            return {};
         while (!key.empty() && (key.back() == '\n' || key.back() == '\r'))
             key.pop_back();
         const bool printable = std::all_of(key.begin(), key.end(), [](unsigned char ch) { return ch > 0x20 && ch < 0x7f; });
@@ -232,7 +241,30 @@ bool parse_balance(const std::string &text, int &balance)
     const json *b = j.is_discarded() ? nullptr : member(j, "balance");
     if (b == nullptr || !b->is_number())
         return false;
-    balance = std::max(0, whole(b, 0));
+    balance = whole(b, 0); // an overdrawn account is shown as it is
+    return true;
+}
+
+bool parse_task_list(const std::string &text, std::vector<Recent> &tasks)
+{
+    const json  j    = json::parse(text, nullptr, false);
+    const json *data = j.is_discarded() ? nullptr : member(j, "data");
+    if (data == nullptr || !data->is_array())
+        return false;
+    tasks.clear();
+    for (const json &t : *data) {
+        const json *id    = member(t, "id");
+        const json *input = member(t, "input");
+        const json *p     = input != nullptr ? member(*input, "prompt") : nullptr;
+        const json *at    = member(t, "created_at");
+        if (id == nullptr || !id->is_string() || !plausible_id(id->get<std::string>()))
+            continue;
+        Recent r;
+        r.id         = id->get<std::string>();
+        r.prompt     = p != nullptr && p->is_string() ? p->get<std::string>() : std::string();
+        r.created_ms = at != nullptr && at->is_number() ? at->get<long long>() : 0;
+        tasks.push_back(std::move(r));
+    }
     return true;
 }
 
@@ -289,7 +321,8 @@ std::string status_text(unsigned status)
     }
 }
 
-bool create(const Request &request, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop)
+bool create(const Request &request, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop,
+            unsigned *status)
 {
     const std::string base = api_base();
     if (!may_send_key(base)) {
@@ -302,6 +335,8 @@ bool create(const Request &request, const std::string &key, Task &task, int &wai
     }
     const std::string body = request_body(request);
     const Reply       r    = call(Http::post(base + "/text-to-3d"), base, key, &body, stop);
+    if (status != nullptr)
+        *status = r.status;
     if (!r.ok || (r.status != 200 && r.status != 202)) {
         error = r.ok ? status_text(r.status) : failure(r, stop);
         return false;
@@ -334,7 +369,7 @@ bool read(const std::string &id, const std::string &key, Task &task, int &wait, 
     return true;
 }
 
-bool remove(const std::string &id, const std::string &key, std::string &error)
+bool remove(const std::string &id, const std::string &key, std::string &error, unsigned *status)
 {
     const std::string base = api_base();
     if (!plausible_id(id) || !may_send_key(base)) {
@@ -342,8 +377,29 @@ bool remove(const std::string &id, const std::string &key, std::string &error)
         return false;
     }
     const Reply r = call(Http::del(base + "/tasks/" + id), base, key, nullptr, nullptr);
+    if (status != nullptr)
+        *status = r.status;
     if (!r.ok || (r.status != 200 && r.status != 204)) {
         error = status_text(r.status);
+        return false;
+    }
+    return true;
+}
+
+bool recent(const std::string &key, std::vector<Recent> &tasks, std::string &error)
+{
+    const std::string base = api_base();
+    if (!may_send_key(base)) {
+        error = _u8L("The Meshy address in the configuration is not Meshy's own, so the key is not sent to it.");
+        return false;
+    }
+    const Reply r = call(Http::get(base + "/tasks?type=text-to-3d&page_size=20"), base, key, nullptr, nullptr);
+    if (!r.ok || r.status != 200) {
+        error = status_text(r.status);
+        return false;
+    }
+    if (!parse_task_list(r.body, tasks)) {
+        error = _u8L("Meshy's answer was not a list of tasks.");
         return false;
     }
     return true;

@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <string>
+#include <vector>
 
 namespace Slic3r { namespace Meshy {
 
@@ -10,7 +11,7 @@ namespace Slic3r { namespace Meshy {
 // error is never shown: each failure has a fixed text of ours.
 
 constexpr const char *kService = "NozzleItAll/Meshy";
-constexpr const char *kDomain  = "meshy.ai";
+constexpr const char *kDomain  = "api.meshy.ai"; // the only host the key is sent to (besides a stand-in on this computer)
 // The model and the price are Meshy's as read in its documentation (docs.meshy.ai/api/v2) on the date below. A finished
 // task reports what it really used, and that figure is shown too.
 constexpr const char *kModel        = "meshy-7.5";
@@ -28,6 +29,14 @@ struct Request
 };
 
 enum class Status { Pending, InProgress, Succeeded, Failed, Canceled, Unknown };
+
+// One of the user's recent Text to 3D tasks, as Meshy lists them: enough to find a task whose number was never received.
+struct Recent
+{
+    std::string id;
+    std::string prompt;
+    long long   created_ms{0};
+};
 
 struct Task
 {
@@ -56,13 +65,17 @@ int         estimated_credits(const Request &request);
 // Meshy's answers. They return false on anything that is not what Meshy's documentation describes.
 bool parse_task(const std::string &json, Task &task);
 bool parse_balance(const std::string &json, int &balance);
+bool parse_task_list(const std::string &json, std::vector<Recent> &tasks);
 bool acceptable_file_url(const std::string &url);
 int  retry_after(const std::string &headers); // seconds, 5 when Meshy gives none, kept within 1 to 60
 
 // The calls. Each blocks, so it runs off the main thread; `stop` set ends it at once. `error` gets a fixed text of ours.
-bool create(const Request &request, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop);
+// status: Meshy's HTTP status, 0 when none came back (then Meshy may or may not have taken the task).
+bool create(const Request &request, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop,
+            unsigned *status = nullptr);
 bool read(const std::string &id, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop);
-bool remove(const std::string &id, const std::string &key, std::string &error); // a pending task only; Meshy refunds it
+bool remove(const std::string &id, const std::string &key, std::string &error, unsigned *status = nullptr); // a pending task only; Meshy refunds it
+bool recent(const std::string &key, std::vector<Recent> &tasks, std::string &error); // the newest Text to 3D tasks, newest first
 bool balance(const std::string &key, int &credits, std::string &error, unsigned *status = nullptr); // status: Meshy's HTTP status, 0 if none
 bool download(const std::string &url, const std::string &path, std::string &error, const std::atomic<bool> *stop);
 

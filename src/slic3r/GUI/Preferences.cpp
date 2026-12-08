@@ -1328,7 +1328,7 @@ wxBoxSizer *PreferencesDialog::create_item_meshy()
                     return;
                 state->SetLabel(own     ? _L("A Meshy key is saved in the system keychain. Type a new one to replace it.") :
                                 earlier ? _L("Using the Meshy key that the earlier Nozzle It All app saved in the system keychain. "
-                                             "Type a key here to use another one.") :
+                                             "Type a key here to use another one. Remove key does not delete that app's key.") :
                                           _L("No Meshy key is saved."));
                 state->Wrap(state->GetMinSize().x);
                 state->GetParent()->Layout();

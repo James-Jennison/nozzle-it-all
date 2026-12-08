@@ -87,6 +87,8 @@ TEST_CASE("Meshy's balance, wait and download addresses", "[Meshy]")
     CHECK(Meshy::parse_balance(R"({"balance":1234,"monthly_credits":1000,"permanent_credits":234,"monthly_resets_at":null})", b));
     CHECK(b == 1234);
     CHECK_FALSE(Meshy::parse_balance(R"({"credits":1})", b));
+    CHECK(Meshy::parse_balance(R"({"balance":-40})", b));
+    CHECK(b == -40); // an overdrawn account is shown as it is
 
     CHECK(Meshy::retry_after("HTTP/1.1 202 Accepted\r\nRetry-After: 12\r\n") == 12);
     CHECK(Meshy::retry_after("HTTP/1.1 200 OK\r\n") == 5);
@@ -107,6 +109,7 @@ TEST_CASE("The Meshy key goes only to Meshy's https address or a stand-in on thi
     CHECK_FALSE(Meshy::may_send_key("http://api.meshy.ai/openapi/v2"));
     CHECK_FALSE(Meshy::may_send_key("https://api.meshy.ai.example.com/openapi/v2"));
     CHECK_FALSE(Meshy::may_send_key("https://example.com/openapi/v2"));
+    CHECK_FALSE(Meshy::may_send_key("https://assets.meshy.ai/openapi/v2")); // only the API host, not every meshy.ai host
 }
 
 TEST_CASE("Meshy's errors are said in fixed words of ours", "[Meshy]")
@@ -114,4 +117,19 @@ TEST_CASE("Meshy's errors are said in fixed words of ours", "[Meshy]")
     for (unsigned status : {0u, 400u, 401u, 402u, 403u, 404u, 409u, 429u, 500u, 418u})
         CHECK_FALSE(Meshy::status_text(status).empty());
     CHECK(Meshy::status_text(401) != Meshy::status_text(402));
+}
+
+TEST_CASE("Meshy's task list is read so a task whose number never arrived can be found", "[Meshy]")
+{
+    std::vector<Meshy::Recent> tasks;
+    REQUIRE(Meshy::parse_task_list(R"({"data":[
+        {"id":"b2","type":"text-to-3d","status":"IN_PROGRESS","created_at":1796745000000,"input":{"prompt":"an owl"}},
+        {"id":"../x","created_at":1,"input":{"prompt":"an owl"}},
+        {"id":"a1","created_at":1796744000000,"input":{"prompt":"a cat"}}],"has_more":false})", tasks));
+    REQUIRE(tasks.size() == 2); // the id that cannot go into an address is left out
+    CHECK(tasks[0].id == "b2");
+    CHECK(tasks[0].prompt == "an owl");
+    CHECK(tasks[0].created_ms == 1796745000000LL);
+    CHECK(tasks[1].prompt == "a cat");
+    CHECK_FALSE(Meshy::parse_task_list(R"({"tasks":[]})", tasks));
 }

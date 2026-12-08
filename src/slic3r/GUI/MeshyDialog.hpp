@@ -90,8 +90,12 @@ private:
 
     // The task Meshy has taken and NIA has not fetched yet, kept in the app config.
     static std::string pending_id();
-    static void        remember(const std::string &id, const std::string &prompt, int size_mm);
+    static bool        pending(); // a task number, or a request whose number never arrived
+    static void        remember_sent(const std::string &prompt, int size_mm);
+    static void        remember_id(const std::string &id);
     static void        forget();
+    static int         pending_size();
+    void               look_for_task();
 };
 
 }} // namespace Slic3r::GUI

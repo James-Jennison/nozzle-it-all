@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <string>
 #include <thread>
 #include <vector>
@@ -193,10 +194,20 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         update_key_note();
     });
     m_fetch->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
-        const std::string id = pending_id();
-        if (id.empty())
+        // A remembered task belongs to the Meshy address it was asked of.
+        const std::string base = wxGetApp().app_config->get(kSection, "pending_base");
+        if (!base.empty() && base != Meshy::api_base()) {
+            m_describe_error->SetLabel(format_wxstr(_L("This model was asked of another Meshy address (%1%). Set that address back, or forget it here."),
+                                                    from_u8(base)));
+            relayout();
             return;
-        m_size_mm = std::clamp(atoi(wxGetApp().app_config->get(kSection, "pending_size").c_str()), 1, 500);
+        }
+        const std::string id = pending_id();
+        if (id.empty()) {
+            look_for_task();
+            return;
+        }
+        m_size_mm = pending_size();
         m_task    = Meshy::Task{};
         m_task.id = id;
         show_page(Wait);
@@ -297,21 +308,86 @@ MeshyDialog::~MeshyDialog()
 
 std::string MeshyDialog::pending_id() { return wxGetApp().app_config->get(kSection, "pending_task"); }
 
-void MeshyDialog::remember(const std::string &id, const std::string &prompt, int size_mm)
+bool MeshyDialog::pending() { return !pending_id().empty() || !wxGetApp().app_config->get(kSection, "pending_sent").empty(); }
+
+void MeshyDialog::remember_sent(const std::string &prompt, int size_mm)
+{
+    // Written before the request goes out: if NIA stops between Meshy taking the task and its number arriving, the task can
+    // still be found in the user's Meshy account by its description and time, so it is never paid for twice.
+    AppConfig *c = wxGetApp().app_config;
+    const long long now = (long long) std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    c->set(kSection, "pending_task", std::string());
+    c->set(kSection, "pending_sent", std::to_string(now));
+    c->set(kSection, "pending_prompt", prompt);
+    c->set(kSection, "pending_size", std::to_string(size_mm));
+    c->set(kSection, "pending_base", Meshy::api_base());
+    c->save();
+}
+
+void MeshyDialog::remember_id(const std::string &id)
 {
     AppConfig *c = wxGetApp().app_config;
     c->set(kSection, "pending_task", id);
-    c->set(kSection, "pending_prompt", prompt.substr(0, 200));
-    c->set(kSection, "pending_size", std::to_string(size_mm));
     c->save();
 }
 
 void MeshyDialog::forget()
 {
     AppConfig *c = wxGetApp().app_config;
-    for (const char *k : {"pending_task", "pending_prompt", "pending_size"})
+    for (const char *k : {"pending_task", "pending_sent", "pending_prompt", "pending_size", "pending_base"})
         c->erase(kSection, k);
     c->save();
+}
+
+int MeshyDialog::pending_size()
+{
+    const int mm = atoi(wxGetApp().app_config->get(kSection, "pending_size").c_str());
+    return mm >= 1 && mm <= 500 ? mm : 80;
+}
+
+void MeshyDialog::look_for_task()
+{
+    // The request went out but Meshy's task number never arrived: the newest task in the user's account with the same
+    // description, made since the request was sent (two minutes of clock difference allowed), is taken to be it.
+    const std::string prompt = wxGetApp().app_config->get(kSection, "pending_prompt");
+    const long long   sent   = atoll(wxGetApp().app_config->get(kSection, "pending_sent").c_str());
+    m_describe_error->SetLabel(_L("Looking in your Meshy account..."));
+    relayout();
+    auto alive = m_alive;
+    std::thread([this, alive, prompt, sent]() {
+        std::vector<Meshy::Recent> tasks;
+        std::string                error;
+        const bool                 ok = Meshy::recent(Meshy::load_key(), tasks, error);
+        std::string                found;
+        long long                  newest = 0;
+        for (const Meshy::Recent &t : tasks)
+            if (t.prompt == prompt && t.created_ms >= sent - 120000 && t.created_ms >= newest) {
+                found  = t.id;
+                newest = t.created_ms;
+            }
+        wxGetApp().CallAfter([this, alive, ok, error, found]() {
+            if (!found.empty())
+                remember_id(found);
+            if (!alive->load())
+                return;
+            if (!ok) {
+                m_describe_error->SetLabel(from_u8(error));
+                relayout();
+                return;
+            }
+            if (found.empty()) {
+                m_describe_error->SetLabel(_L("No task with this description, made since it was sent, is in your Meshy account. Forget it here, "
+                                              "or check your account on meshy.ai."));
+                relayout();
+                return;
+            }
+            m_size_mm = pending_size();
+            m_task    = Meshy::Task{};
+            m_task.id = found;
+            show_page(Wait);
+            follow(found);
+        });
+    }).detach();
 }
 
 void MeshyDialog::relayout()
@@ -357,18 +433,26 @@ void MeshyDialog::update_key_note()
 
 void MeshyDialog::show_describe()
 {
-    const std::string id = pending_id();
-    if (!id.empty()) {
-        const std::string prompt = wxGetApp().app_config->get(kSection, "pending_prompt");
+    const std::string id     = pending_id();
+    const bool        any    = pending();
+    const std::string prompt = wxGetApp().app_config->get(kSection, "pending_prompt");
+    if (!id.empty())
         // TRN %1% is the description sent to Meshy; %2% the number Meshy gave the task.
         m_pending->SetLabel(format_wxstr(_L("A model asked for earlier has not been fetched yet: \"%1%\" (Meshy task %2%). It is paid for. "
                                             "Fetch it, or forget it here (it stays in your Meshy account for 3 days)."),
                                          from_u8(prompt), from_u8(id)));
+    else if (any)
+        // TRN %1% is the description sent to Meshy.
+        m_pending->SetLabel(format_wxstr(_L("A model was asked for earlier (\"%1%\"), but Meshy's answer with its task number did not arrive, so it may be "
+                                            "paid for. Look for it in your Meshy account, or forget it here."),
+                                         from_u8(prompt)));
+    if (any) {
         m_pending->Wrap(FromDIP(560));
+        m_fetch->SetLabel(id.empty() ? _L("Look for it") : _L("Fetch it"));
     }
-    m_pending->Show(!id.empty());
-    m_fetch->Show(!id.empty());
-    m_forget->Show(!id.empty());
+    m_pending->Show(any);
+    m_fetch->Show(any);
+    m_forget->Show(any);
     m_describe_error->SetLabel(wxEmptyString);
     show_page(Describe);
     update_key_note();
@@ -385,7 +469,7 @@ void MeshyDialog::show_review()
         relayout();
         return;
     }
-    if (!pending_id().empty()) {
+    if (pending()) {
         m_describe_error->SetLabel(_L("Fetch or forget the model asked for earlier first."));
         relayout();
         return;
@@ -436,22 +520,28 @@ void MeshyDialog::generate()
     m_running = true;
     relayout();
     const Meshy::Request request = m_request;
-    const int            size    = m_size_mm;
-    auto                 alive = m_alive, stop = m_stop;
-    std::thread([this, alive, stop, request, size]() {
+    remember_sent(request.prompt, m_size_mm);
+    auto alive = m_alive, stop = m_stop;
+    std::thread([this, alive, stop, request]() {
         Meshy::Task task;
-        int         wait = 5;
+        int         wait   = 5;
+        unsigned    status = 0;
         std::string error;
-        const bool  ok = Meshy::create(request, Meshy::load_key(), task, wait, error, stop.get());
+        const bool  ok = Meshy::create(request, Meshy::load_key(), task, wait, error, stop.get(), &status);
         if (ok)
             BOOST_LOG_TRIVIAL(info) << "meshy: task " << task.id << " created";
-        wxGetApp().CallAfter([this, alive, ok, task, error, request, size]() {
+        wxGetApp().CallAfter([this, alive, ok, task, error, status]() {
+            // Paid for: its number is kept even if this window is gone. A refusal by Meshy made no task; with no answer
+            // at all Meshy may have taken it, so the record of the request stays, to be looked for.
             if (ok)
-                remember(task.id, request.prompt, size); // paid for: kept even if this window is gone
+                remember_id(task.id);
+            else if (status != 0)
+                forget();
             if (!alive->load())
                 return;
             if (!ok) {
-                on_failed(from_u8(error));
+                on_failed(status != 0 ? from_u8(error) :
+                                        from_u8(error) + " " + _L("Meshy may have taken the request: open this window again to look for it."));
                 return;
             }
             m_task = task;
@@ -620,12 +710,19 @@ void MeshyDialog::on_stop()
     auto alive = m_alive;
     std::thread([this, alive, id]() {
         std::string error;
-        const bool  ok = Meshy::remove(id, Meshy::load_key(), error);
-        wxGetApp().CallAfter([this, alive, ok, error]() {
+        unsigned    status = 0;
+        const bool  ok = Meshy::remove(id, Meshy::load_key(), error, &status);
+        wxGetApp().CallAfter([this, alive, ok, error, status, id]() {
             if (ok)
                 forget();
             if (!alive->load())
                 return;
+            if (status == 409) {
+                // Meshy started the task between the last look and the stop: it cannot be stopped now, so it is followed.
+                m_wait_note->SetLabel(_L("Meshy had already started this model, so it cannot be stopped. NIA keeps waiting for it."));
+                follow(id);
+                return;
+            }
             on_failed(ok ? _L("Stopped. Meshy deleted the task and refunds it.") :
                            format_wxstr(_L("Meshy did not delete the task: %1% It is remembered, so it can be fetched later."), from_u8(error)));
         });
@@ -640,7 +737,6 @@ void MeshyDialog::finish(const std::string &path)
     }
     m_running = false;
     const std::string prompt  = m_request.prompt.empty() ? wxGetApp().app_config->get(kSection, "pending_prompt") : m_request.prompt;
-    forget();
     const std::string id      = m_task.id;
     const int         credits = m_task.credits;
     const int         size    = m_size_mm;
@@ -652,7 +748,9 @@ void MeshyDialog::finish(const std::string &path)
             return;
         const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel);
         if (added.empty())
-            return;
+            return; // the task stays remembered, so the paid model can be fetched again
+        if (pending_id() == id)
+            forget();
         Model &model = plater->model();
         {
             Plater::TakeSnapshot snapshot(plater, "Scale generated model");

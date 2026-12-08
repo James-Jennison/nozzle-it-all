@@ -72,6 +72,9 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         auto *l = new ::Label(parent, s, LB_AUTO_WRAP);
         l->SetMinSize(wxSize(width, -1));
         l->SetMaxSize(wxSize(width, -1));
+        // Wrapped at its real width now: before the first layout a label is about 20 px wide, and a wrap from that width
+        // would ask for a very tall page (the dialog asked for the whole 1080 px screen).
+        l->Wrap(width);
         return l;
     };
 

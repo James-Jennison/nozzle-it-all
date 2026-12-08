@@ -7337,7 +7337,12 @@ std::string GUI_App::format_display_version()
 {
     if (!version_display.empty()) return version_display;
 
+#if NOZZLE_BRANDING
+    // The splash and About's "copy version" show the product's version; the engine version is in About's build line.
+    version_display = NIA_DESKTOP_VERSION;
+#else
     version_display = SoftFever_VERSION;
+#endif
     return version_display;
 }
 

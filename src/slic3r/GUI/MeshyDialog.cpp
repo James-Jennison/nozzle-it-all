@@ -218,6 +218,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     SetSizerAndFit(sizer);
     fit_to_screen();
     CenterOnParent();
+    keep_on_screen();
     wxGetApp().UpdateDlgDarkUI(this);
 }
 
@@ -234,16 +235,33 @@ void MeshyDialog::size_book()
 
 void MeshyDialog::fit_to_screen()
 {
-    // No taller than the screen's work area: the pages scroll instead, and the button row stays visible.
-    const int display = wxDisplay::GetFromWindow(this);
-    const wxRect area = wxDisplay(display == wxNOT_FOUND ? 0u : unsigned(display)).GetClientArea();
-    const int    most = area.GetHeight() - FromDIP(24);
-    if (most > FromDIP(200) && GetSize().GetHeight() > most) {
-        // The page area gives up the excess (its pages scroll), so the button row stays inside the screen.
-        const int over = GetSize().GetHeight() - most;
+    // No taller than the screen's work area, title bar included: the pages scroll instead, and the button row stays visible.
+    const int    display = wxDisplay::GetFromWindow(this);
+    const wxRect area    = wxDisplay(display == wxNOT_FOUND ? 0u : unsigned(display)).GetClientArea();
+    const int    most    = area.GetHeight() - FromDIP(64);
+    const int    asked   = GetSize().GetHeight();
+    if (most > FromDIP(200) && asked > most) {
+        // The page area gives up the excess (its pages scroll).
+        const int over = asked - most;
         m_book->SetMinSize(wxSize(m_book->GetMinSize().GetWidth(), std::max(FromDIP(120), m_book->GetMinSize().GetHeight() - over)));
         GetSizer()->SetSizeHints(this);
+        if (GetSize().GetHeight() > most) {
+            SetMinSize(wxSize(GetMinSize().GetWidth(), most));
+            SetSize(GetSize().GetWidth(), most);
+        }
+        Layout();
     }
+    BOOST_LOG_TRIVIAL(info) << "meshy dialog: work area " << area.GetWidth() << "x" << area.GetHeight() << ", asked " << asked
+                            << ", now " << GetSize().GetHeight();
+}
+
+void MeshyDialog::keep_on_screen()
+{
+    const int    display = wxDisplay::GetFromWindow(this);
+    const wxRect area    = wxDisplay(display == wxNOT_FOUND ? 0u : unsigned(display)).GetClientArea();
+    const wxRect r       = GetScreenRect();
+    if (r.GetBottom() > area.GetBottom() || r.GetTop() < area.GetTop())
+        Move(r.GetX(), std::max(area.GetTop(), area.GetBottom() - r.GetHeight() - FromDIP(32)));
 }
 
 void MeshyDialog::show_page(Page p)

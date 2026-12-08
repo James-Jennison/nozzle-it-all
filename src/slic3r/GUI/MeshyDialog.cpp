@@ -266,7 +266,7 @@ void MeshyDialog::size_book()
                                     << m_book->GetPage(i)->GetBestSize().x << "x" << m_book->GetPage(i)->GetBestSize().y;
     if (wxSizer *s = m_book->GetPage(Describe)->GetSizer())
         for (wxSizerItem *it : s->GetChildren())
-            BOOST_LOG_TRIVIAL(info) << "meshy dialog: describe item " << (it->GetWindow() ? it->GetWindow()->GetClassInfo()->GetClassName() : wxString("sizer"))
+            BOOST_LOG_TRIVIAL(info) << "meshy dialog: describe item " << (it->GetWindow() ? wxString(it->GetWindow()->GetClassInfo()->GetClassName()) : wxString("sizer"))
                                     << " shown " << it->IsShown() << " min " << it->GetMinSizeWithBorder().x << "x" << it->GetMinSizeWithBorder().y;
     BOOST_LOG_TRIVIAL(info) << "meshy dialog: book min " << m_book->GetMinSize().x << "x" << m_book->GetMinSize().y << ", book best "
                             << m_book->GetBestSize().x << "x" << m_book->GetBestSize().y;

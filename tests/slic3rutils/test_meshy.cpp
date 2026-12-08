@@ -133,3 +133,29 @@ TEST_CASE("Meshy's task list is read so a task whose number never arrived can be
     CHECK(tasks[1].prompt == "a cat");
     CHECK_FALSE(Meshy::parse_task_list(R"({"tasks":[]})", tasks));
 }
+
+TEST_CASE("A request whose task number never arrived is matched by description, model and time", "[Meshy]")
+{
+    const long long sent = 1796745000000LL;
+    std::vector<Meshy::Recent> tasks = {
+        {"later-same", "an owl", "meshy-7.5", sent + 30000},
+        {"nearest", "an owl", "meshy-7.5", sent + 2000},
+        {"other-model", "an owl", "meshy-6", sent + 1000},
+        {"other-text", "a cat", "meshy-7.5", sent + 1000},
+        {"too-early", "an owl", "meshy-7.5", sent - 300000},
+        {"too-late", "an owl", "meshy-7.5", sent + 900000},
+    };
+    int matches = 0;
+    CHECK(Meshy::match_sent_task(tasks, "an owl", sent, &matches) == "nearest"); // the nearest to the send, not the newest
+    CHECK(matches == 2);
+    CHECK(Meshy::match_sent_task(tasks, "", sent).empty());      // no description recorded: nothing is matched
+    CHECK(Meshy::match_sent_task(tasks, "an owl", 0).empty());   // no send time recorded: nothing is matched
+    CHECK(Meshy::match_sent_task(tasks, "a dog", sent).empty());
+
+    bool more = false;
+    std::vector<Meshy::Recent> got;
+    REQUIRE(Meshy::parse_task_list(R"({"data":[{"id":"a","created_at":5,"input":{"prompt":"x","ai_model":"meshy-7.5"}}],"has_more":true})", got, &more));
+    CHECK(more);
+    REQUIRE(got.size() == 1);
+    CHECK(got[0].ai_model == "meshy-7.5");
+}

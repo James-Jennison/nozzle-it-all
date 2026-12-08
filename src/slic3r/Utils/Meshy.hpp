@@ -35,7 +35,8 @@ struct Recent
 {
     std::string id;
     std::string prompt;
-    long long   created_ms{0};
+    std::string ai_model;
+    long long   created_ms{0}; // Unix milliseconds, as Meshy gives it; 0 when Meshy gave none
 };
 
 struct Task
@@ -49,9 +50,14 @@ struct Task
 };
 
 // Address and key.
-std::string api_base(); // "meshy_api_base" in the app config, for a stand-in service; Meshy's own address otherwise
+// The address is read from the app config on the main thread by refresh_api_base() and handed to the calls below as a
+// copy, so no worker thread reads the app config. Meshy's own address until refreshed.
+void        refresh_api_base(); // main thread only
+std::string api_base();
 bool        may_send_key(const std::string &base);
-std::string load_key();                        // the key saved here, or else the earlier app's (see below)
+std::string own_key();                         // NIA's own keychain entry; main thread only (wxSecretStore)
+std::string key_for(const std::string &own);   // own, or else the earlier app's key; for worker threads (runs secret-tool)
+std::string load_key();                        // both, on the calling thread: main-thread callers only
 bool        save_key(const std::string &key);  // an empty key removes the key saved here; the earlier app's stays
 bool        own_key_saved();
 // The Meshy key the earlier Nozzle It All app saved in the system keychain (Linux), read in memory only. Empty if none.
@@ -65,7 +71,7 @@ int         estimated_credits(const Request &request);
 // Meshy's answers. They return false on anything that is not what Meshy's documentation describes.
 bool parse_task(const std::string &json, Task &task);
 bool parse_balance(const std::string &json, int &balance);
-bool parse_task_list(const std::string &json, std::vector<Recent> &tasks);
+bool parse_task_list(const std::string &json, std::vector<Recent> &tasks, bool *has_more = nullptr);
 bool acceptable_file_url(const std::string &url);
 int  retry_after(const std::string &headers); // seconds, 5 when Meshy gives none, kept within 1 to 60
 
@@ -75,7 +81,11 @@ bool create(const Request &request, const std::string &key, Task &task, int &wai
             unsigned *status = nullptr);
 bool read(const std::string &id, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop);
 bool remove(const std::string &id, const std::string &key, std::string &error, unsigned *status = nullptr); // a pending task only; Meshy refunds it
-bool recent(const std::string &key, std::vector<Recent> &tasks, std::string &error); // the newest Text to 3D tasks, newest first
+// The user's Text to 3D tasks, newest first, back to the first one made before `oldest_ms` (at most 4 pages of 50).
+bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &tasks, std::string &error);
+// The task NIA asked for, from the list: same description and model, made from 2 minutes before to 10 minutes after the
+// request was sent, the nearest to that time. Empty when none matches. `matches` gets how many did.
+std::string match_sent_task(const std::vector<Recent> &tasks, const std::string &prompt, long long sent_ms, int *matches = nullptr);
 bool balance(const std::string &key, int &credits, std::string &error, unsigned *status = nullptr); // status: Meshy's HTTP status, 0 if none
 bool download(const std::string &url, const std::string &path, std::string &error, const std::atomic<bool> *stop);
 

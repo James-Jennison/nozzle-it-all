@@ -1320,8 +1320,8 @@ wxBoxSizer *PreferencesDialog::create_item_meshy()
     // The earlier Nozzle It All app's key is looked for off the main thread: reading it runs secret-tool.
     auto show = [this, state]() {
         state->SetLabel(_L("Looking for a Meshy key..."));
-        std::thread([alive = m_ai_alive, state]() {
-            const bool own     = Meshy::own_key_saved();
+        const bool own = !Meshy::own_key().empty(); // the keychain on the main thread; only secret-tool runs below
+        std::thread([alive = m_ai_alive, state, own]() {
             const bool earlier = !own && !Meshy::earlier_app_key().empty();
             wxGetApp().CallAfter([alive, state, own, earlier]() {
                 if (!alive->load())

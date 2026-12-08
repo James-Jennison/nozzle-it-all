@@ -14,7 +14,6 @@
 #include <wx/scrolwin.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
-#include <wx/stattext.h>
 #include <wx/textctrl.h>
 
 #include "libslic3r/AppConfig.hpp"
@@ -78,7 +77,9 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         l->Wrap(width);
         fit_lines(l);
         return l;
-    };    auto *sizer = new wxBoxSizer(wxVERTICAL);
+    };
+
+    auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_book      = new wxSimplebook(this);
     m_book->SetBackgroundColour(*wxWHITE);
 
@@ -226,6 +227,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         e.Skip();
     });
 
+    Meshy::refresh_api_base(); // the address is read here, on the main thread, never by the workers
     update_count();
     show_describe();
     size_book();
@@ -353,24 +355,28 @@ int MeshyDialog::pending_size()
 
 void MeshyDialog::look_for_task()
 {
-    // The request went out but Meshy's task number never arrived: the newest task in the user's account with the same
-    // description, made since the request was sent (two minutes of clock difference allowed), is taken to be it.
+    // The request went out but Meshy's task number never arrived: the task in the user's account with the same description
+    // and model, made from 2 minutes before to 10 minutes after the request was sent, the nearest to that time
+    // (Meshy::match_sent_task). Meshy returns a task's input as it was sent, and its time in Unix milliseconds.
     const std::string prompt = wxGetApp().app_config->get(kSection, "pending_prompt");
     const long long   sent   = atoll(wxGetApp().app_config->get(kSection, "pending_sent").c_str());
+    if (prompt.empty() || sent <= 0) {
+        say(m_describe_error, _L("NIA's record of this request is incomplete, so it cannot be looked for. Forget it here, or check your account on meshy.ai."));
+        relayout();
+        return;
+    }
     say(m_describe_error, _L("Looking in your Meshy account..."));
     relayout();
-    auto alive = m_alive;
-    std::thread([this, alive, prompt, sent]() {
+    auto              alive = m_alive;
+    const std::string own   = Meshy::own_key();
+    std::thread([this, alive, prompt, sent, own]() {
         std::vector<Meshy::Recent> tasks;
         std::string                error;
-        const bool                 ok = Meshy::recent(Meshy::load_key(), tasks, error);
-        std::string                found;
-        long long                  newest = 0;
-        for (const Meshy::Recent &t : tasks)
-            if (t.prompt == prompt && t.created_ms >= sent - 120000 && t.created_ms >= newest) {
-                found  = t.id;
-                newest = t.created_ms;
-            }
+        const bool                 ok      = Meshy::recent(Meshy::key_for(own), sent - 120000, tasks, error);
+        int                        matches = 0;
+        const std::string          found   = ok ? Meshy::match_sent_task(tasks, prompt, sent, &matches) : std::string();
+        if (matches > 1)
+            BOOST_LOG_TRIVIAL(info) << "meshy: " << matches << " tasks match the request; the nearest to its time is taken";
         wxGetApp().CallAfter([this, alive, ok, error, found]() {
             if (!found.empty())
                 remember_id(found);
@@ -436,9 +442,9 @@ void MeshyDialog::update_count()
 void MeshyDialog::update_key_note()
 {
     say(m_key_note, _L("Looking for a Meshy key..."));
-    auto alive = m_alive;
-    std::thread([this, alive]() {
-        const bool own     = Meshy::own_key_saved();
+    auto       alive = m_alive;
+    const bool own   = !Meshy::own_key().empty(); // the keychain is read on the main thread; only secret-tool runs below
+    std::thread([this, alive, own]() {
         const bool earlier = !own && !Meshy::earlier_app_key().empty();
         wxGetApp().CallAfter([this, alive, own, earlier]() {
             if (!alive->load())
@@ -505,12 +511,13 @@ void MeshyDialog::show_review()
     show_page(Review);
     relayout();
     // The balance call is free and sends only the key.
-    auto alive = m_alive;
-    std::thread([this, alive]() {
+    auto              alive = m_alive;
+    const std::string own   = Meshy::own_key();
+    std::thread([this, alive, own]() {
         int         credits = 0;
         unsigned    status  = 0;
         std::string error;
-        const bool  ok = Meshy::balance(Meshy::load_key(), credits, error, &status);
+        const bool  ok = Meshy::balance(Meshy::key_for(own), credits, error, &status);
         wxGetApp().CallAfter([this, alive, ok, credits, error, status]() {
             if (!alive->load() || m_book->GetSelection() != Review)
                 return;
@@ -540,13 +547,14 @@ void MeshyDialog::generate()
     relayout();
     const Meshy::Request request = m_request;
     remember_sent(request.prompt, m_size_mm);
-    auto alive = m_alive, stop = m_stop;
-    std::thread([this, alive, stop, request]() {
+    auto              alive = m_alive, stop = m_stop;
+    const std::string own   = Meshy::own_key();
+    std::thread([this, alive, stop, request, own]() {
         Meshy::Task task;
         int         wait   = 5;
         unsigned    status = 0;
         std::string error;
-        const bool  ok = Meshy::create(request, Meshy::load_key(), task, wait, error, stop.get(), &status);
+        const bool  ok = Meshy::create(request, Meshy::key_for(own), task, wait, error, stop.get(), &status);
         if (ok)
             BOOST_LOG_TRIVIAL(info) << "meshy: task " << task.id << " created";
         wxGetApp().CallAfter([this, alive, ok, task, error, status]() {
@@ -578,9 +586,10 @@ void MeshyDialog::follow(const std::string &id)
     say(m_phase, _L("Asking Meshy how far it is..."));
     m_bar->Show(true);
     relayout();
-    auto alive = m_alive, stop = m_stop;
-    std::thread([this, alive, stop, id]() {
-        const std::string key  = Meshy::load_key();
+    auto              alive = m_alive, stop = m_stop;
+    const std::string own   = Meshy::own_key();
+    std::thread([this, alive, stop, id, own]() {
+        const std::string key  = Meshy::key_for(own);
         int               wait = 1;
         for (;;) {
             if (!wait_seconds(wait, stop))
@@ -725,11 +734,12 @@ void MeshyDialog::on_stop()
         on_failed(_L("Stopped before Meshy took the task."));
         return;
     }
-    auto alive = m_alive;
-    std::thread([this, alive, id]() {
+    auto              alive = m_alive;
+    const std::string own   = Meshy::own_key();
+    std::thread([this, alive, id, own]() {
         std::string error;
         unsigned    status = 0;
-        const bool  ok = Meshy::remove(id, Meshy::load_key(), error, &status);
+        const bool  ok = Meshy::remove(id, Meshy::key_for(own), error, &status);
         wxGetApp().CallAfter([this, alive, ok, error, status, id]() {
             if (ok)
                 forget();

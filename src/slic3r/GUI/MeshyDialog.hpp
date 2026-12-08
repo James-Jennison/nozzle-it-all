@@ -13,7 +13,6 @@ class ProgressBar;
 class RadioGroup;
 class SpinInput;
 class wxSimplebook;
-class wxStaticText;
 class wxTextCtrl;
 class wxWindow;
 

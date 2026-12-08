@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <mutex>
 #include <string>
 
 #include <boost/filesystem/operations.hpp>
@@ -109,12 +110,24 @@ std::string failure(const Reply &r, const std::atomic<bool> *stop)
 }
 } // namespace
 
-std::string api_base()
+namespace {
+std::mutex  g_base_mutex;
+std::string g_base; // empty: Meshy's own address
+} // namespace
+
+void refresh_api_base()
 {
     std::string set = GUI::wxGetApp().app_config != nullptr ? GUI::wxGetApp().app_config->get("meshy_api_base") : std::string();
     while (!set.empty() && set.back() == '/')
         set.pop_back();
-    return set.empty() ? std::string("https://api.meshy.ai/openapi/v2") : set;
+    std::lock_guard<std::mutex> lock(g_base_mutex);
+    g_base = set;
+}
+
+std::string api_base()
+{
+    std::lock_guard<std::mutex> lock(g_base_mutex);
+    return g_base.empty() ? std::string("https://api.meshy.ai/openapi/v2") : g_base;
 }
 
 bool may_send_key(const std::string &url) { return ModelSources::may_send_secret(url, kDomain); }
@@ -169,11 +182,11 @@ std::string earlier_app_key()
 #endif
 }
 
-std::string load_key()
-{
-    const std::string own = ModelSources::load_secret(kService, kKeyName);
-    return own.empty() ? earlier_app_key() : own;
-}
+std::string own_key() { return ModelSources::load_secret(kService, kKeyName); }
+
+std::string key_for(const std::string &own) { return own.empty() ? earlier_app_key() : own; }
+
+std::string load_key() { return key_for(own_key()); }
 
 bool own_key_saved() { return !ModelSources::load_secret(kService, kKeyName).empty(); }
 
@@ -253,12 +266,16 @@ bool parse_balance(const std::string &text, int &balance)
     return true;
 }
 
-bool parse_task_list(const std::string &text, std::vector<Recent> &tasks)
+bool parse_task_list(const std::string &text, std::vector<Recent> &tasks, bool *has_more)
 {
     const json  j    = json::parse(text, nullptr, false);
     const json *data = j.is_discarded() ? nullptr : member(j, "data");
     if (data == nullptr || !data->is_array())
         return false;
+    if (has_more != nullptr) {
+        const json *more = member(j, "has_more");
+        *has_more        = more != nullptr && more->is_boolean() && more->get<bool>();
+    }
     tasks.clear();
     for (const json &t : *data) {
         const json *id    = member(t, "id");
@@ -270,6 +287,8 @@ bool parse_task_list(const std::string &text, std::vector<Recent> &tasks)
         Recent r;
         r.id         = id->get<std::string>();
         r.prompt     = p != nullptr && p->is_string() ? p->get<std::string>() : std::string();
+        const json *m = input != nullptr ? member(*input, "ai_model") : nullptr;
+        r.ai_model    = m != nullptr && m->is_string() ? m->get<std::string>() : std::string();
         r.created_ms = at != nullptr && at->is_number() ? at->get<long long>() : 0;
         tasks.push_back(std::move(r));
     }
@@ -394,23 +413,54 @@ bool remove(const std::string &id, const std::string &key, std::string &error, u
     return true;
 }
 
-bool recent(const std::string &key, std::vector<Recent> &tasks, std::string &error)
+bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &tasks, std::string &error)
 {
     const std::string base = api_base();
     if (!may_send_key(base)) {
         error = _u8L("The Meshy address in the configuration is not Meshy's own, so the key is not sent to it.");
         return false;
     }
-    const Reply r = call(Http::get(base + "/tasks?type=text-to-3d&page_size=20"), base, key, nullptr, nullptr);
-    if (!r.ok || r.status != 200) {
-        error = status_text(r.status);
-        return false;
-    }
-    if (!parse_task_list(r.body, tasks)) {
-        error = _u8L("Meshy's answer was not a list of tasks.");
-        return false;
+    tasks.clear();
+    for (int page = 1; page <= 4; ++page) {
+        const Reply r = call(Http::get(base + "/tasks?type=text-to-3d&sort_by=-created_at&page_size=50&page_num=" + std::to_string(page)), base, key,
+                             nullptr, nullptr);
+        if (!r.ok || r.status != 200) {
+            error = status_text(r.status);
+            return false;
+        }
+        std::vector<Recent> got;
+        bool                more = false;
+        if (!parse_task_list(r.body, got, &more)) {
+            error = _u8L("Meshy's answer was not a list of tasks.");
+            return false;
+        }
+        tasks.insert(tasks.end(), got.begin(), got.end());
+        // Newest first: once the page reaches tasks made before the window, there is nothing older to look at.
+        if (!more || got.empty() || (got.back().created_ms > 0 && got.back().created_ms < oldest_ms))
+            break;
     }
     return true;
+}
+
+std::string match_sent_task(const std::vector<Recent> &tasks, const std::string &prompt, long long sent_ms, int *matches)
+{
+    std::string found;
+    long long   best = -1;
+    int         n    = 0;
+    if (!prompt.empty() && sent_ms > 0)
+        for (const Recent &t : tasks) {
+            if (t.prompt != prompt || t.ai_model != kModel || t.created_ms < sent_ms - 120000 || t.created_ms > sent_ms + 600000)
+                continue;
+            ++n;
+            const long long off = t.created_ms > sent_ms ? t.created_ms - sent_ms : sent_ms - t.created_ms;
+            if (best < 0 || off < best) {
+                best  = off;
+                found = t.id;
+            }
+        }
+    if (matches != nullptr)
+        *matches = n;
+    return found;
 }
 
 bool balance(const std::string &key, int &credits, std::string &error, unsigned *status)

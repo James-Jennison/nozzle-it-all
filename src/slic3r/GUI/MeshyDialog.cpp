@@ -8,6 +8,8 @@
 
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
+#include <wx/display.h>
+#include <wx/scrolwin.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
@@ -77,8 +79,14 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     m_book->SetBackgroundColour(*wxWHITE);
 
     // --- Describe ---------------------------------------------------------------------------------------------------
-    auto *describe = new wxPanel(m_book);
-    describe->SetBackgroundColour(*wxWHITE);
+    // Each page scrolls when it does not fit (rule 12: a 960x640 screen at 150%); the buttons stay below, outside the pages.
+    auto page = [this](wxWindow *book) {
+        auto *p = new wxScrolledWindow(book, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+        p->SetScrollRate(0, FromDIP(10));
+        p->SetBackgroundColour(*wxWHITE);
+        return p;
+    };
+    auto *describe = page(m_book);
     auto *d = new wxBoxSizer(wxVERTICAL);
     m_pending = text(describe, wxEmptyString);
     m_fetch   = make_button(describe, _L("Fetch it"), ButtonStyle::Confirm);
@@ -93,7 +101,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
            0, wxBOTTOM, FromDIP(12));
     auto *prompt_title = new ::Label(describe, Label::Head_14, _L("Describe the model"));
     d->Add(prompt_title, 0, wxBOTTOM, FromDIP(4));
-    m_prompt = new wxTextCtrl(describe, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(96)), wxTE_MULTILINE);
+    m_prompt = new wxTextCtrl(describe, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(72)), wxTE_MULTILINE);
     m_prompt->SetHint(_L("For example: a small owl figurine sitting on a book, simple shapes, flat base"));
     d->Add(m_prompt, 0, wxBOTTOM, FromDIP(2));
     m_count = new ::Label(describe, wxEmptyString);
@@ -120,16 +128,10 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     m_describe_error = text(describe, wxEmptyString);
     m_describe_error->SetForegroundColour(wxColour("#D01B1B"));
     d->Add(m_describe_error, 0, wxBOTTOM, FromDIP(6));
-    auto *describe_buttons = new wxBoxSizer(wxHORIZONTAL);
-    describe_buttons->AddStretchSpacer();
-    m_review = make_button(describe, _L("Review"), ButtonStyle::Confirm);
-    describe_buttons->Add(m_review, 0);
-    d->Add(describe_buttons, 0, wxEXPAND);
     describe->SetSizer(d);
 
     // --- Review -----------------------------------------------------------------------------------------------------
-    auto *review = new wxPanel(m_book);
-    review->SetBackgroundColour(*wxWHITE);
+    auto *review = page(m_book);
     auto *r = new wxBoxSizer(wxVERTICAL);
     r->Add(new ::Label(review, Label::Head_14, _L("Before anything is sent")), 0, wxBOTTOM, FromDIP(6));
     m_summary = text(review, wxEmptyString);
@@ -137,44 +139,43 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     m_balance = text(review, wxEmptyString);
     r->Add(m_balance, 0, wxBOTTOM, FromDIP(10));
     r->Add(new ::Label(review, _L("Exactly what is sent, with your key:")), 0, wxBOTTOM, FromDIP(4));
-    m_body = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(150)), wxTE_MULTILINE | wxTE_READONLY);
+    m_body = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(120)), wxTE_MULTILINE | wxTE_READONLY);
     r->Add(m_body, 0, wxBOTTOM, FromDIP(10));
     r->Add(text(review, _L("Nothing has been sent yet. Meshy keeps the task and its file for 3 days; NIA downloads the file as soon as it is ready.")),
-           0, wxBOTTOM, FromDIP(12));
-    auto *review_buttons = new wxBoxSizer(wxHORIZONTAL);
-    m_back     = make_button(review, _L("Back"), ButtonStyle::Regular);
-    m_generate = make_button(review, _L("Generate"), ButtonStyle::Confirm);
-    review_buttons->Add(m_back, 0);
-    review_buttons->AddStretchSpacer();
-    review_buttons->Add(m_generate, 0);
-    r->Add(review_buttons, 0, wxEXPAND);
+           0, wxBOTTOM, FromDIP(4));
     review->SetSizer(r);
 
     // --- Wait -------------------------------------------------------------------------------------------------------
-    auto *wait = new wxPanel(m_book);
-    wait->SetBackgroundColour(*wxWHITE);
+    auto *wait = page(m_book);
     auto *w = new wxBoxSizer(wxVERTICAL);
     m_phase = text(wait, wxEmptyString);
     w->Add(m_phase, 0, wxBOTTOM, FromDIP(8));
     m_bar = new ProgressBar(wait, wxID_ANY, 100, wxDefaultPosition, wxSize(width, FromDIP(8)), true);
     w->Add(m_bar, 0, wxBOTTOM, FromDIP(8));
     m_wait_note = text(wait, wxEmptyString);
-    w->Add(m_wait_note, 0, wxBOTTOM, FromDIP(12));
-    auto *wait_buttons = new wxBoxSizer(wxHORIZONTAL);
-    m_stop_button = make_button(wait, _L("Stop"), ButtonStyle::Regular);
-    m_again       = make_button(wait, _L("Back"), ButtonStyle::Regular);
-    m_close       = make_button(wait, _L("Close"), ButtonStyle::Regular);
-    wait_buttons->Add(m_stop_button, 0, wxRIGHT, FromDIP(8));
-    wait_buttons->Add(m_again, 0, wxRIGHT, FromDIP(8));
-    wait_buttons->AddStretchSpacer();
-    wait_buttons->Add(m_close, 0);
-    w->Add(wait_buttons, 0, wxEXPAND);
+    w->Add(m_wait_note, 0, wxBOTTOM, FromDIP(4));
     wait->SetSizer(w);
 
     m_book->AddPage(describe, wxEmptyString);
     m_book->AddPage(review, wxEmptyString);
     m_book->AddPage(wait, wxEmptyString);
-    sizer->Add(m_book, 1, wxEXPAND | wxALL, FromDIP(16));
+    sizer->Add(m_book, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
+
+    // The buttons of every page, in one row that is always on screen; show_page() shows those of the page.
+    auto *buttons = new wxBoxSizer(wxHORIZONTAL);
+    m_back        = make_button(this, _L("Back"), ButtonStyle::Regular);
+    m_again       = make_button(this, _L("Back"), ButtonStyle::Regular);
+    m_stop_button = make_button(this, _L("Stop"), ButtonStyle::Regular);
+    m_close       = make_button(this, _L("Close"), ButtonStyle::Regular);
+    m_review      = make_button(this, _L("Review"), ButtonStyle::Confirm);
+    m_generate    = make_button(this, _L("Generate"), ButtonStyle::Confirm);
+    for (::Button *b : {m_back, m_again, m_stop_button})
+        buttons->Add(b, 0, wxRIGHT, FromDIP(8));
+    buttons->AddStretchSpacer();
+    buttons->Add(m_close, 0, wxLEFT, FromDIP(8));
+    buttons->Add(m_review, 0, wxLEFT, FromDIP(8));
+    buttons->Add(m_generate, 0, wxLEFT, FromDIP(8));
+    sizer->Add(buttons, 0, wxEXPAND | wxALL, FromDIP(16));
 
     // --- Behaviour --------------------------------------------------------------------------------------------------
     m_prompt->Bind(wxEVT_TEXT, [this](wxCommandEvent &e) {
@@ -198,7 +199,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         m_size_mm = std::clamp(atoi(wxGetApp().app_config->get(kSection, "pending_size").c_str()), 1, 500);
         m_task    = Meshy::Task{};
         m_task.id = id;
-        m_book->SetSelection(Wait);
+        show_page(Wait);
         follow(id);
     });
     m_forget->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
@@ -214,8 +215,33 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     update_count();
     show_describe();
     SetSizerAndFit(sizer);
+    fit_to_screen();
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+}
+
+void MeshyDialog::fit_to_screen()
+{
+    // No taller than the screen's work area: the pages scroll instead, and the button row stays visible.
+    const int display = wxDisplay::GetFromWindow(this);
+    const wxRect area = wxDisplay(display == wxNOT_FOUND ? 0u : unsigned(display)).GetClientArea();
+    const int    most = area.GetHeight() - FromDIP(24);
+    if (most > FromDIP(200) && GetSize().GetHeight() > most)
+        SetSize(GetSize().GetWidth(), most);
+}
+
+void MeshyDialog::show_page(Page p)
+{
+    m_book->SetSelection(p);
+    m_review->Show(p == Describe);
+    m_back->Show(p == Review);
+    m_generate->Show(p == Review);
+    m_close->Show(p == Wait);
+    if (p != Wait) {
+        m_stop_button->Show(false);
+        m_again->Show(false);
+    }
+    relayout();
 }
 
 MeshyDialog::~MeshyDialog()
@@ -245,8 +271,10 @@ void MeshyDialog::forget()
 
 void MeshyDialog::relayout()
 {
-    m_book->GetCurrentPage()->Layout();
-    GetSizer()->SetSizeHints(this);
+    wxWindow *page = m_book->GetCurrentPage();
+    page->Layout();
+    if (auto *scrolled = dynamic_cast<wxScrolledWindow *>(page))
+        scrolled->FitInside();
     Layout();
     Refresh();
 }
@@ -297,7 +325,7 @@ void MeshyDialog::show_describe()
     m_fetch->Show(!id.empty());
     m_forget->Show(!id.empty());
     m_describe_error->SetLabel(wxEmptyString);
-    m_book->SetSelection(Describe);
+    show_page(Describe);
     update_key_note();
     relayout();
 }
@@ -325,7 +353,7 @@ void MeshyDialog::show_review()
     m_body->ChangeValue(from_u8(Meshy::request_body(m_request)));
     m_balance->SetLabel(_L("Your balance: asking Meshy..."));
     m_generate->Enable(true);
-    m_book->SetSelection(Review);
+    show_page(Review);
     relayout();
     // The balance call is free and sends only the key.
     auto alive = m_alive;
@@ -353,7 +381,7 @@ void MeshyDialog::generate()
     m_generate->Enable(false);
     m_stop->store(false);
     m_task = Meshy::Task{};
-    m_book->SetSelection(Wait);
+    show_page(Wait);
     m_phase->SetLabel(_L("Sending the description to Meshy..."));
     m_wait_note->SetLabel(wxEmptyString);
     m_bar->SetProgress(0);
@@ -486,14 +514,14 @@ void MeshyDialog::on_failed(const wxString &why)
         return;
     }
     m_running = false;
+    if (m_book->GetSelection() != Wait)
+        show_page(Wait);
     m_phase->SetLabel(_L("No model was made."));
     m_bar->Show(false);
     m_wait_note->SetLabel(why);
     m_wait_note->Wrap(FromDIP(560));
     m_stop_button->Show(false);
     m_again->Show(true);
-    if (m_book->GetSelection() != Wait)
-        m_book->SetSelection(Wait);
     relayout();
 }
 
@@ -618,6 +646,7 @@ void MeshyDialog::on_dpi_changed(const wxRect &)
     m_size->Rescale();
     m_bar->Rescale();
     GetSizer()->SetSizeHints(this);
+    fit_to_screen();
     Refresh();
 }
 

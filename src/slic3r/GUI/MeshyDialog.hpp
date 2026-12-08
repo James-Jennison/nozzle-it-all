@@ -82,6 +82,8 @@ private:
     void update_count();
     void update_key_note();
     void relayout();
+    void show_page(Page p);
+    void fit_to_screen();
 
     // The task Meshy has taken and NIA has not fetched yet, kept in the app config.
     static std::string pending_id();

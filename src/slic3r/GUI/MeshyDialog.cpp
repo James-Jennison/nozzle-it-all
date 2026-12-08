@@ -481,6 +481,10 @@ void MeshyDialog::on_task(const Meshy::Task &task)
 
 void MeshyDialog::on_failed(const wxString &why)
 {
+    if (m_asking) {
+        m_held_failure = why;
+        return;
+    }
     m_running = false;
     m_phase->SetLabel(_L("No model was made."));
     m_bar->Show(false);
@@ -499,11 +503,28 @@ void MeshyDialog::on_stop()
         return;
     const std::string id = m_task.id;
     if (m_task.status == Meshy::Status::InProgress || m_task.status == Meshy::Status::Succeeded) {
-        if (MessageDialog(this,
-                          _L("Meshy cannot stop a model it has started, so its credits are used. Stop waiting here? "
-                             "NIA remembers the task: open this window again within 3 days to fetch the model."),
-                          _L("Generate a model with Meshy"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION)
-                .ShowModal() != wxID_YES)
+        // While the question is open the task may finish or fail; that waits for the answer (finish() and on_failed()
+        // hold it). A finished model is imported whatever the answer: it is paid for and already here.
+        m_asking       = true;
+        const bool yes = MessageDialog(this,
+                                       _L("Meshy cannot stop a model it has started, so its credits are used. Stop waiting here? "
+                                          "NIA remembers the task: open this window again within 3 days to fetch the model."),
+                                       _L("Generate a model with Meshy"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION)
+                             .ShowModal() == wxID_YES;
+        m_asking = false;
+        if (!m_held_path.empty()) {
+            const std::string path = m_held_path;
+            m_held_path.clear();
+            finish(path);
+            return;
+        }
+        if (!m_held_failure.empty()) {
+            const wxString why = m_held_failure;
+            m_held_failure.clear();
+            on_failed(why);
+            return;
+        }
+        if (!yes || !m_running)
             return;
         m_stop->store(true);
         m_running = false;
@@ -540,6 +561,10 @@ void MeshyDialog::on_stop()
 
 void MeshyDialog::finish(const std::string &path)
 {
+    if (m_asking) {
+        m_held_path = path;
+        return;
+    }
     m_running = false;
     const std::string prompt  = m_request.prompt.empty() ? wxGetApp().app_config->get(kSection, "pending_prompt") : m_request.prompt;
     forget();

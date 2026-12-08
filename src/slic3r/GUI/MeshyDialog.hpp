@@ -40,6 +40,9 @@ private:
     Meshy::Task                        m_task;
     int                                m_size_mm{80};
     bool                               m_running{false};
+    bool                               m_asking{false};   // the stop question is open
+    std::string                        m_held_path;       // a model that finished while the question was open
+    wxString                           m_held_failure;    // a failure that came while the question was open
 
     wxSimplebook *m_book{nullptr};
     // Describe

@@ -138,6 +138,7 @@ std::string earlier_app_key()
             return {};
         // A reader thread takes the output while this one waits for the child; past the deadline the child is ended,
         // which closes the pipe and ends the reader, and no key is used.
+        const auto  started = std::chrono::steady_clock::now();
         std::string key;
         std::thread reader([&out, &key]() {
             char c;
@@ -151,6 +152,9 @@ std::string earlier_app_key()
             BOOST_LOG_TRIVIAL(warning) << "meshy: the earlier app's key was not read within 60 s";
         }
         reader.join();
+        BOOST_LOG_TRIVIAL(info) << "meshy: earlier app key lookup took "
+                                << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count()
+                                << " ms, " << (done && !key.empty() ? "an entry was found" : "no entry");
         if (!done || key.size() > 4096)
             return {};
         while (!key.empty() && (key.back() == '\n' || key.back() == '\r'))

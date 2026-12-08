@@ -237,6 +237,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/Gizmos/GLGizmoSeam.hpp
     GUI/Gizmos/GLGizmoAiPaint.cpp
     GUI/Gizmos/GLGizmoAiPaint.hpp
+    GUI/Gizmos/GLGizmoMeshy.cpp
+    GUI/Gizmos/GLGizmoMeshy.hpp
     GUI/Gizmos/GLGizmoSimplify.cpp
     GUI/Gizmos/GLGizmoSimplify.hpp
     GUI/Gizmos/GLGizmosManager.cpp

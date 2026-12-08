@@ -18,6 +18,7 @@
 #include "slic3r/GUI/Gizmos/GLGizmoFuzzySkin.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoBrimEars.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoAiPaint.hpp"
+#include "slic3r/GUI/Gizmos/GLGizmoMeshy.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoCut.hpp"
 //#include "slic3r/GUI/Gizmos/GLGizmoFaceDetector.hpp"
 //#include "slic3r/GUI/Gizmos/GLGizmoHollow.hpp"
@@ -217,6 +218,9 @@ void GLGizmosManager::switch_gizmos_icon_filename()
         case (EType::AiPaint):
             gizmo->set_icon_filename(m_is_dark ? "toolbar_ai_paint_dark.svg" : "toolbar_ai_paint.svg");
             break;
+        case (EType::Meshy):
+            gizmo->set_icon_filename(m_is_dark ? "toolbar_ai_model_dark.svg" : "toolbar_ai_model.svg");
+            break;
         }
 
     }
@@ -257,6 +261,7 @@ bool GLGizmosManager::init()
     // One shared icon (no dedicated dark variant yet); it recolours acceptably in both themes.
     m_gizmos.emplace_back(new GLGizmoTextureDisplacement(m_parent, "toolbar_texture_displacement.svg", EType::TextureDisplacement));
     m_gizmos.emplace_back(new GLGizmoAiPaint(m_parent, m_is_dark ? "toolbar_ai_paint_dark.svg" : "toolbar_ai_paint.svg", EType::AiPaint));
+    m_gizmos.emplace_back(new GLGizmoMeshy(m_parent, m_is_dark ? "toolbar_ai_model_dark.svg" : "toolbar_ai_model.svg", EType::Meshy));
     m_gizmos.emplace_back(new GLGizmoEmboss(m_parent, m_is_dark ? "toolbar_text_dark.svg" : "toolbar_text.svg", EType::Emboss));
     m_gizmos.emplace_back(new GLGizmoSVG(m_parent));
     m_gizmos.emplace_back(new GLGizmoMeasure(m_parent, m_is_dark ? "toolbar_measure_dark.svg" : "toolbar_measure.svg", EType::Measure));

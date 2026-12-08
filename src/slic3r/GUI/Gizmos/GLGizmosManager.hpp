@@ -97,6 +97,7 @@ public:
         MmSegmentation,
         TextureDisplacement,
         AiPaint, // NIA: AI auto-paint and the on-plate draft of its answer, with the other painting tools
+        Meshy,   // NIA: Generate a model with Meshy; a button that opens its dialog
         Emboss,
         Svg,
         Measure,

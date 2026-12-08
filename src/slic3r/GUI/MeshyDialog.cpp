@@ -75,7 +75,9 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         // the dialog ask for the whole screen.
         auto *l = new wxStaticText(parent, wxID_ANY, s);
         l->SetFont(Label::Body_14);
+        l->SetForegroundColour(wxColour("#262E30")); // the text colour UpdateDlgDarkUI maps for the dark theme, as Label's
         l->Wrap(width);
+        l->SetMinSize(l->GetBestSize());
         return l;
     };
     auto *sizer = new wxBoxSizer(wxVERTICAL);
@@ -413,6 +415,9 @@ void MeshyDialog::say(wxStaticText *label, const wxString &text)
 {
     label->SetLabel(text);
     label->Wrap(FromDIP(560));
+    // A static text keeps the minimum size it was made with; it takes the size of its new lines.
+    label->InvalidateBestSize();
+    label->SetMinSize(label->GetBestSize());
 }
 
 void MeshyDialog::relayout()

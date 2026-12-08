@@ -349,7 +349,7 @@ bool remove(const std::string &id, const std::string &key, std::string &error)
     return true;
 }
 
-bool balance(const std::string &key, int &credits, std::string &error)
+bool balance(const std::string &key, int &credits, std::string &error, unsigned *status)
 {
     const std::string base = api_base();
     if (!may_send_key(base)) {
@@ -357,6 +357,8 @@ bool balance(const std::string &key, int &credits, std::string &error)
         return false;
     }
     const Reply r = call(Http::get(base + "/balance"), base, key, nullptr, nullptr);
+    if (status != nullptr)
+        *status = r.status;
     if (!r.ok || r.status != 200) {
         error = status_text(r.status);
         return false;

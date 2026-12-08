@@ -331,11 +331,15 @@ void MeshyDialog::show_review()
     auto alive = m_alive;
     std::thread([this, alive]() {
         int         credits = 0;
+        unsigned    status  = 0;
         std::string error;
-        const bool  ok = Meshy::balance(Meshy::load_key(), credits, error);
-        wxGetApp().CallAfter([this, alive, ok, credits, error]() {
+        const bool  ok = Meshy::balance(Meshy::load_key(), credits, error, &status);
+        wxGetApp().CallAfter([this, alive, ok, credits, error, status]() {
             if (!alive->load() || m_book->GetSelection() != Review)
                 return;
+            // A key Meshy refuses cannot make a model: Generate stays off until the key is changed.
+            if (status == 401)
+                m_generate->Enable(false);
             m_balance->SetLabel(ok ? format_wxstr(_L("Your balance: %1% credits."), credits) :
                                      format_wxstr(_L("Your balance could not be read: %1%"), from_u8(error)));
             m_balance->Wrap(FromDIP(560));
@@ -353,6 +357,7 @@ void MeshyDialog::generate()
     m_phase->SetLabel(_L("Sending the description to Meshy..."));
     m_wait_note->SetLabel(wxEmptyString);
     m_bar->SetProgress(0);
+    m_bar->Show(true);
     m_stop_button->Show(true);
     m_again->Show(false);
     m_running = true;
@@ -389,6 +394,7 @@ void MeshyDialog::follow(const std::string &id)
     m_stop_button->Show(true);
     m_again->Show(false);
     m_phase->SetLabel(_L("Asking Meshy how far it is..."));
+    m_bar->Show(true);
     relayout();
     auto alive = m_alive, stop = m_stop;
     std::thread([this, alive, stop, id]() {
@@ -477,6 +483,7 @@ void MeshyDialog::on_failed(const wxString &why)
 {
     m_running = false;
     m_phase->SetLabel(_L("No model was made."));
+    m_bar->Show(false);
     m_wait_note->SetLabel(why);
     m_wait_note->Wrap(FromDIP(560));
     m_stop_button->Show(false);

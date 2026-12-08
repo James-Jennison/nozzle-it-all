@@ -63,7 +63,7 @@ int  retry_after(const std::string &headers); // seconds, 5 when Meshy gives non
 bool create(const Request &request, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop);
 bool read(const std::string &id, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop);
 bool remove(const std::string &id, const std::string &key, std::string &error); // a pending task only; Meshy refunds it
-bool balance(const std::string &key, int &credits, std::string &error);
+bool balance(const std::string &key, int &credits, std::string &error, unsigned *status = nullptr); // status: Meshy's HTTP status, 0 if none
 bool download(const std::string &url, const std::string &path, std::string &error, const std::atomic<bool> *stop);
 
 // Our fixed text for an HTTP status from Meshy.

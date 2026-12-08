@@ -427,6 +427,13 @@ void MeshyDialog::say(wxStaticText *label, const wxString &text)
     label->SetLabel(text);
     label->Wrap(FromDIP(560));
     fit_lines(label);
+    // Diagnostic: what the wrapped text holds and the room it gets, after the layout that follows.
+    if (label == m_key_note || label == m_summary)
+        CallAfter([this, label]() {
+            BOOST_LOG_TRIVIAL(info) << "meshy dialog: text " << (label == m_key_note ? "key note" : "summary") << " lines "
+                                    << (label->GetLabel().Freq('\n') + 1) << " min " << label->GetMinSize().x << "x" << label->GetMinSize().y
+                                    << " size " << label->GetSize().x << "x" << label->GetSize().y << " shown " << label->IsShown();
+        });
 }
 
 void MeshyDialog::relayout()

@@ -353,7 +353,7 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
         wxBusyCursor wait;
         for (SP::CloseUp &closeup : SP::find_closeups(m_draft->mesh, m_draft->first, SP::default_views(), k_view_size, &m_draft->seg)) {
             std::vector<int> shown;
-            auto [bare, numbered] = SP::render_closeup(m_draft->mesh, closeup, k_view_size, &shown);
+            auto [bare, numbered] = SP::render_closeup(m_draft->mesh, closeup, k_view_size, &shown, &closeup.looks);
             if (shown.size() < 2)
                 continue; // nothing to tell apart in it
             const std::string number = std::to_string(m_draft->closeups.size() + 1);

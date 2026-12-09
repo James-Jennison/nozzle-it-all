@@ -1371,7 +1371,8 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
     return out;
 }
 
-std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const CloseUp &closeup, int size, std::vector<int> *labelled)
+std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const CloseUp &closeup, int size, std::vector<int> *labelled,
+                                       std::vector<std::string> *looks)
 {
     const Window window{closeup.center, closeup.half};
     // Segment 0 is everything that is no piece; piece n is segment n, so the number drawn is the piece's.
@@ -1386,6 +1387,42 @@ std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const Cl
     bare.face_segment.assign(its.indices.size(), 0);
     bare.segments.resize(1);
     const std::vector<FaceColor> plain(its.indices.size(), FaceColor{214, 204, 184});
+    if (looks != nullptr && size > 0) {
+        // From the same picture the service reads: the pixels each piece shows, their middle, and whether that middle
+        // is on the piece (a ring round a lens is not).
+        const Raster          raster = rasterize(its, closeup.view, size, &window);
+        const size_t          count  = closeup.pieces.size();
+        std::vector<double>   n(count, 0.), sx(count, 0.), sy(count, 0.);
+        double                all = 0.;
+        for (int y = 0; y < size; ++y)
+            for (int x = 0; x < size; ++x) {
+                const int t = raster.idbuf[size_t(y) * size + x];
+                const int k = t >= 0 ? numbered.face_segment[size_t(t)] - 1 : -1;
+                if (k < 0)
+                    continue;
+                n[size_t(k)] += 1.;
+                sx[size_t(k)] += x;
+                sy[size_t(k)] += y;
+                all += 1.;
+            }
+        looks->assign(count, std::string());
+        for (size_t k = 0; k < count; ++k) {
+            if (n[k] <= 0.)
+                continue;
+            const int mx = int(sx[k] / n[k]), my = int(sy[k] / n[k]);
+            bool on = false;
+            for (int y = std::max(0, my - 2); y <= std::min(size - 1, my + 2) && !on; ++y)
+                for (int x = std::max(0, mx - 2); x <= std::min(size - 1, mx + 2) && !on; ++x) {
+                    const int t = raster.idbuf[size_t(y) * size + x];
+                    on          = t >= 0 && numbered.face_segment[size_t(t)] == int(k) + 1;
+                }
+            const char *row = my < size / 3 ? "upper" : (my < 2 * size / 3 ? "middle" : "lower");
+            const char *col = mx < size / 3 ? "left" : (mx < 2 * size / 3 ? "middle" : "right");
+            char        share[32];
+            std::snprintf(share, sizeof(share), "%.0f%%", 100. * n[k] / std::max(all, 1.));
+            (*looks)[k] = std::string(row) + " " + col + ", " + share + (on ? "" : ", a ring or arc (its middle is not on it)");
+        }
+    }
     return {render(its, bare, closeup.view, size, &plain, nullptr, &window), render(its, numbered, closeup.view, size, nullptr, labelled, &window, 0)};
 }
 
@@ -1433,11 +1470,16 @@ std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &
     std::vector<char> out(spot_count, 0);
     for (size_t c = 0; c < closeups.size() && c < answer.pieces.size(); ++c) {
         const CloseUp &closeup = closeups[c];
+        // Marks the answer dropped by name give way, whether or not it coloured any piece.
+        if (spots != nullptr && c < answer.dropped.size() && !answer.dropped[c].empty())
+            for (const int spot : closeup.spots)
+                if (spot >= 0 && size_t(spot) < spot_count && size_t(spot) < spots->size() && answer.dropped[c].count((*spots)[size_t(spot)].name))
+                    out[size_t(spot)] = 1;
         if (!std::any_of(answer.pieces[c].begin(), answer.pieces[c].end(), [](const PieceChoice &p) { return p.given(); }))
             continue;
         for (size_t i = 0; i < closeup.spots.size(); ++i) {
             const int spot = closeup.spots[i];
-            if (spot < 0 || size_t(spot) >= spot_count)
+            if (spot < 0 || size_t(spot) >= spot_count || out[size_t(spot)])
                 continue;
             if (i >= closeup.cover.size() || closeup.cover[i].empty()) {
                 out[size_t(spot)] = 1;
@@ -2348,6 +2390,42 @@ std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std
         o << "\n";
     }
     o << "Where no number is named as that surface, one of the pieces may still be it (the head around an eye): give it 0.\n";
+    // Where each piece is and how it is shaped: a number drawn on a thin ring is otherwise easily read as the piece beside it.
+    for (size_t c = 0; c < closeups.size(); ++c) {
+        if (closeups[c].looks.empty() || c >= labelled_per_closeup.size())
+            continue;
+        o << "Pieces of close-up " << c + 1 << " as its second picture shows them (where, share of the numbered surface):";
+        for (const int number : labelled_per_closeup[c])
+            if (number >= 1 && size_t(number) <= closeups[c].looks.size() && !closeups[c].looks[size_t(number - 1)].empty())
+                o << (number == labelled_per_closeup[c].front() ? " " : "; ") << number << ": " << closeups[c].looks[size_t(number - 1)];
+        o << ".\n";
+    }
+    // The first answer's marks on each close-up, by name: seen this close, the service says which are painted.
+    bool any_marks = false;
+    if (first != nullptr)
+        for (size_t c = 0; c < closeups.size(); ++c) {
+            std::vector<std::string> names;
+            for (const int spot : closeups[c].spots) {
+                if (spot < 0 || size_t(spot) >= first->spots.size())
+                    continue;
+                const Spot &m = first->spots[size_t(spot)];
+                std::string named = "\"" + m.name + "\" (";
+                if (m.filament >= 1 && size_t(m.filament) <= filaments.size())
+                    named += "slot " + std::to_string(m.filament) + ", " + color_name(filaments[size_t(m.filament - 1)].color_hex);
+                else
+                    named += m.color + ", " + color_name(m.color);
+                named += ")";
+                if (std::find(names.begin(), names.end(), named) == names.end())
+                    names.push_back(named);
+            }
+            if (names.empty())
+                continue;
+            any_marks = true;
+            o << "Marks the first answer put on close-up " << c + 1 << ", each painted as a round patch over the pieces unless dropped:";
+            for (size_t i = 0; i < names.size(); ++i)
+                o << (i ? ", " : " ") << names[i];
+            o << ".\n";
+        }
     o << "\nAvailable filaments (slot: type, colour):\n";
     for (const FilamentInfo &f : filaments)
         o << "  " << f.index << ": " << (f.type.empty() ? "filament" : f.type) << ", " << f.color_hex << " (" << color_name(f.color_hex) << ")"
@@ -2363,6 +2441,10 @@ std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std
          "Give a feature's colour only to a piece that is that feature: a piece that also takes in much of the surface around it (a lip "
          "together with the skin above it) gets the colour of that surface instead, or 0, since painted it would show the wrong shape. "
          "A piece of something already coloured in the first answer (a strand of hair, the edge of a hat) gets the colour it was given there.\n";
+    if (any_marks)
+        o << "For every mark, say whether it is painted: drop it (\"keep\": false) when the feature is one of the pieces here (colour that "
+             "piece instead) or should not be painted at all (eyes sculpted closed, lips the pieces do not outline); keep it (\"keep\": true) "
+             "for a feature no piece shows that should still be painted (a blush on the cheeks). A mark not answered is kept.\n";
     if (first != nullptr) {
         o << "The first answer coloured the model's parts like this:\n";
         for (size_t s = 0; s < first->name.size() && s < first->filament.size(); ++s) {
@@ -2383,7 +2465,8 @@ std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std
         o << "Extra instruction from the user: " << user_hint << "\n";
     o << "\nAnswer with JSON only, exactly in this shape: "
          "{\"closeups\":[{\"closeup\":1,\"pieces\":[{\"piece\":1,\"name\":\"what it is\",\"filament\":1},"
-         "{\"piece\":2,\"name\":\"what it is\",\"filament\":0,\"color\":\"#B5605A\"}]}],\"notes\":\"one sentence\"}\n";
+         "{\"piece\":2,\"name\":\"what it is\",\"filament\":0,\"color\":\"#B5605A\"}]"
+      << (any_marks ? ",\"marks\":[{\"mark\":\"lips\",\"keep\":false}]" : "") << "}],\"notes\":\"one sentence\"}\n";
     return o.str();
 }
 
@@ -2411,6 +2494,7 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &text, const std::
             continue;
         CloseUpAnswer out;
         out.pieces.resize(closeups.size());
+        out.dropped.resize(closeups.size());
         for (size_t c = 0; c < closeups.size(); ++c)
             out.pieces[c].resize(closeups[c].pieces.size());
         if (j.contains("notes") && j["notes"].is_string())
@@ -2423,6 +2507,11 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &text, const std::
             const auto c = as_int(a["closeup"]);
             if (!c || *c < 1 || size_t(*c) > closeups.size())
                 continue;
+            if (a.contains("marks") && a["marks"].is_array())
+                for (const auto &m : a["marks"])
+                    if (m.is_object() && m.contains("mark") && m["mark"].is_string() && m.contains("keep") && m["keep"].is_boolean() &&
+                        !m["keep"].get<bool>())
+                        out.dropped[size_t(*c - 1)].insert(shown_name(m["mark"].get<std::string>()));
             for (const auto &b : a["pieces"]) {
                 if (!b.is_object() || !b.contains("piece"))
                     continue;

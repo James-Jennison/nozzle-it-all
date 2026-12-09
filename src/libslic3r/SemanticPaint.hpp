@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -227,6 +228,9 @@ struct CloseUp
     // For each of `spots`, and each piece: whether the piece reaches within twice the mark's size of its middle. A
     // face's mark misplaced beside its feature gives way to a piece of its colour only there (see spots_replaced()).
     std::vector<std::vector<char>> near;
+    // Per piece, filled by render_closeup: where it shows in the numbered picture, its share of the numbered surface,
+    // and whether it is a ring or arc (its middle is not on it), for the question; empty for a piece not shown.
+    std::vector<std::string>        looks;
 };
 // The marked places that have pieces of their own: at least three (two of the feature and what lies around it).
 // A place with none, such as a nose on a smooth snout, gets no close-up and stays a round patch. At most six.
@@ -237,7 +241,10 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
 
 // A close-up's two pictures: the bare shape, and the same with the pieces tinted and numbered. `labelled` receives
 // the numbers the second picture carries.
-std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const CloseUp &closeup, int size = 768, std::vector<int> *labelled = nullptr);
+// `looks`, when given, receives CloseUp::looks for it: a piece's number on a thin ring can be read as the piece beside
+// it, so the question also says where each piece is and how it is shaped.
+std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const CloseUp &closeup, int size = 768, std::vector<int> *labelled = nullptr,
+                                       std::vector<std::string> *looks = nullptr);
 
 // The second question: what each numbered piece of each close-up is, and its filament. Pictures go two per close-up, in order.
 // `first`, when given, is the first answer: what it gave each part is repeated, so that the close-ups' answer agrees with it.
@@ -255,6 +262,8 @@ struct PieceChoice
 struct CloseUpAnswer
 {
     std::vector<std::vector<PieceChoice>> pieces; // per close-up, per piece (index = number - 1)
+    // Per close-up: the names of the first answer's marks on it that the answer says not to paint (see spots_replaced).
+    std::vector<std::set<std::string>>    dropped;
     std::string                           notes;
     int                                   left_out{0}; // filaments the answer gave to an `around` piece, which were not taken
 };
@@ -264,6 +273,8 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &reply_text, const
 
 // Which spots a close-up's answer replaces (1) and which stay (0): those of which the pieces that got a filament hold at
 // least three tenths (see CloseUp::cover). A close-up without `cover` replaces all its spots once any piece got a filament.
+// A mark the close-up's answer dropped by name gives way whatever its pieces got: seen close, the service may find that
+// the feature should not be painted (eyes sculpted closed) or is a piece it coloured itself.
 // With `spots` (the suggestion's), a face's mark also gives way when a piece of its close-up near it got the mark's
 // colour; with `filaments`, a filament slot is compared by its colour, so a slot and a colour asked for can match.
 std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer,

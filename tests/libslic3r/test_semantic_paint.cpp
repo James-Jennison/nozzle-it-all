@@ -946,6 +946,47 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
     const auto on_it = SP::parse_closeups(piece_json(under, "#FFFFFF"), closeups, 2);
     REQUIRE(on_it);
     CHECK(SP::spots_replaced(1, closeups, *on_it, &parsed->spots) == std::vector<char>{1});
+
+    // Seen close, the answer may say a mark is not to be painted (eyes sculpted closed): it gives way, even when no piece
+    // got a colour; one it keeps, or does not mention, stays.
+    {
+        const auto drop = SP::parse_closeups(R"({"closeups":[{"closeup":1,"pieces":[],"marks":[{"mark":"iris","keep":false}]}]})", closeups, 2);
+        REQUIRE(drop);
+        REQUIRE(drop->dropped.size() == 1);
+        CHECK(drop->dropped[0].count("iris") == 1);
+        CHECK(SP::spots_replaced(1, closeups, *drop, &parsed->spots) == std::vector<char>{1});
+        const auto keep = SP::parse_closeups(R"({"closeups":[{"closeup":1,"pieces":[],"marks":[{"mark":"iris","keep":true}]}]})", closeups, 2);
+        REQUIRE(keep);
+        CHECK(SP::spots_replaced(1, closeups, *keep, &parsed->spots) == std::vector<char>{0});
+        const auto other = SP::parse_closeups(R"({"closeups":[{"closeup":1,"pieces":[],"marks":[{"mark":"lips","keep":false}]}]})", closeups, 2);
+        REQUIRE(other);
+        CHECK(SP::spots_replaced(1, closeups, *other, &parsed->spots) == std::vector<char>{0});
+    }
+
+    // The close-up question says where each piece is and how it is shaped (a groove round the middle is a ring), and
+    // names the first answer's marks on the face, asking which are painted.
+    {
+        std::vector<SP::CloseUp> described = closeups;
+        std::vector<int>         shown;
+        SP::render_closeup(ball.its, described[0], 768, &shown, &described[0].looks);
+        REQUIRE(described[0].looks.size() == described[0].pieces.size());
+        REQUIRE(!shown.empty());
+        size_t rings = 0, solid = 0;
+        for (const int number : shown) {
+            const std::string &look = described[0].looks[size_t(number - 1)];
+            CHECK(!look.empty());
+            (look.find("ring or arc") != std::string::npos ? rings : solid) += 1;
+        }
+        CHECK(rings >= 1);
+        CHECK(solid >= 1);
+        const std::string question = SP::build_closeup_prompt(described, {shown}, {{1, "PLA", "#000000", ""}, {2, "PLA", "#FFFFFF", ""}}, "a ball", {},
+                                                              &*parsed);
+        CHECK(question.find("Pieces of close-up 1 as its second picture shows them") != std::string::npos);
+        CHECK(question.find("ring or arc") != std::string::npos);
+        CHECK(question.find("Marks the first answer put on close-up 1") != std::string::npos);
+        CHECK(question.find("\"iris\"") != std::string::npos);
+        CHECK(question.find("\"marks\":[{\"mark\"") != std::string::npos);
+    }
     // A piece in the mark's own colour away from it (eyes painted near-black, a dark-brown nose mark between them)
     // is another feature: the mark stays.
     REQUIRE(closeups[0].near.size() == 1);

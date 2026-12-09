@@ -933,8 +933,13 @@ void GLGizmoAiPaint::render_draft(float wrap)
         // In a box of three lines of its own: a long note must not push the list off the screen.
         m_imgui->text_colored(k_warning, _L("The service's note:"));
         ImGui::PopTextWrapPos();
-        ImGui::InputTextMultiline("##notes", &m_draft->notes, ImVec2(wrap - ImGui::GetStyle().WindowPadding.x, ImGui::GetTextLineHeightWithSpacing() * 3.f + 6.f),
-                                  ImGuiInputTextFlags_ReadOnly);
+        // Wrapped text in a three-line area that scrolls inside (a text box would not wrap).
+        const float box_w = wrap - ImGui::GetStyle().WindowPadding.x;
+        ImGui::BeginChild("##notes", ImVec2(box_w, ImGui::GetTextLineHeightWithSpacing() * 3.f + 2.f * ImGui::GetStyle().WindowPadding.y), true);
+        ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+        m_imgui->text_colored(k_warning, from_u8(m_draft->notes));
+        ImGui::PopTextWrapPos();
+        ImGui::EndChild();
         ImGui::PushTextWrapPos(wrap);
     }
     // What of the answer was not used, so that nothing asked for goes missing without a word.

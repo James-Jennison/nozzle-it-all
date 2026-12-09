@@ -681,6 +681,7 @@ void GLGizmoAiPaint::on_render_input_window(float x, float y, float bottom_limit
     GizmoImguiSetNextWIndowPos(x, y, ImGuiCond_Always, 0.0f, 0.0f);
     // Never taller than the room under it: on a small screen the panel scrolls instead of running off the plate.
     const float room = canvas_h - y - ImGui::GetFrameHeight();
+    m_panel_room     = std::max(room, ImGui::GetFrameHeight() * 8.f);
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.f, 0.f), ImVec2(FLT_MAX, std::max(room, ImGui::GetFrameHeight() * 8.f)));
     ImGuiWrapper::push_toolbar_style(scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f * scale));
@@ -791,10 +792,13 @@ void GLGizmoAiPaint::render_pictures(float wrap, const std::vector<SP::Image> &i
             textures.push_back(std::move(texture));
         }
     }
-    const float gap  = ImGui::GetStyle().ItemSpacing.x;
-    const float side = std::floor((wrap - ImGui::GetStyle().WindowPadding.x - 2.f * gap) / 3.f);
+    // One row of small pictures, so the panel fits a screen without scrolling (the Owner, 2026-12-08); pointing at one
+    // shows it large.
+    const float  gap     = ImGui::GetStyle().ItemSpacing.x;
+    const size_t per_row = std::max<size_t>(1, std::min<size_t>(6, textures.size()));
+    const float  side    = std::floor((wrap - ImGui::GetStyle().WindowPadding.x - float(per_row - 1) * gap) / float(per_row));
     for (size_t i = 0; i < textures.size(); ++i) {
-        if (i % 3 != 0)
+        if (i % per_row != 0)
             ImGui::SameLine();
         ImGui::BeginGroup();
         const auto id = ImTextureID(intptr_t(textures[i]->get_id()));
@@ -803,7 +807,7 @@ void GLGizmoAiPaint::render_pictures(float wrap, const std::vector<SP::Image> &i
         if (ImGui::IsItemHovered()) {
             m_settle = std::max(m_settle, 1);
             ImGui::BeginTooltip();
-            ImGui::Image(id, ImVec2(side * 4.f, side * 4.f));
+            ImGui::Image(id, ImVec2(side * 5.f, side * 5.f));
             ImGui::EndTooltip();
         }
         if (i < names.size())
@@ -870,7 +874,7 @@ void GLGizmoAiPaint::render_review(float wrap)
     m_imgui->text(goes_to());
     m_imgui->text(_L("The text that is sent:"));
     ImGui::PopTextWrapPos();
-    ImGui::InputTextMultiline("##prompt", &m_draft->prompt, ImVec2(wrap - ImGui::GetStyle().WindowPadding.x, ImGui::GetFrameHeight() * 5.f),
+    ImGui::InputTextMultiline("##prompt", &m_draft->prompt, ImVec2(wrap - ImGui::GetStyle().WindowPadding.x, ImGui::GetFrameHeight() * 4.f),
                               ImGuiInputTextFlags_ReadOnly);
     ImGui::PushTextWrapPos(wrap);
     if (m_settings.provider == "command")
@@ -909,8 +913,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
         m_imgui->text(format_wxstr(_L("The service took the object to be: %1%"), from_u8(m_draft->subject)));
     // The count has a line of its own: it changes with every choice, and nothing below it may move when it does.
     m_imgui->text(format_wxstr(_L("%1% of %2% faces get a filament."), m_assigned, m_draft->seg.face_segment.size()));
-    m_imgui->text(_L("This is a draft: the model is unchanged until you apply. Turn the view to look at every side, underneath too."));
-    m_imgui->text(_L("Click a part on the model to find it in the list."));
+    m_imgui->text(_L("A draft: nothing changes until you apply. Turn the view to see every side; click a part to find it in the list."));
     if (const size_t unsure = size_t(std::count(m_draft->unsure.begin(), m_draft->unsure.end(), 1)); unsure > 0)
         m_imgui->text(format_wxstr(_L_PLURAL("The service was unsure about %1% part. It is marked with a question mark: look at it first.",
                                              "The service was unsure about %1% parts. They are marked with a question mark: look at them first.", unsure),
@@ -926,8 +929,14 @@ void GLGizmoAiPaint::render_draft(float wrap)
                                              "The service marked %1% features in the pictures that are no parts of their own (the rows with a star). Each "
                                              "is filled from where the service pointed, up to the model's own edges, or as a round patch where there are "
                                              "none: adjust them with the painting tools after applying.", spots), spots));
-    if (!m_draft->notes.empty())
-        m_imgui->text_colored(k_warning, format_wxstr(_L("The service's note: %1%"), from_u8(m_draft->notes)));
+    if (!m_draft->notes.empty()) {
+        // In a box of three lines of its own: a long note must not push the list off the screen.
+        m_imgui->text_colored(k_warning, _L("The service's note:"));
+        ImGui::PopTextWrapPos();
+        ImGui::InputTextMultiline("##notes", &m_draft->notes, ImVec2(wrap - ImGui::GetStyle().WindowPadding.x, ImGui::GetTextLineHeightWithSpacing() * 3.f + 6.f),
+                                  ImGuiInputTextFlags_ReadOnly);
+        ImGui::PushTextWrapPos(wrap);
+    }
     // What of the answer was not used, so that nothing asked for goes missing without a word.
     if (m_draft->not_placed > 0)
         m_imgui->text_colored(k_warning, format_wxstr(_L_PLURAL("%1% mark of the service lies on nothing in its picture and was left out.",
@@ -947,10 +956,8 @@ void GLGizmoAiPaint::render_draft(float wrap)
     if (m_imgui->bbl_checkbox(_L("Boundary cleanup"), m_tidy))
         changed = true;
     ImGui::PushTextWrapPos(wrap);
-    m_imgui->text(m_tidy ? format_wxstr(_L_PLURAL("%1% face adjusted. It takes back single triangles that poke into another colour and keeps small "
-                                                  "details and sharp edges; it cannot correct a part that was found wrongly.",
-                                                  "%1% faces adjusted. It takes back single triangles that poke into another colour and keeps small "
-                                                  "details and sharp edges; it cannot correct a part that was found wrongly.", m_tidied), m_tidied) :
+    m_imgui->text(m_tidy ? format_wxstr(_L_PLURAL("%1% face adjusted (stray single triangles taken back).",
+                                                  "%1% faces adjusted (stray single triangles taken back).", m_tidied), m_tidied) :
                            _L("Off."));
     ImGui::PopTextWrapPos();
 
@@ -974,7 +981,11 @@ void GLGizmoAiPaint::render_draft(float wrap)
                 return std::to_string(slot) + "  " + SP::color_name(f.color_hex) + (f.type.empty() ? std::string() : "  " + f.type);
         return std::to_string(slot);
     };
-    ImGui::BeginChild("##parts", ImVec2(wrap, ImGui::GetFrameHeightWithSpacing() * std::min<float>(9.f, float(segments.size())) + 4.f), true);
+    // The list takes the room left above the buttons, so the panel itself never scrolls; it scrolls inside instead.
+    const float row       = ImGui::GetFrameHeightWithSpacing();
+    const float room_left = m_panel_room - ImGui::GetCursorPosY() - row - 2.f * ImGui::GetStyle().WindowPadding.y - 4.f;
+    const float list_h    = std::max(row * 3.f, std::min(room_left, row * float(segments.size()) + 4.f));
+    ImGui::BeginChild("##parts", ImVec2(wrap, list_h), true);
     for (size_t i = 0; i < segments.size(); ++i) {
         ImGui::PushID(int(i));
         const bool selected = int(i) == m_selected;

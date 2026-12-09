@@ -92,6 +92,7 @@ public:
     void data_changed(bool is_serializing) override;
 
 protected:
+    float              m_panel_room{0.f}; // the height the panel may take on the screen, for the parts list
     bool               on_init() override { return true; }
     std::string        on_get_name() const override;
     // Its button is with the painting tools. Pressed with an object selected, it opens the panel at its first step.

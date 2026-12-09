@@ -227,11 +227,11 @@ std::string picture_problem(const Picture &p)
 {
     if (picture_mime(p.bytes).empty())
         return _u8L("Meshy takes JPG, PNG or WebP pictures only.");
-    if (p.bytes.size() > size_t(20) << 20)
+    if (p.bytes.size() > kPictureBytesMax)
         return _u8L("Meshy takes pictures of at most 20 MB.");
     if (p.width < 32 || p.height < 32)
         return _u8L("Meshy takes pictures of at least 32 pixels on each side.");
-    if (double(p.width) * double(p.height) > 178956970.0)
+    if (double(p.width) * double(p.height) > kPicturePixelsMax)
         return _u8L("This picture has more pixels than Meshy takes.");
     return {};
 }

@@ -48,6 +48,8 @@ struct Request
 };
 
 constexpr int kPicturesMax = 4;
+constexpr size_t kPictureBytesMax = size_t(20) << 20; // Meshy's limit per picture
+constexpr double kPicturePixelsMax = 178956970.0;     // the most pixels in one picture (Meshy's image decoder limit)
 const char   *task_type(Kind kind); // "text-to-3d", "image-to-3d" or "multi-image-to-3d": the route and the list type
 
 enum class Status { Pending, InProgress, Succeeded, Failed, Canceled, Unknown };

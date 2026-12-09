@@ -431,8 +431,22 @@ void MeshyDialog::look_for_task()
         const bool                 text    = kind == Meshy::Kind::Text;
         const std::string          found   = ok ? Meshy::match_sent_task(tasks, prompt, sent, &matches, text) : std::string();
         if (matches > 1)
-            BOOST_LOG_TRIVIAL(info) << "meshy: " << matches << " tasks match the request; the nearest to its time is taken";
-        wxGetApp().CallAfter([this, alive, ok, error, found]() {
+            BOOST_LOG_TRIVIAL(info) << "meshy: " << matches << " tasks match the request" << (text ? "; the nearest to its time is taken" : "; none is taken");
+        // A picture request is matched by model and time only (Meshy gives back a link to its own copy of a picture), so
+        // with more than one candidate NIA cannot tell which is the user's and takes none.
+        const bool unsure = !text && matches > 1;
+        wxGetApp().CallAfter([this, alive, ok, error, found, unsure, text, matches]() {
+            if (unsure) {
+                if (!alive->load())
+                    return;
+                say(m_describe_error, format_wxstr(_L_PLURAL("%1% model from pictures was made in your Meshy account around that time, so NIA "
+                                                             "cannot tell which one is this. Fetch it from meshy.ai, then forget it here.",
+                                                             "%1% models from pictures were made in your Meshy account around that time, so NIA "
+                                                             "cannot tell which one is this. Fetch it from meshy.ai, then forget it here.",
+                                                             matches), matches));
+                relayout();
+                return;
+            }
             if (!found.empty())
                 remember_id(found);
             if (!alive->load())
@@ -443,8 +457,10 @@ void MeshyDialog::look_for_task()
                 return;
             }
             if (found.empty()) {
-                say(m_describe_error, _L("No task with this description, made since it was sent, is in your Meshy account. Forget it here, "
-                                              "or check your account on meshy.ai."));
+                say(m_describe_error, text ? _L("No task with this description, made since it was sent, is in your Meshy account. Forget it here, "
+                                                "or check your account on meshy.ai.") :
+                                             _L("No model from pictures, made since they were sent, is in your Meshy account. Forget it here, "
+                                                "or check your account on meshy.ai."));
                 relayout();
                 return;
             }
@@ -605,7 +621,8 @@ void MeshyDialog::show_review()
 void MeshyDialog::generate()
 {
     m_generate->Enable(false);
-    m_stop->store(false);
+    // A flag of its own for this run: a thread of an earlier run keeps the stop it was given.
+    m_stop = std::make_shared<std::atomic<bool>>(false);
     m_task = Meshy::Task{};
     show_page(Wait);
     say(m_phase, _L("Sending the description to Meshy..."));
@@ -652,7 +669,9 @@ void MeshyDialog::generate()
 void MeshyDialog::follow(const std::string &id)
 {
     m_running = true;
-    m_stop->store(false);
+    // A flag of its own for this run (an earlier one may still be ending after a stop, or after the 409 path below
+    // follows again): a thread keeps the stop it was given.
+    m_stop = std::make_shared<std::atomic<bool>>(false);
     m_stop_button->Show(true);
     m_again->Show(false);
     say(m_phase, _L("Asking Meshy how far it is..."));
@@ -947,10 +966,22 @@ void MeshyDialog::add_pictures()
         }
         Meshy::Picture p;
         p.name = into_u8(wxFileName(path).GetFullName());
+        // The size first, so a file too big for Meshy is never read into memory.
+        boost::system::error_code ec;
+        const uintmax_t           size = fs::file_size(fs::path(into_u8(path)), ec);
+        if (!ec && size > Meshy::kPictureBytesMax) {
+            refused += from_u8(p.name) + ": " + _L("Meshy takes pictures of at most 20 MB.") + "\n";
+            continue;
+        }
         {
             boost::nowide::ifstream in(into_u8(path), std::ios::binary);
             std::ostringstream      buf;
-            buf << in.rdbuf();
+            if (in)
+                buf << in.rdbuf();
+            if (ec || !in || buf.str().empty()) {
+                refused += from_u8(p.name) + ": " + _L("This file could not be read.") + "\n";
+                continue;
+            }
             p.bytes = buf.str();
         }
         p.mime = Meshy::picture_mime(p.bytes);

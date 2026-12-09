@@ -110,7 +110,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     pending_row->Add(m_forget, 0);
     d->Add(m_pending, 0, wxBOTTOM, FromDIP(6));
     d->Add(pending_row, 0, wxBOTTOM, FromDIP(14));
-    d->Add(text(describe, _L("Meshy makes a 3D shape from a description. It is a generated shape: its sizes and fit are not measured, "
+    d->Add(text(describe, _L("Meshy makes a 3D shape from a description or from pictures. It is a generated shape: its sizes and fit are not measured, "
                              "so check it before you print anything that must fit.")),
            0, wxBOTTOM, FromDIP(12));
     d->Add(new ::Label(describe, Label::Head_14, _L("Make it from")), 0, wxBOTTOM, FromDIP(4));
@@ -680,8 +680,9 @@ void MeshyDialog::follow(const std::string &id)
                 });
                 return;
             }
-            wxGetApp().CallAfter([this, alive, task]() {
-                if (alive->load())
+            // A look already under way when the user stopped waiting must not put "making the model" back on the page.
+            wxGetApp().CallAfter([this, alive, stop, task]() {
+                if (alive->load() && !stop->load())
                     on_task(task);
             });
             if (task.status == Meshy::Status::Pending || task.status == Meshy::Status::InProgress)
@@ -732,10 +733,15 @@ void MeshyDialog::on_task(const Meshy::Task &task)
         say(m_phase, _L("Meshy has made the model. Downloading it..."));
         say(m_wait_note, task.credits >= 0 ? format_wxstr(_L("Meshy charged %1% credits."), task.credits) : wxString());
         break;
-    case Meshy::Status::Failed:
+    case Meshy::Status::Failed: {
+        // What to change depends on what the model was asked from: words, or pictures.
+        const std::string kind     = wxGetApp().app_config->get(kSection, "pending_kind");
+        const bool        pictures = kind == Meshy::task_type(Meshy::Kind::Image) || kind == Meshy::task_type(Meshy::Kind::MultiImage);
         forget();
-        on_failed(_L("Meshy could not make this model. It refunds a failed task. Try other words."));
+        on_failed(pictures ? _L("Meshy could not make this model. It refunds a failed task. Try other pictures.") :
+                             _L("Meshy could not make this model. It refunds a failed task. Try other words."));
         return;
+    }
     default:
         forget();
         on_failed(_L("Meshy ended the task without a model."));

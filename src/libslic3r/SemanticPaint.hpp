@@ -151,6 +151,11 @@ struct Spot
     // With filament 0: the colour the feature should have ("#RRGGBB") when no listed filament is close to it (a lip or
     // an eye colour); NIA offers a mix of the loaded filaments for it, as for a part. Empty otherwise.
     std::string color;
+    // A mark placed in a close-up already knows where it lands: on the surface at `at`, `at_radius` across (model
+    // units); `view`, x, y and r are then not used.
+    bool        placed{false};
+    Vec3d       at{Vec3d::Zero()};
+    double      at_radius{0.};
 };
 struct Suggestion
 {
@@ -250,7 +255,7 @@ std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const Cl
 // `first`, when given, is the first answer: what it gave each part is repeated, so that the close-ups' answer agrees with it.
 std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std::vector<std::vector<int>> &labelled_per_closeup,
                                  const std::vector<FilamentInfo> &filaments, const std::string &object, const std::string &user_hint = {},
-                                 const Suggestion *first = nullptr);
+                                 const Suggestion *first = nullptr, int closeup_picture_size = 768);
 
 struct PieceChoice
 {
@@ -264,6 +269,11 @@ struct CloseUpAnswer
     std::vector<std::vector<PieceChoice>> pieces; // per close-up, per piece (index = number - 1)
     // Per close-up: the names of the first answer's marks on it that the answer says not to paint (see spots_replaced).
     std::vector<std::set<std::string>>    dropped;
+    // Per close-up: features the answer marked itself in the close-up's numbered picture, because no piece is them
+    // (lips that are no shape of their own): x, y and r in that picture's pixels. See place_closeup_marks.
+    std::vector<std::vector<Spot>>        added;
+    // What the answer says it could not paint, and why ("blue eyes: sculpted closed"), to be shown plainly.
+    std::vector<std::string>              not_done;
     std::string                           notes;
     int                                   left_out{0}; // filaments the answer gave to an `around` piece, which were not taken
 };
@@ -279,6 +289,20 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &reply_text, const
 // colour; with `filaments`, a filament slot is compared by its colour, so a slot and a colour asked for can match.
 std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer,
                                  const std::vector<Spot> *spots = nullptr, const std::vector<FilamentInfo> *filaments = nullptr);
+
+// The whole close-up answer, in order: the first answer's marks that stay (spots_replaced), then the close-ups' pieces
+// (apply_closeups), then the marks the close-up placed itself (place_closeup_marks), last because they sit on pieces
+// (an iris on the white of an eye). Returns every patch made; `not_placed` counts marks that lay on nothing.
+std::vector<SpotPatch> apply_closeup_answer(const indexed_triangle_set &its, Segmentation &seg, Suggestion &suggestion, const std::vector<CloseUp> &closeups,
+                                            const CloseUpAnswer &answer, const std::vector<View> &views, int size,
+                                            const std::vector<FilamentInfo> *filaments = nullptr, int *not_placed = nullptr);
+
+// Adds to `suggestion.spots` the marks the close-up answer placed itself (CloseUpAnswer::added), each found on the
+// surface under its middle in the close-up's picture (as render_closeup draws it at `size`) and sized from it: a
+// patch where the feature really is, at the close-up's detail, instead of a circle sized in a picture of the whole
+// model. Returns how many could not be placed (beside the model). To be called before apply_spots().
+int place_closeup_marks(const indexed_triangle_set &its, Suggestion &suggestion, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer,
+                        int size = 768);
 
 // Makes a part of its own for every piece that got a filament, after the existing ones, with the piece's name. To be
 // called after apply_spots() with spots_replaced() as its `skip`. The patches are painted by their faces.

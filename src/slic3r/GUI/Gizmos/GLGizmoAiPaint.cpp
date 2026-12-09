@@ -373,7 +373,8 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
         return;
     }
     m_draft->close_png    = std::move(png);
-    m_draft->close_prompt = SP::build_closeup_prompt(m_draft->closeups, numbers, m_draft->filaments, m_draft->first.object, m_draft->hint, &m_draft->first);
+    m_draft->close_prompt = SP::build_closeup_prompt(m_draft->closeups, numbers, m_draft->filaments, m_draft->first.object, m_draft->hint, &m_draft->first,
+                                                     k_view_size);
     m_draft->close_stored = answered_before(m_settings, m_draft->close_prompt, *m_draft->close_png);
     m_status.clear();
     m_step = Step::CloseUps;
@@ -504,17 +505,17 @@ int GLGizmoAiPaint::state_of(int choice) const
 void GLGizmoAiPaint::finish_draft(const SP::CloseUpAnswer *answer)
 {
     SP::Suggestion suggestion = m_draft->first;
+    m_draft->not_done.clear();
     m_draft->seg              = m_draft->base_seg;
     // A feature the service marked becomes a part of its own, after the numbered ones.
     m_draft->first_spot = m_draft->seg.segments.size();
     m_draft->face_part  = m_draft->seg.face_segment;
     if (answer != nullptr) {
-        // Where the close-ups' answer colours a place's pieces, they stand in for the marks at that place.
-        const std::vector<char> replaced = SP::spots_replaced(suggestion.spots.size(), m_draft->closeups, *answer, &suggestion.spots, &m_draft->filaments);
-        m_draft->patches = SP::apply_spots(m_draft->mesh, m_draft->seg, suggestion, SP::default_views(), k_view_size, &replaced, &m_draft->not_placed);
+        // The first answer's marks that stay, the close-ups' pieces, then the features the close-up marked itself.
+        m_draft->patches = SP::apply_closeup_answer(m_draft->mesh, m_draft->seg, suggestion, m_draft->closeups, *answer, SP::default_views(), k_view_size,
+                                                    &m_draft->filaments, &m_draft->not_placed);
+        m_draft->not_done = answer->not_done;
         m_draft->left_out = answer->left_out;
-        std::vector<SP::SpotPatch> pieces = SP::apply_closeups(m_draft->mesh, m_draft->seg, suggestion, m_draft->closeups, *answer);
-        m_draft->patches.insert(m_draft->patches.end(), std::make_move_iterator(pieces.begin()), std::make_move_iterator(pieces.end()));
         if (!answer->notes.empty())
             suggestion.notes += (suggestion.notes.empty() ? "" : " ") + answer->notes;
     } else
@@ -1159,6 +1160,16 @@ void GLGizmoAiPaint::render_draft(float wrap)
     if (m_draft->used_stored) {
         ImGui::PushTextWrapPos(wrap);
         m_imgui->text(_L("Made from the answer given before to the same question, so it is the same as last time."));
+        ImGui::PopTextWrapPos();
+    }
+    if (!m_draft->not_done.empty()) {
+        // What was asked for and not painted, as the service gave it: said plainly, not only in its note.
+        wxString list;
+        for (const std::string &item : m_draft->not_done)
+            list += (list.empty() ? "" : "; ") + from_u8(item);
+        ImGui::PushTextWrapPos(wrap);
+        // TRN %1% is a list of features with the reason each was not painted, as the AI service gave them.
+        m_imgui->text_colored(k_warning, format_wxstr(_L("Not painted: %1%."), list));
         ImGui::PopTextWrapPos();
     }
     if (m_draft->not_kept) {

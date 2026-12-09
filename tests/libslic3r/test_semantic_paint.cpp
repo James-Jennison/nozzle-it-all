@@ -963,6 +963,72 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
         CHECK(SP::spots_replaced(1, closeups, *other, &parsed->spots) == std::vector<char>{0});
     }
 
+    // A feature no piece is (lips that are no shape of their own) is marked by the answer in the close-up's own picture
+    // and painted where it lands there, sized from that picture; one outside the picture is counted, not placed. What the
+    // answer could not paint is read with it.
+    {
+        const auto added = SP::parse_closeups(R"({"closeups":[{"closeup":1,"pieces":[],"add":[{"name":"lips","x":384,"y":384,"r":20,"filament":1},
+            {"name":"beside","x":-60,"y":-60,"r":20,"filament":1},{"name":"no colour","x":384,"y":384,"r":20,"filament":0}]}],
+            "not_done":["blue eyes: sculpted shut"]})", closeups, 2);
+        REQUIRE(added);
+        REQUIRE(added->added.size() == 1);
+        REQUIRE(added->added[0].size() == 2); // a mark with no filament and no colour is no mark
+        CHECK(added->not_done == std::vector<std::string>{"blue eyes: sculpted shut"});
+        SP::Suggestion with = *parsed;
+        const size_t   before_spots = with.spots.size();
+        CHECK(SP::place_closeup_marks(ball.its, with, closeups, *added, 768) == 1);
+        REQUIRE(with.spots.size() == before_spots + 1);
+        const SP::Spot &lips = with.spots.back();
+        CHECK(lips.placed);
+        CHECK(lips.name == "lips");
+        // The picture's middle is the close-up's own middle, on the face; 20 pixels are 20 / 768 of the picture's width.
+        CHECK((lips.at - closeups[0].center).norm() < 0.2 * closeups[0].half);
+        CHECK(lips.at_radius == Catch::Approx(20. / 768. * 2. * closeups[0].half).epsilon(0.02));
+        SP::Segmentation painted = seg;
+        std::vector<char> skip(with.spots.size(), 1);
+        skip.back()              = 0;
+        int        not_placed    = -1;
+        const auto lip_patches   = SP::apply_spots(ball.its, painted, with, views, 768, &skip, &not_placed);
+        REQUIRE(lip_patches.size() == 1);
+        CHECK(not_placed == 0);
+        CHECK(with.filament.back() == 1);
+        CHECK(!lip_patches[0].faces.empty());
+    }
+
+    // A feature the close-up marks itself sits on pieces (an iris on the white of an eye): it is painted after them.
+    {
+        std::string all_white = R"({"closeups":[{"closeup":1,"pieces":[)";
+        for (size_t k = 0; k < closeups[0].pieces.size(); ++k)
+            all_white += (k ? "," : "") + std::string(R"({"piece":)") + std::to_string(k + 1) + R"(,"filament":2})";
+        all_white += R"(],"add":[{"name":"iris","x":384,"y":384,"r":12,"filament":1}]}]})";
+        const auto answer_iris = SP::parse_closeups(all_white, closeups, 2);
+        REQUIRE(answer_iris);
+        SP::Suggestion   with    = *parsed;
+        SP::Segmentation painted = seg;
+        int              missed  = -1;
+        const auto       patches = SP::apply_closeup_answer(ball.its, painted, with, closeups, *answer_iris, views, 768, nullptr, &missed);
+        CHECK(missed == 0);
+        REQUIRE(!patches.empty());
+        const SP::Spot &iris = with.spots.back();
+        REQUIRE(iris.placed);
+        // The face under the iris's middle shows the iris, not the white piece under it.
+        size_t under = 0;
+        double best  = 1e30;
+        for (size_t t = 0; t < ball.its.indices.size(); ++t) {
+            const Vec3d m = (ball.its.vertices[ball.its.indices[t](0)] + ball.its.vertices[ball.its.indices[t](1)] + ball.its.vertices[ball.its.indices[t](2)])
+                                .cast<double>() / 3.;
+            if ((m - iris.at).squaredNorm() < best) {
+                best  = (m - iris.at).squaredNorm();
+                under = t;
+            }
+        }
+        const int part = painted.face_segment[under];
+        REQUIRE(part >= 0);
+        REQUIRE(size_t(part) < with.filament.size());
+        CHECK(with.filament[size_t(part)] == 1);
+        CHECK(with.name[size_t(part)] == "iris");
+    }
+
     // The close-up question says where each piece is and how it is shaped (a groove round the middle is a ring), and
     // names the first answer's marks on the face, asking which are painted.
     {
@@ -986,6 +1052,9 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
         CHECK(question.find("Marks the first answer put on close-up 1") != std::string::npos);
         CHECK(question.find("\"iris\"") != std::string::npos);
         CHECK(question.find("\"marks\":[{\"mark\"") != std::string::npos);
+        CHECK(question.find("\"add\":[{\"name\"") != std::string::npos);
+        CHECK(question.find("768 by 768") != std::string::npos);
+        CHECK(question.find("\"not_done\"") != std::string::npos);
     }
     // A piece in the mark's own colour away from it (eyes painted near-black, a dark-brown nose mark between them)
     // is another feature: the mark stays.

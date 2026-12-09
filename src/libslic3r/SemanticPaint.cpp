@@ -542,6 +542,11 @@ std::vector<Hit> mark_hits(const indexed_triangle_set &its, const std::vector<Sp
     std::map<int, Raster> rasters;
     for (size_t i = 0; i < marks.size(); ++i) {
         const Spot &spot = marks[i];
+        if (spot.placed) {
+            if ((any_mark || spot.filament > 0 || !spot.color.empty()) && spot.at_radius > 0.)
+                hits[i] = {true, spot.at, spot.at_radius};
+            continue;
+        }
         if (spot.view < 0 || size_t(spot.view) >= views.size() || (!any_mark && spot.filament <= 0 && spot.color.empty()) || !(spot.r > 0.))
             continue;
         auto found = rasters.find(spot.view);
@@ -1503,6 +1508,73 @@ std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &
     return out;
 }
 
+std::vector<SpotPatch> apply_closeup_answer(const indexed_triangle_set &its, Segmentation &seg, Suggestion &suggestion, const std::vector<CloseUp> &closeups,
+                                            const CloseUpAnswer &answer, const std::vector<View> &views, int size,
+                                            const std::vector<FilamentInfo> *filaments, int *not_placed)
+{
+    std::vector<char> skip  = spots_replaced(suggestion.spots.size(), closeups, answer, &suggestion.spots, filaments);
+    const size_t      first = suggestion.spots.size();
+    const int         lost  = place_closeup_marks(its, suggestion, closeups, answer, size);
+    skip.resize(suggestion.spots.size(), 1); // the close-up's own marks come last
+    int                    missed  = 0;
+    std::vector<SpotPatch> patches = apply_spots(its, seg, suggestion, views, size, &skip, &missed);
+    std::vector<SpotPatch> pieces  = apply_closeups(its, seg, suggestion, closeups, answer);
+    patches.insert(patches.end(), std::make_move_iterator(pieces.begin()), std::make_move_iterator(pieces.end()));
+    if (suggestion.spots.size() > first) {
+        std::vector<char> only(suggestion.spots.size(), 1);
+        std::fill(only.begin() + std::ptrdiff_t(first), only.end(), 0);
+        int                    missed_top = 0;
+        std::vector<SpotPatch> top        = apply_spots(its, seg, suggestion, views, size, &only, &missed_top);
+        patches.insert(patches.end(), std::make_move_iterator(top.begin()), std::make_move_iterator(top.end()));
+        missed += missed_top;
+    }
+    if (not_placed != nullptr)
+        *not_placed = missed + lost;
+    return patches;
+}
+
+int place_closeup_marks(const indexed_triangle_set &its, Suggestion &suggestion, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer, int size)
+{
+    int not_placed = 0;
+    if (size <= 0)
+        return not_placed;
+    for (size_t c = 0; c < closeups.size() && c < answer.added.size(); ++c) {
+        if (answer.added[c].empty())
+            continue;
+        // The close-up's numbered picture as render_closeup draws it, so a pixel means the same place for both.
+        const Window window{closeups[c].center, closeups[c].half};
+        const Raster raster = rasterize(its, closeups[c].view, size, &window);
+        for (Spot mark : answer.added[c]) {
+            // The pixel under the mark's middle, or the nearest one inside the mark that shows the model.
+            int    hit_x = -1, hit_y = -1;
+            double best  = mark.r * mark.r;
+            const int reach = int(std::ceil(mark.r));
+            for (int dy = -reach; dy <= reach; ++dy)
+                for (int dx = -reach; dx <= reach; ++dx) {
+                    const int px = int(std::floor(mark.x)) + dx, py = int(std::floor(mark.y)) + dy;
+                    if (px < 0 || py < 0 || px >= size || py >= size || raster.idbuf[size_t(py) * size + px] < 0)
+                        continue;
+                    const double d = double(dx) * dx + double(dy) * dy;
+                    if (d <= best && (hit_x < 0 || d < best)) {
+                        best  = d;
+                        hit_x = px;
+                        hit_y = py;
+                    }
+                }
+            if (hit_x < 0) {
+                ++not_placed;
+                continue;
+            }
+            mark.placed    = true;
+            mark.at        = raster.point(hit_x, hit_y);
+            mark.at_radius = mark.r / raster.scale;
+            mark.view      = -1;
+            suggestion.spots.push_back(mark);
+        }
+    }
+    return not_placed;
+}
+
 std::vector<SpotPatch> apply_closeups(const indexed_triangle_set &its, Segmentation &seg, Suggestion &suggestion, const std::vector<CloseUp> &closeups,
                                       const CloseUpAnswer &answer)
 {
@@ -2362,7 +2434,7 @@ std::vector<int> clean_paint_boundaries(const indexed_triangle_set &its, const s
 
 std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std::vector<std::vector<int>> &labelled_per_closeup,
                                  const std::vector<FilamentInfo> &filaments, const std::string &object, const std::string &user_hint,
-                                 const Suggestion *first)
+                                 const Suggestion *first, int closeup_picture_size)
 {
     std::ostringstream o;
     o << "You are helping colour a 3D-printable model for a multi-filament printer";
@@ -2443,8 +2515,15 @@ std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std
          "A piece of something already coloured in the first answer (a strand of hair, the edge of a hat) gets the colour it was given there.\n";
     if (any_marks)
         o << "For every mark, say whether it is painted: drop it (\"keep\": false) when the feature is one of the pieces here (colour that "
-             "piece instead) or should not be painted at all (eyes sculpted closed, lips the pieces do not outline); keep it (\"keep\": true) "
-             "for a feature no piece shows that should still be painted (a blush on the cheeks). A mark not answered is kept.\n";
+             "piece instead), when you mark it again under \"add\", or when it should not be painted at all; keep it (\"keep\": true) "
+             "only when its round patch fits the feature as it is. A mark not answered is kept.\n";
+    o << "A feature the user asked for, or one a face needs (the eyes, the lips), that no piece here is: mark it under \"add\" in that "
+         "close-up, on its second picture: the pixel position of its middle (x from the left edge, y from the top; the picture is "
+      << closeup_picture_size << " by " << closeup_picture_size
+      << " pixels), the radius of a circle that just covers it, its name, and its filament slot or \"color\". It is painted as a patch "
+         "of that size on the surface there, so place it on the feature itself (the lips, not the mouth's surroundings). Each eye and each "
+         "lip is a mark of its own. A feature the user asked for that cannot be seen at all (eyes sculpted shut) is listed under "
+         "\"not_done\" with the reason, never left out silently.\n";
     if (first != nullptr) {
         o << "The first answer coloured the model's parts like this:\n";
         for (size_t s = 0; s < first->name.size() && s < first->filament.size(); ++s) {
@@ -2466,7 +2545,9 @@ std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std
     o << "\nAnswer with JSON only, exactly in this shape: "
          "{\"closeups\":[{\"closeup\":1,\"pieces\":[{\"piece\":1,\"name\":\"what it is\",\"filament\":1},"
          "{\"piece\":2,\"name\":\"what it is\",\"filament\":0,\"color\":\"#B5605A\"}]"
-      << (any_marks ? ",\"marks\":[{\"mark\":\"lips\",\"keep\":false}]" : "") << "}],\"notes\":\"one sentence\"}\n";
+      << (any_marks ? ",\"marks\":[{\"mark\":\"lips\",\"keep\":false}]" : "")
+      << ",\"add\":[{\"name\":\"lips\",\"x\":0,\"y\":0,\"r\":0,\"filament\":0,\"color\":\"#D98A80\"}]}],"
+         "\"not_done\":[\"feature: why\"],\"notes\":\"one sentence\"}\n";
     return o.str();
 }
 
@@ -2495,6 +2576,11 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &text, const std::
         CloseUpAnswer out;
         out.pieces.resize(closeups.size());
         out.dropped.resize(closeups.size());
+        out.added.resize(closeups.size());
+        if (j.contains("not_done") && j["not_done"].is_array())
+            for (const auto &n : j["not_done"])
+                if (n.is_string() && out.not_done.size() < 12)
+                    out.not_done.push_back(shown_name(n.get<std::string>(), 160));
         for (size_t c = 0; c < closeups.size(); ++c)
             out.pieces[c].resize(closeups[c].pieces.size());
         if (j.contains("notes") && j["notes"].is_string())
@@ -2507,6 +2593,26 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &text, const std::
             const auto c = as_int(a["closeup"]);
             if (!c || *c < 1 || size_t(*c) > closeups.size())
                 continue;
+            if (a.contains("add") && a["add"].is_array())
+                for (const auto &m : a["add"]) {
+                    if (!m.is_object() || out.added[size_t(*c - 1)].size() >= 16)
+                        continue;
+                    const auto x = m.contains("x") ? as_number(m["x"]) : std::nullopt, y = m.contains("y") ? as_number(m["y"]) : std::nullopt,
+                               r = m.contains("r") ? as_number(m["r"]) : std::nullopt;
+                    const auto f = m.contains("filament") ? as_int(m["filament"]) : std::nullopt;
+                    Spot spot;
+                    spot.name = m.contains("name") && m["name"].is_string() ? shown_name(m["name"].get<std::string>()) : std::string("feature");
+                    if (f && *f >= 1 && size_t(*f) <= filament_count)
+                        spot.filament = *f;
+                    else if (m.contains("color"))
+                        spot.color = read_hex_color(m["color"]);
+                    if (!x || !y || !r || !(*r > 0.) || (spot.filament == 0 && spot.color.empty()))
+                        continue;
+                    spot.x = *x;
+                    spot.y = *y;
+                    spot.r = *r;
+                    out.added[size_t(*c - 1)].push_back(spot);
+                }
             if (a.contains("marks") && a["marks"].is_array())
                 for (const auto &m : a["marks"])
                     if (m.is_object() && m.contains("mark") && m["mark"].is_string() && m.contains("keep") && m["keep"].is_boolean() &&

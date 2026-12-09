@@ -865,11 +865,10 @@ void MeshyDialog::finish(const std::string &path)
 
 std::string MeshyDialog::pictures_label(const std::vector<Meshy::Picture> &pictures)
 {
-    std::string names;
-    for (const Meshy::Picture &p : pictures)
-        names += (names.empty() ? "" : ", ") + p.name;
-    // TRN Shown for a request made from pictures: %1% is the number of pictures, %2% their file names.
-    return into_u8(format_wxstr(_L_PLURAL("%1% picture: %2%", "%1% pictures: %2%", pictures.size()), pictures.size(), from_u8(names)));
+    // The front picture's name without its extension, and how many pictures were sent: the new object's name.
+    const std::string front = pictures.empty() ? std::string() : boost::filesystem::path(pictures.front().name).stem().string();
+    // TRN Names a model made from pictures: %1% is the front picture's file name, %2% the number of pictures.
+    return into_u8(format_wxstr(_L_PLURAL("%1% (%2% picture)", "%1% (%2% pictures)", pictures.size()), from_u8(front), pictures.size()));
 }
 
 void MeshyDialog::show_source()
@@ -883,8 +882,10 @@ void MeshyDialog::show_source()
     for (size_t i = 0; i < m_pictures.size(); ++i) {
         const Meshy::Picture &p = m_pictures[i];
         // TRN One line per chosen picture: its file name, size in MB, width and height in pixels; the first is the front view.
-        list += format_wxstr(i == 0 ? _L("Front: %1% (%2% MB, %3% x %4% pixels)") : _L("%1% (%2% MB, %3% x %4% pixels)"), from_u8(p.name),
-                             wxString::Format("%.1f", double(p.bytes.size()) / (1024.0 * 1024.0)), p.width, p.height) + "\n";
+        const double kb   = double(p.bytes.size()) / 1024.0;
+        const wxString size = kb < 1024.0 ? wxString::Format("%.0f kB", std::max(1.0, kb)) : wxString::Format("%.1f MB", kb / 1024.0);
+        list += format_wxstr(i == 0 ? _L("Front: %1% (%2%, %3% x %4% pixels)") : _L("%1% (%2%, %3% x %4% pixels)"), from_u8(p.name), size, p.width,
+                             p.height) + "\n";
     }
     say(m_pictures_list, m_pictures.empty() ? _L("No pictures chosen yet.") : list.Trim());
     m_add_pictures->Enable(int(m_pictures.size()) < Meshy::kPicturesMax);

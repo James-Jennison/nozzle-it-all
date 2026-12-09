@@ -243,8 +243,12 @@ std::string request_body(const Request &request, bool for_display)
     const auto uri = [for_display](const Picture &p) {
         const std::string mime = picture_mime(p.bytes);
         if (for_display) {
-            char size[32];
-            snprintf(size, sizeof(size), "%.1f MB", double(p.bytes.size()) / (1024.0 * 1024.0));
+            char         size[32];
+            const double kb = double(p.bytes.size()) / 1024.0;
+            if (kb < 1024.0)
+                snprintf(size, sizeof(size), "%.0f kB", kb < 1.0 ? 1.0 : kb);
+            else
+                snprintf(size, sizeof(size), "%.1f MB", kb / 1024.0);
             return "data:" + mime + ";base64,... (" + p.name + ", " + size + ")";
         }
         return "data:" + mime + ";base64," + SemanticPaint::base64_encode(p.bytes);

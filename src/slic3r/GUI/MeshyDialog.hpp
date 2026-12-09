@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/Utils/Meshy.hpp"
@@ -12,6 +13,7 @@ class Label;
 class ProgressBar;
 class RadioGroup;
 class SpinInput;
+class wxBoxSizer;
 class wxSimplebook;
 class wxTextCtrl;
 class wxWindow;
@@ -37,6 +39,7 @@ private:
     std::shared_ptr<std::atomic<bool>> m_alive;
     std::shared_ptr<std::atomic<bool>> m_stop;
     Meshy::Request                     m_request;
+    std::vector<Meshy::Picture>        m_pictures; // chosen on the describe page
     Meshy::Task                        m_task;
     int                                m_size_mm{80};
     bool                               m_running{false};
@@ -50,6 +53,13 @@ private:
     ::Label      *m_pending{nullptr};
     ::Button     *m_fetch{nullptr};
     ::Button     *m_forget{nullptr};
+    RadioGroup   *m_source{nullptr};
+    wxWindow     *m_pictures_panel{nullptr};
+    ::Button     *m_add_pictures{nullptr};
+    ::Button     *m_clear_pictures{nullptr};
+    ::Label      *m_pictures_list{nullptr};
+    ::Label      *m_prompt_title{nullptr};
+    wxBoxSizer   *m_thumbs{nullptr};
     wxTextCtrl   *m_prompt{nullptr};
     ::Label      *m_count{nullptr};
     RadioGroup   *m_detail{nullptr};
@@ -93,7 +103,11 @@ private:
     // The task Meshy has taken and NIA has not fetched yet, kept in the app config.
     static std::string pending_id();
     static bool        pending(); // a task number, or a request whose number never arrived
-    static void        remember_sent(const std::string &prompt, int size_mm);
+    static void        remember_sent(const std::string &prompt, int size_mm, Meshy::Kind kind);
+    static std::string pictures_label(const std::vector<Meshy::Picture> &pictures);
+    void               show_source();
+    void               add_pictures();
+    void               show_thumbnails();
     static void        remember_id(const std::string &id);
     static void        forget();
     static int         pending_size();

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <string>
 
@@ -17,6 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include "libslic3r/AppConfig.hpp"
+#include "libslic3r/SemanticPaint.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/Utils/Http.hpp"
@@ -204,12 +206,60 @@ std::string prompt_problem(const std::string &prompt)
     return {};
 }
 
-std::string request_body(const Request &request)
+const char *task_type(Kind kind)
 {
-    // One call, no texture: the printer prints the shape. STL keeps the model's own size (a 3MF from Meshy is scaled to
-    // 75 mm), and NIA scales it on import to the size the user chose.
+    return kind == Kind::Text ? "text-to-3d" : kind == Kind::Image ? "image-to-3d" : "multi-image-to-3d";
+}
+
+std::string picture_mime(const std::string &b)
+{
+    if (b.size() >= 8 && b.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0)
+        return "image/png";
+    if (b.size() >= 3 && (unsigned char) b[0] == 0xFF && (unsigned char) b[1] == 0xD8 && (unsigned char) b[2] == 0xFF)
+        return "image/jpeg";
+    if (b.size() >= 12 && b.compare(0, 4, "RIFF") == 0 && b.compare(8, 4, "WEBP") == 0)
+        return "image/webp";
+    return {};
+}
+
+std::string picture_problem(const Picture &p)
+{
+    if (picture_mime(p.bytes).empty())
+        return _u8L("Meshy takes JPG, PNG or WebP pictures only.");
+    if (p.bytes.size() > size_t(20) << 20)
+        return _u8L("Meshy takes pictures of at most 20 MB.");
+    if (p.width < 32 || p.height < 32)
+        return _u8L("Meshy takes pictures of at least 32 pixels on each side.");
+    if (double(p.width) * double(p.height) > 178956970.0)
+        return _u8L("This picture has more pixels than Meshy takes.");
+    return {};
+}
+
+std::string request_body(const Request &request, bool for_display)
+{
+    // One call, no texture: the printer prints the shape (a picture request textures by default, so this is said). STL keeps
+    // the model's own size for text (pictures are scaled by Meshy to at most 150 mm), and NIA scales it on import to the
+    // size the user chose.
+    const auto uri = [for_display](const Picture &p) {
+        const std::string mime = picture_mime(p.bytes);
+        if (for_display) {
+            char size[32];
+            snprintf(size, sizeof(size), "%.1f MB", double(p.bytes.size()) / (1024.0 * 1024.0));
+            return "data:" + mime + ";base64,... (" + p.name + ", " + size + ")";
+        }
+        return "data:" + mime + ";base64," + SemanticPaint::base64_encode(p.bytes);
+    };
     json j;
-    j["prompt"]         = request.prompt;
+    if (request.kind() == Kind::Text)
+        j["prompt"] = request.prompt;
+    else if (request.kind() == Kind::Image)
+        j["image_url"] = uri(request.pictures.front());
+    else {
+        json urls = json::array();
+        for (const Picture &p : request.pictures)
+            urls.push_back(uri(p));
+        j["image_urls"] = urls;
+    }
     j["ai_model"]       = kModel;
     j["should_texture"] = false;
     j["target_formats"] = json::array({"stl"});
@@ -356,12 +406,24 @@ bool create(const Request &request, const std::string &key, Task &task, int &wai
         error = _u8L("The Meshy address in the configuration is not Meshy's own, so the key is not sent to it.");
         return false;
     }
-    if (const std::string problem = prompt_problem(request.prompt); !problem.empty()) {
-        error = problem;
-        return false;
+    if (request.kind() == Kind::Text) {
+        if (const std::string problem = prompt_problem(request.prompt); !problem.empty()) {
+            error = problem;
+            return false;
+        }
+    } else {
+        if (int(request.pictures.size()) > kPicturesMax) {
+            error = _u8L("Meshy takes at most four pictures.");
+            return false;
+        }
+        for (const Picture &p : request.pictures)
+            if (const std::string problem = picture_problem(p); !problem.empty()) {
+                error = problem;
+                return false;
+            }
     }
     const std::string body = request_body(request);
-    const Reply       r    = call(Http::post(base + "/text-to-3d"), base, key, &body, stop);
+    const Reply       r    = call(Http::post(base + "/" + task_type(request.kind())), base, key, &body, stop);
     if (status != nullptr)
         *status = r.status;
     if (!r.ok || (r.status != 200 && r.status != 202)) {
@@ -413,7 +475,7 @@ bool remove(const std::string &id, const std::string &key, std::string &error, u
     return true;
 }
 
-bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &tasks, std::string &error)
+bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &tasks, std::string &error, Kind kind)
 {
     const std::string base = api_base();
     if (!may_send_key(base)) {
@@ -422,7 +484,7 @@ bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &ta
     }
     tasks.clear();
     for (int page = 1; page <= 4; ++page) {
-        const Reply r = call(Http::get(base + "/tasks?type=text-to-3d&sort_by=-created_at&page_size=50&page_num=" + std::to_string(page)), base, key,
+        const Reply r = call(Http::get(base + "/tasks?type=" + task_type(kind) + "&sort_by=-created_at&page_size=50&page_num=" + std::to_string(page)), base, key,
                              nullptr, nullptr);
         if (!r.ok || r.status != 200) {
             error = status_text(r.status);
@@ -442,14 +504,14 @@ bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &ta
     return true;
 }
 
-std::string match_sent_task(const std::vector<Recent> &tasks, const std::string &prompt, long long sent_ms, int *matches)
+std::string match_sent_task(const std::vector<Recent> &tasks, const std::string &prompt, long long sent_ms, int *matches, bool by_prompt)
 {
     std::string found;
     long long   best = -1;
     int         n    = 0;
-    if (!prompt.empty() && sent_ms > 0)
+    if ((!by_prompt || !prompt.empty()) && sent_ms > 0)
         for (const Recent &t : tasks) {
-            if (t.prompt != prompt || t.ai_model != kModel || t.created_ms < sent_ms - 120000 || t.created_ms > sent_ms + 600000)
+            if ((by_prompt && t.prompt != prompt) || t.ai_model != kModel || t.created_ms < sent_ms - 120000 || t.created_ms > sent_ms + 600000)
                 continue;
             ++n;
             const long long off = t.created_ms > sent_ms ? t.created_ms - sent_ms : sent_ms - t.created_ms;

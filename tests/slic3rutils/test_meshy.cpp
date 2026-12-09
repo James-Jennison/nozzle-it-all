@@ -159,3 +159,44 @@ TEST_CASE("A request whose task number never arrived is matched by description, 
     REQUIRE(got.size() == 1);
     CHECK(got[0].ai_model == "meshy-7.5");
 }
+
+TEST_CASE("A Meshy request from pictures sends them inside the request and asks for the shape only", "[Meshy]")
+{
+    Meshy::Picture png;
+    png.name   = "front.png";
+    png.bytes  = std::string("\x89PNG\r\n\x1a\n", 8) + std::string(100, 'x');
+    png.mime   = Meshy::picture_mime(png.bytes);
+    png.width  = 640;
+    png.height = 480;
+    CHECK(png.mime == "image/png");
+    CHECK(Meshy::picture_problem(png).empty());
+    CHECK(Meshy::picture_mime(std::string("\xFF\xD8\xFF\xE0", 4)) == "image/jpeg");
+    CHECK(Meshy::picture_mime(std::string("RIFF....WEBPVP8 ", 16)) == "image/webp");
+    CHECK(Meshy::picture_mime("GIF89a").empty());
+
+    Meshy::Picture tiny = png;
+    tiny.width = 20;
+    CHECK_FALSE(Meshy::picture_problem(tiny).empty()); // under 32 pixels
+
+    Meshy::Request one;
+    one.pictures = {png};
+    CHECK(one.kind() == Meshy::Kind::Image);
+    CHECK(std::string(Meshy::task_type(one.kind())) == "image-to-3d");
+    const nlohmann::json j = nlohmann::json::parse(Meshy::request_body(one));
+    CHECK(j.at("image_url").get<std::string>().rfind("data:image/png;base64,", 0) == 0);
+    CHECK(j.at("should_texture") == false); // a picture request textures unless told not to
+    CHECK(j.at("ai_model") == "meshy-7.5");
+    CHECK_FALSE(j.contains("prompt"));
+    // For display the picture is named, not shown as base64.
+    CHECK(Meshy::request_body(one, true).find("front.png") != std::string::npos);
+
+    Meshy::Request two;
+    two.pictures = {png, png};
+    CHECK(two.kind() == Meshy::Kind::MultiImage);
+    CHECK(nlohmann::json::parse(Meshy::request_body(two)).at("image_urls").size() == 2);
+
+    // A picture request is matched by model and time only.
+    const long long sent = 1796745000000LL;
+    std::vector<Meshy::Recent> tasks = {{"pic", "", "meshy-7.5", sent + 3000}, {"old", "", "meshy-7.5", sent - 400000}};
+    CHECK(Meshy::match_sent_task(tasks, "2 pictures: a.jpg, b.jpg", sent, nullptr, false) == "pic");
+}

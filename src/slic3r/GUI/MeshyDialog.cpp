@@ -3,14 +3,21 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <wx/dcclient.h>
 #include <wx/display.h>
+#include <wx/filedlg.h>
+#include <wx/filename.h>
+#include <wx/image.h>
+#include <wx/mstream.h>
+#include <wx/statbmp.h>
 #include <wx/scrolwin.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
@@ -104,8 +111,29 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     d->Add(text(describe, _L("Meshy makes a 3D shape from a description. It is a generated shape: its sizes and fit are not measured, "
                              "so check it before you print anything that must fit.")),
            0, wxBOTTOM, FromDIP(12));
-    auto *prompt_title = new ::Label(describe, Label::Head_14, _L("Describe the model"));
-    d->Add(prompt_title, 0, wxBOTTOM, FromDIP(4));
+    d->Add(new ::Label(describe, Label::Head_14, _L("Make it from")), 0, wxBOTTOM, FromDIP(4));
+    m_source = new RadioGroup(describe, std::vector<wxString>{_L("A description"), _L("Pictures of the object (1 to 4)")}, wxVERTICAL);
+    d->Add(m_source, 0, wxBOTTOM, FromDIP(10));
+
+    // Pictures: chosen files, listed with their size; nothing is read beyond the chosen files, nothing sent before Generate.
+    m_pictures_panel = new wxPanel(describe);
+    m_pictures_panel->SetBackgroundColour(*wxWHITE);
+    auto *pp = new wxBoxSizer(wxVERTICAL);
+    pp->Add(text(m_pictures_panel, _L("Pictures of one object, the front view first. Meshy works best with a plain background and the whole object in view.")),
+            0, wxBOTTOM, FromDIP(6));
+    auto *pic_buttons = new wxBoxSizer(wxHORIZONTAL);
+    m_add_pictures    = make_button(m_pictures_panel, _L("Add pictures"), ButtonStyle::Regular);
+    m_clear_pictures  = make_button(m_pictures_panel, _L("Clear"), ButtonStyle::Regular);
+    pic_buttons->Add(m_add_pictures, 0, wxRIGHT, FromDIP(8));
+    pic_buttons->Add(m_clear_pictures, 0);
+    pp->Add(pic_buttons, 0, wxBOTTOM, FromDIP(6));
+    m_pictures_list = text(m_pictures_panel, wxEmptyString);
+    pp->Add(m_pictures_list, 0, wxBOTTOM, FromDIP(6));
+    m_pictures_panel->SetSizer(pp);
+    d->Add(m_pictures_panel, 0, wxBOTTOM, FromDIP(6));
+
+    m_prompt_title = new ::Label(describe, Label::Head_14, _L("Describe the model"));
+    d->Add(m_prompt_title, 0, wxBOTTOM, FromDIP(4));
     m_prompt = new wxTextCtrl(describe, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(72)), wxTE_MULTILINE);
     m_prompt->SetHint(_L("For example: a small owl figurine sitting on a book, simple shapes, flat base"));
     d->Add(m_prompt, 0, wxBOTTOM, FromDIP(2));
@@ -143,6 +171,8 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     r->Add(m_summary, 0, wxBOTTOM, FromDIP(6));
     m_balance = text(review, wxEmptyString);
     r->Add(m_balance, 0, wxBOTTOM, FromDIP(10));
+    m_thumbs = new wxBoxSizer(wxHORIZONTAL);
+    r->Add(m_thumbs, 0, wxBOTTOM, FromDIP(8));
     r->Add(new ::Label(review, _L("Exactly what is sent, with your key:")), 0, wxBOTTOM, FromDIP(4));
     m_body = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(120)), wxTE_MULTILINE | wxTE_READONLY);
     r->Add(m_body, 0, wxBOTTOM, FromDIP(10));
@@ -188,6 +218,15 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         e.Skip();
     });
     m_review->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_review(); });
+    m_source->Bind(wxEVT_COMMAND_RADIOBOX_SELECTED, [this](wxCommandEvent &e) {
+        show_source();
+        e.Skip();
+    });
+    m_add_pictures->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { add_pictures(); });
+    m_clear_pictures->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        m_pictures.clear();
+        show_source();
+    });
     m_back->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_describe(); });
     m_again->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_describe(); });
     m_generate->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { generate(); });
@@ -229,6 +268,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
 
     Meshy::refresh_api_base(); // the address is read here, on the main thread, never by the workers
     update_count();
+    show_source();
     show_describe();
     size_book();
     SetSizerAndFit(sizer);
@@ -318,7 +358,7 @@ std::string MeshyDialog::pending_id() { return wxGetApp().app_config->get(kSecti
 
 bool MeshyDialog::pending() { return !pending_id().empty() || !wxGetApp().app_config->get(kSection, "pending_sent").empty(); }
 
-void MeshyDialog::remember_sent(const std::string &prompt, int size_mm)
+void MeshyDialog::remember_sent(const std::string &prompt, int size_mm, Meshy::Kind kind)
 {
     // Written before the request goes out: if NIA stops between Meshy taking the task and its number arriving, the task can
     // still be found in the user's Meshy account by its description and time, so it is never paid for twice.
@@ -329,6 +369,7 @@ void MeshyDialog::remember_sent(const std::string &prompt, int size_mm)
     c->set(kSection, "pending_prompt", prompt);
     c->set(kSection, "pending_size", std::to_string(size_mm));
     c->set(kSection, "pending_base", Meshy::api_base());
+    c->set(kSection, "pending_kind", Meshy::task_type(kind));
     c->save();
 }
 
@@ -342,7 +383,7 @@ void MeshyDialog::remember_id(const std::string &id)
 void MeshyDialog::forget()
 {
     AppConfig *c = wxGetApp().app_config;
-    for (const char *k : {"pending_task", "pending_sent", "pending_prompt", "pending_size", "pending_base"})
+    for (const char *k : {"pending_task", "pending_sent", "pending_prompt", "pending_size", "pending_base", "pending_kind"})
         c->erase(kSection, k);
     c->save();
 }
@@ -369,12 +410,16 @@ void MeshyDialog::look_for_task()
     relayout();
     auto              alive = m_alive;
     const std::string own   = Meshy::own_key();
-    std::thread([this, alive, prompt, sent, own]() {
+    const std::string type  = wxGetApp().app_config->get(kSection, "pending_kind");
+    const Meshy::Kind kind  = type == Meshy::task_type(Meshy::Kind::Image)      ? Meshy::Kind::Image :
+                              type == Meshy::task_type(Meshy::Kind::MultiImage) ? Meshy::Kind::MultiImage : Meshy::Kind::Text;
+    std::thread([this, alive, prompt, sent, own, kind]() {
         std::vector<Meshy::Recent> tasks;
         std::string                error;
-        const bool                 ok      = Meshy::recent(Meshy::key_for(own), sent - 120000, tasks, error);
+        const bool                 ok      = Meshy::recent(Meshy::key_for(own), sent - 120000, tasks, error, kind);
         int                        matches = 0;
-        const std::string          found   = ok ? Meshy::match_sent_task(tasks, prompt, sent, &matches) : std::string();
+        const bool                 text    = kind == Meshy::Kind::Text;
+        const std::string          found   = ok ? Meshy::match_sent_task(tasks, prompt, sent, &matches, text) : std::string();
         if (matches > 1)
             BOOST_LOG_TRIVIAL(info) << "meshy: " << matches << " tasks match the request; the nearest to its time is taken";
         wxGetApp().CallAfter([this, alive, ok, error, found]() {
@@ -488,10 +533,17 @@ void MeshyDialog::show_describe()
 
 void MeshyDialog::show_review()
 {
-    m_request.prompt = into_u8(m_prompt->GetValue());
-    m_request.detail = m_detail->GetSelection() == 1 ? Meshy::Detail::Reduced : Meshy::Detail::Full;
-    m_size_mm        = std::clamp(m_size->GetValue(), 1, 500);
-    if (const std::string problem = Meshy::prompt_problem(m_request.prompt); !problem.empty()) {
+    const bool pictures = m_source->GetSelection() == 1;
+    m_request.prompt    = pictures ? std::string() : into_u8(m_prompt->GetValue());
+    m_request.pictures  = pictures ? m_pictures : std::vector<Meshy::Picture>();
+    m_request.detail    = m_detail->GetSelection() == 1 ? Meshy::Detail::Reduced : Meshy::Detail::Full;
+    m_size_mm           = std::clamp(m_size->GetValue(), 1, 500);
+    if (pictures && m_pictures.empty()) {
+        say(m_describe_error, _L("Add one to four pictures first."));
+        relayout();
+        return;
+    }
+    if (const std::string problem = pictures ? std::string() : Meshy::prompt_problem(m_request.prompt); !problem.empty()) {
         say(m_describe_error, from_u8(problem));
         relayout();
         return;
@@ -505,7 +557,8 @@ void MeshyDialog::show_review()
     say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, shape only (no texture), as an STL file\n"
                                         "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
                                      from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
-    m_body->ChangeValue(from_u8(Meshy::request_body(m_request)));
+    m_body->ChangeValue(from_u8(Meshy::request_body(m_request, true)));
+    show_thumbnails();
     say(m_balance, _L("Your balance: asking Meshy..."));
     m_generate->Enable(true);
     show_page(Review);
@@ -546,7 +599,7 @@ void MeshyDialog::generate()
     m_running = true;
     relayout();
     const Meshy::Request request = m_request;
-    remember_sent(request.prompt, m_size_mm);
+    remember_sent(request.kind() == Meshy::Kind::Text ? request.prompt : pictures_label(request.pictures), m_size_mm, request.kind());
     auto              alive = m_alive, stop = m_stop;
     const std::string own   = Meshy::own_key();
     std::thread([this, alive, stop, request, own]() {
@@ -808,6 +861,95 @@ void MeshyDialog::finish(const std::string &path)
                                  _u8L("Generated by Meshy. Its dimensions are not verified: measure it before printing anything that must fit."));
         BOOST_LOG_TRIVIAL(info) << "meshy: model of task " << id << " imported";
     });
+}
+
+std::string MeshyDialog::pictures_label(const std::vector<Meshy::Picture> &pictures)
+{
+    std::string names;
+    for (const Meshy::Picture &p : pictures)
+        names += (names.empty() ? "" : ", ") + p.name;
+    // TRN Shown for a request made from pictures: %1% is the number of pictures, %2% their file names.
+    return into_u8(format_wxstr(_L_PLURAL("%1% picture: %2%", "%1% pictures: %2%", pictures.size()), pictures.size(), from_u8(names)));
+}
+
+void MeshyDialog::show_source()
+{
+    const bool pictures = m_source->GetSelection() == 1;
+    m_pictures_panel->Show(pictures);
+    m_prompt_title->Show(!pictures);
+    m_prompt->Show(!pictures);
+    m_count->Show(!pictures);
+    wxString list;
+    for (size_t i = 0; i < m_pictures.size(); ++i) {
+        const Meshy::Picture &p = m_pictures[i];
+        // TRN One line per chosen picture: its file name, size in MB, width and height in pixels; the first is the front view.
+        list += format_wxstr(i == 0 ? _L("Front: %1% (%2% MB, %3% x %4% pixels)") : _L("%1% (%2% MB, %3% x %4% pixels)"), from_u8(p.name),
+                             wxString::Format("%.1f", double(p.bytes.size()) / (1024.0 * 1024.0)), p.width, p.height) + "\n";
+    }
+    say(m_pictures_list, m_pictures.empty() ? _L("No pictures chosen yet.") : list.Trim());
+    m_add_pictures->Enable(int(m_pictures.size()) < Meshy::kPicturesMax);
+    m_clear_pictures->Enable(!m_pictures.empty());
+    say(m_describe_error, wxEmptyString);
+    m_pictures_panel->Layout();
+    relayout();
+}
+
+void MeshyDialog::add_pictures()
+{
+    wxFileDialog dlg(this, _L("Choose pictures of the object"), wxEmptyString, wxEmptyString,
+                     _L("Pictures") + " (*.jpg;*.jpeg;*.png;*.webp)|*.jpg;*.jpeg;*.png;*.webp;*.JPG;*.JPEG;*.PNG;*.WEBP",
+                     wxFD_OPEN | wxFD_FILE_MUST_EXIST | wxFD_MULTIPLE);
+    if (dlg.ShowModal() != wxID_OK)
+        return;
+    wxArrayString paths;
+    dlg.GetPaths(paths);
+    wxString refused;
+    for (const wxString &path : paths) {
+        if (int(m_pictures.size()) >= Meshy::kPicturesMax) {
+            refused += format_wxstr(_L("%1%: Meshy takes at most four pictures."), wxFileName(path).GetFullName()) + "\n";
+            continue;
+        }
+        Meshy::Picture p;
+        p.name = into_u8(wxFileName(path).GetFullName());
+        {
+            boost::nowide::ifstream in(into_u8(path), std::ios::binary);
+            std::ostringstream      buf;
+            buf << in.rdbuf();
+            p.bytes = buf.str();
+        }
+        p.mime = Meshy::picture_mime(p.bytes);
+        wxMemoryInputStream stream(p.bytes.data(), p.bytes.size());
+        wxImage             image;
+        if (!p.mime.empty() && image.LoadFile(stream, wxBITMAP_TYPE_ANY) && image.IsOk()) {
+            p.width  = image.GetWidth();
+            p.height = image.GetHeight();
+        }
+        if (const std::string problem = Meshy::picture_problem(p); !problem.empty()) {
+            refused += from_u8(p.name) + ": " + from_u8(problem) + "\n";
+            continue;
+        }
+        m_pictures.push_back(std::move(p));
+    }
+    show_source();
+    if (!refused.empty())
+        say(m_describe_error, refused.Trim());
+    relayout();
+}
+
+void MeshyDialog::show_thumbnails()
+{
+    // The very pictures that will be sent, shown before anything is sent.
+    m_thumbs->Clear(true);
+    const int side = FromDIP(96);
+    for (const Meshy::Picture &p : m_request.pictures) {
+        wxMemoryInputStream stream(p.bytes.data(), p.bytes.size());
+        wxImage             image;
+        if (!image.LoadFile(stream, wxBITMAP_TYPE_ANY) || !image.IsOk())
+            continue;
+        const double scale = double(side) / double(std::max(image.GetWidth(), image.GetHeight()));
+        image.Rescale(std::max(1, int(image.GetWidth() * scale)), std::max(1, int(image.GetHeight() * scale)), wxIMAGE_QUALITY_HIGH);
+        m_thumbs->Add(new wxStaticBitmap(m_book->GetPage(Review), wxID_ANY, wxBitmap(image)), 0, wxRIGHT, FromDIP(8));
+    }
 }
 
 void MeshyDialog::on_dpi_changed(const wxRect &)

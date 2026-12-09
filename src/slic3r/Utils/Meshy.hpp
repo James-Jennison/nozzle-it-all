@@ -22,11 +22,30 @@ constexpr int         kReducedFaces = 300000; // Meshy's largest remesh target
 
 enum class Detail { Full, Reduced };
 
+// A picture to make a model from: a JPG, PNG or WebP file as read from disk, sent inside the request as a data URI.
+struct Picture
+{
+    std::string name;   // the file's name, for the user
+    std::string mime;   // image/png, image/jpeg or image/webp, from the file's own bytes
+    std::string bytes;
+    int         width{0};
+    int         height{0};
+};
+
+// What is asked for: a description (Text to 3D), one picture (Image to 3D) or two to four of one object (Multi-Image to
+// 3D, the front view first). The same shape-only Meshy 7.5 STL in each case.
+enum class Kind { Text, Image, MultiImage };
+
 struct Request
 {
-    std::string prompt;
-    Detail      detail{Detail::Full};
+    std::string          prompt;
+    std::vector<Picture> pictures;
+    Detail               detail{Detail::Full};
+    Kind                 kind() const { return pictures.empty() ? Kind::Text : pictures.size() == 1 ? Kind::Image : Kind::MultiImage; }
 };
+
+constexpr int kPicturesMax = 4;
+const char   *task_type(Kind kind); // "text-to-3d", "image-to-3d" or "multi-image-to-3d": the route and the list type
 
 enum class Status { Pending, InProgress, Succeeded, Failed, Canceled, Unknown };
 
@@ -65,7 +84,12 @@ std::string earlier_app_key();
 
 // What a request is, before anything is sent.
 std::string prompt_problem(const std::string &prompt); // empty when the prompt may be sent
-std::string request_body(const Request &request);      // the exact JSON that is sent, as shown to the user
+// The picture's type from its bytes, and whether Meshy takes it (JPG, PNG or WebP, at most 20 MB, at least 32 pixels on
+// each side, at most 178,956,970 pixels). Empty when it may be sent.
+std::string picture_mime(const std::string &bytes);
+std::string picture_problem(const Picture &picture);
+// The exact JSON that is sent. For display, each picture's data URI is shown as its type, name and size instead.
+std::string request_body(const Request &request, bool for_display = false);
 int         estimated_credits(const Request &request);
 
 // Meshy's answers. They return false on anything that is not what Meshy's documentation describes.
@@ -82,10 +106,12 @@ bool create(const Request &request, const std::string &key, Task &task, int &wai
 bool read(const std::string &id, const std::string &key, Task &task, int &wait, std::string &error, const std::atomic<bool> *stop);
 bool remove(const std::string &id, const std::string &key, std::string &error, unsigned *status = nullptr); // a pending task only; Meshy refunds it
 // The user's Text to 3D tasks, newest first, back to the first one made before `oldest_ms` (at most 4 pages of 50).
-bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &tasks, std::string &error);
+bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &tasks, std::string &error, Kind kind = Kind::Text);
 // The task NIA asked for, from the list: same description and model, made from 2 minutes before to 10 minutes after the
 // request was sent, the nearest to that time. Empty when none matches. `matches` gets how many did.
-std::string match_sent_task(const std::vector<Recent> &tasks, const std::string &prompt, long long sent_ms, int *matches = nullptr);
+// A picture request is matched by model and time only: Meshy gives back a sent picture as a link to its own copy.
+std::string match_sent_task(const std::vector<Recent> &tasks, const std::string &prompt, long long sent_ms, int *matches = nullptr,
+                            bool by_prompt = true);
 bool balance(const std::string &key, int &credits, std::string &error, unsigned *status = nullptr); // status: Meshy's HTTP status, 0 if none
 bool download(const std::string &url, const std::string &path, std::string &error, const std::atomic<bool> *stop);
 

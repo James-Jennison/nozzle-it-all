@@ -365,6 +365,15 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
     // own colour mixing: an existing fixed mix of the same recipe is taken as it is, a new one is proposed (shown first,
     // added on Apply; the Owner, 2026-12-08: "Yes, shown first").
     m_draft->mixes.clear();
+    m_draft->far_colours.clear();
+    // A colour asked for that the closest the loaded filaments make is still this far from (CIE76) is a different
+    // colour, and the user is told: lavender asked for with red, green, yellow and black loaded came out a red-green
+    // brown, about 65 apart; pink from red and white, brown from red and green and near-black from black are under 20.
+    constexpr double k_far = 30.;
+    auto note_far = [&](const std::string &asked, const std::string &made) {
+        if (std::none_of(m_draft->far_colours.begin(), m_draft->far_colours.end(), [&](const auto &f) { return f.first == asked; }))
+            m_draft->far_colours.emplace_back(asked, made);
+    };
     std::vector<ColorDecomposePhysicalFilament> physical;
     for (const SP::FilamentInfo &f : m_draft->filaments) {
         ColorDecomposePhysicalFilament p;
@@ -393,8 +402,14 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
         const double mix_d = recipe.valid && !recipe.matched_color_hex.empty() ? lab_distance(recipe.matched_color_hex, wanted[i]) : 1e9;
         if (single > 0 && single_d <= mix_d + 3.0) {
             m_draft->suggested[i] = single;
+            if (single_d > k_far)
+                for (const SP::FilamentInfo &f : m_draft->filaments)
+                    if (f.index == single)
+                        note_far(wanted[i], f.color_hex);
             continue;
         }
+        if (mix_d > k_far && mix_d < 1e9)
+            note_far(wanted[i], recipe.matched_color_hex);
         if (!recipe.valid || recipe.components.empty())
             continue;
         if (recipe.components.size() == 1) { // a loaded filament is that colour already
@@ -1085,6 +1100,21 @@ void GLGizmoAiPaint::render_draft(float wrap)
                                              "%1% new mixed filaments are proposed for colours no loaded filament has. They are added to the "
                                              "project only when you apply, and only if a part still uses them.", m_draft->mixes.size()),
                                    m_draft->mixes.size()));
+        ImGui::PopTextWrapPos();
+    }
+    if (!m_draft->far_colours.empty()) {
+        // Named as the draft's list names colours: the service's note may say a colour the print will not have.
+        wxString list;
+        for (const auto &[asked, made] : m_draft->far_colours)
+            // TRN %1% is the colour asked for, %2% the closest the loaded filaments make, each a name and "#RRGGBB".
+            list += (list.empty() ? "" : ", ") + format_wxstr(_L("%1% (comes out %2%)"), from_u8(SP::color_name(asked) + " " + asked),
+                                                               from_u8(SP::color_name(made) + " " + made));
+        ImGui::PushTextWrapPos(wrap);
+        // TRN %1% is a list such as "light purple #C8A2E0 (comes out brown #8B6A2E)".
+        m_imgui->text_colored(k_warning, format_wxstr(_L_PLURAL("No loaded filament or mix of them comes near %1%. Load a filament close to it for a true match.",
+                                                                "No loaded filament or mix of them comes near these colours: %1%. Load filaments close to them for a true match.",
+                                                                m_draft->far_colours.size()),
+                                                      list));
         ImGui::PopTextWrapPos();
     }
     const size_t spots = segments.size() - std::min(m_draft->first_spot, segments.size());

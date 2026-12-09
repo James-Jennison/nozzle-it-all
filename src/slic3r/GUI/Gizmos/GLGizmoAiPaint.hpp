@@ -62,6 +62,8 @@ public:
             std::string               wanted_hex; // the colour the service asked for
         };
         std::vector<Mix>                         mixes;
+        // Colours the service asked for that nothing the loaded filaments make comes near: (asked, the closest made).
+        std::vector<std::pair<std::string, std::string>> far_colours;
         // From the answer, per part and possibly empty: the name it gave the part and whether it said it was unsure;
         // and what it took the object to be. Shown to the user as plain text, never acted on.
         std::vector<std::string>                 names;

@@ -51,7 +51,17 @@ public:
         std::vector<std::vector<int>>            labelled;   // per view, the segments it numbers
         std::shared_ptr<const std::vector<std::string>> png; // the views as they are sent
         std::string                              prompt;     // the text as it is sent
-        std::vector<int>                         suggested;
+        std::vector<int>                         suggested; // per part: a slot (> 0), keep (0), or a new mix (-1 - index)
+        // New mixes of the loaded filaments for the colours the service asked for that no slot has, made with the
+        // slicer's own colour mixing (ColorDecomposeRecipe). Shown in the draft; added to the project on Apply only.
+        struct Mix
+        {
+            std::vector<unsigned int> components; // 1-based filament slots
+            std::vector<int>          ratios;     // percentages
+            std::string               color_hex;  // the colour the slicer predicts for the mix
+            std::string               wanted_hex; // the colour the service asked for
+        };
+        std::vector<Mix>                         mixes;
         // From the answer, per part and possibly empty: the name it gave the part and whether it said it was unsure;
         // and what it took the object to be. Shown to the user as plain text, never acted on.
         std::vector<std::string>                 names;
@@ -128,6 +138,8 @@ private:
                                      std::vector<std::unique_ptr<GLTexture>> &textures);
     void             pick(const Vec2d &mouse_position);
     void             apply();
+    void             make_mixes(const std::vector<std::string> &wanted);
+    int              state_of(int choice) const; // the draft's paint state for a choice: a slot, or a state after them for a new mix
     void             close();
 
     Step                                                m_step{Step::Ask};

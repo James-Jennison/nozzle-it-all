@@ -18,6 +18,8 @@
 
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Color.hpp"
+#include "libslic3r/ColorDecomposeRecipe.hpp"
+#include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -68,6 +70,15 @@ std::vector<SP::FilamentInfo> current_filaments()
         f.index     = int(i) + 1;
         f.color_hex = colours->values[i];
         f.type      = types && i < types->values.size() ? types->values[i] : std::string();
+        const auto *is_mixed   = cfg.option<ConfigOptionBools>("filament_is_mixed");
+        const auto *components = cfg.option<ConfigOptionStrings>("filament_mixed_components");
+        if (is_mixed && i < is_mixed->values.size() && is_mixed->values[i] && components && i < components->values.size()) {
+            std::string of;
+            const std::vector<unsigned int> parts = parse_mixed_components(components->values[i]);
+            for (size_t k = 0; k < parts.size(); ++k)
+                of += (k == 0 ? "" : k + 1 == parts.size() ? " and " : ", ") + std::to_string(parts[k]);
+            f.mixed_of = of;
+        }
         out.push_back(f);
     }
     return out;
@@ -321,6 +332,63 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
     m_step = Step::CloseUps;
 }
 
+void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
+{
+    // A part the service gave a colour no slot has gets a mix of the loaded filaments for it, worked out by the slicer's
+    // own colour mixing: an existing fixed mix of the same recipe is taken as it is, a new one is proposed (shown first,
+    // added on Apply; the Owner, 2026-12-08: "Yes, shown first").
+    m_draft->mixes.clear();
+    std::vector<ColorDecomposePhysicalFilament> physical;
+    for (const SP::FilamentInfo &f : m_draft->filaments) {
+        ColorDecomposePhysicalFilament p;
+        p.color_hex      = f.color_hex;
+        p.type           = f.type;
+        p.is_mixed       = !f.mixed_of.empty();
+        p.filament_index = unsigned(f.index);
+        physical.push_back(p);
+    }
+    const DynamicPrintConfig &project = wxGetApp().preset_bundle->project_config;
+    for (size_t i = 0; i < wanted.size() && i < m_draft->suggested.size(); ++i) {
+        ColorDecomposeRgb target;
+        if (m_draft->suggested[i] != 0 || wanted[i].empty() || !color_decompose_hex_to_rgb(wanted[i], target))
+            continue;
+        const ColorDecomposeRecipeResult recipe = recommend_from_physical_filaments(target, physical, std::string());
+        if (!recipe.valid || recipe.components.empty())
+            continue;
+        if (recipe.components.size() == 1) { // a loaded filament is that colour already
+            m_draft->suggested[i] = int(recipe.components.front().filament_index);
+            continue;
+        }
+        GLGizmoAiPaint::Draft::Mix mix;
+        for (const ColorDecomposeRecipeComponent &c : recipe.components) {
+            mix.components.push_back(c.filament_index);
+            mix.ratios.push_back(c.ratio);
+        }
+        if (std::find(mix.components.begin(), mix.components.end(), 0u) != mix.components.end())
+            continue;
+        if (const int existing = find_fixed_mixed_filament(project, mix.components, mix.ratios); existing >= 0) {
+            m_draft->suggested[i] = existing + 1;
+            continue;
+        }
+        size_t at = 0;
+        while (at < m_draft->mixes.size() && (m_draft->mixes[at].components != mix.components || m_draft->mixes[at].ratios != mix.ratios))
+            ++at;
+        if (at == m_draft->mixes.size()) {
+            mix.color_hex  = recipe.matched_color_hex.empty() ? wanted[i] : recipe.matched_color_hex;
+            mix.wanted_hex = wanted[i];
+            m_draft->mixes.push_back(std::move(mix));
+        }
+        m_draft->suggested[i] = -1 - int(at);
+    }
+}
+
+int GLGizmoAiPaint::state_of(int choice) const
+{
+    if (choice >= 0)
+        return choice;
+    return int(m_draft->filaments.size()) + (-choice);
+}
+
 void GLGizmoAiPaint::finish_draft(const SP::CloseUpAnswer *answer)
 {
     SP::Suggestion suggestion = m_draft->first;
@@ -344,6 +412,7 @@ void GLGizmoAiPaint::finish_draft(const SP::CloseUpAnswer *answer)
     }
     m_draft->suggested = std::move(suggestion.filament);
     m_draft->suggested.resize(m_draft->seg.segments.size(), 0);
+    make_mixes(suggestion.color);
     m_draft->notes   = std::move(suggestion.notes);
     m_draft->names   = std::move(suggestion.name);
     m_draft->unsure  = std::move(suggestion.unsure);
@@ -403,7 +472,7 @@ std::vector<int> GLGizmoAiPaint::faces(size_t *tidied) const
     std::vector<int> out(m_draft->face_part.size(), 0);
     for (size_t f = 0; f < out.size(); ++f)
         if (const int part = m_draft->face_part[f]; part >= 0 && size_t(part) < m_choice.size())
-            out[f] = m_choice[size_t(part)];
+            out[f] = state_of(m_choice[size_t(part)]);
     size_t           changed = 0;
     if (m_tidy) {
         const std::vector<int> cleaned = SP::clean_paint_boundaries(m_draft->mesh, out);
@@ -429,8 +498,11 @@ void GLGizmoAiPaint::rebuild()
     const std::vector<ColorRGBA> extruders = wxGetApp().plater()->get_extruders_colors();
     const size_t                 slots     = std::min(extruders.size(), size_t(EnforcerBlockerType::ExtruderMax));
     // A picked part is shown for a moment in a colour of its own, where there is a free state for one.
-    const bool   flash           = m_selected >= 0 && std::chrono::steady_clock::now() < m_flash_until && slots < size_t(EnforcerBlockerType::ExtruderMax);
-    const size_t highlight_state = slots + 1;
+    const bool   flash           = m_selected >= 0 && std::chrono::steady_clock::now() < m_flash_until &&
+                         slots + std::min(m_draft->mixes.size(), size_t(EnforcerBlockerType::ExtruderMax)) < size_t(EnforcerBlockerType::ExtruderMax);
+    // A proposed mix is drawn in its predicted colour, in a state after the slots; the highlight comes after those.
+    const size_t mixes           = std::min(m_draft->mixes.size(), size_t(EnforcerBlockerType::ExtruderMax) - std::min(slots, size_t(EnforcerBlockerType::ExtruderMax)));
+    const size_t highlight_state = slots + mixes + 1;
     m_flash_drawn                = flash;
 
     for (size_t p = 0; p < volumes.size(); ++p) {
@@ -441,6 +513,11 @@ void GLGizmoAiPaint::rebuild()
         std::vector<ColorRGBA> colors;
         colors.push_back(extruders.empty() ? ColorRGBA{0.7f, 0.7f, 0.7f, 1.f} : extruders[own]);
         colors.insert(colors.end(), extruders.begin(), extruders.begin() + slots);
+        for (size_t m = 0; m < mixes; ++m) {
+            ColorRGBA c = ColorRGBA{0.5f, 0.5f, 0.5f, 1.f};
+            decode_color(m_draft->mixes[m].color_hex, c);
+            colors.push_back(c);
+        }
         if (flash)
             colors.push_back(k_highlight);
 
@@ -453,7 +530,7 @@ void GLGizmoAiPaint::rebuild()
         for (size_t f = first; f < m_draft->first_face[p + 1]; ++f) {
             if (flash_part && m_draft->face_part[f] == m_selected)
                 selector->set_facet(int(f - first), EnforcerBlockerType(highlight_state));
-            else if (!m_show_original && face_filament[f] > 0 && size_t(face_filament[f]) <= slots)
+            else if (!m_show_original && face_filament[f] > 0 && size_t(face_filament[f]) <= slots + mixes)
                 selector->set_facet(int(f - first), EnforcerBlockerType(face_filament[f]));
         }
         // The marked features, in order: a later one goes over an earlier one. A feature the fill found edges for is
@@ -470,9 +547,9 @@ void GLGizmoAiPaint::rebuild()
             // A feature painted by its faces can lie on any part; a ball is started from its seed face's part.
             if (!patch.by_faces && (patch.seed_face < int(first) || patch.seed_face >= int(last)))
                 continue;
-            const int  slot  = m_choice[size_t(patch.segment)];
+            const int  slot  = state_of(m_choice[size_t(patch.segment)]);
             const bool shown = flash && patch.segment == m_selected;
-            if (!shown && (m_show_original || slot <= 0 || size_t(slot) > slots))
+            if (!shown && (m_show_original || slot <= 0 || size_t(slot) > slots + mixes))
                 continue;
             const auto state = EnforcerBlockerType(shown ? highlight_state : size_t(slot));
             if (patch.by_faces) {
@@ -634,6 +711,21 @@ void GLGizmoAiPaint::apply()
     if (volumes.empty() || m_step != Step::Draft) {
         close();
         return;
+    }
+    // The new mixes the draft uses are added to the project first (an existing one of the same recipe is taken), and the
+    // parts that use them are given their slots; a mix that cannot be added leaves its parts as they are.
+    if (!m_draft->mixes.empty()) {
+        std::vector<int> slot_of(m_draft->mixes.size(), 0);
+        for (size_t m = 0; m < m_draft->mixes.size(); ++m)
+            if (std::find(m_choice.begin(), m_choice.end(), -1 - int(m)) != m_choice.end()) {
+                const int idx = wxGetApp().sidebar().ensure_mixed_filament(m_draft->mixes[m].components, m_draft->mixes[m].ratios);
+                slot_of[m]    = idx >= 0 ? idx + 1 : 0;
+            }
+        for (int &c : m_choice)
+            if (c < 0)
+                c = size_t(-1 - c) < slot_of.size() ? slot_of[size_t(-1 - c)] : 0;
+        m_draft->mixes.clear();
+        m_draft->filaments = current_filaments();
     }
     // What is written is the draft as it stands, without the comparison or a highlight.
     m_show_original = false;
@@ -920,6 +1012,15 @@ void GLGizmoAiPaint::render_draft(float wrap)
                                    unsure));
     ImGui::PopTextWrapPos();
 
+    if (!m_draft->mixes.empty()) {
+        ImGui::PushTextWrapPos(wrap);
+        m_imgui->text(format_wxstr(_L_PLURAL("%1% new mixed filament is proposed for a colour no loaded filament has. It is added to the project "
+                                             "only when you apply, and only if a part still uses it.",
+                                             "%1% new mixed filaments are proposed for colours no loaded filament has. They are added to the "
+                                             "project only when you apply, and only if a part still uses them.", m_draft->mixes.size()),
+                                   m_draft->mixes.size()));
+        ImGui::PopTextWrapPos();
+    }
     const size_t spots = segments.size() - std::min(m_draft->first_spot, segments.size());
     ImGui::PushTextWrapPos(wrap);
     if (spots > 0)
@@ -979,6 +1080,16 @@ void GLGizmoAiPaint::render_draft(float wrap)
     // One row per part: its number as in the pictures, its share of the surface, and the filament it gets.
     const std::vector<ColorRGBA> extruders = wxGetApp().plater()->get_extruders_colors();
     const auto                   slot_name = [this](int slot) {
+        if (slot < 0 && size_t(-1 - slot) < m_draft->mixes.size()) {
+            // TRN A proposed mixed filament: %1% is its recipe, e.g. "1 + 3 (70/30)", %2% the name of its colour.
+            const GLGizmoAiPaint::Draft::Mix &mix = m_draft->mixes[size_t(-1 - slot)];
+            std::string recipe, ratios;
+            for (size_t k = 0; k < mix.components.size(); ++k) {
+                recipe += (k ? " + " : "") + std::to_string(mix.components[k]);
+                ratios += (k ? "/" : "") + std::to_string(mix.ratios[k]);
+            }
+            return into_u8(format_wxstr(_L("New mix %1% (%2%)  %3%"), from_u8(recipe), from_u8(ratios), from_u8(SP::color_name(mix.color_hex))));
+        }
         if (slot <= 0)
             return _u8L("Keep as it is");
         for (const SP::FilamentInfo &f : m_draft->filaments)
@@ -1020,15 +1131,23 @@ void GLGizmoAiPaint::render_draft(float wrap)
             m_imgui->tooltip(from_u8(name + "  " + share), wrap);
         ImGui::SameLine(wrap * 0.41f); // the columns follow the panel, which is narrower on a small screen
         const int   slot = m_choice[i];
-        const ImVec4 swatch = slot > 0 && size_t(slot) <= extruders.size() ?
+        ImVec4 swatch = slot > 0 && size_t(slot) <= extruders.size() ?
             ImVec4(extruders[size_t(slot - 1)].r(), extruders[size_t(slot - 1)].g(), extruders[size_t(slot - 1)].b(), 1.f) : ImVec4(0.5f, 0.5f, 0.5f, 0.35f);
+        if (slot < 0 && size_t(-1 - slot) < m_draft->mixes.size()) {
+            ColorRGBA c;
+            if (decode_color(m_draft->mixes[size_t(-1 - slot)].color_hex, c))
+                swatch = ImVec4(c.r(), c.g(), c.b(), 1.f);
+        }
         ImGui::ColorButton("##swatch", swatch, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoDragDrop,
                            ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));
         ImGui::SameLine();
         ImGui::SetNextItemWidth(wrap * 0.41f);
         if (ImGui::BeginCombo("##filament", slot_name(slot).c_str())) {
-            for (int option = 0; option <= int(m_draft->filaments.size()); ++option) {
-                const int value = option == 0 ? 0 : m_draft->filaments[size_t(option - 1)].index;
+            const int options = int(m_draft->filaments.size() + m_draft->mixes.size());
+            for (int option = 0; option <= options; ++option) {
+                const int value = option == 0 ? 0 :
+                                  option <= int(m_draft->filaments.size()) ? m_draft->filaments[size_t(option - 1)].index :
+                                                                             -1 - (option - 1 - int(m_draft->filaments.size()));
                 if (ImGui::Selectable(slot_name(value).c_str(), value == slot)) {
                     m_choice[i] = value;
                     m_selected  = int(i);

@@ -738,3 +738,25 @@ TEST_CASE("SemanticPaint: a marked place with pieces of its own gets a close-up,
     REQUIRE(on_ball);
     CHECK(SP::find_closeups(sphere.its, *on_ball, views).empty());
 }
+
+TEST_CASE("A part may ask for a colour no filament has, and a mixed filament is named as a mix", "[SemanticPaint]")
+{
+    const TriangleMesh cube = make_cube(10., 10., 10.);
+    const auto         seg  = SP::segment_mesh(cube.its);
+    const std::vector<SP::FilamentInfo> fil{{1, "PLA", "#FF0000", "", ""}, {2, "PLA", "#FFFFFF", "", ""}, {3, "PLA", "#FF8080", "", "1 and 2"}};
+    const std::string prompt = SP::build_prompt(seg, fil, "box", {"front", "top"});
+    CHECK(prompt.find("a mix of slots 1 and 2") != std::string::npos);
+    CHECK(prompt.find("\"color\"") != std::string::npos);
+
+    const auto out = SP::parse_suggestion(R"({"object":"x","parts":[
+        {"segment":0,"filament":0,"color":"#e8b4c8"},
+        {"segment":1,"filament":2,"color":"#123456"},
+        {"segment":2,"filament":0,"color":"pink"},
+        {"segment":3,"filament":0,"color":"A0B0C0"}]})", 4, 3);
+    REQUIRE(out.has_value());
+    REQUIRE(out->color.size() == 4);
+    CHECK(out->color[0] == "#E8B4C8"); // read, made upper case
+    CHECK(out->color[1].empty());      // a filament was given: the colour does not count
+    CHECK(out->color[2].empty());      // not "#RRGGBB"
+    CHECK(out->color[3] == "#A0B0C0"); // the "#" may be left out
+}

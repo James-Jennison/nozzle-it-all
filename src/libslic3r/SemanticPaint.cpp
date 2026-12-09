@@ -1240,7 +1240,8 @@ std::string build_prompt(const Segmentation &seg, const std::vector<FilamentInfo
     o << "\nAvailable filaments (slot: type, colour):\n";
     for (const FilamentInfo &f : filaments)
         o << "  " << f.index << ": " << (f.type.empty() ? "filament" : f.type) << ", " << f.color_hex << " (" << color_name(f.color_hex) << ")"
-          << (f.name.empty() ? std::string() : ", " + f.name) << "\n";
+          << (f.name.empty() ? std::string() : ", " + f.name)
+          << (f.mixed_of.empty() ? std::string() : ", a mix of slots " + f.mixed_of + " printed in thin alternating layers") << "\n";
     for (const FilamentInfo &f : filaments)
         if (base_filament > 0 && f.index == base_filament)
             o << "The object is printed in slot " << f.index << " (" << color_name(f.color_hex) << ") wherever it is not painted: a segment given 0 "
@@ -1250,6 +1251,10 @@ std::string build_prompt(const Segmentation &seg, const std::vector<FilamentInfo
          "sensible, attractive coloured print. Use only the slots listed above. Use 0 for a segment that should stay the base colour. "
          "Keep related parts (for example both eyes, or all petals) the same colour. Set \"sure\" to false for a segment whose number "
          "you could not find or read, or whose part you are guessing.\n";
+    o << "If no listed slot is close to the colour a part should have (for example a pastel, a skin tone or a brown none of the "
+         "filaments has), give it filament 0 and the colour it should have as \"color\": \"#RRGGBB\". The user is then offered a "
+         "mix of the loaded filaments for that colour, printed in thin alternating layers: close, not exact. Use this only for a "
+         "part whose colour clearly matters; parts that should look the same get the same colour.\n";
     o << "The user may ask for a feature that is no segment of its own (an eye, a nose, a paw at the end of a leg). Do not give its "
          "colour to a whole segment. List it under \"spots\" instead, once for every view that shows it: the view's name, the pixel "
          "position of its centre in that view (x from the left edge, y from the top edge; every view is " << view_size << " by " << view_size
@@ -1261,7 +1266,8 @@ std::string build_prompt(const Segmentation &seg, const std::vector<FilamentInfo
     if (!user_hint.empty())
         o << "Extra instruction from the user: " << user_hint << "\n";
     o << "\nAnswer with JSON only, exactly in this shape: "
-         "{\"object\":\"short description\",\"parts\":[{\"segment\":0,\"name\":\"part name\",\"filament\":1,\"sure\":true}],"
+         "{\"object\":\"short description\",\"parts\":[{\"segment\":0,\"name\":\"part name\",\"filament\":1,\"sure\":true},"
+         "{\"segment\":1,\"name\":\"part name\",\"filament\":0,\"color\":\"#E8B4C8\",\"sure\":true}],"
          "\"spots\":[{\"view\":\"front\",\"name\":\"feature name\",\"x\":0,\"y\":0,\"r\":0,\"filament\":1}],"
          "\"notes\":\"one or two sentences\"}\n";
     return o.str();
@@ -1407,6 +1413,7 @@ std::optional<Suggestion> parse_suggestion(const std::string &text, size_t segme
         out.filament.assign(segment_count, 0);
         out.name.assign(segment_count, std::string());
         out.unsure.assign(segment_count, 0);
+        out.color.assign(segment_count, std::string());
         if (j.contains("object") && j["object"].is_string())
             out.object = shown_name(j["object"].get<std::string>(), 160);
         for (const auto &a : j[list]) {
@@ -1422,6 +1429,16 @@ std::optional<Suggestion> parse_suggestion(const std::string &text, size_t segme
             const auto f = a.contains("filament") ? as_int(a["filament"]) : std::nullopt;
             if (f && *f >= 1 && size_t(*f) <= filament_count)
                 out.filament[*s] = *f;
+            // A wanted colour counts only where no filament was given, and only as "#RRGGBB".
+            if (out.filament[*s] == 0 && a.contains("color") && a["color"].is_string()) {
+                std::string c = a["color"].get<std::string>();
+                if (c.size() == 6)
+                    c = "#" + c;
+                if (c.size() == 7 && c[0] == '#' && std::all_of(c.begin() + 1, c.end(), [](unsigned char ch) { return std::isxdigit(ch) != 0; })) {
+                    std::transform(c.begin(), c.end(), c.begin(), [](unsigned char ch) { return char(std::toupper(ch)); });
+                    out.color[*s] = c;
+                }
+            }
         }
         if (j.contains("notes") && j["notes"].is_string())
             out.notes = shown_name(j["notes"].get<std::string>(), 400);
@@ -1645,7 +1662,8 @@ std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std
     o << "\nAvailable filaments (slot: type, colour):\n";
     for (const FilamentInfo &f : filaments)
         o << "  " << f.index << ": " << (f.type.empty() ? "filament" : f.type) << ", " << f.color_hex << " (" << color_name(f.color_hex) << ")"
-          << (f.name.empty() ? std::string() : ", " + f.name) << "\n";
+          << (f.name.empty() ? std::string() : ", " + f.name)
+          << (f.mixed_of.empty() ? std::string() : ", a mix of slots " + f.mixed_of + " printed in thin alternating layers") << "\n";
     o << "\nTask: for every numbered piece of every close-up, say what it is (for example \"pupil\", \"white of the eye\", \"glint\", "
          "\"surface around the eye\") and give it the filament slot that fits the user's request and makes a sensible, attractive print. "
          "Use only the slots listed above. Use 0 for a piece that should stay as the surface around it is. Colour the same feature the "

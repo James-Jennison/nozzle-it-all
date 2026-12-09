@@ -94,6 +94,7 @@ struct FilamentInfo
     std::string type;
     std::string color_hex; // "#RRGGBB"
     std::string name;
+    std::string mixed_of;  // for a mixed filament: its physical slots, e.g. "1 and 3"; empty for a physical one
 };
 
 // The colour of every face for a per-face filament list (0 = kept as it is, drawn in a neutral grey): each
@@ -144,6 +145,9 @@ struct Suggestion
     std::vector<int>         filament;
     std::vector<std::string> name;
     std::vector<char>        unsure;
+    // Per segment: the colour the part should have ("#RRGGBB") when the model found no listed filament close to it and
+    // gave filament 0; empty otherwise. NIA offers a mix of the loaded filaments for it, made with the slicer's mixer.
+    std::vector<std::string> color;
     std::string              object;
     std::vector<Spot>        spots; // in the order given: a later one is painted over an earlier one
     std::string              notes; // what the model had to say, e.g. what of the request it could not do

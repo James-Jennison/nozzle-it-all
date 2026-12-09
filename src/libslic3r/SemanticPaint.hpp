@@ -19,10 +19,15 @@ namespace Slic3r { namespace SemanticPaint {
 
 struct SegmentParams
 {
-    // Neighbouring faces whose normals differ by less than this stay in one segment.
-    double angle_deg = 35.0;
-    // A segment may never drift further than this from the mean normal of its seed neighbourhood.
-    double max_drift_deg = 70.0;
+    // Parts end at folds of the surface: an inward fold sharper than fold_deg (a collar on a cardigan, a hem, the line
+    // between hair and face), or an outward one sharper than edge_deg (the edge of a box). Smooth or gently rounded
+    // surface is crossed, whichever way it faces.
+    double fold_deg = 20.0;
+    double edge_deg = 75.0;
+    // A mesh of more triangles than this is judged on a simplified copy of about this many and the parts carried back
+    // to it: from one triangle to the next a dense mesh (a million triangles from a generator) bends by a fraction of
+    // a degree even at a hem, and at this scale a hem is a fold again.
+    size_t judge_faces = 20000;
     // Segments smaller than this fraction of the surface are merged into their longest-bordering neighbour.
     double min_area_fraction = 0.004;
     // Never return more segments than this (the smallest are merged first).
@@ -139,6 +144,9 @@ struct Spot
     int         view{-1}; // index into the views, in the order they were sent
     double      x{0.}, y{0.}, r{0.};
     int         filament{0};
+    // With filament 0: the colour the feature should have ("#RRGGBB") when no listed filament is close to it (a lip or
+    // an eye colour); NIA offers a mix of the loaded filaments for it, as for a part. Empty otherwise.
+    std::string color;
 };
 struct Suggestion
 {
@@ -150,6 +158,9 @@ struct Suggestion
     std::vector<std::string> color;
     std::string              object;
     std::vector<Spot>        spots; // in the order given: a later one is painted over an earlier one
+    // A circle round each face in a view that shows it (no filament): each face gets a close-up of its own, which takes
+    // in the spots that lie on it.
+    std::vector<Spot>        faces;
     std::string              notes; // what the model had to say, e.g. what of the request it could not do
 };
 // Reads an answer in the shape build_prompt asks for ("parts"), or in the earlier one ("assignments"). Names are cut
@@ -189,12 +200,14 @@ std::vector<SpotPatch> apply_spots(const indexed_triangle_set &its, Segmentation
                                    int size = 768, const std::vector<char> *skip = nullptr, int *not_placed = nullptr);
 
 // A close look at one marked place, for a second question. In the whole-model views a small feature (an eye) is a
-// few dozen pixels wide, and the model cannot see what it is made of. Around the place the surface is split the way
-// the fill tool splits it, along the model's own edges, into pieces; a close-up shows them numbered from 1, so that
-// each can be given a filament and its outline is the model's own.
+// few dozen pixels wide, and the model cannot see what it is made of. Around the place the surface is split into
+// pieces along the model's own edges, the way the fill tool splits it, and along the grooves of its relief (a
+// generated model's eyes, lids and lips meet the face in shallow grooves, not edges; a deep sunk line is a piece of
+// its own); a close-up shows them numbered from 1, so that each can be given a filament and its outline is the model's own.
 struct CloseUp
 {
     std::string                   name;   // what the marks at the place were called
+    bool                          face{false}; // a whole face, marked as one; its spots are all replaced once a piece is coloured
     std::vector<int>              spots;  // the suggestion's spots at the place
     View                          view;   // looking straight at the place
     Vec3d                         center{Vec3d::Zero()};
@@ -211,20 +224,27 @@ struct CloseUp
 };
 // The marked places that have pieces of their own: at least three (two of the feature and what lies around it).
 // A place with none, such as a nose on a smooth snout, gets no close-up and stays a round patch. At most six.
-std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Suggestion &suggestion, const std::vector<View> &views, int size = 768);
+// `seg`, when given, is the split the first question was asked with: a piece never crosses from one of its parts into
+// another (hair and face that are parts of their own stay apart in a face's close-up).
+std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Suggestion &suggestion, const std::vector<View> &views, int size = 768,
+                                   const Segmentation *seg = nullptr);
 
 // A close-up's two pictures: the bare shape, and the same with the pieces tinted and numbered. `labelled` receives
 // the numbers the second picture carries.
 std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const CloseUp &closeup, int size = 768, std::vector<int> *labelled = nullptr);
 
 // The second question: what each numbered piece of each close-up is, and its filament. Pictures go two per close-up, in order.
+// `first`, when given, is the first answer: what it gave each part is repeated, so that the close-ups' answer agrees with it.
 std::string build_closeup_prompt(const std::vector<CloseUp> &closeups, const std::vector<std::vector<int>> &labelled_per_closeup,
-                                 const std::vector<FilamentInfo> &filaments, const std::string &object, const std::string &user_hint = {});
+                                 const std::vector<FilamentInfo> &filaments, const std::string &object, const std::string &user_hint = {},
+                                 const Suggestion *first = nullptr);
 
 struct PieceChoice
 {
     std::string name;
     int         filament{0}; // 0 = leave as the surface around it is
+    std::string color;       // with filament 0: a colour no filament has ("#RRGGBB"), for which a mix is offered
+    bool        given() const { return filament > 0 || !color.empty(); }
 };
 struct CloseUpAnswer
 {

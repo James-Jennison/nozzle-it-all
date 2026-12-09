@@ -305,7 +305,7 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
     auto                          png = std::make_shared<std::vector<std::string>>();
     {
         wxBusyCursor wait;
-        for (SP::CloseUp &closeup : SP::find_closeups(m_draft->mesh, m_draft->first, SP::default_views(), k_view_size)) {
+        for (SP::CloseUp &closeup : SP::find_closeups(m_draft->mesh, m_draft->first, SP::default_views(), k_view_size, &m_draft->seg)) {
             std::vector<int> shown;
             auto [bare, numbered] = SP::render_closeup(m_draft->mesh, closeup, k_view_size, &shown);
             if (shown.size() < 2)
@@ -327,7 +327,7 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
         return;
     }
     m_draft->close_png    = std::move(png);
-    m_draft->close_prompt = SP::build_closeup_prompt(m_draft->closeups, numbers, m_draft->filaments, m_draft->first.object, m_draft->hint);
+    m_draft->close_prompt = SP::build_closeup_prompt(m_draft->closeups, numbers, m_draft->filaments, m_draft->first.object, m_draft->hint, &m_draft->first);
     m_status.clear();
     m_step = Step::CloseUps;
 }

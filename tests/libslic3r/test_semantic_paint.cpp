@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <map>
 #include <set>
@@ -759,4 +760,195 @@ TEST_CASE("A part may ask for a colour no filament has, and a mixed filament is 
     CHECK(out->color[1].empty());      // a filament was given: the colour does not count
     CHECK(out->color[2].empty());      // not "#RRGGBB"
     CHECK(out->color[3] == "#A0B0C0"); // the "#" may be left out
+}
+
+TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and colours no filament has are kept", "[SemanticPaint]")
+{
+    const auto               views = SP::default_views();
+    std::vector<std::string> names;
+    for (const auto &v : views)
+        names.push_back(v.name);
+    // The grooved ball of the test above, standing in for a face with an eye in the middle.
+    TriangleMesh ball   = make_sphere(10., 0.02);
+    const Vec3d  facing = -views[0].view_dir.normalized();
+    auto         groove = [](double angle, double at) { return std::exp(-std::pow((angle - at) / 0.025, 2.)); };
+    for (Vec3f &p : ball.its.vertices) {
+        const Vec3d  d     = p.cast<double>().normalized();
+        const double angle = std::acos(std::clamp(d.dot(facing), -1., 1.));
+        p                  = (d * (10. - 0.04 * (groove(angle, 0.12) + groove(angle, 0.28)))).cast<float>();
+    }
+    auto seg    = SP::segment_mesh(ball.its);
+    // The eye is marked a little off its place, with a colour no filament has; the face is marked round it.
+    auto parsed = SP::parse_suggestion(R"({"parts":[],"spots":[{"view":"front","name":"iris","x":400,"y":380,"r":20,"filament":0,"color":"#3a2a20"},
+        {"view":"front","name":"bad","x":400,"y":380,"r":20,"filament":0,"color":"brown"}],
+        "faces":[{"view":"front","x":384,"y":384,"r":130},{"view":"top","x":5000,"y":1,"r":3}]})", seg.segments.size(), 2, names);
+    REQUIRE(parsed);
+    REQUIRE(parsed->spots.size() == 1); // a colour that is no "#RRGGBB" with filament 0 is no mark
+    CHECK(parsed->spots[0].filament == 0);
+    CHECK(parsed->spots[0].color == "#3A2A20");
+    REQUIRE(parsed->faces.size() == 1); // a circle outside its view is left out
+    const auto closeups = SP::find_closeups(ball.its, *parsed, views);
+    REQUIRE(closeups.size() == 1);
+    CHECK(closeups[0].face);
+    CHECK(closeups[0].spots == std::vector<int>{0});
+    CHECK(closeups[0].cover.empty());
+    REQUIRE(closeups[0].pieces.size() >= 3);
+    const std::string question = SP::build_closeup_prompt(closeups, {{1, 2, 3}}, {{1, "PLA", "#000000", ""}, {2, "PLA", "#FFFFFF", ""}}, "a ball");
+    CHECK(question.find("a whole face") != std::string::npos);
+    CHECK(question.find("\"color\"") != std::string::npos);
+
+    // Given the parts the first question was asked with, no piece crosses from one into another.
+    SP::Segmentation halves = seg;
+    halves.segments.resize(2);
+    for (size_t t = 0; t < ball.its.indices.size(); ++t)
+        halves.face_segment[t] = ball.its.vertices[ball.its.indices[t](0)].x() > 0.f ? 1 : 0;
+    const auto split = SP::find_closeups(ball.its, *parsed, views, 768, &halves);
+    REQUIRE(split.size() == 1);
+    for (const auto &piece : split[0].pieces) {
+        std::set<int> parts_of;
+        for (const int t : piece)
+            parts_of.insert(halves.face_segment[size_t(t)]);
+        CHECK(parts_of.size() == 1);
+    }
+
+    // A face marked with no spots on it (its eyes are parts of their own already) still gets its close-up.
+    auto bare_face = SP::parse_suggestion(R"({"parts":[],"spots":[],"faces":[{"view":"front","x":384,"y":384,"r":130}]})", seg.segments.size(), 2, names);
+    REQUIRE(bare_face);
+    const auto only_face = SP::find_closeups(ball.its, *bare_face, views);
+    REQUIRE(only_face.size() == 1);
+    CHECK(only_face[0].face);
+    CHECK(only_face[0].spots.empty());
+
+    // A piece given a colour no filament has counts as coloured: the marks on the face give way, and the colour is kept.
+    const auto answer = SP::parse_closeups(R"({"closeups":[{"closeup":1,"pieces":[{"piece":2,"name":"iris","filament":0,"color":"5A3A2A"},
+        {"piece":3,"name":"nothing","filament":0}]}]})", closeups, 2);
+    REQUIRE(answer);
+    CHECK(answer->pieces[0][1].color == "#5A3A2A");
+    CHECK(answer->pieces[0][2].given() == false);
+    CHECK(SP::spots_replaced(1, closeups, *answer) == std::vector<char>{1});
+    const size_t before  = seg.segments.size();
+    auto         patches = SP::apply_closeups(ball.its, seg, *parsed, closeups, *answer);
+    REQUIRE(patches.size() == 1);
+    REQUIRE(parsed->color.size() == before + 1);
+    CHECK(parsed->color.back() == "#5A3A2A");
+    CHECK(parsed->filament.back() == 0);
+
+    // Without the close-up's answer the mark itself is a patch, with its colour.
+    auto again   = SP::segment_mesh(ball.its);
+    auto marked  = SP::parse_suggestion(R"({"parts":[],"spots":[{"view":"front","name":"iris","x":384,"y":384,"r":20,"filament":0,"color":"#3A2A20"}]})",
+                                        again.segments.size(), 2, names);
+    REQUIRE(marked);
+    const size_t parts = again.segments.size();
+    REQUIRE(SP::apply_spots(ball.its, again, *marked, views).size() == 1);
+    REQUIRE(marked->color.size() == parts + 1);
+    CHECK(marked->color.back() == "#3A2A20");
+}
+
+
+namespace {
+// A box whose every side is an n by n grid of squares: a dense mesh with sharp edges.
+indexed_triangle_set dense_box(double size, int n)
+{
+    indexed_triangle_set its;
+    for (int axis = 0; axis < 3; ++axis)
+        for (int side = 0; side < 2; ++side) {
+            const int  u = (axis + 1) % 3, v = (axis + 2) % 3;
+            const auto base = int(its.vertices.size());
+            for (int i = 0; i <= n; ++i)
+                for (int j = 0; j <= n; ++j) {
+                    Vec3f p;
+                    p(axis) = float(side * size);
+                    p(u)    = float(size * i / n);
+                    p(v)    = float(size * j / n);
+                    its.vertices.push_back(p);
+                }
+            for (int i = 0; i < n; ++i)
+                for (int j = 0; j < n; ++j) {
+                    const int a = base + i * (n + 1) + j, b = a + n + 1, c = b + 1, d = a + 1;
+                    // Outward on both sides.
+                    if (side == 1) {
+                        its.indices.emplace_back(a, b, c);
+                        its.indices.emplace_back(a, c, d);
+                    } else {
+                        its.indices.emplace_back(a, c, b);
+                        its.indices.emplace_back(a, d, c);
+                    }
+                }
+        }
+    its_merge_vertices(its);
+    return its;
+}
+} // namespace
+
+TEST_CASE("A dense mesh is split at its folds, judged on a simplified copy", "[SemanticPaint]")
+{
+    const indexed_triangle_set box = dense_box(20., 60);
+    REQUIRE(box.indices.size() > 40000);
+    const auto seg = SP::segment_mesh(box);
+    REQUIRE(seg.segments.size() == 6);
+    for (const auto &s : seg.segments)
+        CHECK(s.area_fraction == Catch::Approx(1. / 6.).margin(0.01));
+
+    // A smooth ball has no fold anywhere, however it faces: one part.
+    const TriangleMesh ball = make_sphere(10., 0.02);
+    REQUIRE(ball.its.indices.size() > 40000);
+    CHECK(SP::segment_mesh(ball.its).segments.size() == 1);
+}
+
+TEST_CASE("Shallow grooves round a marked place give its close-up pieces", "[SemanticPaint]")
+{
+    const auto               views = SP::default_views();
+    std::vector<std::string> names;
+    for (const auto &v : views)
+        names.push_back(v.name);
+    // A dense ball with two shallow ring grooves round the point the front view looks at, like the rims of an eye's
+    // iris and of the eye on a face: too gentle anywhere for the fill tool's 30 degrees to stop at.
+    TriangleMesh  ball   = make_sphere(10., 0.02);
+    const Vec3d   facing = -views[0].view_dir.normalized();
+    auto          groove = [](double angle, double at) { return std::exp(-std::pow((angle - at) / 0.025, 2.)); };
+    for (Vec3f &p : ball.its.vertices) {
+        const Vec3d  d     = p.cast<double>().normalized();
+        const double angle = std::acos(std::clamp(d.dot(facing), -1., 1.));
+        p                  = (d * (10. - 0.04 * (groove(angle, 0.12) + groove(angle, 0.28)))).cast<float>();
+    }
+    // Nowhere does the surface bend by 30 degrees from one face to the next.
+    const auto neighbors = its_face_neighbors(ball.its);
+    const auto normal    = [&ball](int t) {
+        const auto &tri = ball.its.indices[size_t(t)];
+        return Vec3f((ball.its.vertices[tri(1)] - ball.its.vertices[tri(0)]).cross(ball.its.vertices[tri(2)] - ball.its.vertices[tri(0)]).normalized());
+    };
+    double sharpest = 1.;
+    for (size_t t = 0; t < ball.its.indices.size(); ++t)
+        for (int k = 0; k < 3; ++k)
+            if (neighbors[t](k) >= 0)
+                sharpest = std::min(sharpest, double(normal(int(t)).dot(normal(neighbors[t](k)))));
+    REQUIRE(sharpest > std::cos(30. * M_PI / 180.));
+
+    auto       seg    = SP::segment_mesh(ball.its);
+    auto       parsed = SP::parse_suggestion(R"({"parts":[],"spots":[{"view":"front","name":"eye","x":384,"y":384,"r":60,"filament":2}]})",
+                                             seg.segments.size(), 2, names);
+    REQUIRE(parsed);
+    const auto closeups = SP::find_closeups(ball.its, *parsed, views);
+    REQUIRE(closeups.size() == 1);
+    REQUIRE(closeups[0].pieces.size() >= 3);
+    // One piece is the disc inside the inner groove, and none crosses a groove.
+    auto angle_of = [&](int t) {
+        const auto &tri = ball.its.indices[size_t(t)];
+        const Vec3d m   = ((ball.its.vertices[tri(0)] + ball.its.vertices[tri(1)] + ball.its.vertices[tri(2)]) / 3.f).cast<double>().normalized();
+        return std::acos(std::clamp(m.dot(facing), -1., 1.));
+    };
+    bool disc = false;
+    for (const auto &piece : closeups[0].pieces) {
+        double lo = 10., hi = 0.;
+        for (const int t : piece) {
+            lo = std::min(lo, angle_of(t));
+            hi = std::max(hi, angle_of(t));
+        }
+        disc = disc || (lo < 0.02 && hi < 0.16);
+        const bool crosses_inner = lo < 0.08 && hi > 0.16;
+        const bool crosses_outer = lo < 0.24 && hi > 0.32;
+        CHECK_FALSE(crosses_inner);
+        CHECK_FALSE(crosses_outer);
+    }
+    CHECK(disc);
 }

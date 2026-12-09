@@ -332,6 +332,31 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
     m_step = Step::CloseUps;
 }
 
+namespace {
+// CIE L*a*b* difference (1976) of two "#RRGGBB" colours, the measure the slicer's colour recipes are judged by.
+double lab_distance(const std::string &a_hex, const std::string &b_hex)
+{
+    const auto lab = [](const std::string &hex, double out[3]) {
+        ColorDecomposeRgb c;
+        if (!color_decompose_hex_to_rgb(hex, c))
+            return false;
+        const auto lin = [](double v) { v /= 255.; return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        const double r = lin(c.r), g = lin(c.g), b = lin(c.b);
+        const double x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b,
+                     z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+        const auto f = [](double t) { return t > 0.008856 ? std::cbrt(t) : 7.787 * t + 16. / 116.; };
+        out[0] = 116. * f(y) - 16.;
+        out[1] = 500. * (f(x) - f(y));
+        out[2] = 200. * (f(y) - f(z));
+        return true;
+    };
+    double p[3], q[3];
+    if (!lab(a_hex, p) || !lab(b_hex, q))
+        return 1e9;
+    return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
+}
+} // namespace
+
 void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
 {
     // A part the service gave a colour no slot has gets a mix of the loaded filaments for it, worked out by the slicer's
@@ -353,6 +378,21 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
         if (m_draft->suggested[i] != 0 || wanted[i].empty() || !color_decompose_hex_to_rgb(wanted[i], target))
             continue;
         const ColorDecomposeRecipeResult recipe = recommend_from_physical_filaments(target, physical, std::string());
+        // A loaded filament at least about as close as the mix is taken instead: a mix only where it is clearly closer
+        // (measured: a near-white was given green and white 20/80 although a white filament was loaded).
+        int    single   = 0;
+        double single_d = 1e9;
+        for (const SP::FilamentInfo &f : m_draft->filaments)
+            if (f.mixed_of.empty())
+                if (const double d = lab_distance(f.color_hex, wanted[i]); d < single_d) {
+                    single_d = d;
+                    single   = f.index;
+                }
+        const double mix_d = recipe.valid && !recipe.matched_color_hex.empty() ? lab_distance(recipe.matched_color_hex, wanted[i]) : 1e9;
+        if (single > 0 && single_d <= mix_d + 3.0) {
+            m_draft->suggested[i] = single;
+            continue;
+        }
         if (!recipe.valid || recipe.components.empty())
             continue;
         if (recipe.components.size() == 1) { // a loaded filament is that colour already
@@ -1085,10 +1125,10 @@ void GLGizmoAiPaint::render_draft(float wrap)
             const GLGizmoAiPaint::Draft::Mix &mix = m_draft->mixes[size_t(-1 - slot)];
             std::string recipe, ratios;
             for (size_t k = 0; k < mix.components.size(); ++k) {
-                recipe += (k ? " + " : "") + std::to_string(mix.components[k]);
+                recipe += (k ? "+" : "") + std::to_string(mix.components[k]);
                 ratios += (k ? "/" : "") + std::to_string(mix.ratios[k]);
             }
-            return into_u8(format_wxstr(_L("New mix %1% (%2%)  %3%"), from_u8(recipe), from_u8(ratios), from_u8(SP::color_name(mix.color_hex))));
+            return into_u8(format_wxstr(_L("Mix %1% %2% %3%"), from_u8(recipe), from_u8(ratios), from_u8(SP::color_name(mix.color_hex))));
         }
         if (slot <= 0)
             return _u8L("Keep as it is");

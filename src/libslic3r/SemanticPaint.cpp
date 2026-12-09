@@ -1056,10 +1056,11 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
     for (size_t i = 0; i < hits.size(); ++i) {
         if (!hits[i].ok)
             continue;
-        // A mark on a marked face goes with the face's close-up.
+        // A mark on a marked face goes with the face's close-up: one inside what the close-up shows (its reach, below),
+        // so that a mark it takes is one the second question can see and colour.
         Group *same = nullptr;
         for (Group &group : groups)
-            if (group.face && (group.point - hits[i].point).norm() <= 1.2 * group.radius) {
+            if (group.face && (group.point - hits[i].point).norm() <= 1.1 * group.radius) {
                 same = &group;
                 break;
             }

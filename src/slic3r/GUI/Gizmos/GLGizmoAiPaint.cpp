@@ -15,6 +15,8 @@
 #include "slic3r/GUI/Preferences.hpp"
 #include "slic3r/GUI/SemanticPaintDialog.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/MsgDialog.hpp"
 
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Color.hpp"
@@ -422,11 +424,19 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
     }
 }
 
+namespace {
+// The paint states the draft draws the slots in: one per extruder colour, as many as a painted facet can hold. The
+// proposed mixes come after them, and the highlight after those.
+size_t paint_slots() { return std::min(wxGetApp().plater()->get_extruders_colors().size(), size_t(EnforcerBlockerType::ExtruderMax)); }
+} // namespace
+
 int GLGizmoAiPaint::state_of(int choice) const
 {
     if (choice >= 0)
         return choice;
-    return int(m_draft->filaments.size()) + (-choice);
+    // A proposed mix: counted from the same slots the draft is drawn with (rebuild), never from the filament list,
+    // which can be longer than the states a facet holds.
+    return int(paint_slots()) + (-choice);
 }
 
 void GLGizmoAiPaint::finish_draft(const SP::CloseUpAnswer *answer)
@@ -536,7 +546,7 @@ void GLGizmoAiPaint::rebuild()
     m_assigned = size_t(std::count_if(face_filament.begin(), face_filament.end(), [](int slot) { return slot > 0; }));
 
     const std::vector<ColorRGBA> extruders = wxGetApp().plater()->get_extruders_colors();
-    const size_t                 slots     = std::min(extruders.size(), size_t(EnforcerBlockerType::ExtruderMax));
+    const size_t                 slots     = paint_slots();
     // A picked part is shown for a moment in a colour of its own, where there is a free state for one.
     const bool   flash           = m_selected >= 0 && std::chrono::steady_clock::now() < m_flash_until &&
                          slots + std::min(m_draft->mixes.size(), size_t(EnforcerBlockerType::ExtruderMax)) < size_t(EnforcerBlockerType::ExtruderMax);
@@ -753,13 +763,17 @@ void GLGizmoAiPaint::apply()
         return;
     }
     // The new mixes the draft uses are added to the project first (an existing one of the same recipe is taken), and the
-    // parts that use them are given their slots; a mix that cannot be added leaves its parts as they are.
+    // parts that use them are given their slots; a mix that cannot be added leaves its parts as they are, and the user
+    // is told which colours those were.
+    std::vector<std::string> not_mixed;
     if (!m_draft->mixes.empty()) {
         std::vector<int> slot_of(m_draft->mixes.size(), 0);
         for (size_t m = 0; m < m_draft->mixes.size(); ++m)
             if (std::find(m_choice.begin(), m_choice.end(), -1 - int(m)) != m_choice.end()) {
                 const int idx = wxGetApp().sidebar().ensure_mixed_filament(m_draft->mixes[m].components, m_draft->mixes[m].ratios);
                 slot_of[m]    = idx >= 0 ? idx + 1 : 0;
+                if (idx < 0)
+                    not_mixed.push_back(m_draft->mixes[m].wanted_hex.empty() ? m_draft->mixes[m].color_hex : m_draft->mixes[m].wanted_hex);
             }
         for (int &c : m_choice)
             if (c < 0)
@@ -783,6 +797,18 @@ void GLGizmoAiPaint::apply()
     close();
     wxGetApp().obj_list()->update_info_items(size_t(object_idx));
     plater->changed_object(object_idx);
+    if (!not_mixed.empty()) {
+        std::string colors;
+        for (const std::string &c : not_mixed)
+            colors += (colors.empty() ? "" : ", ") + c + " (" + SP::color_name(c) + ")";
+        // TRN %1% is a list of colours, each as "#RRGGBB (name)"
+        WarningDialog(wxGetApp().mainframe,
+                      format_wxstr(_L_PLURAL("This colour could not be added as a mixed filament, and the parts given it were left as they were: %1%",
+                                             "These colours could not be added as mixed filaments, and the parts given them were left as they were: %1%",
+                                             not_mixed.size()),
+                                   from_u8(colors)))
+            .ShowModal();
+    }
 }
 
 void GLGizmoAiPaint::on_render_input_window(float x, float y, float bottom_limit)

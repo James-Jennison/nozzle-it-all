@@ -367,9 +367,11 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
     m_draft->mixes.clear();
     m_draft->far_colours.clear();
     // A colour asked for that the closest the loaded filaments make is still this far from (CIE76) is a different
-    // colour, and the user is told: lavender asked for with red, green, yellow and black loaded came out a red-green
-    // brown, about 65 apart; pink from red and white, brown from red and green and near-black from black are under 20.
-    constexpr double k_far = 30.;
+    // colour, and the user is told. Measured with the slicer's mixer (recommend_from_physical_filaments) on red, green,
+    // white, yellow and on red, green, yellow, black: what looks right comes within 4.4-17.9 (pink, skin, brown, dark
+    // brown, orange, tan, lips, stone); what is visibly another colour starts at 27.6 (dark grey made olive, lips made
+    // brown without white, lavender made light pink at 31, near-black made brown at 37.5, light blue made light green).
+    constexpr double k_far = 25.;
     auto note_far = [&](const std::string &asked, const std::string &made) {
         if (std::none_of(m_draft->far_colours.begin(), m_draft->far_colours.end(), [&](const auto &f) { return f.first == asked; }))
             m_draft->far_colours.emplace_back(asked, made);

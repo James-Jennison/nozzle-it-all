@@ -1077,13 +1077,12 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
         // circles closer than one and a half of the larger one's size (measured on the girl, the manta and the old man).
         // A face is listed once in each view that shows it, so two circles of one view are two faces: a link that
         // would put them together is not made. Links are made nearest first.
-        std::vector<size_t>   of(face_hits.size());
-        std::vector<uint64_t> seen_in(face_hits.size(), 0); // per group: the views its circles come from
+        // mark_hits() gives one hit per face circle, in their order.
+        std::vector<size_t>        of(face_hits.size());
+        std::vector<std::set<int>> seen_in(face_hits.size()); // per group: the views its circles come from
         std::iota(of.begin(), of.end(), size_t(0));
-        for (size_t i = 0; i < face_hits.size(); ++i) {
-            const int v = suggestion.faces[i].view;
-            seen_in[i]  = v >= 0 && v < 64 ? uint64_t(1) << v : 0;
-        }
+        for (size_t i = 0; i < face_hits.size() && i < suggestion.faces.size(); ++i)
+            seen_in[i].insert(suggestion.faces[i].view);
         auto root = [&](size_t i) {
             while (of[i] != i)
                 i = of[i] = of[of[i]];
@@ -1100,9 +1099,9 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
         std::sort(links.begin(), links.end());
         for (const auto &[away, k, i] : links) {
             const size_t a = root(k), b = root(i);
-            if (a != b && (seen_in[a] & seen_in[b]) == 0) {
+            if (a != b && std::none_of(seen_in[b].begin(), seen_in[b].end(), [&](int v) { return seen_in[a].count(v) != 0; })) {
                 of[b] = a;
-                seen_in[a] |= seen_in[b];
+                seen_in[a].insert(seen_in[b].begin(), seen_in[b].end());
             }
         }
         std::map<size_t, size_t> group_of;

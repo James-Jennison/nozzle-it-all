@@ -26,8 +26,12 @@
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/TriangleSelector.hpp"
+#include "libslic3r/Utils.hpp"
 
+#include <boost/filesystem.hpp>
 #include <boost/format.hpp>
+#include <optional>
+
 #include <imgui/imgui.h>
 #include <imgui/imgui_stdlib.h> // std::string for text fields
 #include <wx/display.h>
@@ -174,6 +178,17 @@ wxString GLGizmoAiPaint::goes_to() const
     return _L("Goes to: nowhere yet.");
 }
 
+namespace {
+// Where answers are kept by the question they answered, and who is asked: the provider, its command, model and
+// server (never the key's value), so that another service or model is asked afresh.
+std::string answers_dir() { return (boost::filesystem::path(data_dir()) / "nia" / "autopaint-answers").string(); }
+std::string asker(const SemanticPaintSettings &s) { return s.provider + "\n" + s.command + "\n" + s.model + "\n" + s.endpoint; }
+bool        answered_before(const SemanticPaintSettings &s, const std::string &prompt, const std::vector<std::string> &png)
+{
+    return SP::stored_answer(answers_dir(), SP::question_key(asker(s), prompt, png)).has_value();
+}
+} // namespace
+
 void GLGizmoAiPaint::prepare()
 {
     if (m_busy || !not_ready().empty())
@@ -219,6 +234,7 @@ void GLGizmoAiPaint::prepare()
             base = 0;
     draft->prompt = SP::build_prompt(draft->seg, draft->filaments, draft->object->name, draft->view_names, draft->hint, draft->labelled, k_view_size,
                                      std::max(base, 0));
+    draft->first_stored = answered_before(m_settings, draft->prompt, *draft->png);
     m_textures.clear();
     m_close_textures.clear();
     m_draft = std::move(draft);
@@ -226,13 +242,31 @@ void GLGizmoAiPaint::prepare()
     m_step = Step::Review;
 }
 
-void GLGizmoAiPaint::send()
+
+void GLGizmoAiPaint::send(bool fresh)
 {
     if (m_busy || m_draft == nullptr || (m_step != Step::Review && m_step != Step::CloseUps) || !semantic_paint_not_ready(m_settings).empty())
         return;
     const bool second = m_step == Step::CloseUps;
     if (second && (m_draft->close_png == nullptr || m_draft->close_prompt.empty()))
         return;
+    const std::string &question = second ? m_draft->close_prompt : m_draft->prompt;
+    const auto        &pictures = second ? m_draft->close_png : m_draft->png;
+    const std::string  key      = SP::question_key(asker(m_settings), question, *pictures);
+    // The same question gets the answer it got before, so that the draft does not change from one asking to the next.
+    if (!fresh)
+        if (std::optional<std::string> kept = SP::stored_answer(answers_dir(), key)) {
+            m_pending_key.clear();
+            if (!second) // the close-up question then keeps what the first one was
+                m_draft->used_stored = true;
+            SemanticPaintReply reply;
+            reply.ok   = true;
+            reply.text = std::move(*kept);
+            on_reply(reply);
+            return;
+        }
+    m_draft->used_stored = false; // a new answer: the draft may differ from last time
+    m_pending_key        = key;
     m_busy = true;
     m_status.clear();
     const unsigned asked = ++m_asked;
@@ -285,6 +319,9 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
             m_status = _L("The answer could not be understood. Try again, or go on without the close-ups.");
             return;
         }
+        if (!m_pending_key.empty())
+            SP::store_answer(answers_dir(), m_pending_key, reply.text);
+        m_pending_key.clear();
         finish_draft(&*answer);
         return;
     }
@@ -293,6 +330,9 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
         m_status = _L("The answer could not be understood. Try again or choose another model under AI settings.");
         return;
     }
+    if (!m_pending_key.empty())
+        SP::store_answer(answers_dir(), m_pending_key, reply.text);
+    m_pending_key.clear();
     // A part that no picture numbers was not asked about: it takes the filament of the part around it.
     parsed->filament = SP::follow_neighbours(m_draft->mesh, m_draft->seg, std::move(parsed->filament),
                                              SP::unseen_segments(m_draft->seg.segments.size(), m_draft->labelled), &parsed->color);
@@ -330,6 +370,7 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
     }
     m_draft->close_png    = std::move(png);
     m_draft->close_prompt = SP::build_closeup_prompt(m_draft->closeups, numbers, m_draft->filaments, m_draft->first.object, m_draft->hint, &m_draft->first);
+    m_draft->close_stored = answered_before(m_settings, m_draft->close_prompt, *m_draft->close_png);
     m_status.clear();
     m_step = Step::CloseUps;
 }
@@ -884,7 +925,8 @@ void GLGizmoAiPaint::on_render_input_window(float x, float y, float bottom_limit
     // Acted on after the panel is finished: some of these end the tool or change what the panel holds.
     switch (m_action) {
     case Action::Prepare: prepare(); break;
-    case Action::Send: send(); break;
+    case Action::Send: send(false); break;
+    case Action::AskAgain: send(true); break;
     case Action::StopWaiting: stop_waiting(); break;
     case Action::Back:
         stop_waiting();
@@ -1019,12 +1061,7 @@ void GLGizmoAiPaint::render_closeups(float wrap)
     ImGui::PopTextWrapPos();
 
     const size_t pictures = m_draft->close_images.size();
-    m_imgui->disabled_begin(m_busy);
-    ImGuiWrapper::push_confirm_button_style();
-    if (m_imgui->button(format_wxstr(_L_PLURAL("Send this %1% picture", "Send these %1% pictures", pictures), pictures)))
-        m_action = Action::Send;
-    ImGuiWrapper::pop_confirm_button_style();
-    m_imgui->disabled_end();
+    send_buttons(wrap, m_draft->close_stored, pictures);
     ImGui::SameLine();
     ImGuiWrapper::push_cancel_button_style();
     if (m_busy) {
@@ -1035,6 +1072,31 @@ void GLGizmoAiPaint::render_closeups(float wrap)
     ImGuiWrapper::pop_cancel_button_style();
     if (m_busy)
         m_parent.request_extra_frame(); // so the answer is shown when it comes, without the pointer having to move
+}
+
+void GLGizmoAiPaint::send_buttons(float wrap, bool stored, size_t pictures)
+{
+    // A question answered before is answered the same way again unless the user asks again: the draft stays the same.
+    if (stored && !m_busy) {
+        ImGui::PushTextWrapPos(wrap);
+        m_imgui->text(_L("This exact question was answered before. Using that answer gives the same result as last time; "
+                         "Ask again sends it for a new answer, which is then kept in its place."));
+        ImGui::PopTextWrapPos();
+    }
+    m_imgui->disabled_begin(m_busy);
+    ImGuiWrapper::push_confirm_button_style();
+    if (stored) {
+        if (m_imgui->button(_L("Use the earlier answer")))
+            m_action = Action::Send;
+    } else if (m_imgui->button(format_wxstr(_L_PLURAL("Send this %1% picture", "Send these %1% pictures", pictures), pictures)))
+        m_action = Action::Send;
+    ImGuiWrapper::pop_confirm_button_style();
+    if (stored) {
+        ImGui::SameLine();
+        if (m_imgui->button(_L("Ask again")))
+            m_action = Action::AskAgain;
+    }
+    m_imgui->disabled_end();
 }
 
 void GLGizmoAiPaint::render_review(float wrap)
@@ -1060,12 +1122,7 @@ void GLGizmoAiPaint::render_review(float wrap)
         m_imgui->text_colored(k_warning, m_status);
     ImGui::PopTextWrapPos();
 
-    m_imgui->disabled_begin(m_busy);
-    ImGuiWrapper::push_confirm_button_style();
-    if (m_imgui->button(format_wxstr(_L_PLURAL("Send this %1% picture", "Send these %1% pictures", m_draft->images.size()), m_draft->images.size())))
-        m_action = Action::Send;
-    ImGuiWrapper::pop_confirm_button_style();
-    m_imgui->disabled_end();
+    send_buttons(wrap, m_draft->first_stored, m_draft->images.size());
     ImGui::SameLine();
     ImGuiWrapper::push_cancel_button_style();
     if (m_busy) {
@@ -1095,6 +1152,11 @@ void GLGizmoAiPaint::render_draft(float wrap)
                                    unsure));
     ImGui::PopTextWrapPos();
 
+    if (m_draft->used_stored) {
+        ImGui::PushTextWrapPos(wrap);
+        m_imgui->text(_L("Made from the answer given before to the same question, so it is the same as last time."));
+        ImGui::PopTextWrapPos();
+    }
     if (!m_draft->mixes.empty()) {
         ImGui::PushTextWrapPos(wrap);
         m_imgui->text(format_wxstr(_L_PLURAL("%1% new mixed filament is proposed for a colour no loaded filament has. It is added to the project "

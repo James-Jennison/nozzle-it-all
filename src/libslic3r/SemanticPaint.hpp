@@ -297,4 +297,15 @@ std::vector<int> face_filaments(const Segmentation &seg, const std::vector<int> 
 // found by vertex position, so a mesh with repeated vertices gives the same answer. The input is not changed.
 std::vector<int> clean_paint_boundaries(const indexed_triangle_set &its, const std::vector<int> &face_filament);
 
+// The same question gets the same answer. A service's answers vary from one asking to the next (the same model, hint
+// and filaments gave a white cat one time and a red one the next), so an answer that was understood is kept under the
+// question it answered, and asking the same question again uses it. The key is a SHA-256 over `who` (the provider,
+// its command, model and server: never a key's value) and the exact question, its text and every picture's bytes; a
+// different model, hint, filament set or service is a different question. Empty when the hash cannot be made.
+std::string question_key(const std::string &who, const std::string &prompt, const std::vector<std::string> &images);
+// The answer kept in `dir` for `key`; nothing when there is none or it cannot be read.
+std::optional<std::string> stored_answer(const std::string &dir, const std::string &key);
+// Keeps `answer` in `dir` (made when missing) under `key`, replacing an earlier one; written whole or not at all.
+bool store_answer(const std::string &dir, const std::string &key, const std::string &answer);
+
 }} // namespace Slic3r::SemanticPaint

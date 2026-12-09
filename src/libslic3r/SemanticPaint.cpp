@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <numeric>
 #include <optional>
 #include <limits>
@@ -20,6 +21,9 @@
 #include <tuple>
 #include <queue>
 
+#include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
+#include <openssl/evp.h>
 #include <miniz.h>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
@@ -2442,6 +2446,89 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &text, const std::
         return out;
     }
     return std::nullopt;
+}
+
+
+std::string question_key(const std::string &who, const std::string &prompt, const std::vector<std::string> &images)
+{
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    if (ctx == nullptr)
+        return {};
+    // Each piece with its length first, so that no two different questions hash the same bytes.
+    auto piece = [&](const std::string &bytes) {
+        const uint64_t size = bytes.size();
+        unsigned char  len[8];
+        for (int i = 0; i < 8; ++i)
+            len[i] = (unsigned char)(size >> (8 * i));
+        return EVP_DigestUpdate(ctx, len, sizeof(len)) == 1 && EVP_DigestUpdate(ctx, bytes.data(), bytes.size()) == 1;
+    };
+    bool ok = EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) == 1 && piece("nia-autopaint-question-1") && piece(who) && piece(prompt) &&
+              piece(std::to_string(images.size()));
+    for (const std::string &image : images)
+        ok = ok && piece(image);
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int  length = 0;
+    ok                   = ok && EVP_DigestFinal_ex(ctx, digest, &length) == 1 && length == 32;
+    EVP_MD_CTX_free(ctx);
+    if (!ok)
+        return {};
+    static const char *hex = "0123456789abcdef";
+    std::string        out;
+    for (unsigned int i = 0; i < length; ++i) {
+        out += hex[digest[i] >> 4];
+        out += hex[digest[i] & 15];
+    }
+    return out;
+}
+
+namespace {
+// A key is the 64 lowercase hex digits question_key() gives, nothing else: it names a file.
+bool is_question_key(const std::string &key)
+{
+    return key.size() == 64 && std::all_of(key.begin(), key.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+} // namespace
+
+std::optional<std::string> stored_answer(const std::string &dir, const std::string &key)
+{
+    if (dir.empty() || !is_question_key(key))
+        return std::nullopt;
+    boost::nowide::ifstream in((boost::filesystem::path(dir) / (key + ".txt")).string(), std::ios::binary);
+    if (!in)
+        return std::nullopt;
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad() || text.empty())
+        return std::nullopt;
+    return text;
+}
+
+bool store_answer(const std::string &dir, const std::string &key, const std::string &answer)
+{
+    if (dir.empty() || !is_question_key(key) || answer.empty())
+        return false;
+    boost::system::error_code ec;
+    const boost::filesystem::path folder(dir);
+    boost::filesystem::create_directories(folder, ec);
+    if (ec)
+        return false;
+    const boost::filesystem::path file = folder / (key + ".txt"), part = folder / (key + ".part");
+    {
+        boost::nowide::ofstream out(part.string(), std::ios::binary | std::ios::trunc);
+        if (!out)
+            return false;
+        out.write(answer.data(), std::streamsize(answer.size()));
+        out.close();
+        if (!out) {
+            boost::filesystem::remove(part, ec);
+            return false;
+        }
+    }
+    boost::filesystem::rename(part, file, ec);
+    if (ec) {
+        boost::filesystem::remove(part, ec);
+        return false;
+    }
+    return true;
 }
 
 }} // namespace Slic3r::SemanticPaint

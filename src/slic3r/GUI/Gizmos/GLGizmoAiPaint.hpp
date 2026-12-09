@@ -33,7 +33,7 @@ class GLGizmoAiPaint : public GLGizmoBase
 {
 public:
     enum class Step { Ask, Review, CloseUps, Draft };
-    enum class Action { Nothing, Prepare, Send, Back, StopWaiting, Settings, Apply, Close, SkipCloseUps };
+    enum class Action { Nothing, Prepare, Send, AskAgain, Back, StopWaiting, Settings, Apply, Close, SkipCloseUps };
 
     // What is prepared for sending and, once answered, the draft: the object, its parts joined into one mesh (volume
     // transforms applied, each part a run of faces from first_face), the numbered segments, the pictures and text
@@ -85,6 +85,11 @@ public:
         std::vector<std::string>                        close_names;
         std::shared_ptr<const std::vector<std::string>> close_png;
         std::string                                     close_prompt;
+        // Whether each question was answered before and that answer is kept (see SemanticPaint::question_key), and
+        // whether the draft was made from a kept answer.
+        bool                                            first_stored{false};
+        bool                                            close_stored{false};
+        bool                                            used_stored{false};
         // The marked features as they are painted, in order: round patches, drawn with the round brush's own means.
         std::vector<SemanticPaint::SpotPatch>    patches;
         // Which part every face belonged to before the features were marked: what shows under a feature kept as it is.
@@ -125,7 +130,8 @@ private:
     wxString         goes_to() const;
     // Segments the selected object and renders the views: what Send would send. Nothing leaves the computer here.
     void             prepare();
-    void             send();
+    void             send_buttons(float wrap, bool stored, size_t pictures); // Send, or Use the earlier answer and Ask again
+    void             send(bool fresh); // fresh: ask the service even when the same question was answered before
     void             on_reply(const SemanticPaintReply &reply);
     void             stop_waiting();
     void             open_settings();
@@ -152,6 +158,7 @@ private:
     Action                                              m_action{Action::Nothing}; // what a button asked for, acted on once the panel is drawn
     bool                                                m_show_views{false};
     int                                                 m_settle{0};       // frames still to draw: a panel that changed takes its new size a frame later
+    std::string                                         m_pending_key; // the question being asked, to keep its answer once understood
     unsigned                                            m_asked{0};        // counts questions, so a late answer to an abandoned one is dropped
     // What a question's thread shares with the tool. The thread hands its answer over while holding `gate`, and the
     // tool's destructor takes `gate` to clear `alive`: a thread is either done handing over or will not hand over.

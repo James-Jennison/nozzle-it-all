@@ -4,12 +4,14 @@
 #include "libslic3r/SemanticPaint.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 
+#include <boost/filesystem.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <array>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -1095,4 +1097,35 @@ TEST_CASE("Shallow grooves round a marked place give its close-up pieces", "[Sem
         CHECK_FALSE(crosses_outer);
     }
     CHECK(disc);
+}
+
+TEST_CASE("SemanticPaint: the same question gets the answer it got before, another question does not", "[SemanticPaint]")
+{
+    const std::vector<std::string> pictures = {std::string("\x89PNG one", 8), std::string("\x89PNG two\0x", 10)};
+    const std::string key = SP::question_key("command\nclaude -p\n\n", "Which colour?", pictures);
+    REQUIRE(key.size() == 64);
+    CHECK(SP::question_key("command\nclaude -p\n\n", "Which colour?", pictures) == key); // the same question, the same key
+    // Anything else asked, or another service or model asked, is another question.
+    CHECK(SP::question_key("command\nclaude -p\nopus\n", "Which colour?", pictures) != key);
+    CHECK(SP::question_key("command\nclaude -p\n\n", "Which colour? ", pictures) != key);
+    CHECK(SP::question_key("command\nclaude -p\n\n", "Which colour?", {pictures[0], std::string("\x89PNG two\0y", 10)}) != key);
+    CHECK(SP::question_key("command\nclaude -p\n\n", "Which colour?", {pictures[1], pictures[0]}) != key);
+    CHECK(SP::question_key("command\nclaude -p\n\n", "Which colour?", {pictures[0]}) != key);
+    // Pieces are kept apart: moving a character from one piece to the next is another question.
+    CHECK(SP::question_key("ab", "c", {}) != SP::question_key("a", "bc", {}));
+
+    const boost::filesystem::path dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("nia-answers-%%%%-%%%%");
+    CHECK_FALSE(SP::stored_answer(dir.string(), key));                     // nothing kept yet, and no folder
+    REQUIRE(SP::store_answer(dir.string(), key, "{\"parts\":[]}"));      // the folder is made
+    CHECK(SP::stored_answer(dir.string(), key) == std::optional<std::string>("{\"parts\":[]}"));
+    REQUIRE(SP::store_answer(dir.string(), key, "{\"parts\":[1]}"));     // asked again: the new answer takes its place
+    CHECK(SP::stored_answer(dir.string(), key) == std::optional<std::string>("{\"parts\":[1]}"));
+    CHECK_FALSE(boost::filesystem::exists(dir / (key + ".part")));
+    // Only a key as question_key() makes one names a file: no path, no other text, no empty answer.
+    CHECK_FALSE(SP::store_answer(dir.string(), "../escape", "x"));
+    CHECK_FALSE(SP::store_answer(dir.string(), std::string(64, 'G'), "x"));
+    CHECK_FALSE(SP::store_answer(dir.string(), key, ""));
+    CHECK_FALSE(SP::stored_answer(dir.string(), "../escape"));
+    CHECK_FALSE(SP::stored_answer("", key));
+    boost::filesystem::remove_all(dir);
 }

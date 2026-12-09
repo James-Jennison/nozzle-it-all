@@ -237,7 +237,8 @@ std::string picture_problem(const Picture &p)
 
 std::string request_body(const Request &request, bool for_display)
 {
-    // One call, no texture: the printer prints the shape (a picture request textures by default, so this is said). STL keeps
+    // One call. Without the model's colours, no texture: the printer prints the shape (a picture request textures by
+    // default, so this is said). STL keeps
     // the model's own size for text (pictures are scaled by Meshy to at most 150 mm), and NIA scales it on import to the
     // size the user chose.
     const auto uri = [for_display](const Picture &p) {
@@ -264,9 +265,17 @@ std::string request_body(const Request &request, bool for_display)
             urls.push_back(uri(p));
         j["image_urls"] = urls;
     }
-    j["ai_model"]       = kModel;
-    j["should_texture"] = false;
-    j["target_formats"] = json::array({"stl"});
+    j["ai_model"] = kModel;
+    if (request.colours) {
+        // The model's colours: Meshy 7 paints it at 2K (2K is the default resolution) and the file is a GLB, the
+        // texture inside it; NIA's texture import matches those colours to the loaded filaments.
+        j["should_texture"] = true;
+        j["texture_model"]  = "meshy-7";
+        j["target_formats"] = json::array({"glb"});
+    } else {
+        j["should_texture"] = false;
+        j["target_formats"] = json::array({"stl"});
+    }
     if (request.detail == Detail::Reduced) {
         j["should_remesh"]    = true;
         j["topology"]         = "triangle";
@@ -275,8 +284,9 @@ std::string request_body(const Request &request, bool for_display)
     return j.dump(2);
 }
 
-// Meshy's price list as read on kPriceRead: a Meshy 7.5 mesh is 20 credits, with or without a remesh; no texture is asked for.
-int estimated_credits(const Request &) { return 20; }
+// Meshy's price list as read on kPriceRead: a Meshy 7.5 mesh is 20 credits, with or without a remesh, and a Meshy 7
+// texture at 2K is 10 more (a textured task was charged 30 on 2026-12-09).
+int estimated_credits(const Request &request) { return request.colours ? 30 : 20; }
 
 bool parse_task(const std::string &text, Task &task)
 {
@@ -303,8 +313,11 @@ bool parse_task(const std::string &text, Task &task)
         const json *output = member(j, "output");
         const json *urls   = output != nullptr ? member(*output, "model_urls") : nullptr;
         const json *stl    = urls != nullptr ? member(*urls, "stl") : nullptr;
+        const json *glb    = urls != nullptr ? member(*urls, "glb") : nullptr;
         if (stl != nullptr && stl->is_string() && acceptable_file_url(stl->get<std::string>()))
             t.stl_url = stl->get<std::string>();
+        if (glb != nullptr && glb->is_string() && acceptable_file_url(glb->get<std::string>()))
+            t.glb_url = glb->get<std::string>();
     }
     task = t;
     return true;

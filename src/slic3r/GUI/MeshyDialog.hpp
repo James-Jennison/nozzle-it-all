@@ -63,6 +63,7 @@ private:
     wxTextCtrl   *m_prompt{nullptr};
     ::Label      *m_count{nullptr};
     RadioGroup   *m_detail{nullptr};
+    RadioGroup   *m_colours{nullptr};
     SpinInput    *m_size{nullptr};
     ::Label      *m_key_note{nullptr};
     ::Button     *m_setup{nullptr};

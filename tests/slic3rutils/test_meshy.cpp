@@ -26,6 +26,17 @@ TEST_CASE("A Meshy request is one call for an untextured Meshy 7.5 STL", "[Meshy
     CHECK(reduced.at("topology") == "triangle");
     CHECK(reduced.at("target_polycount") == 300000);
     CHECK(Meshy::estimated_credits(r) == 20);
+
+    // With the model's colours: textured by Meshy 7 and sent back as a GLB, for 10 credits more.
+    Meshy::Request coloured;
+    coloured.prompt  = "a small owl on a book";
+    coloured.colours = true;
+    const nlohmann::json c = nlohmann::json::parse(Meshy::request_body(coloured));
+    CHECK(c.at("should_texture") == true);
+    CHECK(c.at("texture_model") == "meshy-7");
+    CHECK(c.at("target_formats") == nlohmann::json::array({"glb"}));
+    CHECK_FALSE(c.contains("texture_resolution")); // 2K, Meshy's default
+    CHECK(Meshy::estimated_credits(coloured) == 30);
 }
 
 TEST_CASE("A Meshy description is checked before anything is sent", "[Meshy]")
@@ -52,6 +63,15 @@ TEST_CASE("Meshy's task object is read as its documentation describes it", "[Mes
     CHECK(t.queue == 3);
     CHECK(t.credits == 20);
     CHECK(t.stl_url.empty());
+
+    // A task with the model's colours gives its GLB; one at a plain http address away from this computer is not taken.
+    REQUIRE(Meshy::parse_task(R"({"id":"018a210d-8ba4-705c-b111-1f1776f7f578","status":"SUCCEEDED","progress":100,
+        "output":{"model_urls":{"glb":"https://assets.meshy.ai/abc/model.glb"}}})", t));
+    CHECK(t.glb_url == "https://assets.meshy.ai/abc/model.glb");
+    CHECK(t.stl_url.empty());
+    REQUIRE(Meshy::parse_task(R"({"id":"018a210d-8ba4-705c-b111-1f1776f7f578","status":"SUCCEEDED","progress":100,
+        "output":{"model_urls":{"glb":"http://example.com/model.glb"}}})", t));
+    CHECK(t.glb_url.empty());
 
     REQUIRE(Meshy::parse_task(R"({"id":"abc","status":"IN_PROGRESS","progress":145})", t));
     CHECK(t.status == Meshy::Status::InProgress);

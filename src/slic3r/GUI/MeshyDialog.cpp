@@ -148,6 +148,13 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
                               wxVERTICAL);
     d->Add(m_detail, 0, wxBOTTOM, FromDIP(10));
 
+    d->Add(new ::Label(describe, Label::Head_14, _L("Colours")), 0, wxBOTTOM, FromDIP(4));
+    // TRN Two choices: the shape alone, or the shape with Meshy's colours, which NIA paints with the loaded filaments.
+    m_colours = new RadioGroup(describe, std::vector<wxString>{_L("Shape only"),
+                                          _L("With the model's colours (10 credits more): painted with your loaded filaments when it is imported")},
+                               wxVERTICAL);
+    d->Add(m_colours, 0, wxBOTTOM, FromDIP(10));
+
     auto *size_row = new wxBoxSizer(wxHORIZONTAL);
     size_row->Add(new ::Label(describe, _L("Longest side on the plate (mm)")), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
     m_size = new SpinInput(describe, "80", "", wxDefaultPosition, wxSize(FromDIP(90), -1), 0, 1, 500, 80);
@@ -537,6 +544,7 @@ void MeshyDialog::show_review()
     m_request.prompt    = pictures ? std::string() : into_u8(m_prompt->GetValue());
     m_request.pictures  = pictures ? m_pictures : std::vector<Meshy::Picture>();
     m_request.detail    = m_detail->GetSelection() == 1 ? Meshy::Detail::Reduced : Meshy::Detail::Full;
+    m_request.colours   = m_colours->GetSelection() == 1;
     m_size_mm           = std::clamp(m_size->GetValue(), 1, 500);
     if (pictures && m_pictures.empty()) {
         say(m_describe_error, _L("Add one to four pictures first."));
@@ -554,9 +562,16 @@ void MeshyDialog::show_review()
         return;
     }
     // TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
-    say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, shape only (no texture), as an STL file\n"
-                                        "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
-                                     from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
+    if (m_request.colours)
+        // TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
+        say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, with its colours (Meshy 7 texture), as a GLB file. When it is "
+                                       "imported you choose how many colours and which loaded filament prints each.\n"
+                                       "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
+                                    from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
+    else
+        say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, shape only (no texture), as an STL file\n"
+                                       "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
+                                    from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
     m_body->ChangeValue(from_u8(Meshy::request_body(m_request, true)));
     show_thumbnails();
     say(m_balance, _L("Your balance: asking Meshy..."));
@@ -666,19 +681,21 @@ void MeshyDialog::follow(const std::string &id)
                 continue;
             if (task.status != Meshy::Status::Succeeded)
                 return; // on_task says why
-            if (task.stl_url.empty()) {
+            // A task with the model's colours gives a GLB, a shape-only task an STL: whichever the task offers.
+            const bool coloured = !task.glb_url.empty();
+            if (!coloured && task.stl_url.empty()) {
                 wxGetApp().CallAfter([this, alive]() {
                     if (alive->load())
-                        on_failed(_L("Meshy finished but gave no STL file."));
+                        on_failed(_L("Meshy finished but gave no model file."));
                 });
                 return;
             }
             const fs::path dir = fs::path(data_dir()) / "nia" / "meshy";
             boost::system::error_code ec;
             fs::create_directories(dir, ec);
-            const std::string path = (dir / (id + ".stl")).string();
+            const std::string path = (dir / (id + (coloured ? ".glb" : ".stl"))).string();
             std::string       derr;
-            const bool        ok = Meshy::download(task.stl_url, path, derr, stop.get());
+            const bool        ok = Meshy::download(coloured ? task.glb_url : task.stl_url, path, derr, stop.get());
             if (stop->load())
                 return;
             wxGetApp().CallAfter([this, alive, ok, path, derr]() {
@@ -827,7 +844,9 @@ void MeshyDialog::finish(const std::string &path)
         Plater *plater = wxGetApp().plater();
         if (plater == nullptr || wxGetApp().is_closing())
             return;
-        const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel);
+        // The units are known (the object is scaled to the size asked for below): no question about meters or inches. A
+        // file with the model's colours goes through the texture import, where its colours are matched to the filaments.
+        const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel | LoadStrategy::KnownUnits);
         if (added.empty())
             return; // the task stays remembered, so the paid model can be fetched again
         if (pending_id() == id)

@@ -18,6 +18,8 @@ enum class LoadStrategy
     LoadAuxiliary = 16,
     Silence = 32,
     ImperialUnits = 64,
+    // The caller knows the file's units and sizes the object itself (a Meshy model): no question about meters or inches.
+    KnownUnits = 128,
 
     Restore = 0x10000 | LoadModel | LoadConfig | LoadAuxiliary | Silence,
 };

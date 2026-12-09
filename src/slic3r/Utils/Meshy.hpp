@@ -41,6 +41,9 @@ struct Request
     std::string          prompt;
     std::vector<Picture> pictures;
     Detail               detail{Detail::Full};
+    // With the model's colours: Meshy also textures it (Meshy 7 at 2K) and the file is a GLB, which NIA's texture
+    // import paints with the loaded filaments. Without: the shape only, as an STL.
+    bool                 colours{false};
     Kind                 kind() const { return pictures.empty() ? Kind::Text : pictures.size() == 1 ? Kind::Image : Kind::MultiImage; }
 };
 
@@ -66,6 +69,7 @@ struct Task
     int         queue{0};    // place in Meshy's queue while pending; 1 starts next
     int         credits{-1}; // what Meshy charged; -1 when it did not say
     std::string stl_url;     // set once the task has succeeded
+    std::string glb_url;     // set once a task with the model's colours has succeeded
 };
 
 // Address and key.

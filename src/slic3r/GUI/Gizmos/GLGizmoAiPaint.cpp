@@ -319,8 +319,8 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
             m_status = _L("The answer could not be understood. Try again, or go on without the close-ups.");
             return;
         }
-        if (!m_pending_key.empty())
-            SP::store_answer(answers_dir(), m_pending_key, reply.text);
+        if (!m_pending_key.empty() && !SP::store_answer(answers_dir(), m_pending_key, reply.text))
+            m_draft->not_kept = true;
         m_pending_key.clear();
         finish_draft(&*answer);
         return;
@@ -330,8 +330,8 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
         m_status = _L("The answer could not be understood. Try again or choose another model under AI settings.");
         return;
     }
-    if (!m_pending_key.empty())
-        SP::store_answer(answers_dir(), m_pending_key, reply.text);
+    if (!m_pending_key.empty() && !SP::store_answer(answers_dir(), m_pending_key, reply.text))
+        m_draft->not_kept = true;
     m_pending_key.clear();
     // A part that no picture numbers was not asked about: it takes the filament of the part around it.
     parsed->filament = SP::follow_neighbours(m_draft->mesh, m_draft->seg, std::move(parsed->filament),
@@ -1155,6 +1155,13 @@ void GLGizmoAiPaint::render_draft(float wrap)
     if (m_draft->used_stored) {
         ImGui::PushTextWrapPos(wrap);
         m_imgui->text(_L("Made from the answer given before to the same question, so it is the same as last time."));
+        ImGui::PopTextWrapPos();
+    }
+    if (m_draft->not_kept) {
+        ImGui::PushTextWrapPos(wrap);
+        // TRN %1% is the app's own folder for kept answers; the answer could not be written there.
+        m_imgui->text_colored(k_warning, format_wxstr(_L("This answer could not be kept in %1%, so asking the same question again may give a different one."),
+                                                      from_u8(answers_dir())));
         ImGui::PopTextWrapPos();
     }
     if (!m_draft->mixes.empty()) {

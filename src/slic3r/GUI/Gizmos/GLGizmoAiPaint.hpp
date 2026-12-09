@@ -90,6 +90,7 @@ public:
         bool                                            first_stored{false};
         bool                                            close_stored{false};
         bool                                            used_stored{false};
+        bool                                            not_kept{false}; // an answer could not be written to the store
         // The marked features as they are painted, in order: round patches, drawn with the round brush's own means.
         std::vector<SemanticPaint::SpotPatch>    patches;
         // Which part every face belonged to before the features were marked: what shows under a feature kept as it is.

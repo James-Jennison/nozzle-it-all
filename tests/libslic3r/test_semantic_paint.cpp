@@ -1125,6 +1125,7 @@ TEST_CASE("SemanticPaint: the same question gets the answer it got before, anoth
     CHECK_FALSE(SP::store_answer(dir.string(), "../escape", "x"));
     CHECK_FALSE(SP::store_answer(dir.string(), std::string(64, 'G'), "x"));
     CHECK_FALSE(SP::store_answer(dir.string(), key, ""));
+    CHECK_FALSE(SP::store_answer(dir.string(), "", "x")); // a question that could not be hashed is never kept
     CHECK_FALSE(SP::stored_answer(dir.string(), "../escape"));
     CHECK_FALSE(SP::stored_answer("", key));
     boost::filesystem::remove_all(dir);

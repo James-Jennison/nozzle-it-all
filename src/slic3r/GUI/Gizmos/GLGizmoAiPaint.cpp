@@ -257,6 +257,7 @@ void GLGizmoAiPaint::send(bool fresh)
     if (!fresh)
         if (std::optional<std::string> kept = SP::stored_answer(answers_dir(), key)) {
             m_pending_key.clear();
+            m_asked_fresh = false;
             if (!second) // the close-up question then keeps what the first one was
                 m_draft->used_stored = true;
             SemanticPaintReply reply;
@@ -266,7 +267,8 @@ void GLGizmoAiPaint::send(bool fresh)
             return;
         }
     m_draft->used_stored = false; // a new answer: the draft may differ from last time
-    m_pending_key        = key;
+    m_pending_key        = key; // empty when the question could not be hashed: the answer is then not kept
+    m_asked_fresh        = true;
     m_busy = true;
     m_status.clear();
     const unsigned asked = ++m_asked;
@@ -319,9 +321,10 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
             m_status = _L("The answer could not be understood. Try again, or go on without the close-ups.");
             return;
         }
-        if (!m_pending_key.empty() && !SP::store_answer(answers_dir(), m_pending_key, reply.text))
+        if (m_asked_fresh && !SP::store_answer(answers_dir(), m_pending_key, reply.text))
             m_draft->not_kept = true;
         m_pending_key.clear();
+        m_asked_fresh = false;
         finish_draft(&*answer);
         return;
     }
@@ -330,9 +333,10 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
         m_status = _L("The answer could not be understood. Try again or choose another model under AI settings.");
         return;
     }
-    if (!m_pending_key.empty() && !SP::store_answer(answers_dir(), m_pending_key, reply.text))
+    if (m_asked_fresh && !SP::store_answer(answers_dir(), m_pending_key, reply.text))
         m_draft->not_kept = true;
     m_pending_key.clear();
+    m_asked_fresh = false;
     // A part that no picture numbers was not asked about: it takes the filament of the part around it.
     parsed->filament = SP::follow_neighbours(m_draft->mesh, m_draft->seg, std::move(parsed->filament),
                                              SP::unseen_segments(m_draft->seg.segments.size(), m_draft->labelled), &parsed->color);

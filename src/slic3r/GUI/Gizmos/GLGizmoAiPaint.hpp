@@ -160,6 +160,7 @@ private:
     bool                                                m_show_views{false};
     int                                                 m_settle{0};       // frames still to draw: a panel that changed takes its new size a frame later
     std::string                                         m_pending_key; // the question being asked, to keep its answer once understood
+    bool                                                m_asked_fresh{false}; // the answer awaited comes from the service, not from the store
     unsigned                                            m_asked{0};        // counts questions, so a late answer to an abandoned one is dropped
     // What a question's thread shares with the tool. The thread hands its answer over while holding `gate`, and the
     // tool's destructor takes `gate` to clear `alive`: a thread is either done handing over or will not hand over.

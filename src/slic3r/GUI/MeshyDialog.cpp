@@ -990,6 +990,10 @@ void MeshyDialog::add_pictures()
         if (!p.mime.empty() && image.LoadFile(stream, wxBITMAP_TYPE_ANY) && image.IsOk()) {
             p.width  = image.GetWidth();
             p.height = image.GetHeight();
+        } else if (!p.mime.empty()) {
+            // A picture by its first bytes that does not decode: said as such, not as one too small.
+            refused += from_u8(p.name) + ": " + _L("This picture could not be read.") + "\n";
+            continue;
         }
         if (const std::string problem = Meshy::picture_problem(p); !problem.empty()) {
             refused += from_u8(p.name) + ": " + from_u8(problem) + "\n";

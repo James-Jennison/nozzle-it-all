@@ -7638,7 +7638,7 @@ struct Plater::priv
 
     bool run_textured_mesh_import_dialog(Slic3r::Model& loaded_model, TextureImportResult& result,
                                          std::function<bool()> cancel_callback = {},
-                                         std::function<bool(int)> progress_callback = {});
+                                         std::function<bool(int)> progress_callback = {}, bool loaded_filaments_only = false);
     void apply_textured_mesh_import_result(Slic3r::Model& loaded_model, const std::vector<size_t>& obj_idxs,
                                            const TextureImportResult& result,
                                            LoadProgressCallback progress_callback = {}, bool update_scene = true);
@@ -10360,7 +10360,8 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     dlg_cont = dlg.Update(progress_percent, _L("Matching textures to filaments"));
                     return dlg_cont;
                 };
-                if (!run_textured_mesh_import_dialog(model, texture_import_result, cancel_cb, progress_cb)) {
+                if (!run_textured_mesh_import_dialog(model, texture_import_result, cancel_cb, progress_cb,
+                                                     strategy & LoadStrategy::LoadedFilamentsOnly)) {
                     q->skip_thumbnail_invalid = false;
                     return empty_result;
                 }
@@ -16153,7 +16154,7 @@ std::vector<size_t> Plater::physical_filament_config_indices() const
 
 bool Plater::priv::run_textured_mesh_import_dialog(Slic3r::Model& loaded_model, TextureImportResult& result,
                                                    std::function<bool()> cancel_callback,
-                                                   std::function<bool(int)> progress_callback)
+                                                   std::function<bool(int)> progress_callback, bool loaded_filaments_only)
 {
     if (!loaded_model.texture_mesh || !has_importable_texture(*loaded_model.texture_mesh)) return false;
 
@@ -16219,6 +16220,7 @@ bool Plater::priv::run_textured_mesh_import_dialog(Slic3r::Model& loaded_model, 
 
     TextureImportDialog dlg(q, *loaded_model.texture_mesh, filament_entries,
                             std::move(cancel_callback), std::move(progress_callback));
+    dlg.set_loaded_filaments_only(loaded_filaments_only);
     if (dlg.ShowModal() != wxID_OK) {
         if (dlg.was_skipped()) {
             BOOST_LOG_TRIVIAL(info) << "handle_textured_mesh_import: user skipped texture matching";

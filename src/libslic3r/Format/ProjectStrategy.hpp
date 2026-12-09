@@ -20,6 +20,8 @@ enum class LoadStrategy
     ImperialUnits = 64,
     // The caller knows the file's units and sizes the object itself (a Meshy model): no question about meters or inches.
     KnownUnits = 128,
+    // A textured model's colours are matched to the loaded filaments and mixes only, never to new filaments.
+    LoadedFilamentsOnly = 256,
 
     Restore = 0x10000 | LoadModel | LoadConfig | LoadAuxiliary | Silence,
 };

@@ -210,6 +210,9 @@ public:
     Slic3r::PaintedMesh               get_painted_mesh() const;
     std::vector<Slic3r::FilamentMatch> get_matches() const;
     bool                               was_skipped() const { return m_skipped; }
+    // Every colour is matched to a loaded filament or mix, never to a new filament: for a model whose colours are to
+    // be printed with what the printer holds (a Meshy model with its colours on a printer of few slots).
+    void                               set_loaded_filaments_only(bool only) { m_loaded_only = only; }
     bool                               fallback_to_geometry_only() const { return m_fallback_to_geometry_only; }
     // Colors of virtual filaments that need to be created after dialog confirmation.
     // Index i corresponds to filament index (m_existing_filament_count + i).
@@ -369,6 +372,7 @@ private:
     Button*               m_btn_auto_mix  = nullptr;
     Button*               m_btn_mix_reset = nullptr;
     bool                  m_auto_mix_applied = false;
+    bool                  m_loaded_only = false;
     AutoMixSelectPopup*   m_auto_mix_popup = nullptr;
     wxScrolledWindow*     m_mapping_scroll = nullptr;
     wxBoxSizer*           m_mapping_sizer  = nullptr;

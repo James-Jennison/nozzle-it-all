@@ -104,7 +104,7 @@ private:
     // The task Meshy has taken and NIA has not fetched yet, kept in the app config.
     static std::string pending_id();
     static bool        pending(); // a task number, or a request whose number never arrived
-    static void        remember_sent(const std::string &prompt, int size_mm, Meshy::Kind kind);
+    static void        remember_sent(const std::string &prompt, int size_mm, Meshy::Kind kind, bool colours);
     static std::string pictures_label(const std::vector<Meshy::Picture> &pictures);
     void               show_source();
     void               add_pictures();

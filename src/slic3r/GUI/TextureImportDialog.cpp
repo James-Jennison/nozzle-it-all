@@ -3518,6 +3518,9 @@ void TextureImportDialog::do_auto_match()
 
     auto get_or_add_virtual_filament = [this, &previous_virtual_by_cluster, &find_virtual_filament_by_color](
         const std::array<std::size_t, 3>& color) -> int {
+        // Loaded filaments only: no new filament; the caller falls back to the closest loaded filament or mix.
+        if (m_loaded_only)
+            return -1;
         auto previous_it = previous_virtual_by_cluster.find(color);
         if (previous_it != previous_virtual_by_cluster.end() &&
             previous_it->second >= (int)m_existing_filament_count &&

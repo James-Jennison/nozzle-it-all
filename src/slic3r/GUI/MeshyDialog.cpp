@@ -365,7 +365,7 @@ std::string MeshyDialog::pending_id() { return wxGetApp().app_config->get(kSecti
 
 bool MeshyDialog::pending() { return !pending_id().empty() || !wxGetApp().app_config->get(kSection, "pending_sent").empty(); }
 
-void MeshyDialog::remember_sent(const std::string &prompt, int size_mm, Meshy::Kind kind)
+void MeshyDialog::remember_sent(const std::string &prompt, int size_mm, Meshy::Kind kind, bool colours)
 {
     // Written before the request goes out: if NIA stops between Meshy taking the task and its number arriving, the task can
     // still be found in the user's Meshy account by its description and time, so it is never paid for twice.
@@ -377,6 +377,7 @@ void MeshyDialog::remember_sent(const std::string &prompt, int size_mm, Meshy::K
     c->set(kSection, "pending_size", std::to_string(size_mm));
     c->set(kSection, "pending_base", Meshy::api_base());
     c->set(kSection, "pending_kind", Meshy::task_type(kind));
+    c->set(kSection, "pending_colours", colours ? "1" : "");
     c->save();
 }
 
@@ -390,7 +391,7 @@ void MeshyDialog::remember_id(const std::string &id)
 void MeshyDialog::forget()
 {
     AppConfig *c = wxGetApp().app_config;
-    for (const char *k : {"pending_task", "pending_sent", "pending_prompt", "pending_size", "pending_base", "pending_kind"})
+    for (const char *k : {"pending_task", "pending_sent", "pending_prompt", "pending_size", "pending_base", "pending_kind", "pending_colours"})
         c->erase(kSection, k);
     c->save();
 }
@@ -614,7 +615,8 @@ void MeshyDialog::generate()
     m_running = true;
     relayout();
     const Meshy::Request request = m_request;
-    remember_sent(request.kind() == Meshy::Kind::Text ? request.prompt : pictures_label(request.pictures), m_size_mm, request.kind());
+    remember_sent(request.kind() == Meshy::Kind::Text ? request.prompt : pictures_label(request.pictures), m_size_mm, request.kind(),
+                  request.colours);
     auto              alive = m_alive, stop = m_stop;
     const std::string own   = Meshy::own_key();
     std::thread([this, alive, stop, request, own]() {
@@ -656,7 +658,10 @@ void MeshyDialog::follow(const std::string &id)
     relayout();
     auto              alive = m_alive, stop = m_stop;
     const std::string own   = Meshy::own_key();
-    std::thread([this, alive, stop, id, own]() {
+    // The file asked for: a GLB with the model's colours, else an STL. Kept with the pending task, so a task fetched
+    // after NIA was closed is read the same way.
+    const bool coloured = wxGetApp().app_config->get(kSection, "pending_colours") == "1";
+    std::thread([this, alive, stop, id, own, coloured]() {
         const std::string key  = Meshy::key_for(own);
         int               wait = 1;
         for (;;) {
@@ -681,9 +686,7 @@ void MeshyDialog::follow(const std::string &id)
                 continue;
             if (task.status != Meshy::Status::Succeeded)
                 return; // on_task says why
-            // A task with the model's colours gives a GLB, a shape-only task an STL: whichever the task offers.
-            const bool coloured = !task.glb_url.empty();
-            if (!coloured && task.stl_url.empty()) {
+            if ((coloured ? task.glb_url : task.stl_url).empty()) {
                 wxGetApp().CallAfter([this, alive]() {
                     if (alive->load())
                         on_failed(_L("Meshy finished but gave no model file."));
@@ -846,7 +849,7 @@ void MeshyDialog::finish(const std::string &path)
             return;
         // The units are known (the object is scaled to the size asked for below): no question about meters or inches. A
         // file with the model's colours goes through the texture import, where its colours are matched to the filaments.
-        const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel | LoadStrategy::KnownUnits);
+        const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel | LoadStrategy::KnownUnits | LoadStrategy::LoadedFilamentsOnly);
         if (added.empty())
             return; // the task stays remembered, so the paid model can be fetched again
         if (pending_id() == id)

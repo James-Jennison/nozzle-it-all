@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
@@ -563,6 +564,21 @@ bool balance(const std::string &key, int &credits, std::string &error, unsigned 
     return true;
 }
 
+bool looks_like_model(const std::string &body, bool glb)
+{
+    auto u32 = [&body](size_t at) {
+        const unsigned char *p = reinterpret_cast<const unsigned char *>(body.data()) + at;
+        return uint64_t(p[0]) | uint64_t(p[1]) << 8 | uint64_t(p[2]) << 16 | uint64_t(p[3]) << 24;
+    };
+    // A GLB starts with "glTF", the version (2) and the length of the whole file.
+    if (glb)
+        return body.size() >= 12 && body.compare(0, 4, "glTF") == 0 && u32(4) == 2 && u32(8) == body.size();
+    // A binary STL holds 84 bytes of header and count, then 50 per triangle; an ASCII one starts with "solid".
+    if (body.size() >= 5 && lower(body.substr(0, 5)) == "solid")
+        return true;
+    return body.size() >= 84 && u32(80) > 0 && 84 + 50 * u32(80) == body.size();
+}
+
 bool download(const std::string &url, const std::string &path, std::string &error, const std::atomic<bool> *stop)
 {
     if (!acceptable_file_url(url)) {
@@ -597,15 +613,9 @@ bool download(const std::string &url, const std::string &path, std::string &erro
         error = stop != nullptr && stop->load() ? _u8L("Stopped.") : _u8L("The model file could not be downloaded from Meshy.");
         return false;
     }
-    // A binary STL holds 84 bytes of header and count, then 50 per triangle; an ASCII one starts with "solid".
-    bool looks_like_stl = body.size() >= 5 && lower(body.substr(0, 5)) == "solid";
-    if (!looks_like_stl && body.size() >= 84) {
-        const unsigned char *p = reinterpret_cast<const unsigned char *>(body.data()) + 80;
-        const uint64_t       n = uint64_t(p[0]) | uint64_t(p[1]) << 8 | uint64_t(p[2]) << 16 | uint64_t(p[3]) << 24;
-        looks_like_stl         = n > 0 && 84 + 50 * n == body.size();
-    }
-    if (!looks_like_stl) {
-        error = _u8L("Meshy's file is not an STL model.");
+    const bool glb = boost::iends_with(path, ".glb");
+    if (!looks_like_model(body, glb)) {
+        error = glb ? _u8L("Meshy's file is not a GLB model.") : _u8L("Meshy's file is not an STL model.");
         return false;
     }
     const std::string part = path + ".part";

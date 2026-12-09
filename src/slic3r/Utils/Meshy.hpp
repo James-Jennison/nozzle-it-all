@@ -117,6 +117,9 @@ bool recent(const std::string &key, long long oldest_ms, std::vector<Recent> &ta
 std::string match_sent_task(const std::vector<Recent> &tasks, const std::string &prompt, long long sent_ms, int *matches = nullptr,
                             bool by_prompt = true);
 bool balance(const std::string &key, int &credits, std::string &error, unsigned *status = nullptr); // status: Meshy's HTTP status, 0 if none
+// Whether a downloaded file is a model of the kind asked for: a GLB (with the model's colours) or an STL.
+bool looks_like_model(const std::string &body, bool glb);
+// Saves the model at `url` to `path`; a path ending in .glb must get a GLB, any other an STL.
 bool download(const std::string &url, const std::string &path, std::string &error, const std::atomic<bool> *stop);
 
 // Our fixed text for an HTTP status from Meshy.

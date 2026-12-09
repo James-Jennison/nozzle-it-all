@@ -122,6 +122,25 @@ TEST_CASE("Meshy's balance, wait and download addresses", "[Meshy]")
     CHECK_FALSE(Meshy::acceptable_file_url("file:///etc/passwd"));
 }
 
+TEST_CASE("A downloaded Meshy file is checked as the kind asked for", "[Meshy]")
+{
+    std::string stl(84 + 50, '\0');
+    stl[80] = 1; // one triangle
+    std::string glb = std::string("glTF") + std::string("\x02\0\0\0", 4) + std::string("\x14\0\0\0", 4) + std::string(8, 'x');
+    REQUIRE(glb.size() == 20);
+    CHECK(Meshy::looks_like_model(stl, false));
+    CHECK(Meshy::looks_like_model("solid cube\nendsolid", false));
+    CHECK(Meshy::looks_like_model(glb, true));
+    CHECK_FALSE(Meshy::looks_like_model(glb, false)); // an STL was asked for
+    CHECK_FALSE(Meshy::looks_like_model(stl, true));  // a GLB was asked for
+    CHECK_FALSE(Meshy::looks_like_model(glb.substr(0, 19), true)); // shorter than it says
+    std::string v1 = glb;
+    v1[4] = 1;
+    CHECK_FALSE(Meshy::looks_like_model(v1, true));
+    CHECK_FALSE(Meshy::looks_like_model("<html>not a model</html>", true));
+    CHECK_FALSE(Meshy::looks_like_model("glTF", true));
+}
+
 TEST_CASE("The Meshy key goes only to Meshy's https address or a stand-in on this computer", "[Meshy]")
 {
     CHECK(Meshy::may_send_key("https://api.meshy.ai/openapi/v2"));

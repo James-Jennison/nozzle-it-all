@@ -295,7 +295,7 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
     }
     // A part that no picture numbers was not asked about: it takes the filament of the part around it.
     parsed->filament = SP::follow_neighbours(m_draft->mesh, m_draft->seg, std::move(parsed->filament),
-                                             SP::unseen_segments(m_draft->seg.segments.size(), m_draft->labelled));
+                                             SP::unseen_segments(m_draft->seg.segments.size(), m_draft->labelled), &parsed->color);
     m_draft->first = std::move(*parsed);
     // Marked features that have pieces of their own (an eye with a pupil) are too small in the whole-model pictures
     // for the service to have seen the pieces. Close-ups of them make a second question, which is shown before it is sent.
@@ -448,7 +448,7 @@ void GLGizmoAiPaint::finish_draft(const SP::CloseUpAnswer *answer)
     m_draft->face_part  = m_draft->seg.face_segment;
     if (answer != nullptr) {
         // Where the close-ups' answer colours a place's pieces, they stand in for the marks at that place.
-        const std::vector<char> replaced = SP::spots_replaced(suggestion.spots.size(), m_draft->closeups, *answer);
+        const std::vector<char> replaced = SP::spots_replaced(suggestion.spots.size(), m_draft->closeups, *answer, &suggestion.spots);
         m_draft->patches = SP::apply_spots(m_draft->mesh, m_draft->seg, suggestion, SP::default_views(), k_view_size, &replaced, &m_draft->not_placed);
         m_draft->left_out = answer->left_out;
         std::vector<SP::SpotPatch> pieces = SP::apply_closeups(m_draft->mesh, m_draft->seg, suggestion, m_draft->closeups, *answer);
@@ -953,7 +953,7 @@ void GLGizmoAiPaint::render_pictures(float wrap, const std::vector<SP::Image> &i
     // One row of small pictures, so the panel fits a screen without scrolling (the Owner, 2026-12-08); pointing at one
     // shows it large.
     const float  gap     = ImGui::GetStyle().ItemSpacing.x;
-    const size_t per_row = std::max<size_t>(1, std::min<size_t>(6, textures.size()));
+    const size_t per_row = std::max<size_t>(1, std::min<size_t>(SP::default_views().size(), textures.size()));
     const float  side    = std::floor((wrap - ImGui::GetStyle().WindowPadding.x - float(per_row - 1) * gap) / float(per_row));
     for (size_t i = 0; i < textures.size(); ++i) {
         if (i % per_row != 0)

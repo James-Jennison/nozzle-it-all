@@ -32,6 +32,43 @@ TEST_CASE("SemanticPaint: a cube splits into its six sides", "[SemanticPaint]")
     CHECK(total == Catch::Approx(1.).margin(1e-6));
 }
 
+TEST_CASE("SemanticPaint: many floating specks neither use up the parts nor stay apart, they take the side they sit on", "[SemanticPaint]")
+{
+    // A cactus's spines can come as hundreds of separate shells; they used to count against the part budget until
+    // the rest of the model had been merged into one part.
+    TriangleMesh model = make_cube(10., 10., 10.);
+    const size_t cube_faces = model.its.indices.size();
+    for (int i = 0; i < 40; ++i) {
+        TriangleMesh speck = make_cube(0.2, 0.2, 0.2);
+        speck.translate(float(1 + (i % 8)), float(1 + (i / 8) * 2), 10.3f);
+        model.merge(speck);
+    }
+    const SP::SegmentParams params;
+    const auto              seg = SP::segment_mesh(model.its, params);
+    // The cube keeps its six sides; specks keep parts of their own only while the budget lasts.
+    std::set<int> sides;
+    int           top = -1;
+    for (size_t f = 0; f < cube_faces; ++f) {
+        sides.insert(seg.face_segment[f]);
+        if (its_face_normal(model.its, int(f)).z() > 0.9f)
+            top = seg.face_segment[f];
+    }
+    CHECK(sides.size() == 6);
+    REQUIRE(top >= 0);
+    CHECK(seg.segments.size() == params.max_segments);
+    size_t on_top = 0;
+    for (size_t f = cube_faces; f < model.its.indices.size(); f += 12) {
+        const int s = seg.face_segment[f];
+        for (size_t g = f; g < f + 12; ++g)
+            CHECK(seg.face_segment[g] == s); // a speck is never split
+        if (s == top)
+            ++on_top;
+        else
+            CHECK(sides.count(s) == 0);
+    }
+    CHECK(on_top == 40 - (params.max_segments - 6));
+}
+
 TEST_CASE("SemanticPaint: a sphere stays in few segments", "[SemanticPaint]")
 {
     const TriangleMesh sphere = make_sphere(10., 0.2);
@@ -300,8 +337,10 @@ TEST_CASE("A draft view shows the model in the colours given, and there is a vie
 {
     const TriangleMesh cube = make_cube(10., 10., 10.);
     const auto         views = SP::draft_views();
-    REQUIRE(views.size() == SP::default_views().size() + 1);
+    REQUIRE(views.size() == SP::default_views().size());
     CHECK(views.back().name == "underneath");
+    // The question shows the underside too: a belly that faces the bed can be seen.
+    CHECK(SP::default_views().back().name == "underneath");
 
     const std::vector<SP::FaceColor> red(cube.its.indices.size(), SP::FaceColor{255, 0, 0});
     const SP::Image                  img = SP::render_draft(cube.its, views.back(), red, 64);
@@ -332,8 +371,8 @@ TEST_CASE("SemanticPaint: a view says which numbers it carries, and each is a bl
             white += img.rgb[i] == 255 && img.rgb[i + 1] == 255 && img.rgb[i + 2] == 255;
         CHECK(white > 20 * labelled.size());
     }
-    // Every face of the box is numbered in some view except the one nothing looks at: the underside.
-    CHECK(seen.size() == 5);
+    // Every face of the box is numbered in some view, the underside too.
+    CHECK(seen.size() == 6);
 
     const std::vector<SP::FilamentInfo> fil = {{1, "PLA", "#FF0000", "Red"}, {2, "PLA", "#FFFFFF", "White"}};
     const std::string prompt = SP::build_prompt(seg, fil, "box", {"front", "top"}, {}, {{2}, {}});
@@ -368,6 +407,16 @@ TEST_CASE("SemanticPaint: a crowded view drops badges before it lets them cover 
     SP::render_view(its, seg, SP::default_views().front(), 256, &labelled);
     CHECK(!labelled.empty());
     CHECK(labelled.size() < 30);
+}
+
+TEST_CASE("SemanticPaint: an answer given as two blocks keeps the notes of the second", "[SemanticPaint]")
+{
+    const std::string two = "```json\n{\"object\":\"manta\",\"parts\":[{\"segment\":0,\"filament\":1}],\"spots\":[]}\n```\n\n"
+                            "```json\n{\"notes\":\"The belly is a white spot underneath.\"}\n```";
+    const auto parsed = SP::parse_suggestion(two, 1, 2, {"front"});
+    REQUIRE(parsed);
+    CHECK(parsed->filament == std::vector<int>{1});
+    CHECK(parsed->notes == "The belly is a white spot underneath.");
 }
 
 TEST_CASE("SemanticPaint: an answer with part names and doubts is read, and so is the earlier shape", "[SemanticPaint]")
@@ -433,9 +482,13 @@ TEST_CASE("SemanticPaint: a part no view numbers is not asked about and follows 
 
     const std::vector<char> unseen = SP::unseen_segments(4, {{0, 2}, {2}, {}});
     CHECK(unseen == std::vector<char>{0, 1, 0, 1});
-    // m takes A's filament, the longer border. C has no neighbour and keeps its own.
+    // m takes A's filament, the longer border. C, a separate shell, borders nothing and takes after the nearest: B.
     const std::vector<int> out = SP::follow_neighbours(its, seg, {2, 0, 1, 3}, unseen);
-    CHECK(out == std::vector<int>{2, 2, 1, 3});
+    CHECK(out == std::vector<int>{2, 2, 1, 1});
+    // A part to be mixed is filament 0 and a colour: a follower takes both, not the base colour.
+    std::vector<std::string> color = {"#C8A2E0", "", "", "#123456"};
+    CHECK(SP::follow_neighbours(its, seg, {0, 2, 1, 3}, unseen, &color) == std::vector<int>{0, 0, 1, 1});
+    CHECK(color == std::vector<std::string>{"#C8A2E0", "#C8A2E0", "", ""});
     // Nothing marked: nothing changes. Sizes that do not fit: nothing changes.
     CHECK(SP::follow_neighbours(its, seg, {2, 0, 1, 3}, {0, 0, 0, 0}) == std::vector<int>{2, 0, 1, 3});
     CHECK(SP::follow_neighbours(its, seg, {2, 0}, unseen) == std::vector<int>{2, 0});
@@ -791,7 +844,7 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
     REQUIRE(closeups.size() == 1);
     CHECK(closeups[0].face);
     CHECK(closeups[0].spots == std::vector<int>{0});
-    CHECK(closeups[0].cover.empty());
+    REQUIRE(closeups[0].cover.size() == 1);
     REQUIRE(closeups[0].pieces.size() >= 3);
     const std::string question = SP::build_closeup_prompt(closeups, {{1, 2, 3}}, {{1, "PLA", "#000000", ""}, {2, "PLA", "#FFFFFF", ""}}, "a ball");
     CHECK(question.find("a whole face") != std::string::npos);
@@ -819,13 +872,47 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
     CHECK(only_face[0].face);
     CHECK(only_face[0].spots.empty());
 
+    // A face's circles from several views land up to about its size to either side (on the cheeks, seen from the
+    // sides): circles linked by a chain of near ones are one face, though the outer two are far apart.
+    auto spread = SP::parse_suggestion(R"({"parts":[],"spots":[],"faces":[{"view":"front","x":384,"y":384,"r":100},
+        {"view":"front","x":244,"y":384,"r":100},{"view":"front","x":524,"y":384,"r":100}]})", seg.segments.size(), 2, names);
+    REQUIRE(spread);
+    const auto one_face = SP::find_closeups(ball.its, *spread, views);
+    CHECK(std::count_if(one_face.begin(), one_face.end(), [](const SP::CloseUp &c) { return c.face; }) == 1);
+
     // A piece given a colour no filament has counts as coloured: the marks on the face give way, and the colour is kept.
     const auto answer = SP::parse_closeups(R"({"closeups":[{"closeup":1,"pieces":[{"piece":2,"name":"iris","filament":0,"color":"5A3A2A"},
         {"piece":3,"name":"nothing","filament":0}]}]})", closeups, 2);
     REQUIRE(answer);
     CHECK(answer->pieces[0][1].color == "#5A3A2A");
     CHECK(answer->pieces[0][2].given() == false);
-    CHECK(SP::spots_replaced(1, closeups, *answer) == std::vector<char>{1});
+    CHECK(SP::spots_replaced(1, closeups, *answer, &parsed->spots) == std::vector<char>{1}); // the iris, in a near colour
+
+    // A mark the close-up took up in no piece, as a cheek's blush on skin left as it is, stays: a piece away from the
+    // mark coloured in another colour does not take it away; one under it does.
+    const std::vector<float> &cover = closeups[0].cover[0];
+    REQUIRE(cover.size() == closeups[0].pieces.size());
+    const size_t under = size_t(std::max_element(cover.begin(), cover.end()) - cover.begin());
+    const size_t away  = size_t(std::min_element(cover.begin(), cover.end()) - cover.begin());
+    REQUIRE(cover[under] >= 0.3f);
+    REQUIRE(cover[away] < 0.3f);
+    auto piece_json = [](size_t k, const char *color) {
+        return R"({"closeups":[{"closeup":1,"pieces":[{"piece":)" + std::to_string(k + 1) + R"(,"name":"x","filament":0,"color":")" + color + R"("}]}]})";
+    };
+    const auto elsewhere = SP::parse_closeups(piece_json(away, "#FFFFFF"), closeups, 2);
+    REQUIRE(elsewhere);
+    CHECK(SP::spots_replaced(1, closeups, *elsewhere, &parsed->spots) == std::vector<char>{0});
+    const auto on_it = SP::parse_closeups(piece_json(under, "#FFFFFF"), closeups, 2);
+    REQUIRE(on_it);
+    CHECK(SP::spots_replaced(1, closeups, *on_it, &parsed->spots) == std::vector<char>{1});
+    // A piece in the mark's own colour away from it (eyes painted near-black, a dark-brown nose mark between them)
+    // is another feature: the mark stays.
+    REQUIRE(closeups[0].near.size() == 1);
+    const auto far = std::find(closeups[0].near[0].begin(), closeups[0].near[0].end(), char(0));
+    REQUIRE(far != closeups[0].near[0].end());
+    const auto same_far = SP::parse_closeups(piece_json(size_t(far - closeups[0].near[0].begin()), "#3A2A20"), closeups, 2);
+    REQUIRE(same_far);
+    CHECK(SP::spots_replaced(1, closeups, *same_far, &parsed->spots) == std::vector<char>{0});
     const size_t before  = seg.segments.size();
     auto         patches = SP::apply_closeups(ball.its, seg, *parsed, closeups, *answer);
     REQUIRE(patches.size() == 1);

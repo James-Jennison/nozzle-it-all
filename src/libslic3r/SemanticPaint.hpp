@@ -71,7 +71,8 @@ struct View
     Vec3d       up;
 };
 
-// Front, back, left, right, top and an isometric view.
+// Front, back, left, right, top, an isometric view and one from underneath: together they show the whole model, so a
+// belly that faces the bed or the wheels of a car lying on its side can be seen and coloured.
 std::vector<View> default_views();
 
 // Renders a flat-shaded orthographic view: each segment in its own tint, a dark line where two segments meet, and
@@ -82,7 +83,7 @@ Image render_view(const indexed_triangle_set &its, const Segmentation &seg, cons
 // The colour one face is drawn in.
 using FaceColor = std::array<unsigned char, 3>;
 
-// The views a painted draft is shown in: the six above and one from underneath, which nothing else shows.
+// The views a painted draft is shown in: the same as the question's.
 std::vector<View> draft_views();
 
 // The same flat-shaded view as render_view, each face in the colour given and no numbers: how a proposal would look.
@@ -207,7 +208,7 @@ std::vector<SpotPatch> apply_spots(const indexed_triangle_set &its, Segmentation
 struct CloseUp
 {
     std::string                   name;   // what the marks at the place were called
-    bool                          face{false}; // a whole face, marked as one; its spots are all replaced once a piece is coloured
+    bool                          face{false}; // a whole face, marked as one (see spots_replaced() for how its marks give way)
     std::vector<int>              spots;  // the suggestion's spots at the place
     View                          view;   // looking straight at the place
     Vec3d                         center{Vec3d::Zero()};
@@ -221,6 +222,9 @@ struct CloseUp
     // gives way to the close-up's answer only where the pieces that got a filament hold a fair share of it; a nose
     // on a smooth snout, with only a strip of the mouth's edge under it, stays the round patch it was.
     std::vector<std::vector<float>> cover;
+    // For each of `spots`, and each piece: whether the piece reaches within twice the mark's size of its middle. A
+    // face's mark misplaced beside its feature gives way to a piece of its colour only there (see spots_replaced()).
+    std::vector<std::vector<char>> near;
 };
 // The marked places that have pieces of their own: at least three (two of the feature and what lies around it).
 // A place with none, such as a nose on a smooth snout, gets no close-up and stays a round patch. At most six.
@@ -258,7 +262,9 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &reply_text, const
 
 // Which spots a close-up's answer replaces (1) and which stay (0): those of which the pieces that got a filament hold at
 // least three tenths (see CloseUp::cover). A close-up without `cover` replaces all its spots once any piece got a filament.
-std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer);
+// With `spots` (the suggestion's), a face's mark also gives way when a piece of its close-up near it got the mark's colour.
+std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer,
+                                 const std::vector<Spot> *spots = nullptr);
 
 // Makes a part of its own for every piece that got a filament, after the existing ones, with the piece's name. To be
 // called after apply_spots() with spots_replaced() as its `skip`. The patches are painted by their faces.
@@ -270,10 +276,12 @@ std::vector<SpotPatch> apply_closeups(const indexed_triangle_set &its, Segmentat
 std::vector<char> unseen_segments(size_t segment_count, const std::vector<std::vector<int>> &labelled_per_view);
 
 // Gives every segment marked in `follows` the filament of the neighbouring segment it shares the longest border
-// with, among those that are not followers themselves or were settled before it; a follower with no such neighbour
-// keeps what it had. The other segments are returned unchanged.
+// with, among those that are not followers themselves or were settled before it, and with `color` given, the colour
+// asked for too (a part to be mixed is filament 0 and a colour). A follower that borders no such segment (a separate
+// shell, such as a link of a flexi figure) takes those of the nearest one; with none at all it keeps what it had. The
+// other segments are returned unchanged.
 std::vector<int> follow_neighbours(const indexed_triangle_set &its, const Segmentation &seg, std::vector<int> seg_to_filament,
-                                   const std::vector<char> &follows);
+                                   const std::vector<char> &follows, std::vector<std::string> *color = nullptr);
 
 // Per-face painted filament (0 = unpainted) for a segment -> filament map.
 std::vector<int> face_filaments(const Segmentation &seg, const std::vector<int> &seg_to_filament);

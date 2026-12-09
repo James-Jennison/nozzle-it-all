@@ -185,7 +185,8 @@ Segmentation segment_mesh(const indexed_triangle_set &its, const SegmentParams &
             break;
         const int    s    = smallest->second;
         const double frac = total_area > 0. ? area[s] / total_area : 0.;
-        if (frac >= params.min_area_fraction && alive <= params.max_segments)
+        // A floating shell cannot be merged by border, so it does not count against the part budget here.
+        if (frac >= params.min_area_fraction && alive - unmergeable.size() <= params.max_segments)
             break;
         int    best = -1;
         double best_len = 0.;
@@ -219,6 +220,45 @@ Segmentation segment_mesh(const indexed_triangle_set &its, const SegmentParams &
             s = parent[s];
         return s;
     };
+
+    // 3b. Small floating shells (a cactus's spines, beads) beyond the part budget take the part of the surface nearest
+    // them; the largest keep parts of their own while the budget lasts, so a separate eyeball stays paintable.
+    if (!unmergeable.empty()) {
+        std::vector<int> floating(unmergeable.begin(), unmergeable.end());
+        std::sort(floating.begin(), floating.end(), [&](int l, int r) { return area[l] > area[r]; });
+        const size_t     joined = alive - floating.size();
+        const size_t     budget = params.max_segments > joined ? params.max_segments - joined : 0;
+        std::set<int>    attach;
+        for (size_t i = budget; i < floating.size(); ++i)
+            if (total_area <= 0. || area[floating[i]] / total_area < params.min_area_fraction)
+                attach.insert(floating[i]);
+        if (!attach.empty()) {
+            indexed_triangle_set targets;
+            targets.vertices = its.vertices;
+            std::vector<size_t>        target_face;
+            std::map<int, Vec3d>       middle;
+            for (size_t f = 0; f < nf; ++f) {
+                const int r = root(label[f]);
+                if (attach.count(r))
+                    middle[r] += geom[f].centroid * geom[f].area;
+                else {
+                    targets.indices.push_back(its.indices[f]);
+                    target_face.push_back(f);
+                }
+            }
+            if (!targets.indices.empty()) {
+                const auto tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(targets.vertices, targets.indices);
+                for (const int s : attach) {
+                    const Vec3f at = (area[s] > 0. ? Vec3d(middle[s] / area[s]) : middle[s]).cast<float>();
+                    size_t      nearest = 0;
+                    Vec3f       hit;
+                    AABBTreeIndirect::squared_distance_to_indexed_triangle_set(targets.vertices, targets.indices, tree, at, nearest, hit);
+                    if (nearest < target_face.size())
+                        parent[s] = root(label[target_face[nearest]]);
+                }
+            }
+        }
+    }
 
     // 4. Final ids ordered by area, largest first.
     std::map<int, double> root_area;
@@ -280,6 +320,7 @@ std::vector<View> default_views()
         {"right", Vec3d(-1, 0, 0), Vec3d(0, 0, 1)},
         {"top", Vec3d(0, 0, -1), Vec3d(0, 1, 0)},
         {"isometric", Vec3d(1, 1, -1).normalized(), Vec3d(0, 0, 1)},
+        {"underneath", Vec3d(0, 0, 1), Vec3d(0, 1, 0)},
     };
 }
 
@@ -368,9 +409,7 @@ Image render(const indexed_triangle_set &its, const Segmentation &seg, const Vie
 
 std::vector<View> draft_views()
 {
-    std::vector<View> views = default_views();
-    views.push_back({"underneath", Vec3d(0, 0, 1), Vec3d(0, 1, 0)});
-    return views;
+    return default_views();
 }
 
 std::vector<FaceColor> draft_face_colors(const std::vector<int> &face_filament, const std::vector<FilamentInfo> &filaments)
@@ -1032,25 +1071,37 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
     // pieces the service can tell apart, where in the whole-model pictures a face may be a few dozen pixels wide and a
     // mark meant for the mouth lands on the chin. The same face marked in several views is one.
     const std::vector<Hit> face_hits = mark_hits(its, suggestion.faces, views, size, true);
-    for (const Hit &hit : face_hits) {
-        if (!hit.ok)
-            continue;
-        Group *same = nullptr;
-        // Seen from the side, a face's middle lands on a cheek: up to about one and a half of its size from the front's.
-        for (Group &group : groups)
-            if ((group.point - hit.point).norm() < 1.5 * std::max(group.radius, hit.radius)) {
-                same = &group;
-                break;
+    {
+        // Seen from the side, a face's middle lands on a cheek, about its size from the front's, and the two sides'
+        // cheeks are twice that apart: circles are one face when each is linked to another of it by a chain of
+        // circles closer than one and a half of the larger one's size (measured on the girl, the manta and the old man).
+        std::vector<size_t> of(face_hits.size());
+        std::iota(of.begin(), of.end(), size_t(0));
+        auto root = [&](size_t i) {
+            while (of[i] != i)
+                i = of[i] = of[of[i]];
+            return i;
+        };
+        for (size_t i = 0; i < face_hits.size(); ++i)
+            for (size_t k = 0; k < i; ++k)
+                if (face_hits[i].ok && face_hits[k].ok &&
+                    (face_hits[i].point - face_hits[k].point).norm() < 1.5 * std::max(face_hits[i].radius, face_hits[k].radius))
+                    of[root(i)] = root(k);
+        std::map<size_t, size_t> group_of;
+        for (size_t i = 0; i < face_hits.size(); ++i) {
+            if (!face_hits[i].ok)
+                continue;
+            const auto [it, added] = group_of.emplace(root(i), groups.size());
+            if (added) {
+                groups.emplace_back();
+                groups.back().face  = true;
+                groups.back().names = {"face"};
             }
-        if (same == nullptr) {
-            groups.emplace_back();
-            same        = &groups.back();
-            same->face  = true;
-            same->names = {"face"};
+            Group       &same = groups[it->second];
+            const double n    = double(same.marks++);
+            same.point        = (same.point * n + face_hits[i].point) / (n + 1.);
+            same.radius       = std::max(same.radius, face_hits[i].radius);
         }
-        const double n = double(same->marks++);
-        same->point    = (same->point * n + hit.point) / (n + 1.);
-        same->radius   = std::max(same->radius, hit.radius);
     }
     const std::vector<Hit> hits = spot_hits(its, suggestion, views, size);
     for (size_t i = 0; i < hits.size(); ++i) {
@@ -1229,17 +1280,23 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
             for (size_t k = 0; k < found.size(); ++k)
                 if (kept_as[k] >= 0)
                     closeup.pieces[size_t(kept_as[k])].insert(closeup.pieces[size_t(kept_as[k])].end(), found[k].begin(), found[k].end());
-            // How much of what each mark covers lies in each piece. Not for a face: its marks were placed on a face seen
-            // small, and once the face's pieces are coloured they all give way.
-            for (const int spot : group.face ? std::vector<int>() : group.spots) {
+            // How much of what each mark covers lies in each piece.
+            for (const int spot : group.spots) {
                 std::vector<float> share(closeup.pieces.size(), 0.f);
+                std::vector<char>  close_by(closeup.pieces.size(), 0);
                 double             all = 0.;
-                for (const int t : ball)
-                    if ((topo.middle[size_t(t)] - hits[size_t(spot)].point).norm() <= hits[size_t(spot)].radius) {
+                for (const int t : ball) {
+                    const double away = (topo.middle[size_t(t)] - hits[size_t(spot)].point).norm();
+                    const int    k    = piece[size_t(t)] >= 0 ? kept_as[size_t(piece[size_t(t)])] : -1;
+                    if (k >= 0 && away <= 2. * hits[size_t(spot)].radius)
+                        close_by[size_t(k)] = 1;
+                    if (away <= hits[size_t(spot)].radius) {
                         all += topo.area[size_t(t)];
-                        if (piece[size_t(t)] >= 0 && kept_as[size_t(piece[size_t(t)])] >= 0)
-                            share[size_t(kept_as[size_t(piece[size_t(t)])])] += float(topo.area[size_t(t)]);
+                        if (k >= 0)
+                            share[size_t(k)] += float(topo.area[size_t(t)]);
                     }
+                }
+                closeup.near.push_back(std::move(close_by));
                 // A mark smaller than the faces under it covers none of them by their middles: nothing is known of it.
                 if (all > 0.)
                     for (float &s : share)
@@ -1311,7 +1368,26 @@ std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const Cl
     return {render(its, bare, closeup.view, size, &plain, nullptr, &window), render(its, numbered, closeup.view, size, nullptr, labelled, &window, 0)};
 }
 
-std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer)
+namespace {
+// Whether a close-up piece was given the colour of a mark: the same filament, or colours asked for that are near.
+bool same_colour(const PieceChoice &piece, const Spot &spot)
+{
+    if (piece.filament > 0 || spot.filament > 0)
+        return piece.filament == spot.filament;
+    if (piece.color.size() != 7 || spot.color.size() != 7)
+        return false;
+    const unsigned a = unsigned(std::stoul(piece.color.substr(1), nullptr, 16)), b = unsigned(std::stoul(spot.color.substr(1), nullptr, 16));
+    double d2 = 0.;
+    for (int shift : {16, 8, 0}) {
+        const double d = double((a >> shift) & 0xFF) - double((b >> shift) & 0xFF);
+        d2 += d * d;
+    }
+    return d2 <= 64. * 64.;
+}
+} // namespace
+
+std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer,
+                                 const std::vector<Spot> *spots)
 {
     std::vector<char> out(spot_count, 0);
     for (size_t c = 0; c < closeups.size() && c < answer.pieces.size(); ++c) {
@@ -1332,6 +1408,13 @@ std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &
                     painted += closeup.cover[i][k];
             if (painted >= 0.3f)
                 out[size_t(spot)] = 1;
+            // A face's marks were placed on a face seen small and may sit beside the feature: one also gives way where
+            // the close-up painted a piece near it in its colour, the feature drawn where it really is. A mark no piece
+            // took up (a cheek's blush on the skin, a nose beside eyes of a near colour) stays.
+            else if (closeup.face && spots != nullptr && size_t(spot) < spots->size() && i < closeup.near.size())
+                for (size_t k = 0; k < answer.pieces[c].size() && k < closeup.near[i].size(); ++k)
+                    if (closeup.near[i][k] && answer.pieces[c][k].given() && same_colour(answer.pieces[c][k], (*spots)[size_t(spot)]))
+                        out[size_t(spot)] = 1;
         }
     }
     return out;
@@ -1709,8 +1792,10 @@ std::string build_prompt(const Segmentation &seg, const std::vector<FilamentInfo
          "naturally have. List every face under \"faces\", however small it looks, once for every view that shows it: the view's name, "
          "the pixel position of the face's centre and the radius of a circle that covers the face from brow to chin. Each face is then "
          "shown close up, split "
-         "along the model's own shape, and its features are coloured in a second question; a face listed under \"faces\" needs no spots "
-         "for its features. A segment that holds a face together with hair, a hood or a helmet gets the colour of the hair, hood or "
+         "along the model's own shape, and its features are coloured in a second question. The close-up can colour only what the shape "
+         "splits apart, so a feature of a face that the user asked for, or one that is painted on rather than shaped (a blush on the "
+         "cheeks, a muzzle of another colour), is also listed under \"spots\"; a spot stays unless the close-up colours that feature "
+         "itself. A segment that holds a face together with hair, a hood or a helmet gets the colour of the hair, hood or "
          "helmet: the face's skin is coloured in its close-up. Skin of that segment outside the face (a neck, an ear) is listed under "
          "\"spots\" in the skin colour.\n"
          "Other spots only for what the user asked for, and none for a feature the views do not show. Go through the user's request "
@@ -1853,6 +1938,34 @@ std::string read_hex_color(const nlohmann::json &value)
 }
 } // namespace
 
+namespace {
+// The notes of an answer given as two blocks, the answer and then {"notes": ...}: those of the first later block that has them.
+std::string later_notes(const std::string &text, size_t from)
+{
+    for (size_t pos = text.find('{', from); pos != std::string::npos; pos = text.find('{', pos + 1)) {
+        int    depth  = 0;
+        bool   in_str = false, esc = false;
+        size_t end    = std::string::npos;
+        for (size_t i = pos; i < text.size() && end == std::string::npos; ++i) {
+            const char c = text[i];
+            if (in_str) {
+                if (esc) esc = false;
+                else if (c == '\\') esc = true;
+                else if (c == '"') in_str = false;
+            } else if (c == '"') in_str = true;
+            else if (c == '{') ++depth;
+            else if (c == '}' && --depth == 0) end = i;
+        }
+        if (end == std::string::npos)
+            continue;
+        const nlohmann::json j = nlohmann::json::parse(text.substr(pos, end - pos + 1), nullptr, false);
+        if (!j.is_discarded() && j.is_object() && j.contains("notes") && j["notes"].is_string())
+            return shown_name(j["notes"].get<std::string>(), 400);
+    }
+    return {};
+}
+} // namespace
+
 std::optional<Suggestion> parse_suggestion(const std::string &text, size_t segment_count, size_t filament_count,
                                            const std::vector<std::string> &view_names)
 {
@@ -1906,6 +2019,8 @@ std::optional<Suggestion> parse_suggestion(const std::string &text, size_t segme
         }
         if (j.contains("notes") && j["notes"].is_string())
             out.notes = shown_name(j["notes"].get<std::string>(), 400);
+        else
+            out.notes = later_notes(text, end + 1);
         // Spots: at most a few dozen, each a circle that lies in its view and a filament that exists.
         if (!view_names.empty() && j.contains("spots") && j["spots"].is_array())
             for (const auto &a : j["spots"]) {
@@ -1962,11 +2077,14 @@ std::vector<char> unseen_segments(size_t segment_count, const std::vector<std::v
     return unseen;
 }
 
-std::vector<int> follow_neighbours(const indexed_triangle_set &its, const Segmentation &seg, std::vector<int> filament, const std::vector<char> &follows)
+std::vector<int> follow_neighbours(const indexed_triangle_set &its, const Segmentation &seg, std::vector<int> filament, const std::vector<char> &follows,
+                                   std::vector<std::string> *color)
 {
     const size_t count = seg.segments.size();
     if (filament.size() != count || follows.size() != count || seg.face_segment.size() != its.indices.size())
         return filament;
+    if (color != nullptr && color->size() != count)
+        color = nullptr;
     // Length of the border between each pair of segments, from the edges two faces of different segments share.
     std::map<std::pair<int, int>, int>    edge_face; // undirected edge by vertex index -> the first face on it
     std::map<std::pair<int, int>, double> border;    // (follower, neighbour) -> shared length
@@ -1995,15 +2113,57 @@ std::vector<int> follow_neighbours(const indexed_triangle_set &its, const Segmen
             for (auto it = border.lower_bound({int(s), 0}); it != border.end() && it->first.first == int(s); ++it)
                 if (!open[size_t(it->first.second)] && it->second > best) {
                     best = it->second;
-                    take = filament[size_t(it->first.second)];
+                    take = it->first.second;
                 }
             if (take >= 0)
                 now.emplace_back(int(s), take);
         }
-        for (const auto &[s, f] : now) {
-            filament[size_t(s)] = f;
-            open[size_t(s)]     = 0;
-            settled_one         = true;
+        for (const auto &[s, from] : now) {
+            filament[size_t(s)] = filament[size_t(from)];
+            if (color != nullptr)
+                (*color)[size_t(s)] = (*color)[size_t(from)];
+            open[size_t(s)] = 0;
+            settled_one     = true;
+        }
+    }
+    // Followers left touch no settled segment: each takes after the settled surface nearest its middle.
+    if (std::find(open.begin(), open.end(), char(1)) != open.end()) {
+        indexed_triangle_set settled;
+        settled.vertices = its.vertices;
+        std::vector<int>   settled_segment;
+        std::vector<Vec3d> middle(count, Vec3d::Zero());
+        std::vector<double> weight(count, 0.);
+        for (size_t t = 0; t < its.indices.size(); ++t) {
+            const int s = seg.face_segment[t];
+            if (s < 0 || size_t(s) >= count)
+                continue;
+            if (open[size_t(s)]) {
+                const Vec3d a = its.vertices[its.indices[t](0)].cast<double>(), b = its.vertices[its.indices[t](1)].cast<double>(),
+                            c = its.vertices[its.indices[t](2)].cast<double>();
+                const double area = 0.5 * (b - a).cross(c - a).norm();
+                middle[size_t(s)] += area * (a + b + c) / 3.;
+                weight[size_t(s)] += area;
+            } else {
+                settled.indices.push_back(its.indices[t]);
+                settled_segment.push_back(s);
+            }
+        }
+        if (!settled.indices.empty()) {
+            const auto tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(settled.vertices, settled.indices);
+            for (size_t s = 0; s < count; ++s) {
+                if (!open[s] || weight[s] <= 0.)
+                    continue;
+                size_t      nearest = 0;
+                Vec3f       hit;
+                const Vec3f at      = (middle[s] / weight[s]).cast<float>();
+                AABBTreeIndirect::squared_distance_to_indexed_triangle_set(settled.vertices, settled.indices, tree, at, nearest, hit);
+                if (nearest >= settled_segment.size())
+                    continue;
+                const size_t from = size_t(settled_segment[nearest]);
+                filament[s]       = filament[from];
+                if (color != nullptr)
+                    (*color)[s] = (*color)[from];
+            }
         }
     }
     return filament;
@@ -2212,6 +2372,8 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &text, const std::
             out.pieces[c].resize(closeups[c].pieces.size());
         if (j.contains("notes") && j["notes"].is_string())
             out.notes = shown_name(j["notes"].get<std::string>(), 400);
+        else
+            out.notes = later_notes(text, end + 1);
         for (const auto &a : j["closeups"]) {
             if (!a.is_object() || !a.contains("closeup") || !a.contains("pieces") || !a["pieces"].is_array())
                 continue;

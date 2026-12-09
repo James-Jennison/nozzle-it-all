@@ -69,6 +69,25 @@ TEST_CASE("SemanticPaint: many floating specks neither use up the parts nor stay
     CHECK(on_top == 40 - (params.max_segments - 6));
 }
 
+TEST_CASE("SemanticPaint: floating shells large enough to be parts keep them beyond the budget", "[SemanticPaint]")
+{
+    // A flexi figure's links: each a shell of its own, each at least min_area_fraction of the surface.
+    TriangleMesh model = make_cube(10., 10., 10.);
+    const size_t cube_faces = model.its.indices.size();
+    for (int i = 0; i < 40; ++i) {
+        TriangleMesh link = make_cube(1., 1., 1.);
+        link.translate(float(12 + (i % 8) * 2), float((i / 8) * 2), 0.f);
+        model.merge(link);
+    }
+    const SP::SegmentParams params;
+    const auto              seg = SP::segment_mesh(model.its, params);
+    std::set<int>           sides;
+    for (size_t f = 0; f < cube_faces; ++f)
+        sides.insert(seg.face_segment[f]);
+    CHECK(sides.size() == 6);
+    CHECK(seg.segments.size() == 6 + 40);
+}
+
 TEST_CASE("SemanticPaint: a sphere stays in few segments", "[SemanticPaint]")
 {
     const TriangleMesh sphere = make_sphere(10., 0.2);
@@ -417,6 +436,10 @@ TEST_CASE("SemanticPaint: an answer given as two blocks keeps the notes of the s
     REQUIRE(parsed);
     CHECK(parsed->filament == std::vector<int>{1});
     CHECK(parsed->notes == "The belly is a white spot underneath.");
+    // A later block that is more than the notes (an example, a second answer) does not lend its notes.
+    const auto other = SP::parse_suggestion(R"({"parts":[{"segment":0,"filament":1}]} {"parts":[],"notes":"another answer"})", 1, 2, {"front"});
+    REQUIRE(other);
+    CHECK(other->notes.empty());
 }
 
 TEST_CASE("SemanticPaint: an answer with part names and doubts is read, and so is the earlier shape", "[SemanticPaint]")
@@ -873,12 +896,28 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
     CHECK(only_face[0].spots.empty());
 
     // A face's circles from several views land up to about its size to either side (on the cheeks, seen from the
-    // sides): circles linked by a chain of near ones are one face, though the outer two are far apart.
-    auto spread = SP::parse_suggestion(R"({"parts":[],"spots":[],"faces":[{"view":"front","x":384,"y":384,"r":100},
-        {"view":"front","x":244,"y":384,"r":100},{"view":"front","x":524,"y":384,"r":100}]})", seg.segments.size(), 2, names);
-    REQUIRE(spread);
-    const auto one_face = SP::find_closeups(ball.its, *spread, views);
-    CHECK(std::count_if(one_face.begin(), one_face.end(), [](const SP::CloseUp &c) { return c.face; }) == 1);
+    // sides): circles linked by a chain of near ones are one face, though the outer two are far apart. Here the views
+    // are turned 20 degrees either way from the front, so each circle lands on the point that faces its view.
+    {
+        auto turned = [&](double deg) {
+            const double a = deg * M_PI / 180.;
+            const Vec3d  d = views[0].view_dir;
+            return Vec3d(d.x() * std::cos(a) - d.y() * std::sin(a), d.x() * std::sin(a) + d.y() * std::cos(a), d.z());
+        };
+        const std::vector<SP::View> three = {views[0], {"left20", turned(20.), views[0].up}, {"right20", turned(-20.), views[0].up}};
+        auto spread = SP::parse_suggestion(R"({"parts":[],"spots":[],"faces":[{"view":"front","x":384,"y":384,"r":100},
+            {"view":"left20","x":384,"y":384,"r":100},{"view":"right20","x":384,"y":384,"r":100}]})", seg.segments.size(), 2,
+                                           {"front", "left20", "right20"});
+        REQUIRE(spread);
+        const auto one_face = SP::find_closeups(ball.its, *spread, three);
+        CHECK(std::count_if(one_face.begin(), one_face.end(), [](const SP::CloseUp &c) { return c.face; }) == 1);
+        // Two circles in one view are two faces, however near: a face is listed once in each view.
+        auto two = SP::parse_suggestion(R"({"parts":[],"spots":[],"faces":[{"view":"front","x":324,"y":384,"r":100},
+            {"view":"front","x":444,"y":384,"r":100}]})", seg.segments.size(), 2, names);
+        REQUIRE(two);
+        const auto two_faces = SP::find_closeups(ball.its, *two, views);
+        CHECK(std::count_if(two_faces.begin(), two_faces.end(), [](const SP::CloseUp &c) { return c.face; }) == 2);
+    }
 
     // A piece given a colour no filament has counts as coloured: the marks on the face give way, and the colour is kept.
     const auto answer = SP::parse_closeups(R"({"closeups":[{"closeup":1,"pieces":[{"piece":2,"name":"iris","filament":0,"color":"5A3A2A"},
@@ -913,6 +952,24 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
     const auto same_far = SP::parse_closeups(piece_json(size_t(far - closeups[0].near[0].begin()), "#3A2A20"), closeups, 2);
     REQUIRE(same_far);
     CHECK(SP::spots_replaced(1, closeups, *same_far, &parsed->spots) == std::vector<char>{0});
+    // A mark given a filament slot and a piece given a colour asked for are compared by the slot's colour; a colour
+    // that is no "#RRGGBB" matches nothing and throws nothing.
+    size_t near_light = closeups[0].near[0].size();
+    for (size_t k = 0; k < closeups[0].near[0].size(); ++k)
+        if (closeups[0].near[0][k] && cover[k] < 0.3f)
+            near_light = k;
+    REQUIRE(near_light < closeups[0].near[0].size());
+    std::vector<SP::Spot> slot_mark = parsed->spots;
+    slot_mark[0].filament = 1; // "#000000" below
+    slot_mark[0].color.clear();
+    const auto dark = SP::parse_closeups(piece_json(near_light, "#101010"), closeups, 2);
+    REQUIRE(dark);
+    const std::vector<SP::FilamentInfo> slots = {{1, "PLA", "#000000", ""}, {2, "PLA", "#FFFFFF", ""}};
+    CHECK(SP::spots_replaced(1, closeups, *dark, &slot_mark, &slots) == std::vector<char>{1});
+    CHECK(SP::spots_replaced(1, closeups, *dark, &slot_mark) == std::vector<char>{0}); // the slot's colour unknown
+    std::vector<SP::Spot> bad_mark = parsed->spots;
+    bad_mark[0].color = "#GGGGGG";
+    CHECK(SP::spots_replaced(1, closeups, *dark, &bad_mark, &slots) == std::vector<char>{0});
     const size_t before  = seg.segments.size();
     auto         patches = SP::apply_closeups(ball.its, seg, *parsed, closeups, *answer);
     REQUIRE(patches.size() == 1);

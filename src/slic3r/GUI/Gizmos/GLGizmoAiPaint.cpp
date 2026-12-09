@@ -448,7 +448,7 @@ void GLGizmoAiPaint::finish_draft(const SP::CloseUpAnswer *answer)
     m_draft->face_part  = m_draft->seg.face_segment;
     if (answer != nullptr) {
         // Where the close-ups' answer colours a place's pieces, they stand in for the marks at that place.
-        const std::vector<char> replaced = SP::spots_replaced(suggestion.spots.size(), m_draft->closeups, *answer, &suggestion.spots);
+        const std::vector<char> replaced = SP::spots_replaced(suggestion.spots.size(), m_draft->closeups, *answer, &suggestion.spots, &m_draft->filaments);
         m_draft->patches = SP::apply_spots(m_draft->mesh, m_draft->seg, suggestion, SP::default_views(), k_view_size, &replaced, &m_draft->not_placed);
         m_draft->left_out = answer->left_out;
         std::vector<SP::SpotPatch> pieces = SP::apply_closeups(m_draft->mesh, m_draft->seg, suggestion, m_draft->closeups, *answer);

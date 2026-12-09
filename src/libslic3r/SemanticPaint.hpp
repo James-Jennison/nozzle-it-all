@@ -30,7 +30,9 @@ struct SegmentParams
     size_t judge_faces = 20000;
     // Segments smaller than this fraction of the surface are merged into their longest-bordering neighbour.
     double min_area_fraction = 0.004;
-    // Never return more segments than this (the smallest are merged first).
+    // At most this many segments are made by merging (the smallest are merged first). Floating shells that touch
+    // nothing cannot be merged: beyond this budget the small ones take the part nearest them, but a shell of at least
+    // min_area_fraction keeps a part of its own, so a model of many such shells (a flexi figure's links) has more.
     size_t max_segments = 32;
 };
 
@@ -262,9 +264,10 @@ std::optional<CloseUpAnswer> parse_closeups(const std::string &reply_text, const
 
 // Which spots a close-up's answer replaces (1) and which stay (0): those of which the pieces that got a filament hold at
 // least three tenths (see CloseUp::cover). A close-up without `cover` replaces all its spots once any piece got a filament.
-// With `spots` (the suggestion's), a face's mark also gives way when a piece of its close-up near it got the mark's colour.
+// With `spots` (the suggestion's), a face's mark also gives way when a piece of its close-up near it got the mark's
+// colour; with `filaments`, a filament slot is compared by its colour, so a slot and a colour asked for can match.
 std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer,
-                                 const std::vector<Spot> *spots = nullptr);
+                                 const std::vector<Spot> *spots = nullptr, const std::vector<FilamentInfo> *filaments = nullptr);
 
 // Makes a part of its own for every piece that got a filament, after the existing ones, with the piece's name. To be
 // called after apply_spots() with spots_replaced() as its `skip`. The patches are painted by their faces.

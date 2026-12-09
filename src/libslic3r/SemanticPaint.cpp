@@ -1075,18 +1075,36 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
         // Seen from the side, a face's middle lands on a cheek, about its size from the front's, and the two sides'
         // cheeks are twice that apart: circles are one face when each is linked to another of it by a chain of
         // circles closer than one and a half of the larger one's size (measured on the girl, the manta and the old man).
-        std::vector<size_t> of(face_hits.size());
+        // A face is listed once in each view that shows it, so two circles of one view are two faces: a link that
+        // would put them together is not made. Links are made nearest first.
+        std::vector<size_t>   of(face_hits.size());
+        std::vector<uint64_t> seen_in(face_hits.size(), 0); // per group: the views its circles come from
         std::iota(of.begin(), of.end(), size_t(0));
+        for (size_t i = 0; i < face_hits.size(); ++i) {
+            const int v = suggestion.faces[i].view;
+            seen_in[i]  = v >= 0 && v < 64 ? uint64_t(1) << v : 0;
+        }
         auto root = [&](size_t i) {
             while (of[i] != i)
                 i = of[i] = of[of[i]];
             return i;
         };
+        std::vector<std::tuple<double, size_t, size_t>> links;
         for (size_t i = 0; i < face_hits.size(); ++i)
             for (size_t k = 0; k < i; ++k)
-                if (face_hits[i].ok && face_hits[k].ok &&
-                    (face_hits[i].point - face_hits[k].point).norm() < 1.5 * std::max(face_hits[i].radius, face_hits[k].radius))
-                    of[root(i)] = root(k);
+                if (face_hits[i].ok && face_hits[k].ok) {
+                    const double away = (face_hits[i].point - face_hits[k].point).norm();
+                    if (away < 1.5 * std::max(face_hits[i].radius, face_hits[k].radius))
+                        links.emplace_back(away, k, i);
+                }
+        std::sort(links.begin(), links.end());
+        for (const auto &[away, k, i] : links) {
+            const size_t a = root(k), b = root(i);
+            if (a != b && (seen_in[a] & seen_in[b]) == 0) {
+                of[b] = a;
+                seen_in[a] |= seen_in[b];
+            }
+        }
         std::map<size_t, size_t> group_of;
         for (size_t i = 0; i < face_hits.size(); ++i) {
             if (!face_hits[i].ok)
@@ -1369,25 +1387,45 @@ std::pair<Image, Image> render_closeup(const indexed_triangle_set &its, const Cl
 }
 
 namespace {
-// Whether a close-up piece was given the colour of a mark: the same filament, or colours asked for that are near.
-bool same_colour(const PieceChoice &piece, const Spot &spot)
+// "#RRGGBB" as red, green and blue, 0-255; nothing for any other text (nothing from the answer is trusted to be one).
+std::optional<std::array<int, 3>> strict_rgb(const std::string &hex)
 {
-    if (piece.filament > 0 || spot.filament > 0)
-        return piece.filament == spot.filament;
-    if (piece.color.size() != 7 || spot.color.size() != 7)
+    if (hex.size() != 7 || hex[0] != '#' || !std::all_of(hex.begin() + 1, hex.end(), [](unsigned char c) { return std::isxdigit(c) != 0; }))
+        return std::nullopt;
+    auto digit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) ? c - '0' : std::tolower(static_cast<unsigned char>(c)) - 'a' + 10; };
+    return std::array<int, 3>{digit(hex[1]) * 16 + digit(hex[2]), digit(hex[3]) * 16 + digit(hex[4]), digit(hex[5]) * 16 + digit(hex[6])};
+}
+
+// The colour a piece or a mark was given: its filament's, or the one asked for; nothing when it is not known.
+std::optional<std::array<int, 3>> given_rgb(int filament, const std::string &hex, const std::vector<FilamentInfo> *filaments)
+{
+    if (filament <= 0)
+        return strict_rgb(hex);
+    if (filaments != nullptr)
+        for (const FilamentInfo &f : *filaments)
+            if (f.index == filament)
+                return strict_rgb(f.color_hex);
+    return std::nullopt;
+}
+
+// Whether a close-up piece was given the colour of a mark: the same filament, or colours (a filament's own, or one
+// asked for) less than a quarter of the way across the colour cube apart.
+bool same_colour(const PieceChoice &piece, const Spot &spot, const std::vector<FilamentInfo> *filaments)
+{
+    if (piece.filament > 0 && piece.filament == spot.filament)
+        return true;
+    const auto a = given_rgb(piece.filament, piece.color, filaments), b = given_rgb(spot.filament, spot.color, filaments);
+    if (!a || !b)
         return false;
-    const unsigned a = unsigned(std::stoul(piece.color.substr(1), nullptr, 16)), b = unsigned(std::stoul(spot.color.substr(1), nullptr, 16));
-    double d2 = 0.;
-    for (int shift : {16, 8, 0}) {
-        const double d = double((a >> shift) & 0xFF) - double((b >> shift) & 0xFF);
-        d2 += d * d;
-    }
-    return d2 <= 64. * 64.;
+    int d2 = 0;
+    for (int c = 0; c < 3; ++c)
+        d2 += ((*a)[c] - (*b)[c]) * ((*a)[c] - (*b)[c]);
+    return d2 <= 64 * 64;
 }
 } // namespace
 
 std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &closeups, const CloseUpAnswer &answer,
-                                 const std::vector<Spot> *spots)
+                                 const std::vector<Spot> *spots, const std::vector<FilamentInfo> *filaments)
 {
     std::vector<char> out(spot_count, 0);
     for (size_t c = 0; c < closeups.size() && c < answer.pieces.size(); ++c) {
@@ -1413,7 +1451,7 @@ std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &
             // took up (a cheek's blush on the skin, a nose beside eyes of a near colour) stays.
             else if (closeup.face && spots != nullptr && size_t(spot) < spots->size() && i < closeup.near.size())
                 for (size_t k = 0; k < answer.pieces[c].size() && k < closeup.near[i].size(); ++k)
-                    if (closeup.near[i][k] && answer.pieces[c][k].given() && same_colour(answer.pieces[c][k], (*spots)[size_t(spot)]))
+                    if (closeup.near[i][k] && answer.pieces[c][k].given() && same_colour(answer.pieces[c][k], (*spots)[size_t(spot)], filaments))
                         out[size_t(spot)] = 1;
         }
     }
@@ -1939,7 +1977,8 @@ std::string read_hex_color(const nlohmann::json &value)
 } // namespace
 
 namespace {
-// The notes of an answer given as two blocks, the answer and then {"notes": ...}: those of the first later block that has them.
+// The notes of an answer given as two blocks, the answer and then {"notes": ...}: those of the first later block that is
+// the notes alone.
 std::string later_notes(const std::string &text, size_t from)
 {
     for (size_t pos = text.find('{', from); pos != std::string::npos; pos = text.find('{', pos + 1)) {
@@ -1959,7 +1998,8 @@ std::string later_notes(const std::string &text, size_t from)
         if (end == std::string::npos)
             continue;
         const nlohmann::json j = nlohmann::json::parse(text.substr(pos, end - pos + 1), nullptr, false);
-        if (!j.is_discarded() && j.is_object() && j.contains("notes") && j["notes"].is_string())
+        // Only a block of the notes alone: an example or a second answer that has notes of its own is not these.
+        if (!j.is_discarded() && j.is_object() && j.size() == 1 && j.contains("notes") && j["notes"].is_string())
             return shown_name(j["notes"].get<std::string>(), 400);
     }
     return {};

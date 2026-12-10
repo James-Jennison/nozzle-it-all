@@ -359,7 +359,9 @@ void CarePanel::read_totals()
     m_reader = std::thread([this, host, alive = m_alive, reading = m_reading, stop = m_stop] {
         long long total = -1;
         int       jobs  = -1;
-        Http::get("http://" + host + "/server/history/totals")
+        // "host", "host:port", "[v6]:port" or a bare IPv6 literal, as the Printer tab's monitor addresses it.
+        const bool bare_v6 = std::count(host.begin(), host.end(), ':') > 1 && host.front() != '[';
+        Http::get("http://" + (bare_v6 ? "[" + host + "]" : host) + "/server/history/totals")
             .timeout_connect(5)
             .timeout_max(5)
             .on_progress([stop](Http::Progress, bool &cancel) { cancel = stop->load(); })

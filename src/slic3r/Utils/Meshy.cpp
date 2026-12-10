@@ -676,6 +676,9 @@ bool save_history(const std::string &dir, const HistoryEntry &entry, std::string
         boost::nowide::ofstream out(tmp.string(), std::ios::binary | std::ios::trunc);
         out << j.dump(1);
         if (!out.good()) {
+            out.close();
+            boost::system::error_code rec;
+            fs::remove(tmp, rec);
             error = _u8L("This model could not be added to the history.");
             return false;
         }
@@ -700,7 +703,8 @@ std::vector<HistoryEntry> history(const std::string &dir)
     std::vector<std::string> recorded_files;
     for (fs::directory_iterator it(fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) {
         const fs::path p = it->path();
-        if (p.extension() != ".json" || !valid_task_id(p.stem().string()))
+        boost::system::error_code jec;
+        if (p.extension() != ".json" || !valid_task_id(p.stem().string()) || !fs::is_regular_file(fs::symlink_status(p, jec)))
             continue;
         std::string text;
         {
@@ -723,20 +727,23 @@ std::vector<HistoryEntry> history(const std::string &dir)
         // A record is local, editable text: values outside what NIA writes are read as unknown, never used as given.
         if (num("version", kHistoryVersion) > kHistoryVersion)
             continue;
-        e.size_mm  = int(num("size_mm", 0));
-        if (e.size_mm < kSizeMinMm || e.size_mm > kSizeMaxMm)
-            e.size_mm = 0;
+        // Checked as read, before any narrowing: a value that would wrap is read as unknown.
+        const long long size = num("size_mm", 0);
+        e.size_mm  = size >= kSizeMinMm && size <= kSizeMaxMm ? int(size) : 0;
         e.colours  = j.contains("colours") && j["colours"].is_boolean() && j["colours"].get<bool>();
-        e.credits  = int(num("credits", -1));
-        if (e.credits < 0 || e.credits > 100000)
-            e.credits = -1;
-        e.sent     = num("sent", 0);
-        e.fetched  = num("fetched", 0);
+        const long long credits = num("credits", -1);
+        e.credits  = credits >= 0 && credits <= 100000 ? int(credits) : -1;
+        // Times from 1970 to 2100 (Unix seconds); anything else is read as unknown.
+        auto when  = [&](const char *k) { const long long t = num(k, 0); return t > 0 && t < 4102444800LL ? t : 0LL; };
+        e.sent     = when("sent");
+        e.fetched  = when("fetched");
         e.recorded = true;
         // The record names its own file, in this folder, of this task: nothing else is loaded from it. (Its own error
         // code: the folder walk's must only report the walk.)
         boost::system::error_code fec;
-        if (e.task != p.stem().string() || (e.file != e.task + ".stl" && e.file != e.task + ".glb") || !fs::is_regular_file(fs::path(dir) / e.file, fec))
+        // A link is never followed: the model must be a regular file itself (as in the walk below, Load and Delete).
+        if (e.task != p.stem().string() || (e.file != e.task + ".stl" && e.file != e.task + ".glb") ||
+            !fs::is_regular_file(fs::symlink_status(fs::path(dir) / e.file, fec)))
             continue;
         recorded_files.push_back(e.file);
         out.push_back(std::move(e));
@@ -760,6 +767,8 @@ std::vector<HistoryEntry> history(const std::string &dir)
         e.fetched = tec ? 0 : (long long) t;
         out.push_back(std::move(e));
     }
+    if (ec || ec2)
+        BOOST_LOG_TRIVIAL(warning) << "meshy: the history folder could not be read completely: " << (ec ? ec : ec2).message();
     std::sort(out.begin(), out.end(), [](const HistoryEntry &a, const HistoryEntry &b) {
         return a.fetched != b.fetched ? a.fetched > b.fetched : a.task < b.task;
     });

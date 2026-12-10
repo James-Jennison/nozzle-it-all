@@ -328,6 +328,17 @@ TEST_CASE("Each Meshy model is kept with what was asked, when and what it cost, 
             CHECK_FALSE(h.recorded); // listed by its file only
     }
 
+    // A number that would wrap when narrowed, and a time past 2100, are read as unknown.
+    write(dir / "01aa-wrap.stl", "solid v\nendsolid v\n");
+    write(dir / "01aa-wrap.json", R"({"version":1,"task":"01aa-wrap","file":"01aa-wrap.stl","size_mm":4294967376,"credits":4294967316,"sent":99999999999,"fetched":1796904000})");
+    for (const auto &h : Meshy::history(dir.string()))
+        if (h.task == "01aa-wrap") {
+            CHECK(h.size_mm == 0);
+            CHECK(h.credits == -1);
+            CHECK(h.sent == 0);
+            CHECK(h.fetched == 1796904000);
+        }
+
     // A "model" that is a folder is not deleted, and its record stays.
     fs::create_directories(dir / "01a9-dir.stl");
     write(dir / "01a9-dir.json", R"({"version":1,"task":"01a9-dir","file":"01a9-dir.stl","fetched":1796903000})");

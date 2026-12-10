@@ -1016,7 +1016,7 @@ void MeshyDialog::load_entry(const Meshy::HistoryEntry &entry)
 {
     const std::string path = (fs::path(history_dir()) / entry.file).string();
     boost::system::error_code ec;
-    if (!fs::is_regular_file(path, ec)) {
+    if (!fs::is_regular_file(fs::symlink_status(path, ec))) { // a link is never followed
         show_info(this, _L("This model's file is no longer on this computer."), _L("Earlier models"));
         CallAfter([this]() { show_history(); }); // the list is rebuilt after this button's own click
         return;

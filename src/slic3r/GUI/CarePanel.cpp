@@ -342,7 +342,8 @@ void CarePanel::read_totals()
                 if (doc.is_discarded() || !doc.is_object() || !doc.contains("result") || !doc["result"].is_object())
                     return;
                 const auto &t = doc["result"].contains("job_totals") ? doc["result"]["job_totals"] : nlohmann::json();
-                if (t.is_object() && t.contains("total_print_time") && t["total_print_time"].is_number() && t["total_print_time"].get<double>() >= 0.)
+                if (t.is_object() && t.contains("total_print_time") && t["total_print_time"].is_number() && t["total_print_time"].get<double>() >= 0. &&
+                    t["total_print_time"].get<double>() < 1e12) // beyond that it is not a print time; also keeps the cast defined
                     total = (long long) t["total_print_time"].get<double>();
                 if (t.is_object() && t.contains("total_jobs") && t["total_jobs"].is_number_integer())
                     jobs = t["total_jobs"].get<int>();
@@ -353,8 +354,12 @@ void CarePanel::read_totals()
         if (stop->load())
             return;
         wxGetApp().CallAfter([this, alive, host, total, jobs] {
-            if (!alive->load() || wxGetApp().is_closing() || host != m_host)
+            if (!alive->load() || wxGetApp().is_closing())
                 return;
+            if (host != m_host) { // the printer changed while this read ran: that read was refused, so read the new one now
+                read_totals();
+                return;
+            }
             m_total_s    = total;
             m_total_jobs = jobs;
             rebuild();

@@ -9655,16 +9655,9 @@ private:
                 t.type = None;
                 break;
             }
-            case RemoveBackup: {
-                try {
-                    boost::system::error_code ec;
-                    boost::filesystem::remove(t.path + "/.3mf", ec);
-                    // We Saved with SplitModel now, so we can safe delete these sub models.
-                    boost::filesystem::remove_all(t.path + "/3D/Objects");
-                    boost::filesystem::create_directory(t.path + "/3D/Objects");
-                }
-                catch (...) {}
-            }
+            case RemoveBackup:
+                remove_backup_after_save(t.path);
+                break;
         }
     }
 
@@ -9934,6 +9927,16 @@ void release_PlateData_list(PlateDataPtrs& plate_data_list)
 }
 
 // backup interface
+
+void remove_backup_after_save(const std::string &backup_path)
+{
+    // NIA: only the backup's project file goes. Its object files stay: a backup project written after the save lists
+    // every object, and the manager rewrites an object's file only when that object changes, so the files of objects
+    // left alone since the save are needed by a later restore (a reboot after a save and some edits restored nothing:
+    // 71 of 93 object files had been removed here). They are removed with the rest of the folder when the backup ends.
+    boost::system::error_code ec;
+    boost::filesystem::remove(backup_path + "/.3mf", ec);
+}
 
 void save_object_mesh(ModelObject& object)
 {

@@ -2752,3 +2752,23 @@ SCENARIO("a rendered no-light thumbnail does not suppress the plate thumbnail", 
         }
     }
 }
+
+TEST_CASE("A backup cleared after a save keeps its object files for a later restore", "[3mf][Backup][Regression]")
+{
+    // A backup written after a save lists every object, but only the objects changed since are written again; a reboot
+    // after a save and some edits restored nothing because the save had removed the other objects' files.
+    namespace fs = boost::filesystem;
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("nia-backup-%%%%-%%%%");
+    fs::create_directories(dir / "3D" / "Objects");
+    const auto write = [](const fs::path &p) { std::ofstream(p.string()) << "x"; };
+    write(dir / ".3mf");
+    write(dir / "3D" / "Objects" / "Finger cap_53.model");
+    write(dir / "lock.txt");
+
+    Slic3r::remove_backup_after_save(dir.string());
+
+    CHECK_FALSE(fs::exists(dir / ".3mf")); // no unsaved changes: nothing is offered for restore
+    CHECK(fs::exists(dir / "3D" / "Objects" / "Finger cap_53.model"));
+    CHECK(fs::exists(dir / "lock.txt"));
+    fs::remove_all(dir);
+}

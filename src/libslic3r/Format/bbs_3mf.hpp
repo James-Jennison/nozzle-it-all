@@ -282,6 +282,9 @@ extern void delete_object_mesh(ModelObject& object);
 extern void backup_soon();
 
 extern void remove_backup(Model& model, bool removeAll);
+// After the project is saved: the backup no longer holds unsaved changes. Its project file is removed; its object files
+// are kept for the next backup project, which lists every object.
+extern void remove_backup_after_save(const std::string &backup_path);
 
 extern void set_backup_interval(long interval);
 

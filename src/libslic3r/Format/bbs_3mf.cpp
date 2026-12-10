@@ -2110,6 +2110,23 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     // extract slic3r print config file
                     _extract_project_config_from_archive(archive, stat, config, config_substitutions, model);
                 }
+                else if (dont_load_config && boost::algorithm::iequals(name, BBS_PROJECT_CONFIG_FILE) && stat.m_uncomp_size > 0 &&
+                         stat.m_uncomp_size < (mz_uint64(64) << 20)) {
+                    // Geometry only: the file's settings are not taken, but its filament colours are, so that a painted
+                    // region can be given the loaded filament nearest to its colour (Plater's geometry-only import). A
+                    // settings file that cannot be read leaves them out and changes nothing else.
+                    std::string buf(size_t(stat.m_uncomp_size), '\0');
+                    if (mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, buf.data(), buf.size(), 0)) {
+                        const nlohmann::json j = nlohmann::json::parse(buf, nullptr, false);
+                        if (j.is_object() && j.contains("filament_colour") && j["filament_colour"].is_array()) {
+                            std::vector<std::string> colours;
+                            for (const auto& c : j["filament_colour"])
+                                colours.push_back(c.is_string() ? c.get<std::string>() : std::string());
+                            if (!colours.empty())
+                                config.set_key_value("filament_colour", new ConfigOptionStrings(colours));
+                        }
+                    }
+                }
                 else if (boost::algorithm::iequals(name, ORCA_CAD_RECIPE_FILE)
                       || boost::algorithm::iequals(name, LEGACY_CAD_RECIPE_FILE)) {
                     // Restore the editable CAD recipe (optional; absent in non-CAD projects).

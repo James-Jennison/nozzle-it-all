@@ -11,8 +11,8 @@ bool can_run_semantic_paint();
 void run_semantic_paint();
 
 // AI auto-paint on one object, chosen here, with its description box filled in (a model just made from that
-// description). Nothing is sent: the tool opens at its first step.
-void run_semantic_paint_on(size_t object_idx, const std::string &hint);
+// description). Nothing is sent: the tool opens at its first step. False when the tool could not be opened on it.
+bool run_semantic_paint_on(size_t object_idx, const std::string &hint);
 
 } // namespace GUI
 } // namespace Slic3r

@@ -270,13 +270,21 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     m_stop_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_stop(); });
     m_close->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { Close(); });
     m_autopaint->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
-        const int         idx  = m_imported_idx;
+        const size_t      id   = m_imported_id;
         const std::string hint = m_imported_hint;
         EndModal(wxID_OK);
-        // After the window is gone: the tool opens beside the plate on the new object, at its first step.
-        wxGetApp().CallAfter([idx, hint]() {
-            if (idx >= 0 && !wxGetApp().is_closing())
-                run_semantic_paint_on(size_t(idx), hint);
+        // After the window is gone: the tool opens beside the plate on the new object, at its first step. The object is
+        // found by its id (the project may have changed); if the tool cannot open on it, the user is told how to.
+        wxGetApp().CallAfter([id, hint]() {
+            Plater *plater = wxGetApp().plater();
+            if (plater == nullptr || wxGetApp().is_closing())
+                return;
+            const auto &objects = plater->model().objects;
+            const auto  it      = std::find_if(objects.begin(), objects.end(), [id](const ModelObject *o) { return o->id().id == id; });
+            if (it == objects.end() || !run_semantic_paint_on(size_t(it - objects.begin()), hint))
+                show_info(wxGetApp().mainframe, _L("AI auto-paint could not be opened on the new model. Select it and choose AI auto-paint "
+                                                  "with the painting tools."),
+                          _L("Auto-paint it"));
         });
     });
     m_setup->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
@@ -946,9 +954,9 @@ void MeshyDialog::show_imported(int object_idx, bool coloured, const std::string
         EndModal(wxID_OK);
         return;
     }
-    m_imported_idx  = object_idx;
-    m_imported_hint = hint;
     Plater *plater  = wxGetApp().plater();
+    m_imported_id   = plater != nullptr && size_t(object_idx) < plater->model().objects.size() ? plater->model().objects[object_idx]->id().id : 0;
+    m_imported_hint = hint;
     const std::string name = plater != nullptr && size_t(object_idx) < plater->model().objects.size() ? plater->model().objects[object_idx]->name : std::string();
     // TRN %1% is the new object's name.
     say(m_imported_note, format_wxstr(_L("The model is on the plate as \"%1%\". AI auto-paint can colour it with your loaded filaments: it "

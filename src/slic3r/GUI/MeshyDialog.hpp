@@ -90,7 +90,7 @@ private:
     // Imported: the last step, offering AI auto-paint on the new object (a shape-only model)
     ::Label      *m_imported_note{nullptr};
     ::Button     *m_autopaint{nullptr};
-    int           m_imported_idx{-1};
+    size_t        m_imported_id{0}; // the new object's ObjectID: found again by it, never by its place in the list
     std::string   m_imported_hint;
 
     void show_describe();

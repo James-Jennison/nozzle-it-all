@@ -580,7 +580,7 @@ ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex
                 out.filament_index = f.filament_index;
             }
     out.made_hex = single_hex;
-    out.far      = single_d > kColorDecomposeFar && single_d < 1e9;
+    out.is_far      = single_d > kColorDecomposeFar && single_d < 1e9;
     const double mix_d = recipe.valid && !recipe.matched_color_hex.empty() ? color_decompose_lab_distance(recipe.matched_color_hex, wanted_hex) : 1e9;
     if (out.filament_index > 0 && loaded_filament_preferred(single_d, mix_d)) {
         out.decided = true;
@@ -591,7 +591,7 @@ ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex
     if (recipe.components.size() == 1) { // a loaded filament is that colour already
         out.filament_index = recipe.components.front().filament_index;
         out.made_hex       = recipe.matched_color_hex;
-        out.far            = mix_d > kColorDecomposeFar;
+        out.is_far            = mix_d > kColorDecomposeFar;
         out.decided        = out.filament_index > 0;
         return out;
     }
@@ -607,7 +607,7 @@ ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex
     out.components     = std::move(components);
     out.ratios         = std::move(ratios);
     out.made_hex       = recipe.matched_color_hex.empty() ? wanted_hex : recipe.matched_color_hex;
-    out.far            = mix_d > kColorDecomposeFar;
+    out.is_far            = mix_d > kColorDecomposeFar;
     out.decided        = true;
     return out;
 }

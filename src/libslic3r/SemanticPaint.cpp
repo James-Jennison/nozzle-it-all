@@ -754,14 +754,14 @@ std::vector<int> relief_areas(const indexed_triangle_set &its, const Topology &t
         h /= scale;
 
     // Neighbours within `faces`.
-    std::vector<std::array<int, 3>> near(faces.size(), {-1, -1, -1});
+    std::vector<std::array<int, 3>> neighbours(faces.size(), {-1, -1, -1});
     for (size_t i = 0; i < faces.size(); ++i)
         for (int k = 0; k < 3; ++k) {
             const int other = topo.across[size_t(faces[i])][size_t(k)];
             if (other >= 0) {
                 auto it = local_face.find(other);
                 if (it != local_face.end())
-                    near[i][size_t(k)] = it->second;
+                    neighbours[i][size_t(k)] = it->second;
             }
         }
     // Raised areas are the seeds; the rest is reached from them, highest first.
@@ -777,7 +777,7 @@ std::vector<int> relief_areas(const indexed_triangle_set &its, const Topology &t
         while (!stack.empty()) {
             const int t = stack.back();
             stack.pop_back();
-            for (const int o : near[size_t(t)])
+            for (const int o : neighbours[size_t(t)])
                 if (o >= 0 && label[size_t(o)] < 0 && height[size_t(o)] > raised) {
                     label[size_t(o)] = id;
                     stack.push_back(o);
@@ -787,7 +787,7 @@ std::vector<int> relief_areas(const indexed_triangle_set &its, const Topology &t
     using Item = std::tuple<double, int, int>; // -height, face, area
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> queue;
     auto reach_from = [&](int t) {
-        for (const int o : near[size_t(t)])
+        for (const int o : neighbours[size_t(t)])
             if (o >= 0 && label[size_t(o)] < 0)
                 queue.emplace(-height[size_t(o)], o, label[size_t(t)]);
     };
@@ -816,7 +816,7 @@ std::vector<int> relief_areas(const indexed_triangle_set &its, const Topology &t
     // apart from the brow (measured: by the mean it was joined to the forehead).
     std::map<std::pair<int, int>, std::vector<float>> line; // the lower side's height along each edge of the line
     for (size_t t = 0; t < faces.size(); ++t)
-        for (const int o : near[t])
+        for (const int o : neighbours[t])
             if (o > int(t) && label[size_t(o)] != label[t])
                 line[{std::min(label[t], label[size_t(o)]), std::max(label[t], label[size_t(o)])}].push_back(
                     float(std::min(height[t], height[size_t(o)])));
@@ -869,7 +869,7 @@ std::vector<int> relief_areas(const indexed_triangle_set &its, const Topology &t
         while (!stack.empty()) {
             const int t = stack.back();
             stack.pop_back();
-            for (const int o : near[size_t(t)])
+            for (const int o : neighbours[size_t(t)])
                 if (o >= 0 && !seen[size_t(o)] && height[size_t(o)] < -line_follow) {
                     seen[size_t(o)]    = 1;
                     area_of[size_t(o)] = id;
@@ -1322,7 +1322,7 @@ std::vector<CloseUp> find_closeups(const indexed_triangle_set &its, const Sugges
                             share[size_t(k)] += float(topo.area[size_t(t)]);
                     }
                 }
-                closeup.near.push_back(std::move(close_by));
+                closeup.nearby.push_back(std::move(close_by));
                 // A mark smaller than the faces under it covers none of them by their middles: nothing is known of it.
                 if (all > 0.)
                     for (float &s : share)
@@ -1499,9 +1499,9 @@ std::vector<char> spots_replaced(size_t spot_count, const std::vector<CloseUp> &
             // A face's marks were placed on a face seen small and may sit beside the feature: one also gives way where
             // the close-up painted a piece near it in its colour, the feature drawn where it really is. A mark no piece
             // took up (a cheek's blush on the skin, a nose beside eyes of a near colour) stays.
-            else if (closeup.face && spots != nullptr && size_t(spot) < spots->size() && i < closeup.near.size())
-                for (size_t k = 0; k < answer.pieces[c].size() && k < closeup.near[i].size(); ++k)
-                    if (closeup.near[i][k] && answer.pieces[c][k].given() && same_colour(answer.pieces[c][k], (*spots)[size_t(spot)], filaments))
+            else if (closeup.face && spots != nullptr && size_t(spot) < spots->size() && i < closeup.nearby.size())
+                for (size_t k = 0; k < answer.pieces[c].size() && k < closeup.nearby[i].size(); ++k)
+                    if (closeup.nearby[i][k] && answer.pieces[c][k].given() && same_colour(answer.pieces[c][k], (*spots)[size_t(spot)], filaments))
                         out[size_t(spot)] = 1;
         }
     }

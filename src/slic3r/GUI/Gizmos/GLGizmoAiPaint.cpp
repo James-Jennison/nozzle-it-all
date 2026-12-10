@@ -412,7 +412,7 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
         const ColorDecomposeChoice choice = choose_loaded_filament_or_mix(wanted[i], physical);
         if (!choice.decided)
             continue;
-        if (choice.far)
+        if (choice.is_far)
             note_far(wanted[i], choice.made_hex);
         if (choice.components.empty()) { // a loaded filament
             m_draft->suggested[i] = int(choice.filament_index);

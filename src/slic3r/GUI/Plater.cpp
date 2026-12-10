@@ -9674,7 +9674,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 loaded.push_back(f);
                             }
                             std::map<int, int>       slots; // the file's zero-based slot -> ours
-                            std::vector<std::string> far;
+                            std::vector<std::string> far_colours;
                             int                      mixes = 0;
                             for (size_t k = 0; k < file_colours->values.size(); ++k) {
                                 if (!used.count(int(k) + 1))
@@ -9691,8 +9691,8 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 if (to < 0)
                                     continue; // nothing to give it: the slot keeps its number, as before
                                 slots[int(k)] = to;
-                                if (choice.far)
-                                    far.push_back(wanted);
+                                if (choice.is_far)
+                                    far_colours.push_back(wanted);
                             }
                             if (!slots.empty()) {
                                 Slic3r::remap_model_filament_slots(model, slots);
@@ -9705,9 +9705,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                                                        "%1%: its %2% painted colours were given to the nearest of your loaded filaments, or a mix of them.",
                                                                        slots.size()),
                                                              from_path(path.filename()), slots.size());
-                                if (!far.empty()) {
+                                if (!far_colours.empty()) {
                                     std::string list;
-                                    for (const std::string &c : far)
+                                    for (const std::string &c : far_colours)
                                         list += (list.empty() ? "" : ", ") + c;
                                     // TRN %1% is a list of colours such as "#D67A2E, #455576".
                                     text += " " + format_wxstr(_L("No filament or mix you have loaded comes close to %1%; load a filament of that colour to print it as it is."),

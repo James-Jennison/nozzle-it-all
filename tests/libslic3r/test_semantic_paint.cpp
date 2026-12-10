@@ -1058,19 +1058,19 @@ TEST_CASE("A face marked as a whole gets one close-up that takes its marks, and 
     }
     // A piece in the mark's own colour away from it (eyes painted near-black, a dark-brown nose mark between them)
     // is another feature: the mark stays.
-    REQUIRE(closeups[0].near.size() == 1);
-    const auto far = std::find(closeups[0].near[0].begin(), closeups[0].near[0].end(), char(0));
-    REQUIRE(far != closeups[0].near[0].end());
-    const auto same_far = SP::parse_closeups(piece_json(size_t(far - closeups[0].near[0].begin()), "#3A2A20"), closeups, 2);
+    REQUIRE(closeups[0].nearby.size() == 1);
+    const auto far_one = std::find(closeups[0].nearby[0].begin(), closeups[0].nearby[0].end(), char(0));
+    REQUIRE(far_one != closeups[0].nearby[0].end());
+    const auto same_far = SP::parse_closeups(piece_json(size_t(far_one - closeups[0].nearby[0].begin()), "#3A2A20"), closeups, 2);
     REQUIRE(same_far);
     CHECK(SP::spots_replaced(1, closeups, *same_far, &parsed->spots) == std::vector<char>{0});
     // A mark given a filament slot and a piece given a colour asked for are compared by the slot's colour; a colour
     // that is no "#RRGGBB" matches nothing and throws nothing.
-    size_t near_light = closeups[0].near[0].size();
-    for (size_t k = 0; k < closeups[0].near[0].size(); ++k)
-        if (closeups[0].near[0][k] && cover[k] < 0.3f)
+    size_t near_light = closeups[0].nearby[0].size();
+    for (size_t k = 0; k < closeups[0].nearby[0].size(); ++k)
+        if (closeups[0].nearby[0][k] && cover[k] < 0.3f)
             near_light = k;
-    REQUIRE(near_light < closeups[0].near[0].size());
+    REQUIRE(near_light < closeups[0].nearby[0].size());
     std::vector<SP::Spot> slot_mark = parsed->spots;
     slot_mark[0].filament = 1; // "#000000" below
     slot_mark[0].color.clear();

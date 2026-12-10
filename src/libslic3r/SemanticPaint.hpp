@@ -232,7 +232,7 @@ struct CloseUp
     std::vector<std::vector<float>> cover;
     // For each of `spots`, and each piece: whether the piece reaches within twice the mark's size of its middle. A
     // face's mark misplaced beside its feature gives way to a piece of its colour only there (see spots_replaced()).
-    std::vector<std::vector<char>> near;
+    std::vector<std::vector<char>> nearby;
     // Per piece, filled by render_closeup: where it shows in the numbered picture, its share of the numbered surface,
     // and whether it is a ring or arc (its middle is not on it), for the question; empty for a piece not shown.
     std::vector<std::string>        looks;

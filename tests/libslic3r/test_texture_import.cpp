@@ -153,7 +153,7 @@ TEST_CASE("A colour goes to a loaded filament, or to a mix of them that is clear
     CHECK(red.decided);
     CHECK(red.filament_index == 1);
     CHECK(red.components.empty());
-    CHECK_FALSE(red.far);
+    CHECK_FALSE(red.is_far);
 
     // Orange (the coat): no loaded filament is near it; whatever is chosen prints closer to it than plain red or yellow.
     const auto orange = Slic3r::choose_loaded_filament_or_mix("#D67A2E", loaded);
@@ -191,7 +191,7 @@ TEST_CASE("A loaded filament that already looks right is kept over a mix only a 
     CHECK(grey.decided);
     CHECK(grey.filament_index == 1);
     CHECK(grey.components.empty());
-    CHECK_FALSE(grey.far);
+    CHECK_FALSE(grey.is_far);
 
     // A tan no loaded filament looks right for (each is past the right-looking range) still gets whatever is closest.
     const auto tan = Slic3r::choose_loaded_filament_or_mix("#C8A27A", loaded);

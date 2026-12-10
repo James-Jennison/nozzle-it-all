@@ -63,14 +63,14 @@ double color_decompose_lab_distance(const std::string& a_hex, const std::string&
 // How a wanted colour is printed with what is loaded: a loaded filament that is about as close as the slicer's mix of the
 // loaded filaments (within 3), or that already looks right (within kColorDecomposeLooksRight) and is no more than twice as
 // far as the mix, or else that mix. Measured for AI Auto-paint on red/green/white/yellow and red/green/
-// yellow/black: what looks right comes within 4.4-17.9 of the colour, visibly another colour from 27.6; `far` is set
+// yellow/black: what looks right comes within 4.4-17.9 of the colour, visibly another colour from 27.6; `is_far` is set
 // past 25.
 struct ColorDecomposeChoice {
     unsigned int              filament_index{0}; // 1-based loaded filament, or 0 for a mix
     std::vector<unsigned int> components;        // the mix: 1-based loaded filaments
     std::vector<int>          ratios;
     std::string               made_hex;          // what it prints as
-    bool                      far{false};        // made_hex is past kColorDecomposeFar from the colour wanted
+    bool                      is_far{false};        // made_hex is past kColorDecomposeFar from the colour wanted
     // false when neither rule decided (no mix of the loaded filaments comes out of the mixer): filament_index is then the
     // nearest loaded filament, a fallback.
     bool                      decided{false};

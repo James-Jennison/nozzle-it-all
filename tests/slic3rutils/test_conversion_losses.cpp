@@ -68,7 +68,7 @@ TEST_CASE("A listed item is cut short, never inside a character", "[ConversionLo
     CHECK(accents_cut == accents.substr(0, 2 * ConversionLosses::kShownMax) + "\xE2\x80\xA6");
 
     // Three- and four-byte characters ("€", an emoji) at the cut are kept whole.
-    for (const std::string wide : {std::string("\xE2\x82\xAC"), std::string("\xF0\x9F\x98\x80")}) {
+    for (const std::string &wide : {std::string("\xE2\x82\xAC"), std::string("\xF0\x9F\x98\x80")}) {
         const std::string item = std::string(ConversionLosses::kShownMax - 1, 'x') + wide + wide;
         CHECK(ConversionLosses::shown(item) == std::string(ConversionLosses::kShownMax - 1, 'x') + wide + "\xE2\x80\xA6");
     }

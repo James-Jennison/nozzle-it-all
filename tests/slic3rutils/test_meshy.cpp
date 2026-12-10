@@ -1,4 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
+#include <ctime>
+#include <fstream>
+#include <boost/filesystem/operations.hpp>
 
 #include <string>
 
@@ -238,4 +241,77 @@ TEST_CASE("A Meshy request from pictures sends them inside the request and asks 
     const long long sent = 1796745000000LL;
     std::vector<Meshy::Recent> tasks = {{"pic", "", "meshy-7.5", sent + 3000}, {"old", "", "meshy-7.5", sent - 400000}};
     CHECK(Meshy::match_sent_task(tasks, "2 pictures: a.jpg, b.jpg", sent, nullptr, false) == "pic");
+}
+
+TEST_CASE("Each Meshy model is kept with what was asked, when and what it cost, to be loaded again", "[Meshy][MeshyHistory]")
+{
+    namespace fs = boost::filesystem;
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("nia-meshy-history-%%%%-%%%%");
+    fs::create_directories(dir);
+    const auto write = [](const fs::path &p, const std::string &text) { std::ofstream(p.string(), std::ios::binary) << text; };
+
+    // A model fetched with its record.
+    write(dir / "01a2-text.stl", "solid x\nendsolid x\n");
+    Meshy::HistoryEntry e;
+    e.task    = "01a2-text";
+    e.kind    = Meshy::task_type(Meshy::Kind::Text);
+    e.asked   = "a small dragon";
+    e.model   = Meshy::kModel;
+    e.file    = "01a2-text.stl";
+    e.size_mm = 60;
+    e.credits = 20;
+    e.sent    = 1796900000;
+    e.fetched = 1796900200;
+    std::string error;
+    REQUIRE(Meshy::save_history(dir.string(), e, error));
+
+    // A newer model with the model's colours, and an older file without a record (fetched before the history was kept).
+    write(dir / "01a3-pics.glb", "glTF");
+    Meshy::HistoryEntry p = e;
+    p.task    = "01a3-pics";
+    p.kind    = Meshy::task_type(Meshy::Kind::MultiImage);
+    p.asked   = "front (3 pictures)";
+    p.file    = "01a3-pics.glb";
+    p.colours = true;
+    p.credits = 30;
+    p.fetched = 1796900900;
+    REQUIRE(Meshy::save_history(dir.string(), p, error));
+    write(dir / "01a1-old.stl", "solid y\nendsolid y\n");
+    fs::last_write_time(dir / "01a1-old.stl", std::time_t(1796800000));
+
+    const auto list = Meshy::history(dir.string());
+    REQUIRE(list.size() == 3);
+    CHECK(list[0].task == "01a3-pics"); // newest first
+    CHECK(list[0].colours);
+    CHECK(list[0].credits == 30);
+    CHECK(list[1].task == "01a2-text");
+    CHECK(list[1].recorded);
+    CHECK(list[1].asked == "a small dragon");
+    CHECK(list[1].size_mm == 60);
+    CHECK(list[1].sent == 1796900000);
+    CHECK(list[2].task == "01a1-old");
+    CHECK_FALSE(list[2].recorded);
+    CHECK(list[2].fetched == 1796800000);
+    CHECK(list[2].credits == -1);
+
+    // A record that names another file, or whose file is gone, is not listed; nothing is loaded from it.
+    write(dir / "01a4-bad.json", R"({"task":"01a4-bad","file":"../elsewhere.stl"})");
+    write(dir / "01a5-gone.json", R"({"task":"01a5-gone","file":"01a5-gone.stl"})");
+    CHECK(Meshy::history(dir.string()).size() == 3);
+
+    // A task number that cannot name a file is refused.
+    Meshy::HistoryEntry bad = e;
+    bad.task = "../x";
+    CHECK_FALSE(Meshy::save_history(dir.string(), bad, error));
+    CHECK_FALSE(Meshy::valid_task_id(""));
+    CHECK_FALSE(Meshy::valid_task_id("a/b"));
+    CHECK(Meshy::valid_task_id("01a25c4b-00f2-7796-93b1-d88717ad6a52"));
+
+    // Delete removes the model and its record.
+    REQUIRE(Meshy::remove_history(dir.string(), "01a2-text", error));
+    CHECK_FALSE(fs::exists(dir / "01a2-text.stl"));
+    CHECK_FALSE(fs::exists(dir / "01a2-text.json"));
+    CHECK(Meshy::history(dir.string()).size() == 2);
+    CHECK_FALSE(Meshy::remove_history(dir.string(), "../x", error));
+    fs::remove_all(dir);
 }

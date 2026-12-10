@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -11,6 +12,7 @@
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
+#include <wx/datetime.h>
 #include <wx/dcclient.h>
 #include <wx/display.h>
 #include <wx/filedlg.h>
@@ -76,6 +78,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     SetBackgroundColour(*wxWHITE);
     SetFont(Label::Body_14);
     const int width = FromDIP(560);
+    m_text_width    = width;
     auto      text  = [this, width](wxWindow *parent, const wxString &s) {
         // Orca's Label without its auto-wrap, made with its width and wrapped here and by say() with Label's own wrapper.
         // Measured: with auto-wrap it re-wrapped at a near-zero width while the dialog was built (the intro asked for
@@ -108,6 +111,8 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     pending_row->Add(m_forget, 0);
     d->Add(m_pending, 0, wxBOTTOM, FromDIP(6));
     d->Add(pending_row, 0, wxBOTTOM, FromDIP(14));
+    m_history_button = make_button(describe, _L("Earlier models"), ButtonStyle::Regular);
+    d->Add(m_history_button, 0, wxBOTTOM, FromDIP(12));
     d->Add(text(describe, _L("Meshy makes a 3D shape from a description or from pictures. It is a generated shape: its sizes and fit are not measured, "
                              "so check it before you print anything that must fit.")),
            0, wxBOTTOM, FromDIP(12));
@@ -198,9 +203,22 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     w->Add(m_wait_note, 0, wxBOTTOM, FromDIP(4));
     wait->SetSizer(w);
 
+    // --- History ----------------------------------------------------------------------------------------------------
+    auto *hist = page(m_book);
+    auto *h    = new wxBoxSizer(wxVERTICAL);
+    m_history_note = text(hist, _L("Models Meshy made for you, kept on this computer. Loading one again reads its file here: nothing is sent "
+                                   "to Meshy and nothing is paid."));
+    h->Add(m_history_note, 0, wxBOTTOM, FromDIP(10));
+    m_history_rows = new wxPanel(hist);
+    m_history_rows->SetBackgroundColour(*wxWHITE);
+    m_history_rows->SetSizer(new wxBoxSizer(wxVERTICAL));
+    h->Add(m_history_rows, 0, wxEXPAND);
+    hist->SetSizer(h);
+
     m_book->AddPage(describe, wxEmptyString);
     m_book->AddPage(review, wxEmptyString);
     m_book->AddPage(wait, wxEmptyString);
+    m_book->AddPage(hist, wxEmptyString);
     sizer->Add(m_book, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
 
     // The buttons of every page, in one row that is always on screen; show_page() shows those of the page.
@@ -236,6 +254,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     });
     m_back->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_describe(); });
     m_again->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_describe(); });
+    m_history_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { show_history(); });
     m_generate->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { generate(); });
     m_stop_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_stop(); });
     m_close->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { Close(); });
@@ -350,7 +369,7 @@ void MeshyDialog::show_page(Page p)
     m_close->Show(p == Wait);
     if (p != Wait) {
         m_stop_button->Show(false);
-        m_again->Show(false);
+        m_again->Show(p == History);
     }
     relayout();
 }
@@ -549,6 +568,10 @@ void MeshyDialog::show_describe()
     m_pending->Show(any);
     m_fetch->Show(any);
     m_forget->Show(any);
+    const size_t earlier = Meshy::history(history_dir()).size();
+    // TRN The button that lists the models Meshy made earlier; %1% is how many there are.
+    m_history_button->SetLabel(format_wxstr(_L("Earlier models (%1%)"), earlier));
+    m_history_button->Show(earlier > 0);
     say(m_describe_error, wxEmptyString);
     show_page(Describe);
     update_key_note();
@@ -680,7 +703,8 @@ void MeshyDialog::follow(const std::string &id)
     // The file asked for: a GLB with the model's colours, else an STL. Kept with the pending task, so a task fetched
     // after NIA was closed is read the same way.
     const bool coloured = wxGetApp().app_config->get(kSection, "pending_colours") == "1";
-    std::thread([this, alive, stop, id, own, coloured]() {
+    const std::string history_dir_path = history_dir(); // data_dir() read here, on the main thread
+    std::thread([this, alive, stop, id, own, coloured, history_dir_path]() {
         const std::string key  = Meshy::key_for(own);
         int               wait = 1;
         for (;;) {
@@ -713,7 +737,7 @@ void MeshyDialog::follow(const std::string &id)
                 });
                 return;
             }
-            const fs::path dir = fs::path(data_dir()) / "nia" / "meshy";
+            const fs::path dir = fs::path(history_dir_path);
             boost::system::error_code ec;
             fs::create_directories(dir, ec);
             const std::string path = (dir / (id + (coloured ? ".glb" : ".stl"))).string();
@@ -866,9 +890,35 @@ void MeshyDialog::finish(const std::string &path)
     const std::string id      = m_task.id;
     const int         credits = m_task.credits;
     const int         size    = m_size_mm;
+    // The history: what was asked, when and what it cost, beside the file, so it can be loaded again without a request.
+    {
+        AppConfig        *c = wxGetApp().app_config;
+        Meshy::HistoryEntry e;
+        e.task     = id;
+        e.kind     = c->get(kSection, "pending_kind");
+        e.asked    = prompt;
+        e.model    = Meshy::kModel;
+        e.file     = fs::path(path).filename().string();
+        e.size_mm  = size;
+        e.colours  = c->get(kSection, "pending_colours") == "1";
+        e.credits  = credits;
+        e.sent     = atoll(c->get(kSection, "pending_sent").c_str());
+        e.fetched  = (long long) std::time(nullptr);
+        std::string error;
+        if (!Meshy::save_history(history_dir(), e, error))
+            BOOST_LOG_TRIVIAL(warning) << "meshy: task " << id << " not added to the history: " << error;
+    }
     EndModal(wxID_OK);
+    import_model(path, prompt, id, Meshy::kModel, credits, size, true);
+}
+
+std::string MeshyDialog::history_dir() { return (fs::path(data_dir()) / "nia" / "meshy").string(); }
+
+void MeshyDialog::import_model(const std::string &path, const std::string &asked, const std::string &id, const std::string &model_name,
+                               int credits, int size, bool forget_task)
+{
     // The normal import, then the shape scaled to the size asked for and named for what was asked.
-    wxGetApp().CallAfter([path, prompt, id, credits, size]() {
+    wxGetApp().CallAfter([path, asked, id, model_name, credits, size, forget_task]() {
         Plater *plater = wxGetApp().plater();
         if (plater == nullptr || wxGetApp().is_closing())
             return;
@@ -877,7 +927,7 @@ void MeshyDialog::finish(const std::string &path)
         const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel | LoadStrategy::KnownUnits | LoadStrategy::LoadedFilamentsOnly);
         if (added.empty())
             return; // the task stays remembered, so the paid model can be fetched again
-        if (pending_id() == id)
+        if (forget_task && pending_id() == id)
             forget();
         Model &model = plater->model();
         {
@@ -885,13 +935,15 @@ void MeshyDialog::finish(const std::string &path)
             for (size_t idx : added) {
                 if (idx >= model.objects.size())
                     continue;
-                ModelObject *mo  = model.objects[idx];
-                const double side = mo->instance_bounding_box(0).size().maxCoeff();
-                if (side > 1e-6)
-                    for (ModelInstance *inst : mo->instances)
-                        inst->set_scaling_factor(inst->get_scaling_factor() * (double(size) / side));
-                std::string name = prompt.substr(0, 40);
-                if (prompt.size() > 40)
+                ModelObject *mo = model.objects[idx];
+                if (size > 0) {
+                    const double side = mo->instance_bounding_box(0).size().maxCoeff();
+                    if (side > 1e-6)
+                        for (ModelInstance *inst : mo->instances)
+                            inst->set_scaling_factor(inst->get_scaling_factor() * (double(size) / side));
+                }
+                std::string name = asked.empty() ? "task " + id : asked.substr(0, 40);
+                if (asked.size() > 40)
                     name += "...";
                 mo->name = "Meshy: " + name;
                 mo->ensure_on_bed();
@@ -901,13 +953,90 @@ void MeshyDialog::finish(const std::string &path)
         if (model.model_info == nullptr)
             model.model_info = std::make_shared<ModelInfo>();
         model.model_info->metadata_items["NozzleItAll:Meshy:" + id] =
-            "Generated by Meshy (" + std::string(Meshy::kModel) + ") from: " + prompt + (credits >= 0 ? "; " + std::to_string(credits) + " credits" : "");
+            "Generated by Meshy (" + (model_name.empty() ? std::string("model not recorded") : model_name) + ")" +
+            (asked.empty() ? std::string() : " from: " + asked) + (credits >= 0 ? "; " + std::to_string(credits) + " credits" : "");
         plater->set_plater_dirty(true);
         if (NotificationManager *n = plater->get_notification_manager())
             n->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::WarningNotificationLevel,
                                  _u8L("Generated by Meshy. Its dimensions are not verified: measure it before printing anything that must fit."));
-        BOOST_LOG_TRIVIAL(info) << "meshy: model of task " << id << " imported";
+        BOOST_LOG_TRIVIAL(info) << "meshy: model of task " << id << (forget_task ? " imported" : " loaded again from the history");
     });
+}
+
+void MeshyDialog::show_history()
+{
+    const std::vector<Meshy::HistoryEntry> entries = Meshy::history(history_dir());
+    m_history_rows->DestroyChildren();
+    wxSizer *rows = m_history_rows->GetSizer();
+    rows->Clear(false);
+    const int text_width = m_text_width - FromDIP(190);
+    for (const Meshy::HistoryEntry &e : entries) {
+        wxString what;
+        if (!e.recorded)
+            // TRN %1% is the number Meshy gave the task.
+            what = format_wxstr(_L("Made before NIA kept a history of Meshy models (task %1%)."), from_u8(e.task));
+        else if (e.kind == Meshy::task_type(Meshy::Kind::Text))
+            what = "\"" + from_u8(e.asked) + "\"";
+        else
+            // TRN %1% names the pictures that were sent, for example "front (3 pictures)".
+            what = format_wxstr(_L("From pictures: %1%"), from_u8(e.asked));
+        wxString about;
+        if (e.fetched > 0)
+            // TRN %1% is a date and time.
+            about += format_wxstr(_L("Fetched %1%."), wxDateTime(time_t(e.fetched)).Format("%Y-%m-%d %H:%M")) + " ";
+        about += e.colours ? _L("With the model's colours.") : _L("Shape only.");
+        if (e.credits >= 0)
+            about += " " + format_wxstr(_L_PLURAL("Meshy charged %1% credit.", "Meshy charged %1% credits.", e.credits), e.credits);
+        if (e.size_mm > 0)
+            // TRN %1% is the size asked for, in millimetres.
+            about += " " + format_wxstr(_L("Asked for %1% mm."), e.size_mm);
+        auto *label = new ::Label(m_history_rows, what + "\n" + about, 0, wxSize(text_width, -1));
+        label->Wrap(text_width);
+        fit_lines(label);
+        auto *load = make_button(m_history_rows, _L("Load"), ButtonStyle::Confirm);
+        auto *del  = make_button(m_history_rows, _L("Delete"), ButtonStyle::Regular);
+        load->Bind(wxEVT_BUTTON, [this, e](wxCommandEvent &) { load_entry(e); });
+        del->Bind(wxEVT_BUTTON, [this, e](wxCommandEvent &) { delete_entry(e); });
+        auto *row = new wxBoxSizer(wxHORIZONTAL);
+        row->Add(label, 1, wxRIGHT, FromDIP(8));
+        row->Add(load, 0, wxRIGHT | wxALIGN_TOP, FromDIP(8));
+        row->Add(del, 0, wxALIGN_TOP);
+        rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(12));
+    }
+    if (entries.empty()) {
+        auto *none = new ::Label(m_history_rows, _L("No models are kept here yet."), 0, wxSize(text_width, -1));
+        rows->Add(none, 0, wxBOTTOM, FromDIP(12));
+    }
+    wxGetApp().UpdateDlgDarkUI(this);
+    m_history_rows->Layout();
+    show_page(History);
+}
+
+void MeshyDialog::load_entry(const Meshy::HistoryEntry &entry)
+{
+    const std::string path = (fs::path(history_dir()) / entry.file).string();
+    boost::system::error_code ec;
+    if (!fs::exists(path, ec)) {
+        CallAfter([this]() { show_history(); }); // the list is rebuilt after this button's own click
+        return;
+    }
+    EndModal(wxID_OK);
+    import_model(path, entry.asked, entry.task, entry.model, entry.credits, entry.size_mm, false);
+}
+
+void MeshyDialog::delete_entry(const Meshy::HistoryEntry &entry)
+{
+    MessageDialog ask(this,
+                      _L("Delete this model from this computer? Meshy keeps a task for 3 days only, so after that it cannot be fetched "
+                         "again; only a new request, which is paid, makes it again."),
+                      _L("Delete a Meshy model"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
+    ask.SetButtonLabel(wxID_YES, _L("Delete"));
+    if (ask.ShowModal() != wxID_YES)
+        return;
+    std::string error;
+    if (!Meshy::remove_history(history_dir(), entry.task, error))
+        show_error(this, from_u8(error));
+    CallAfter([this]() { show_history(); }); // the list is rebuilt after this button's own click
 }
 
 std::string MeshyDialog::pictures_label(const std::vector<Meshy::Picture> &pictures)

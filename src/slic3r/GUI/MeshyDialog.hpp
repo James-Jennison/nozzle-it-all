@@ -34,7 +34,7 @@ protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
 
 private:
-    enum Page { Describe = 0, Review = 1, Wait = 2 };
+    enum Page { Describe = 0, Review = 1, Wait = 2, History = 3 };
 
     std::shared_ptr<std::atomic<bool>> m_alive;
     std::shared_ptr<std::atomic<bool>> m_stop;
@@ -82,8 +82,21 @@ private:
     ::Button     *m_stop_button{nullptr};
     ::Button     *m_again{nullptr};
     ::Button     *m_close{nullptr};
+    // History: the models fetched earlier, each loaded again from its file without a new request
+    ::Button     *m_history_button{nullptr};
+    ::Label      *m_history_note{nullptr};
+    wxWindow     *m_history_rows{nullptr};
+    int           m_text_width{0};
 
     void show_describe();
+    void show_history();
+    void load_entry(const Meshy::HistoryEntry &entry);
+    void delete_entry(const Meshy::HistoryEntry &entry);
+    static std::string history_dir(); // the data folder's nia/meshy, where the models are downloaded
+    // Imports a downloaded model: the normal import, scaled to size_mm (none when 0), named for what was asked, said to be
+    // generated. forget_task: the remembered pending task is this one and is fetched now.
+    static void import_model(const std::string &path, const std::string &asked, const std::string &id, const std::string &model,
+                             int credits, int size_mm, bool forget_task);
     void show_review();
     void generate();
     void follow(const std::string &id); // waits for a task Meshy has, then fetches its model

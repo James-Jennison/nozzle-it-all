@@ -127,4 +127,29 @@ bool download(const std::string &url, const std::string &path, std::string &erro
 // Our fixed text for an HTTP status from Meshy.
 std::string status_text(unsigned status);
 
+// The history of generations: each model NIA downloaded stays in the data folder's nia/meshy with a record of what was
+// asked, when and what it cost (<task>.json beside <task>.stl or <task>.glb), so it can be loaded again without a new
+// request to Meshy. A model file there without a record (downloaded before the history was kept) is listed too, with what
+// its file tells: its task number and when it was saved.
+struct HistoryEntry
+{
+    std::string task;          // Meshy's task number, also the files' names
+    std::string kind;          // task_type() of the request; empty when not recorded
+    std::string asked;         // the description, or the pictures' label
+    std::string model;         // the Meshy model asked for
+    std::string file;          // the model file's name in the folder
+    int         size_mm{0};    // the size asked for; 0 when not recorded
+    bool        colours{false};
+    int         credits{-1};   // what Meshy charged; -1 when it did not say or it was not recorded
+    long long   sent{0};       // Unix seconds the request was sent; 0 when not known
+    long long   fetched{0};    // Unix seconds the model was downloaded (the file's own time when not recorded)
+    bool        recorded{false};
+};
+// Whether a task number can name files: letters, digits and dashes only, 1 to 64 characters.
+bool                      valid_task_id(const std::string &task);
+bool                      save_history(const std::string &dir, const HistoryEntry &entry, std::string &error);
+std::vector<HistoryEntry> history(const std::string &dir); // newest first
+// Removes the model file and its record. `error` gets a fixed text of ours.
+bool                      remove_history(const std::string &dir, const std::string &task, std::string &error);
+
 }} // namespace Slic3r::Meshy

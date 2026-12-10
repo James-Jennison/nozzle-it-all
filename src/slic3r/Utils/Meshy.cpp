@@ -4,6 +4,8 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
+#include <iterator>
 #include <mutex>
 #include <string>
 
@@ -639,6 +641,134 @@ bool download(const std::string &url, const std::string &path, std::string &erro
     }
     BOOST_LOG_TRIVIAL(info) << "meshy: model file saved, " << body.size() << " bytes";
     return true;
+}
+
+bool valid_task_id(const std::string &task)
+{
+    return !task.empty() && task.size() <= 64 &&
+           std::all_of(task.begin(), task.end(), [](unsigned char c) { return std::isalnum(c) || c == '-'; });
+}
+
+bool save_history(const std::string &dir, const HistoryEntry &entry, std::string &error)
+{
+    namespace fs = boost::filesystem;
+    if (!valid_task_id(entry.task) || entry.file.empty()) {
+        error = _u8L("This model could not be added to the history.");
+        return false;
+    }
+    json j;
+    j["task"]     = entry.task;
+    j["kind"]     = entry.kind;
+    j["asked"]    = entry.asked;
+    j["model"]    = entry.model;
+    j["file"]     = entry.file;
+    j["size_mm"]  = entry.size_mm;
+    j["colours"]  = entry.colours;
+    j["credits"]  = entry.credits;
+    j["sent"]     = entry.sent;
+    j["fetched"]  = entry.fetched;
+    const fs::path to  = fs::path(dir) / (entry.task + ".json");
+    const fs::path tmp = fs::path(dir) / (entry.task + ".json.tmp");
+    {
+        boost::nowide::ofstream out(tmp.string(), std::ios::binary | std::ios::trunc);
+        out << j.dump(1);
+        if (!out.good()) {
+            error = _u8L("This model could not be added to the history.");
+            return false;
+        }
+    }
+    boost::system::error_code ec;
+    fs::rename(tmp, to, ec);
+    if (ec) {
+        fs::remove(tmp, ec);
+        error = _u8L("This model could not be added to the history.");
+        return false;
+    }
+    return true;
+}
+
+std::vector<HistoryEntry> history(const std::string &dir)
+{
+    namespace fs = boost::filesystem;
+    std::vector<HistoryEntry> out;
+    boost::system::error_code ec;
+    if (!fs::is_directory(fs::path(dir), ec))
+        return out;
+    std::vector<std::string> recorded_files;
+    for (fs::directory_iterator it(fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path p = it->path();
+        if (p.extension() != ".json" || !valid_task_id(p.stem().string()))
+            continue;
+        std::string text;
+        {
+            boost::nowide::ifstream in(p.string(), std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if (text.size() > kJsonLimit)
+            continue;
+        const json j = json::parse(text, nullptr, false);
+        if (!j.is_object())
+            continue;
+        HistoryEntry e;
+        auto str = [&](const char *k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string(); };
+        auto num = [&](const char *k, long long dflt) { return j.contains(k) && j[k].is_number_integer() ? j[k].get<long long>() : dflt; };
+        e.task     = str("task");
+        e.kind     = str("kind");
+        e.asked    = str("asked");
+        e.model    = str("model");
+        e.file     = str("file");
+        e.size_mm  = int(num("size_mm", 0));
+        e.colours  = j.contains("colours") && j["colours"].is_boolean() && j["colours"].get<bool>();
+        e.credits  = int(num("credits", -1));
+        e.sent     = num("sent", 0);
+        e.fetched  = num("fetched", 0);
+        e.recorded = true;
+        // The record names its own file, in this folder, of this task: nothing else is loaded from it.
+        if (e.task != p.stem().string() || (e.file != e.task + ".stl" && e.file != e.task + ".glb") || !fs::exists(fs::path(dir) / e.file, ec))
+            continue;
+        recorded_files.push_back(e.file);
+        out.push_back(std::move(e));
+    }
+    for (fs::directory_iterator it(fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path p = it->path();
+        const std::string ext = p.extension().string();
+        if ((ext != ".stl" && ext != ".glb") || !valid_task_id(p.stem().string()) ||
+            std::find(recorded_files.begin(), recorded_files.end(), p.filename().string()) != recorded_files.end())
+            continue;
+        HistoryEntry e;
+        e.task    = p.stem().string();
+        e.file    = p.filename().string();
+        e.colours = ext == ".glb";
+        boost::system::error_code tec;
+        const std::time_t t = fs::last_write_time(p, tec);
+        e.fetched = tec ? 0 : (long long) t;
+        out.push_back(std::move(e));
+    }
+    std::sort(out.begin(), out.end(), [](const HistoryEntry &a, const HistoryEntry &b) {
+        return a.fetched != b.fetched ? a.fetched > b.fetched : a.task < b.task;
+    });
+    return out;
+}
+
+bool remove_history(const std::string &dir, const std::string &task, std::string &error)
+{
+    namespace fs = boost::filesystem;
+    if (!valid_task_id(task)) {
+        error = _u8L("This model could not be deleted.");
+        return false;
+    }
+    bool ok = true;
+    for (const char *ext : {".stl", ".glb", ".json"}) {
+        boost::system::error_code ec;
+        const fs::path p = fs::path(dir) / (task + ext);
+        if (fs::exists(p, ec) && !fs::remove(p, ec))
+            ok = false;
+        if (ec)
+            ok = false;
+    }
+    if (!ok)
+        error = _u8L("This model could not be deleted.");
+    return ok;
 }
 
 }} // namespace Slic3r::Meshy

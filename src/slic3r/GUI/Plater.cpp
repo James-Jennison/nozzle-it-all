@@ -9734,7 +9734,11 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         int size = extruderIds.size() == 0 ? 0 : *(extruderIds.rbegin());
 
                         int filament_size = sidebar->combos_filament().size();
-                        while (filament_size < MAXIMUM_EXTRUDER_NUMBER && filament_size < size) {
+                        // Every slot the project has, mixed filaments included (a mix is a slot after the physical
+                        // ones): counting only the physical ones re-made the project's mixes as plain filaments
+                        // (seen after the painted slots of a MakerWorld 3MF were given new mixes).
+                        const int all_slots = int(wxGetApp().preset_bundle->filament_presets.size());
+                        while (filament_size < MAXIMUM_EXTRUDER_NUMBER && filament_size < size && all_slots < size) {
                             int         filament_count = filament_size + 1;
                             wxColour    new_col        = Plater::get_next_color_for_filament();
                             std::string new_color      = new_col.GetAsString(wxC2S_HTML_SYNTAX).ToStdString();

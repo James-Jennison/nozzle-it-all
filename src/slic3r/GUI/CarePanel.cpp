@@ -80,17 +80,31 @@ std::pair<std::string, std::string> preset_and_model(const std::string &host)
 
 std::string record_file(const std::string &host) { return PC::record_path(data_dir(), U1Jobs::printer_key(host)); }
 
-/// Reads the record at *path* to change it. A damaged one is first moved aside, never overwritten; false (and the user
-/// told) when it could not be.
-bool load_for_change(wxWindow *parent, const std::string &path, PC::Record &record)
+/// Reads the record at *path* to change it. A damaged one is first moved aside, never overwritten, and *aside* names
+/// where it went; false (and the user told) when it could not be.
+bool load_for_change(wxWindow *parent, const std::string &path, PC::Record &record, std::string &aside)
 {
     bool damaged = false;
     record       = PC::Record::load(path, &damaged);
-    if (damaged && PC::Record::set_aside(path, (long long) std::time(nullptr)).empty()) {
-        show_error(parent, _L("This printer's care record could not be read, and it could not be moved aside to keep it. Nothing was changed."));
-        return false;
+    aside.clear();
+    if (damaged) {
+        aside = PC::Record::set_aside(path, (long long) std::time(nullptr));
+        if (aside.empty()) {
+            show_error(parent, _L("This printer's care record could not be read, and it could not be moved aside to keep it. Nothing was changed."));
+            return false;
+        }
     }
     return true;
+}
+
+/// Saves *record* to *path*, or tells the user it could not, naming where an unreadable earlier record was kept.
+void save_or_say(wxWindow *parent, const PC::Record &record, const std::string &path, const std::string &aside)
+{
+    if (record.save(path))
+        return;
+    show_error(parent, aside.empty() ? _L("The care record could not be saved.") :
+                                       format_wxstr(_L("The care record could not be saved. The unreadable earlier record is kept as %1%."),
+                                                    from_path(aside)));
 }
 
 wxString day(long long when) { return when > 0 ? wxDateTime(time_t(when)).Format("%Y-%m-%d") : wxString(); }
@@ -427,13 +441,26 @@ void CarePanel::rebuild()
              _L("What to look after and when, as the printer's maker publishes it and as you schedule it. Overdue care is only said; "
                 "it never stops a print."),
              Label::Body_13, NIATheme::text_muted(dark), 8);
-    // The printer's own count, read from its job history: the only figure here that is not a schedule.
+    bool             damaged = false;
+    const PC::Record record  = PC::Record::load(record_file(m_host), &damaged);
+    const long long  now     = (long long) std::time(nullptr);
+    // The printer's own count, read from its job history: the only figure here that is not a schedule. When it cannot
+    // be read now, the one last read (at most PC::kTotalFreshS old) is used and said to be that, as the send window does.
+    const long long kept  = PC::fresh_total(record, now);
+    const long long total = m_total_s >= 0 ? m_total_s : kept;
     if (m_total_s >= 0)
         add_text(this, m_rows,
+                 // TRN %1% is hours with one decimal, %2% a number of prints.
                  format_wxstr(_L("Print time the printer has recorded: %1% hours over %2% prints (from the printer's own history)."),
-                              int(m_total_s / 3600), std::max(0, m_total_jobs)),
+                              wxString::Format("%.1f", double(m_total_s) / 3600.), std::max(0, m_total_jobs)),
                  Label::Body_13, NIATheme::text(dark), 10);
     else {
+        if (kept >= 0)
+            add_text(this, m_rows,
+                     // TRN %1% is hours with one decimal, %2% a date.
+                     format_wxstr(_L("Print time the printer had recorded when last read, on %2%: %1% hours. Print hours below count from that."),
+                                  wxString::Format("%.1f", double(kept) / 3600.), day(record.total_at)),
+                     Label::Body_13, NIATheme::text(dark), 4);
         add_text(this, m_rows, _L("The printer's own print time could not be read (it needs a Klipper printer's job history)."), Label::Body_13,
                  NIATheme::text_muted(dark), 4);
         auto *again = new ::Button(this, _L("Read again"));
@@ -442,15 +469,11 @@ void CarePanel::rebuild()
         m_rows->Add(again, 0, wxBOTTOM, FromDIP(10));
     }
 
-    bool                    damaged = false;
-    const PC::Record        record  = PC::Record::load(record_file(m_host), &damaged);
     if (damaged)
         add_text(this, m_rows, format_wxstr(_L("This printer's care record could not be read; nothing in it is shown. The file is %1%. It is kept: the first "
                                  "change made here renames it with \".damaged-\" and the time added, and starts a new record."),
                               from_path(record_file(m_host))),
                  Label::Body_13, NIATheme::danger(dark), 8);
-    const long long now = (long long) std::time(nullptr);
-
     auto add_item = [&](const PC::Item &item) {
         auto *row = new wxPanel(this);
         row->SetBackgroundColour(NIATheme::surface(dark));
@@ -465,7 +488,7 @@ void CarePanel::rebuild()
         if (!item.note.empty())
             add_text(row, text, from_u8(item.note), Label::Body_13, NIATheme::heat(dark));
         const PC::Done  *last = record.last_done(item.id);
-        const PC::Status st   = PC::status(item, last, now, m_total_s);
+        const PC::Status st   = PC::status(item, last, now, total);
         if (last != nullptr) {
             wxString done = format_wxstr(_L("Last done %1%."), day(last->when));
             if (st.hours_since >= 0.)
@@ -571,7 +594,8 @@ void CarePanel::mark_done(const std::string &item_id, const wxString &name)
         return;
     const std::string path = record_file(m_host);
     PC::Record        record;
-    if (!load_for_change(this, path, record))
+    std::string       aside;
+    if (!load_for_change(this, path, record, aside))
         return;
     PC::Done   done;
     done.item_id = item_id;
@@ -580,8 +604,7 @@ void CarePanel::mark_done(const std::string &item_id, const wxString &name)
     done.print_s = dlg.today() ? m_total_s : -1;
     done.note    = dlg.note();
     record.done.push_back(done);
-    if (!record.save(path))
-        show_error(this, _L("The care record could not be saved."));
+    save_or_say(this, record, path, aside);
     rebuild();
 }
 
@@ -592,11 +615,11 @@ void CarePanel::add_schedule()
         return;
     const std::string path = record_file(m_host);
     PC::Record        record;
-    if (!load_for_change(this, path, record))
+    std::string       aside;
+    if (!load_for_change(this, path, record, aside))
         return;
     record.add_yours(dlg.item());
-    if (!record.save(path))
-        show_error(this, _L("The care record could not be saved."));
+    save_or_say(this, record, path, aside);
     rebuild();
 }
 
@@ -610,11 +633,11 @@ void CarePanel::remove_schedule(const std::string &id, const wxString &name)
         return;
     const std::string path = record_file(m_host);
     PC::Record        record;
-    if (!load_for_change(this, path, record))
+    std::string       aside;
+    if (!load_for_change(this, path, record, aside))
         return;
     record.remove_yours(id);
-    if (!record.save(path))
-        show_error(this, _L("The care record could not be saved."));
+    save_or_say(this, record, path, aside);
     rebuild();
 }
 
@@ -625,6 +648,8 @@ wxString care_reminder(const std::string &host)
     const auto pm = preset_and_model(host);
     bool       damaged = false;
     const PC::Record record = PC::Record::load(record_file(host), &damaged);
+    if (damaged)
+        return _L("This printer's care record could not be read, so what is due is not known. See the Printer tab's Care side.");
     std::vector<PC::Item> items = PC::maker_items(pm.second);
     items.insert(items.end(), record.yours.begin(), record.yours.end());
     // The printer is not asked here: print-hour schedules count from the total last read on the Care side, kept in the
@@ -632,8 +657,17 @@ wxString care_reminder(const std::string &host)
     const long long now   = (long long) std::time(nullptr);
     const long long total = PC::fresh_total(record, now);
     const PC::State worst = PC::worst(items, record, now, total);
+    // A print-hour schedule that would count from a done entry, but no recent total to count with: said, so no line is
+    // never read as "nothing is due".
+    bool uncounted = false;
+    if (total < 0)
+        for (const PC::Item &item : record.yours)
+            if (const PC::Done *last = record.last_done(item.id); item.every_hours > 0 && last != nullptr && last->print_s >= 0)
+                uncounted = true;
+    const wxString hours_note = _L("Print-hour schedules are not counted here: the printer's print time was not read on the Care side in "
+                                   "the last 7 days.");
     if (worst != PC::State::Overdue && worst != PC::State::DueSoon)
-        return {};
+        return uncounted ? hours_note : wxString();
     wxString names;
     for (const PC::Item &item : items) {
         const PC::State st = PC::status(item, record.last_done(item.id), now, total).state;
@@ -641,9 +675,11 @@ wxString care_reminder(const std::string &host)
             names += (names.empty() ? wxString() : wxString(", ")) + from_u8(item.name);
     }
     // TRN %1% lists care items, for example "Timing belts, Pogo pins".
-    return format_wxstr(worst == PC::State::Overdue ? _L("Care overdue on this printer: %1%. See the Printer tab's Care side; printing is not blocked.") :
-                                                      _L("Care due soon on this printer: %1%. See the Printer tab's Care side."),
-                        names);
+    const wxString due = format_wxstr(worst == PC::State::Overdue ?
+                                          _L("Care overdue on this printer: %1%. See the Printer tab's Care side; printing is not blocked.") :
+                                          _L("Care due soon on this printer: %1%. See the Printer tab's Care side."),
+                                      names);
+    return uncounted ? due + " " + hours_note : due;
 }
 
 } // namespace Slic3r::GUI

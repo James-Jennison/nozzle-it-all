@@ -121,6 +121,19 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
     CHECK(back.yours[1].every_hours == 200);
     CHECK(back.done.size() == 3);
     CHECK(back.total_s == 7200);
+    // Saving again replaces the file (on Windows too: a rename over an existing file), and reads back the new content.
+    PC::Record again = back;
+    again.done.push_back({b, 1796600000, -1, "second save"});
+    REQUIRE(again.save(path));
+    CHECK(PC::Record::load(path, &damaged).done.size() == 4);
+    CHECK_FALSE(damaged);
+    REQUIRE(back.save(path));
+    CHECK(PC::Record::load(path, &damaged).done.size() == 3);
+    // Nothing beyond what load() accepts is written: the file is left as it was.
+    PC::Record huge = back;
+    huge.done.assign(50001, PC::Done{a, 1796000000, -1, ""});
+    CHECK_FALSE(huge.save(path));
+    CHECK(PC::Record::load(path, &damaged).done.size() == 3);
     CHECK(back.total_at == 1796500000);
     // The total counts for the send window for a week after it was read, then not.
     CHECK(PC::fresh_total(back, 1796500000 + 7 * DAY) == 7200);
@@ -151,6 +164,7 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
         R"({"done":"none"})",                                                // not a list
         R"({"yours":[{"id":"yours-1","name":"X","every_days":7},{"id":"yours-1","name":"Y","every_days":7}]})", // one id twice
         R"({"yours":[{"id":"maker","name":"X","every_days":7}]})",          // not an id of the user's own
+        R"({"yours":[{"id":"yours-x","name":"X","every_days":7}]})",        // not a number after "yours-"
         R"({"yours":[{"id":"yours-1","name":"X"}]})",                       // no schedule
         R"({"done":[{"item":"a","when":"yesterday"}]})",                    // not a time
         R"({"done":[1]})",                                                  // not an entry

@@ -32,7 +32,8 @@ constexpr int       kQuarter  = 91;
 
 bool is_u1(const std::string &model) { return model == "Snapmaker U1"; }
 
-// "Elegoo Centauri Carbon", "... (COSMOS)", "... (COSMOS AFC)"; not the Centauri Carbon 2, a different printer.
+// "Elegoo Centauri Carbon" and any of its variants named "Elegoo Centauri Carbon (...)", as "(COSMOS)" and
+// "(COSMOS AFC)": the same printer with another feeder; not the Centauri Carbon 2, a different printer.
 bool is_centauri_carbon(const std::string &model)
 {
     const std::string base = "Elegoo Centauri Carbon";
@@ -227,7 +228,9 @@ Record Record::load(const std::string &path, bool *damaged)
         const long long days  = is_int(o, "every_days") ? o["every_days"].get<long long>() : (o.contains("every_days") ? -1 : 0);
         const long long hours = is_int(o, "every_hours") ? o["every_hours"].get<long long>() : (o.contains("every_hours") ? -1 : 0);
         // A whole number of days or print hours, 0 to kEveryMax, and at least one of them, as the app writes.
-        if (!boost::starts_with(item.id, "yours-") || item.name.empty() || !ids.insert(item.id).second || days < 0 || days > kEveryMax ||
+        const std::string number = boost::starts_with(item.id, "yours-") ? item.id.substr(6) : std::string();
+        if (number.empty() || number.size() > 9 || !std::all_of(number.begin(), number.end(), [](char c) { return c >= '0' && c <= '9'; }) ||
+            item.name.empty() || !ids.insert(item.id).second || days < 0 || days > kEveryMax ||
             hours < 0 || hours > kEveryMax || days + hours == 0)
             return bad();
         item.every_days  = int(days);
@@ -259,6 +262,8 @@ Record Record::load(const std::string &path, bool *damaged)
 
 bool Record::save(const std::string &path) const
 {
+    if (yours.size() > kYoursMax || done.size() > kDoneMax) // never write what load() would call damaged
+        return false;
     json j;
     j["version"] = 1;
     j["yours"]   = json::array();
@@ -303,7 +308,9 @@ std::string Record::set_aside(const std::string &path, long long now)
         fs::rename(fs::path(path), fs::path(aside), ec);
         if (!ec && fs::exists(fs::path(aside), ec) && !fs::exists(fs::path(path), ec))
             return aside;
-        return std::string();
+        if (!fs::exists(fs::path(path), ec)) // gone, but not to this name: nothing more to move
+            return std::string();
+        // Not moved (the name taken meanwhile, or the move refused): the next name.
     }
     return std::string();
 }

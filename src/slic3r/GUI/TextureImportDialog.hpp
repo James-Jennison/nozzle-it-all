@@ -212,7 +212,9 @@ public:
     bool                               was_skipped() const { return m_skipped; }
     // Every colour is matched to a loaded filament or mix, never to a new filament: for a model whose colours are to
     // be printed with what the printer holds (a Meshy model with its colours on a printer of few slots).
-    void                               set_loaded_filaments_only(bool only) { m_loaded_only = only; }
+    // Colours go only to the loaded filaments and mixes, never to new filaments (shown as a choice in the dialog).
+    void                               set_loaded_filaments_only(bool only);
+    bool                               loaded_filaments_only() const { return m_loaded_only; }
     bool                               fallback_to_geometry_only() const { return m_fallback_to_geometry_only; }
     // Colors of virtual filaments that need to be created after dialog confirmation.
     // Index i corresponds to filament index (m_existing_filament_count + i).
@@ -369,6 +371,7 @@ private:
     Button*       m_btn_apply      = nullptr;
 
     wxCheckBox*           m_auto_merge_cb = nullptr;
+    wxCheckBox*           m_loaded_only_cb = nullptr;
     Button*               m_btn_auto_mix  = nullptr;
     Button*               m_btn_mix_reset = nullptr;
     bool                  m_auto_mix_applied = false;

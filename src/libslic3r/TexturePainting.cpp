@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <cctype>
 #include <map>
 #include <opencv2/core/mat.hpp>
 #include <opencv2/core/matx.hpp>
@@ -753,6 +754,47 @@ bool sample_original_face_colors(
         }
     }
     return true;
+}
+
+std::map<int, int> nearest_filament_slots(const std::vector<std::string>& file_colours,
+                                          const std::vector<std::string>& loaded_colours)
+{
+    // "#RRGGBB", with or without alpha; anything else is not a colour.
+    auto rgb = [](const std::string& hex, std::array<std::size_t, 3>& out) {
+        if ((hex.size() != 7 && hex.size() != 9) || hex[0] != '#')
+            return false;
+        for (size_t i = 1; i < hex.size(); ++i)
+            if (!std::isxdigit(static_cast<unsigned char>(hex[i])))
+                return false;
+        for (int k = 0; k < 3; ++k)
+            out[k] = std::size_t(std::stoi(hex.substr(1 + 2 * k, 2), nullptr, 16));
+        return true;
+    };
+    std::vector<std::pair<int, std::array<float, 4>>> loaded;
+    for (size_t j = 0; j < loaded_colours.size(); ++j) {
+        std::array<std::size_t, 3> c;
+        if (rgb(loaded_colours[j], c))
+            loaded.push_back({int(j), {c[0] / 255.f, c[1] / 255.f, c[2] / 255.f, 1.f}});
+    }
+    std::map<int, int> out;
+    if (loaded.empty())
+        return out;
+    for (size_t i = 0; i < file_colours.size(); ++i) {
+        std::array<std::size_t, 3> c;
+        if (!rgb(file_colours[i], c))
+            continue;
+        int    best   = loaded.front().first;
+        double best_e = compute_delta_e(c, loaded.front().second);
+        for (const auto& [slot, colour] : loaded) {
+            const double e = compute_delta_e(c, colour);
+            if (e < best_e) {
+                best_e = e;
+                best   = slot;
+            }
+        }
+        out[int(i)] = best;
+    }
+    return out;
 }
 
 } // namespace Slic3r

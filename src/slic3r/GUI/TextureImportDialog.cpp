@@ -2202,6 +2202,25 @@ void TextureImportDialog::build_mapping_panel(wxWindow* parent, wxSizer* sizer)
     m_auto_merge_cb->SetValue(true);
     m_auto_merge_cb->Bind(wxEVT_CHECKBOX, &TextureImportDialog::on_auto_merge_toggled, this);
     merge_sizer->Add(m_auto_merge_cb, 0, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM, FromDIP(5));
+    m_loaded_only_cb = new wxCheckBox(parent, wxID_ANY, _L("Use only the loaded filaments and mixes"));
+    m_loaded_only_cb->SetFont(Label::Body_14);
+    m_loaded_only_cb->SetToolTip(_L("Give each colour the nearest filament or mix already in the project, instead of adding a new filament for it"));
+    m_loaded_only_cb->SetForegroundColour(secondary_fg);
+    m_loaded_only_cb->SetValue(m_loaded_only);
+    m_loaded_only_cb->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
+        m_loaded_only = m_loaded_only_cb->GetValue();
+        if (m_state == TextureImportState::Ready) {
+            const auto previous_matches = m_current_matches;
+            do_auto_match();
+            restore_current_match_order(previous_matches);
+            compact_used_virtual_filaments();
+            update_filament_color_map();
+            rebuild_mapping_rows();
+            update_drop_warning_visibility();
+            update_auto_mix_reset_visibility();
+        }
+    });
+    merge_sizer->Add(m_loaded_only_cb, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP | wxBOTTOM, FromDIP(5));
 
     sizer->Add(merge_sizer, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
 
@@ -2283,6 +2302,8 @@ void TextureImportDialog::update_ui_for_state()
     m_btn_skip->Enable(ready || idle);
 
     m_auto_merge_cb->Enable(!computing);
+    if (m_loaded_only_cb)
+        m_loaded_only_cb->Enable(!computing);
 
     m_preview_canvas->set_computing_overlay(computing);
 
@@ -4049,6 +4070,13 @@ void TextureImportDialog::on_smooth_spin_text_changed(wxCommandEvent& evt)
 void TextureImportDialog::on_apply_clicked(wxCommandEvent&)
 {
     start_computation();
+}
+
+void TextureImportDialog::set_loaded_filaments_only(bool only)
+{
+    m_loaded_only = only;
+    if (m_loaded_only_cb)
+        m_loaded_only_cb->SetValue(only);
 }
 
 void TextureImportDialog::on_auto_merge_toggled(wxCommandEvent&)

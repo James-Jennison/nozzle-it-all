@@ -8,7 +8,6 @@
 #include <thread>
 #include <vector>
 
-#include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
@@ -27,7 +26,6 @@
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Utils.hpp"
-#include "libslic3r/libslic3r.h"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -888,11 +886,6 @@ void MeshyDialog::finish(const std::string &path)
                 if (idx >= model.objects.size())
                     continue;
                 ModelObject *mo  = model.objects[idx];
-                // A GLB is Y-up (glTF) and the import keeps its axes: a quarter turn about X stands it up, its front
-                // (glTF +Z) toward the plate's front. Meshy's STL is already Z-up.
-                if (boost::iends_with(path, ".glb"))
-                    for (ModelInstance *inst : mo->instances)
-                        inst->set_rotation(Vec3d(0.5 * PI, 0., 0.));
                 const double side = mo->instance_bounding_box(0).size().maxCoeff();
                 if (side > 1e-6)
                     for (ModelInstance *inst : mo->instances)

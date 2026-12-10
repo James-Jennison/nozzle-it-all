@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -114,6 +115,12 @@ std::vector<FilamentMatch> match_clusters_to_filaments(
 double compute_delta_e(
     const std::array<std::size_t,3>& rgb1,
     const std::array<float,4>& rgba2);
+
+// For a painted file from another slicer: each of the file's filament colours ("#RRGGBB" or "#RRGGBBAA", one per slot)
+// and the slot (zero-based) of the nearest colour among the loaded filaments and mixes (CIEDE2000). A colour that is not
+// "#RRGGBB" is left out, so its slot keeps its number. Empty when nothing is loaded.
+std::map<int, int> nearest_filament_slots(const std::vector<std::string>& file_colours,
+                                          const std::vector<std::string>& loaded_colours);
 
 bool apply_painted_mesh_to_volume(
     const PaintedMesh& painted,

@@ -57,6 +57,11 @@ bool is_fbx_path(const std::string& path)
     return boost::algorithm::iends_with(path, ".fbx");
 }
 
+bool is_gltf_path(const std::string& path)
+{
+    return boost::algorithm::iends_with(path, ".glb") || boost::algorithm::iends_with(path, ".gltf");
+}
+
 bool should_flip_uvs(const std::string& path)
 {
     return boost::algorithm::iends_with(path, ".fbx") ||
@@ -278,6 +283,13 @@ std::string scene_failure_summary(const std::string& path, const char* assimp_er
 
 } // namespace
 
+void gltf_to_z_up(TexturedMesh& mesh)
+{
+    // A quarter turn about X: (x, y, z) -> (x, -z, y). A rotation, so the faces keep their winding.
+    for (std::array<float, 3>& v : mesh.vertices)
+        v = {v[0], -v[2], v[1]};
+}
+
 bool load_assimp_textured_model(const std::string& path, TexturedMesh& out, std::string* error_message)
 {
     clear_textured_mesh(out);
@@ -325,6 +337,11 @@ bool load_assimp_textured_model(const std::string& path, TexturedMesh& out, std:
     }
 
     collect_materials(*scene, boost::filesystem::path(path).parent_path(), out);
+
+    // glTF is Y-up with its front toward +Z; the plate is Z-up with its front toward -Y. Without this a figure from a
+    // glTF file (a MakerWorld full-colour model, a Meshy model with its colours) lies on its back.
+    if (is_gltf_path(path))
+        gltf_to_z_up(out);
 
     BOOST_LOG_TRIVIAL(info) << "AssimpImport: loaded " << out.vertices.size()
                             << " vertices, " << out.indices.size()

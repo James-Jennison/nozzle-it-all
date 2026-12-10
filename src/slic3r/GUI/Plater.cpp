@@ -9636,6 +9636,49 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         }
                     }
 
+                    // Geometry only from a painted file of another project (a MakerWorld MakerLab file, a Bambu Studio
+                    // project): its painting names the file's own filament slots, which here hold other colours. Each
+                    // painted slot is given the loaded filament or mix nearest to its colour in the file, instead of the
+                    // filament of the same number.
+                    if (load_model && !load_config) {
+                        const auto *file_colours   = config_loaded.option<ConfigOptionStrings>("filament_colour");
+                        const auto *loaded_colours = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
+                        std::set<int> used; // one-based slots the painting and the parts use
+                        for (ModelObject *o : model.objects) {
+                            if (o->config.option("extruder"))
+                                used.insert(o->config.extruder());
+                            for (ModelVolume *volume : o->volumes) {
+                                if (volume->config.option("extruder"))
+                                    used.insert(volume->config.extruder());
+                                for (int extruder : volume->get_extruders())
+                                    used.insert(extruder);
+                            }
+                        }
+                        const bool painted = std::any_of(model.objects.begin(), model.objects.end(), [](const ModelObject *o) {
+                            return std::any_of(o->volumes.begin(), o->volumes.end(),
+                                               [](const ModelVolume *v) { return v->is_mm_painted(); });
+                        });
+                        if (painted && file_colours != nullptr && loaded_colours != nullptr && !file_colours->values.empty()) {
+                            std::map<int, int> slots = Slic3r::nearest_filament_slots(file_colours->values, loaded_colours->values);
+                            for (auto it = slots.begin(); it != slots.end();)
+                                it = used.count(it->first + 1) ? std::next(it) : slots.erase(it); // only what the file uses
+                            if (!slots.empty()) {
+                                Slic3r::remap_model_filament_slots(model, slots);
+                                std::string pairs;
+                                for (const auto &[from, to] : slots)
+                                    pairs += (pairs.empty() ? "" : ", ") + std::to_string(from + 1) + " " + file_colours->values[size_t(from)] +
+                                             " -> " + std::to_string(to + 1);
+                                BOOST_LOG_TRIVIAL(info) << "load_3mf_file: painted filaments of " << path.string() << " given to the nearest loaded: " << pairs;
+                                q->get_notification_manager()->push_notification(
+                                    NotificationType::CustomNotification, NotificationManager::NotificationLevel::RegularNotificationLevel,
+                                    into_u8(format_wxstr(_L_PLURAL("%1%: its %2% painted colour was given to the nearest of your loaded filaments and mixes.",
+                                                                   "%1%: its %2% painted colours were given to the nearest of your loaded filaments and mixes.",
+                                                                   slots.size()),
+                                                         from_path(path.filename()), slots.size())));
+                            }
+                        }
+                    }
+
                     // 1. add extruder for prusa model if the number of existing extruders is not enough
                     // 2. add extruder for BBS or Other model if only import geometry, by choice or by the checks above
                     if (en_3mf_file_type == En3mfType::From_Prusa || (load_model && !load_config)) {
@@ -16220,8 +16263,14 @@ bool Plater::priv::run_textured_mesh_import_dialog(Slic3r::Model& loaded_model, 
 
     TextureImportDialog dlg(q, *loaded_model.texture_mesh, filament_entries,
                             std::move(cancel_callback), std::move(progress_callback));
-    dlg.set_loaded_filaments_only(loaded_filaments_only);
-    if (dlg.ShowModal() != wxID_OK) {
+    // A Meshy model with its colours always uses the loaded filaments (its dialog said so). Any other textured file uses the
+    // user's last choice, the loaded filaments and mixes unless they chose otherwise.
+    AppConfig *app_config = wxGetApp().app_config;
+    dlg.set_loaded_filaments_only(loaded_filaments_only || app_config->get("texture_import_loaded_only") != "0");
+    const int answer = dlg.ShowModal();
+    if (!loaded_filaments_only && (answer == wxID_OK || dlg.was_skipped()))
+        app_config->set("texture_import_loaded_only", dlg.loaded_filaments_only() ? "1" : "0");
+    if (answer != wxID_OK) {
         if (dlg.was_skipped()) {
             BOOST_LOG_TRIVIAL(info) << "handle_textured_mesh_import: user skipped texture matching";
             result.skipped = true;

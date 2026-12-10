@@ -1,0 +1,148 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <boost/filesystem/operations.hpp>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "slic3r/Utils/PrinterCare.hpp"
+
+using namespace Slic3r;
+namespace PC = PrinterCare;
+using Catch::Matchers::WithinAbs;
+
+namespace {
+constexpr long long DAY = 86400;
+}
+
+TEST_CASE("The makers' published care schedules are known for the U1 and the Centauri Carbon only", "[PrinterCare]")
+{
+    const auto u1 = PC::maker_items("Snapmaker U1");
+    REQUIRE(u1.size() == 6);
+    for (const PC::Item &item : u1) {
+        CHECK(item.source == PC::Source::Maker);
+        CHECK(item.every_days > 0);
+        CHECK(item.every_hours == 0); // the makers give calendar intervals, not print hours
+        CHECK_FALSE(item.source_url.empty());
+        CHECK(item.source_read == "2026-12-10");
+    }
+    CHECK(PC::maker_items("Elegoo Centauri Carbon").size() == 1);
+    CHECK(PC::maker_items("Elegoo Centauri Carbon (COSMOS AFC)").size() == 1);
+    CHECK(PC::maker_items("Elegoo Centauri Carbon 2").empty()); // another printer
+    CHECK(PC::maker_items("Bambu Lab X1 Carbon").empty());
+    CHECK(PC::maker_items("").empty());
+    CHECK_FALSE(PC::maker_calibration_notes("Snapmaker U1").empty());
+}
+
+TEST_CASE("A care item is due by the calendar, by print hours, or not known until it is first marked done", "[PrinterCare]")
+{
+    PC::Item monthly;
+    monthly.id         = "m";
+    monthly.every_days = 30;
+    const long long now = 1796900000;
+
+    CHECK(PC::status(monthly, nullptr, now, -1).state == PC::State::NotRecorded);
+
+    PC::Done done;
+    done.item_id = "m";
+    done.when    = now - 10 * DAY;
+    PC::Status st = PC::status(monthly, &done, now, -1);
+    CHECK(st.state == PC::State::Ok);
+    CHECK(st.seconds_left == 20 * DAY);
+
+    done.when = now - 28 * DAY; // the last 3 days of a month (a tenth is less than 3 days)
+    CHECK(PC::status(monthly, &done, now, -1).state == PC::State::DueSoon);
+    done.when = now - 31 * DAY;
+    st        = PC::status(monthly, &done, now, -1);
+    CHECK(st.state == PC::State::Overdue);
+    CHECK(st.seconds_left == -DAY);
+
+    // Print hours come from the printer's own total at the time it was done and now.
+    PC::Item hours;
+    hours.id          = "h";
+    hours.every_hours = 100;
+    PC::Done d2;
+    d2.item_id = "h";
+    d2.when    = now - DAY;
+    d2.print_s = 1000 * 3600;
+    st = PC::status(hours, &d2, now, 1095 * 3600);
+    CHECK(st.state == PC::State::DueSoon);
+    CHECK(st.by_hours);
+    CHECK_THAT(st.hours_since, WithinAbs(95., 1e-9));
+    CHECK(PC::status(hours, &d2, now, 1101 * 3600).state == PC::State::Overdue);
+    // The printer's total not known now, or not when it was done: print hours are not known, so it is not due by them.
+    CHECK(PC::status(hours, &d2, now, -1).state == PC::State::Ok);
+    d2.print_s = -1;
+    CHECK(PC::status(hours, &d2, now, 1101 * 3600).state == PC::State::Ok);
+
+    PC::Item none;
+    none.id = "n";
+    CHECK(PC::status(none, &done, now, -1).state == PC::State::NoSchedule);
+}
+
+TEST_CASE("A care record keeps the user's schedules and what was done, and reads back what it wrote", "[PrinterCare]")
+{
+    namespace fs = boost::filesystem;
+    const fs::path dir  = fs::temp_directory_path() / fs::unique_path("nia-care-%%%%-%%%%");
+    const std::string path = PC::record_path(dir.string(), "192.168.1.243:80");
+    CHECK(fs::path(path).filename().string() == "192.168.1.243_80.json");
+
+    PC::Record r;
+    PC::Item   nozzle;
+    nozzle.name       = "Nozzle";
+    nozzle.every_days = 60;
+    const std::string a = r.add_yours(nozzle);
+    PC::Item   bed;
+    bed.name        = "Bed";
+    bed.every_hours = 200;
+    const std::string b = r.add_yours(bed);
+    CHECK(a == "yours-1");
+    CHECK(b == "yours-2");
+    r.done.push_back({a, 1796000000, 3600, "replaced"});
+    r.done.push_back({a, 1796500000, -1, ""});
+    r.done.push_back({"u1-pogo-pins", 1796400000, -1, ""});
+    REQUIRE(r.save(path));
+
+    bool damaged = true;
+    const PC::Record back = PC::Record::load(path, &damaged);
+    CHECK_FALSE(damaged);
+    REQUIRE(back.yours.size() == 2);
+    CHECK(back.yours[1].every_hours == 200);
+    CHECK(back.done.size() == 3);
+    REQUIRE(back.last_done(a) != nullptr);
+    CHECK(back.last_done(a)->when == 1796500000); // the latest
+    CHECK(back.last_done("nothing") == nullptr);
+
+    // Removing a schedule removes what was recorded for it.
+    PC::Record edited = back;
+    CHECK(edited.remove_yours(a));
+    CHECK(edited.last_done(a) == nullptr);
+    CHECK(edited.done.size() == 1);
+    CHECK_FALSE(edited.remove_yours("u1-pogo-pins")); // only the user's own
+
+    // A file that is not a record is read as empty and said to be damaged; nothing in it is used.
+    { std::ofstream(path) << "not json"; }
+    const PC::Record bad = PC::Record::load(path, &damaged);
+    CHECK(damaged);
+    CHECK(bad.done.empty());
+    // A schedule outside what NIA writes is read as none.
+    { std::ofstream(path) << R"({"yours":[{"id":"yours-1","name":"X","every_days":99999999}],"done":[{"item":"yours-1","when":-5}]})"; }
+    const PC::Record odd = PC::Record::load(path, &damaged);
+    REQUIRE(odd.yours.size() == 1);
+    CHECK(odd.yours[0].every_days == 0);
+    CHECK(odd.done.empty());
+    fs::remove_all(dir);
+}
+
+TEST_CASE("Only items recorded as done remind, and the worst one decides", "[PrinterCare]")
+{
+    const long long now   = 1796900000;
+    const auto      items = PC::maker_items("Snapmaker U1");
+    PC::Record      r;
+    CHECK(PC::worst(items, r, now, -1) == PC::State::Ok); // nothing recorded: nothing is known to be due
+    r.done.push_back({"u1-lead-screws", now - 89 * DAY, -1, ""});
+    CHECK(PC::worst(items, r, now, -1) == PC::State::DueSoon);
+    r.done.push_back({"u1-timing-belts", now - 40 * DAY, -1, ""});
+    CHECK(PC::worst(items, r, now, -1) == PC::State::Overdue);
+}

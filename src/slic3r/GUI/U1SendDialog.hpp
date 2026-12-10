@@ -90,6 +90,9 @@ public:
     /// Set before the dialog is shown.
     struct MixNote { wxString said, wrong; };
     void set_mix_note(std::function<MixNote(const std::vector<int> &)> note) { m_mix_note = std::move(note); }
+    /// The Care side's reminder for this printer (care overdue or due soon), shown under the printer's status. It
+    /// only informs: it never disables a button. Empty hides it.
+    void set_care_note(const wxString &note);
     /// "Add to queue" was pressed: nothing is to be sent.
     bool                    queue_only() const { return m_queue_only; }
     /// The other printers ticked, as indices into the list the dialog was given.
@@ -133,6 +136,7 @@ private:
     ::Label                           *m_mapping_note      = nullptr;
     ::Label                           *m_mix_said          = nullptr;
     ::Label                           *m_status            = nullptr;
+    ::Label                           *m_care_note         = nullptr;
     std::vector<std::pair<wxString, int>> m_events;                 ///< as last read
     std::vector<std::pair<wxString, int>> m_events_shown;           ///< as the section shows them
     wxWindow                          *m_events_section    = nullptr;

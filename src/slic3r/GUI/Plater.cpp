@@ -217,6 +217,7 @@
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
+#include "CarePanel.hpp"
 #include "slic3r/Utils/SpoolJobs.hpp"
 #include "libslic3r/SpoolInventory.hpp"
 #include "libslic3r/U1PrintTask.hpp"
@@ -21921,6 +21922,7 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
     U1SendDialog dlg(this, default_output_file, filaments, *printer, project_name,
                      get_partplate_list().get_curr_plate_index() + 1, estimate_with_evidence(estimated_time, base_url), thumbnail, filament_grams,
                      from_u8(host), read_readiness, model_name, true, other_names);
+    dlg.set_care_note(care_reminder(host)); // the Care side's reminder; never blocks the send
     // A warning from the person's spool list, when a spool said to be in a slot holds less than the print takes.
     dlg.set_spool_note([base_url, filament_grams, slots](const std::vector<int> &map) {
         bool              damaged   = false;
@@ -22254,6 +22256,7 @@ void Plater::reprint_u1_job(const std::string &job_id)
                          return U1SendDialog::ReadinessRead{std::move(read.check), read.answered, u1_event_lines(read)};
                      });
     dlg.SetTitle(title);
+    dlg.set_care_note(care_reminder(old->printer)); // the Care side's reminder; never blocks the send
     if (dlg.ShowModal() != wxID_OK) {
         fs::remove(copy, ec);
         return;
@@ -22346,6 +22349,7 @@ void Plater::start_queued_u1_job(const std::string &queue_id)
                      },
                      entry->slots ? (printer_model.empty() ? _L("the printer") : from_u8(printer_model)) : wxString());
     dlg.SetTitle(title);
+    dlg.set_care_note(care_reminder(entry->printer)); // the Care side's reminder; never blocks the send
     if (dlg.ShowModal() != wxID_OK) {
         fs::remove(copy, ec);
         return;

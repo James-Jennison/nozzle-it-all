@@ -516,6 +516,10 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
                      0, wxBOTTOM, FromDIP(3));
     m_status = new Label(device, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(250), -1));
     device_text->Add(m_status, 0, wxEXPAND);
+    m_care_note = new Label(device, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(250), -1));
+    m_care_note->SetForegroundColour(colours.muted);
+    m_care_note->Hide();
+    device_text->Add(m_care_note, 0, wxEXPAND | wxTOP, FromDIP(3));
     device_row->Add(device_text, 1, wxALIGN_CENTER_VERTICAL);
     device->content()->Add(device_row, 0, wxEXPAND);
     if (m_read_readiness) {
@@ -775,6 +779,14 @@ void U1SendDialog::update_state()
     m_mix_said->Show(!mix_said.IsEmpty());
     m_status->SetLabel(status);
     m_laid_out = true;
+    fit_to_screen();
+    Refresh();
+}
+
+void U1SendDialog::set_care_note(const wxString &note)
+{
+    m_care_note->SetLabel(note);
+    m_care_note->Show(!note.IsEmpty());
     fit_to_screen();
     Refresh();
 }

@@ -34,7 +34,7 @@ protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
 
 private:
-    enum Page { Describe = 0, Review = 1, Wait = 2, History = 3 };
+    enum Page { Describe = 0, Review = 1, Wait = 2, History = 3, Imported = 4 };
 
     std::shared_ptr<std::atomic<bool>> m_alive;
     std::shared_ptr<std::atomic<bool>> m_stop;
@@ -87,6 +87,11 @@ private:
     ::Label      *m_history_note{nullptr};
     wxWindow     *m_history_rows{nullptr};
     int           m_text_width{0};
+    // Imported: the last step, offering AI auto-paint on the new object (a shape-only model)
+    ::Label      *m_imported_note{nullptr};
+    ::Button     *m_autopaint{nullptr};
+    int           m_imported_idx{-1};
+    std::string   m_imported_hint;
 
     void show_describe();
     void show_history();
@@ -95,8 +100,12 @@ private:
     static std::string history_dir(); // the data folder's nia/meshy, where the models are downloaded
     // Imports a downloaded model: the normal import, scaled to size_mm (none when 0), named for what was asked, said to be
     // generated. forget_task: the remembered pending task is this one and is fetched now.
-    static void import_model(const std::string &path, const std::string &asked, const std::string &id, const std::string &model,
+    // Returns the new object's index, or -1 when nothing was imported. Runs on the main thread, the dialog still open.
+    static int  import_model(const std::string &path, const std::string &asked, const std::string &id, const std::string &model,
                              int credits, int size_mm, bool forget_task);
+    // The last step after an import: a model with its colours is painted already and the window closes; a shape-only
+    // model is offered to AI auto-paint, with `hint` (the description it was made from) in its description box.
+    void        show_imported(int object_idx, bool coloured, const std::string &hint);
     void show_review();
     void generate();
     void follow(const std::string &id); // waits for a task Meshy has, then fetches its model

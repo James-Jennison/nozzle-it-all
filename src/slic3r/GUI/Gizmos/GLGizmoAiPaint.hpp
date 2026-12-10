@@ -33,6 +33,9 @@ class GLGizmoAiPaint : public GLGizmoBase
 {
 public:
     enum class Step { Ask, Review, CloseUps, Draft };
+    // The description box's text when the tool is opened for an object made from a description (Meshy's "Auto-paint
+    // it"): the user can change it; nothing is sent before they press the button.
+    void set_hint(const std::string &hint) { m_hint = hint; }
     enum class Action { Nothing, Prepare, Send, AskAgain, Back, StopWaiting, Settings, Apply, Close, SkipCloseUps };
 
     // What is prepared for sending and, once answered, the draft: the object, its parts joined into one mesh (volume

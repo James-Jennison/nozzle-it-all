@@ -37,6 +37,7 @@
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Preferences.hpp"
+#include "slic3r/GUI/SemanticPaintDialog.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/Widgets/ProgressBar.hpp"
@@ -219,6 +220,14 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     m_book->AddPage(review, wxEmptyString);
     m_book->AddPage(wait, wxEmptyString);
     m_book->AddPage(hist, wxEmptyString);
+
+    // --- Imported -------------------------------------------------------------------------------------------------
+    auto *imported = page(m_book);
+    auto *im       = new wxBoxSizer(wxVERTICAL);
+    m_imported_note = text(imported, wxEmptyString);
+    im->Add(m_imported_note, 0, wxBOTTOM, FromDIP(4));
+    imported->SetSizer(im);
+    m_book->AddPage(imported, wxEmptyString);
     sizer->Add(m_book, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
 
     // The buttons of every page, in one row that is always on screen; show_page() shows those of the page.
@@ -229,12 +238,14 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     m_close       = make_button(this, _L("Close"), ButtonStyle::Regular);
     m_review      = make_button(this, _L("Review"), ButtonStyle::Confirm);
     m_generate    = make_button(this, _L("Generate"), ButtonStyle::Confirm);
+    m_autopaint   = make_button(this, _L("Auto-paint it"), ButtonStyle::Confirm);
     for (::Button *b : {m_back, m_again, m_stop_button})
         buttons->Add(b, 0, wxRIGHT, FromDIP(8));
     buttons->AddStretchSpacer();
     buttons->Add(m_close, 0, wxLEFT, FromDIP(8));
     buttons->Add(m_review, 0, wxLEFT, FromDIP(8));
     buttons->Add(m_generate, 0, wxLEFT, FromDIP(8));
+    buttons->Add(m_autopaint, 0, wxLEFT, FromDIP(8));
     sizer->Add(buttons, 0, wxEXPAND | wxALL, FromDIP(16));
 
     // --- Behaviour --------------------------------------------------------------------------------------------------
@@ -258,6 +269,16 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     m_generate->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { generate(); });
     m_stop_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_stop(); });
     m_close->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { Close(); });
+    m_autopaint->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+        const int         idx  = m_imported_idx;
+        const std::string hint = m_imported_hint;
+        EndModal(wxID_OK);
+        // After the window is gone: the tool opens beside the plate on the new object, at its first step.
+        wxGetApp().CallAfter([idx, hint]() {
+            if (idx >= 0 && !wxGetApp().is_closing())
+                run_semantic_paint_on(size_t(idx), hint);
+        });
+    });
     m_setup->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
         wxGetApp().open_preferences(PreferencesTab::AI, "meshy_key");
         update_key_note();
@@ -366,7 +387,8 @@ void MeshyDialog::show_page(Page p)
     m_review->Show(p == Describe);
     m_back->Show(p == Review);
     m_generate->Show(p == Review);
-    m_close->Show(p == Wait);
+    m_close->Show(p == Wait || p == Imported);
+    m_autopaint->Show(p == Imported);
     if (p != Wait) {
         m_stop_button->Show(false);
         m_again->Show(p == History);
@@ -908,25 +930,49 @@ void MeshyDialog::finish(const std::string &path)
         if (!Meshy::save_history(history_dir(), e, error))
             BOOST_LOG_TRIVIAL(warning) << "meshy: task " << id << " not added to the history: " << error;
     }
-    EndModal(wxID_OK);
-    import_model(path, prompt, id, Meshy::kModel, credits, size, true);
+    const bool        coloured = wxGetApp().app_config->get(kSection, "pending_colours") == "1";
+    const bool        words    = wxGetApp().app_config->get(kSection, "pending_kind") == Meshy::task_type(Meshy::Kind::Text);
+    const int         idx      = import_model(path, prompt, id, Meshy::kModel, credits, size, true);
+    show_imported(idx, coloured, words ? prompt : std::string());
+}
+
+void MeshyDialog::show_imported(int object_idx, bool coloured, const std::string &hint)
+{
+    if (object_idx < 0) {
+        on_failed(_L("The model could not be imported. It is kept on this computer: load it from Earlier models."));
+        return;
+    }
+    if (coloured) { // painted with the loaded filaments on import
+        EndModal(wxID_OK);
+        return;
+    }
+    m_imported_idx  = object_idx;
+    m_imported_hint = hint;
+    Plater *plater  = wxGetApp().plater();
+    const std::string name = plater != nullptr && size_t(object_idx) < plater->model().objects.size() ? plater->model().objects[object_idx]->name : std::string();
+    // TRN %1% is the new object's name.
+    say(m_imported_note, format_wxstr(_L("The model is on the plate as \"%1%\". AI auto-paint can colour it with your loaded filaments: it "
+                                         "opens with the description filled in, and you choose what is sent before anything goes to "
+                                         "your AI service. No Meshy credits are used."),
+                                      from_u8(name)));
+    show_page(Imported);
 }
 
 std::string MeshyDialog::history_dir() { return (fs::path(data_dir()) / "nia" / "meshy").string(); }
 
-void MeshyDialog::import_model(const std::string &path, const std::string &asked, const std::string &id, const std::string &model_name,
+int MeshyDialog::import_model(const std::string &path, const std::string &asked, const std::string &id, const std::string &model_name,
                                int credits, int size, bool forget_task)
 {
     // The normal import, then the shape scaled to the size asked for and named for what was asked.
-    wxGetApp().CallAfter([path, asked, id, model_name, credits, size, forget_task]() {
+    {
         Plater *plater = wxGetApp().plater();
         if (plater == nullptr || wxGetApp().is_closing())
-            return;
+            return -1;
         // The units are known (the object is scaled to the size asked for below): no question about meters or inches. A
         // file with the model's colours goes through the texture import, where its colours are matched to the filaments.
         const std::vector<size_t> added = plater->load_files({fs::path(path)}, LoadStrategy::LoadModel | LoadStrategy::KnownUnits | LoadStrategy::LoadedFilamentsOnly);
         if (added.empty())
-            return; // the task stays remembered, so the paid model can be fetched again
+            return -1; // the task stays remembered, so the paid model can be fetched again
         if (forget_task && pending_id() == id)
             forget();
         Model &model = plater->model();
@@ -960,7 +1006,8 @@ void MeshyDialog::import_model(const std::string &path, const std::string &asked
             n->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::WarningNotificationLevel,
                                  _u8L("Generated by Meshy. Its dimensions are not verified: measure it before printing anything that must fit."));
         BOOST_LOG_TRIVIAL(info) << "meshy: model of task " << id << (forget_task ? " imported" : " loaded again from the history");
-    });
+        return added.empty() ? -1 : int(added.front());
+    }
 }
 
 void MeshyDialog::show_history()
@@ -1021,8 +1068,8 @@ void MeshyDialog::load_entry(const Meshy::HistoryEntry &entry)
         CallAfter([this]() { show_history(); }); // the list is rebuilt after this button's own click
         return;
     }
-    EndModal(wxID_OK);
-    import_model(path, entry.asked, entry.task, entry.model, entry.credits, entry.size_mm, false);
+    const int idx = import_model(path, entry.asked, entry.task, entry.model, entry.credits, entry.size_mm, false);
+    show_imported(idx, entry.colours, entry.kind == Meshy::task_type(Meshy::Kind::Text) ? entry.asked : std::string());
 }
 
 void MeshyDialog::delete_entry(const Meshy::HistoryEntry &entry)

@@ -3,7 +3,9 @@
 #include "GLCanvas3D.hpp"
 #include "GUI_App.hpp"
 #include "GUI_ObjectList.hpp"
+#include "Gizmos/GLGizmoAiPaint.hpp"
 #include "Gizmos/GLGizmosManager.hpp"
+#include "libslic3r/Model.hpp"
 #include "Plater.hpp"
 
 namespace Slic3r {
@@ -22,6 +24,21 @@ void run_semantic_paint()
     if (gizmos.get_current_type() != GLGizmosManager::EType::AiPaint)
         gizmos.open_gizmo(GLGizmosManager::EType::AiPaint);
     canvas->set_as_dirty();
+}
+
+void run_semantic_paint_on(size_t object_idx, const std::string &hint)
+{
+    Plater *plater = wxGetApp().plater();
+    if (plater == nullptr || object_idx >= plater->model().objects.size())
+        return;
+    wxGetApp().obj_list()->select_items({{plater->model().objects[object_idx], nullptr}});
+    if (!can_run_semantic_paint())
+        return;
+    run_semantic_paint();
+    GLGizmosManager &gizmos = plater->get_view3D_canvas3D()->get_gizmos_manager();
+    if (gizmos.get_current_type() == GLGizmosManager::EType::AiPaint)
+        if (auto *paint = dynamic_cast<GLGizmoAiPaint *>(gizmos.get_gizmo(GLGizmosManager::EType::AiPaint)))
+            paint->set_hint(hint);
 }
 
 } // namespace GUI

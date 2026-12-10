@@ -13060,14 +13060,10 @@ bool GLCanvas3D::_is_any_volume_outside() const
 
 void GLCanvas3D::_update_selection_from_hover()
 {
-    bool ctrl_pressed = wxGetKeyState(WXK_CONTROL);
-
-    if (m_hover_volume_idxs.empty()) {
-        if (!ctrl_pressed && (m_rectangle_selection.get_state() == GLSelectionRectangle::Select))
-            m_selection.remove_all();
-
+    // NIA: a Shift rectangle (or Shift+click, a rectangle of no size) adds to the selection; it never clears it (Owner
+    // 2026-12-10: "Shift+Click is still only selecting one item"). A plain click on empty space or Esc deselects.
+    if (m_hover_volume_idxs.empty())
         return;
-    }
 
     GLSelectionRectangle::EState state = m_rectangle_selection.get_state();
 
@@ -13115,9 +13111,6 @@ void GLCanvas3D::_update_selection_from_hover()
         return;
 
     Plater::SuppressSnapshots suppress(wxGetApp().plater());
-
-    if ((state == GLSelectionRectangle::Select) && !ctrl_pressed)
-        m_selection.clear();
 
     for (int i : m_hover_volume_idxs) {
         if (state == GLSelectionRectangle::Select) {

@@ -185,7 +185,7 @@ void KBShortcutsDialog::fill_pages()
         page(_L("Prepare"), _L("Available while the 3D view on the Prepare tab has focus."), ShortcutContext::Plater, {
             fixed(Section::Selection, { alt, left_button }, L("Select a part")),
             fixed(Section::Selection, { ctrl, left_button }, L("Select multiple objects")),
-            fixed(Section::Selection, { shift, left_button }, L("Select objects by rectangle")),
+            fixed(Section::Selection, { shift, left_button }, L("Add objects to the selection, by clicking or by rectangle")),
             fixed(Section::Selection, { esc }, L("Deselect All")),
             fixed(Section::Objects, { "1-9" }, L("Keyboard 1-9: set filament for object/part")),
             fixed(Section::Placement, { shift, any_key }, L("Movement step set to 1mm")),

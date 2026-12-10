@@ -680,7 +680,7 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
     }
 
     const std::string folder   = upload_data.upload_path.parent_path().generic_string();
-    const std::string filename = U1Jobs::remote_name(upload_data.upload_path.filename().string(), job.sha256, job.id);
+    const std::string filename = U1Jobs::remote_name(upload_data.upload_path.filename().string(), job.id);
     const std::string path     = folder.empty() ? filename : folder + "/" + filename;
     job.remote_path            = path;
     if (!U1Jobs::save(job, U1Jobs::State::Uploading)) {

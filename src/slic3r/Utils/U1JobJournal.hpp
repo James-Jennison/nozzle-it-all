@@ -126,9 +126,10 @@ std::string printer_key(const std::string &address);
 /// "none", 80 and 7125: a U1 answers on its web proxy and on Moonraker's own port.
 bool same_printer(const std::string &a, const std::string &b);
 
-/// Name on the printer for *requested*: it carries the file's digest and the
-/// job id, so no other job, earlier or later, can have the same name.
-std::string remote_name(const std::string &requested, const std::string &sha256, const std::string &job_id);
+/// Name on the printer for *requested*: the file's own name and the first 8 characters of the job id (a random
+/// UUID), so no other job, earlier or later, has the same name. No digest (the Owner, 2026-12-10: "I don't need the
+/// hash mark sent with every print"); the upload is checked against the digest separately.
+std::string remote_name(const std::string &requested, const std::string &job_id);
 /// True when *reported* (print_stats.filename) is this job's file. Moonraker
 /// may report the path with or without its folder.
 bool        is_job_file(const Job &job, const std::string &reported);

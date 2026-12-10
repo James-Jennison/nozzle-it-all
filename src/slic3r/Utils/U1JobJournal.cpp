@@ -353,7 +353,7 @@ bool same_printer(const std::string &a, const std::string &b)
     return host_of(ka) == host_of(kb) && u1_port(port_of(ka)) && u1_port(port_of(kb));
 }
 
-std::string remote_name(const std::string &requested, const std::string &sha256, const std::string &job_id)
+std::string remote_name(const std::string &requested, const std::string &job_id)
 {
     const fs::path path(requested);
     std::string    ext  = path.extension().string();
@@ -367,7 +367,7 @@ std::string remote_name(const std::string &requested, const std::string &sha256,
         base.resize(60);
     if (base.empty())
         base = "print";
-    return base + "-" + sha256.substr(0, 24) + "-" + job_id.substr(0, 8) + ext;
+    return base + "-" + job_id.substr(0, 8) + ext;
 }
 
 bool is_job_file(const Job &job, const std::string &reported)

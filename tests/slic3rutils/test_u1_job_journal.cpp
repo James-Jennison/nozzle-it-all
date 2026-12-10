@@ -53,7 +53,7 @@ U1Jobs::Job new_job(const std::string &printer = "192.168.1.50")
     job.printer     = printer;
     job.sha256      = SHA;
     job.created_ms  = U1Jobs::now_ms();
-    job.remote_path = U1Jobs::remote_name("part.gcode", job.sha256, job.id);
+    job.remote_path = U1Jobs::remote_name("part.gcode", job.id);
     return job;
 }
 
@@ -180,10 +180,10 @@ TEST_CASE("Updates re-read the record, so two writers cannot overwrite each othe
 TEST_CASE("Each job's file name on the printer is its own", "[U1Jobs]")
 {
     const std::string a = U1Jobs::new_id(), b = U1Jobs::new_id();
-    const std::string name_a = U1Jobs::remote_name("Cube 20mm (v2).gcode", SHA, a);
-    CHECK(name_a != U1Jobs::remote_name("Cube 20mm (v2).gcode", SHA, b)); // same bytes, different job
-    CHECK(name_a == "Cube 20mm _v2_-" + SHA.substr(0, 24) + "-" + a.substr(0, 8) + ".gcode");
-    CHECK(U1Jobs::remote_name("", SHA, a) == "print-" + SHA.substr(0, 24) + "-" + a.substr(0, 8) + ".gcode");
+    const std::string name_a = U1Jobs::remote_name("Cube 20mm (v2).gcode", a);
+    CHECK(name_a != U1Jobs::remote_name("Cube 20mm (v2).gcode", b)); // same file, different job
+    CHECK(name_a == "Cube 20mm _v2_-" + a.substr(0, 8) + ".gcode"); // no digest in the name
+    CHECK(U1Jobs::remote_name("", a) == "print-" + a.substr(0, 8) + ".gcode");
 
     U1Jobs::Job job;
     job.id          = a;
@@ -191,7 +191,7 @@ TEST_CASE("Each job's file name on the printer is its own", "[U1Jobs]")
     CHECK(U1Jobs::is_job_file(job, "folder/" + name_a));
     CHECK(U1Jobs::is_job_file(job, name_a)); // Moonraker may report the leaf only
     CHECK_FALSE(U1Jobs::is_job_file(job, ""));
-    CHECK_FALSE(U1Jobs::is_job_file(job, U1Jobs::remote_name("Cube 20mm (v2).gcode", SHA, b)));
+    CHECK_FALSE(U1Jobs::is_job_file(job, U1Jobs::remote_name("Cube 20mm (v2).gcode", b)));
 }
 
 TEST_CASE("Printer addresses are matched as the same U1 only when they can be", "[U1Jobs]")

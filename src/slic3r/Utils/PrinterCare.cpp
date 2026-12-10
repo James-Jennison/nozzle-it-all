@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <iterator>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -202,43 +203,56 @@ Record Record::load(const std::string &path, bool *damaged)
     const json j = json::parse(text, nullptr, false);
     if (!j.is_object())
         return bad();
-    if ((j.contains("yours") && j["yours"].is_array() && j["yours"].size() > kYoursMax) ||
-        (j.contains("done") && j["done"].is_array() && j["done"].size() > kDoneMax))
+    // Everything is checked to be as this app writes it; anything else makes the whole record damaged, so nothing
+    // in it is used half-read.
+    auto is_str = [](const json &o, const char *k) { return o.contains(k) && o[k].is_string(); };
+    auto is_int = [](const json &o, const char *k) { return o.contains(k) && o[k].is_number_integer(); };
+    auto opt_str = [&](const json &o, const char *k) { return !o.contains(k) || o[k].is_string(); };
+    if ((j.contains("yours") && !j["yours"].is_array()) || (j.contains("done") && !j["done"].is_array()))
         return bad();
-    auto str = [](const json &o, const char *k) { return o.contains(k) && o[k].is_string() ? o[k].get<std::string>() : std::string(); };
-    auto num = [](const json &o, const char *k, long long d) { return o.contains(k) && o[k].is_number_integer() ? o[k].get<long long>() : d; };
-    if (j.contains("yours") && j["yours"].is_array())
-        for (const json &o : j["yours"]) {
-            if (!o.is_object())
-                continue;
-            Item item;
-            item.id     = str(o, "id");
-            item.name   = str(o, "name");
-            item.action = str(o, "action");
-            item.note   = str(o, "note");
-            item.source = Source::Yours;
-            // A schedule is a whole number of days or print hours up to kEveryMax, as the app writes; anything else is none.
-            const long long days  = num(o, "every_days", 0);
-            const long long hours = num(o, "every_hours", 0);
-            item.every_days  = days > 0 && days <= kEveryMax ? int(days) : 0;
-            item.every_hours = hours > 0 && hours <= kEveryMax ? int(hours) : 0;
-            if (!item.id.empty() && !item.name.empty())
-                r.yours.push_back(std::move(item));
-        }
-    if (j.contains("done") && j["done"].is_array())
-        for (const json &o : j["done"]) {
-            if (!o.is_object())
-                continue;
-            Done d;
-            d.item_id = str(o, "item");
-            d.when    = num(o, "when", 0);
-            d.print_s = num(o, "print_s", -1);
-            d.note    = str(o, "note");
-            if (d.print_s < -1)
-                d.print_s = -1;
-            if (!d.item_id.empty() && d.when > 0 && d.when < 4102444800LL)
-                r.done.push_back(std::move(d));
-        }
+    const json yours = j.contains("yours") ? j["yours"] : json::array();
+    const json done  = j.contains("done") ? j["done"] : json::array();
+    if (yours.size() > kYoursMax || done.size() > kDoneMax)
+        return bad();
+    std::set<std::string> ids;
+    for (const json &o : yours) {
+        if (!o.is_object() || !is_str(o, "id") || !is_str(o, "name") || !opt_str(o, "action") || !opt_str(o, "note"))
+            return bad();
+        Item item;
+        item.id     = o["id"].get<std::string>();
+        item.name   = o["name"].get<std::string>();
+        item.action = o.value("action", std::string());
+        item.note   = o.value("note", std::string());
+        item.source = Source::Yours;
+        const long long days  = is_int(o, "every_days") ? o["every_days"].get<long long>() : (o.contains("every_days") ? -1 : 0);
+        const long long hours = is_int(o, "every_hours") ? o["every_hours"].get<long long>() : (o.contains("every_hours") ? -1 : 0);
+        // A whole number of days or print hours, 0 to kEveryMax, and at least one of them, as the app writes.
+        if (!boost::starts_with(item.id, "yours-") || item.name.empty() || !ids.insert(item.id).second || days < 0 || days > kEveryMax ||
+            hours < 0 || hours > kEveryMax || days + hours == 0)
+            return bad();
+        item.every_days  = int(days);
+        item.every_hours = int(hours);
+        r.yours.push_back(std::move(item));
+    }
+    for (const json &o : done) {
+        if (!o.is_object() || !is_str(o, "item") || !is_int(o, "when") || !opt_str(o, "note") ||
+            (o.contains("print_s") && !is_int(o, "print_s")))
+            return bad();
+        Done d;
+        d.item_id = o["item"].get<std::string>();
+        d.when    = o["when"].get<long long>();
+        d.print_s = o.value("print_s", -1LL);
+        d.note    = o.value("note", std::string());
+        if (d.item_id.empty() || d.when <= 0 || d.when >= 4102444800LL || d.print_s < -1)
+            return bad();
+        r.done.push_back(std::move(d));
+    }
+    if (j.contains("total_s") || j.contains("total_at")) {
+        if (!is_int(j, "total_s") || !is_int(j, "total_at") || j["total_s"].get<long long>() < -1 || j["total_at"].get<long long>() < 0)
+            return bad();
+        r.total_s  = j["total_s"].get<long long>();
+        r.total_at = j["total_at"].get<long long>();
+    }
     std::stable_sort(r.done.begin(), r.done.end(), [](const Done &a, const Done &b) { return a.when < b.when; });
     return r;
 }
@@ -254,9 +268,12 @@ bool Record::save(const std::string &path) const
     j["done"] = json::array();
     for (const Done &d : done)
         j["done"].push_back({{"item", d.item_id}, {"when", d.when}, {"print_s", d.print_s}, {"note", d.note}});
+    j["total_s"]  = total_s;
+    j["total_at"] = total_at;
     boost::system::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
-    const fs::path tmp = fs::path(path + ".tmp");
+    // A name of its own for each write, so two writers never share one half-written file.
+    const fs::path tmp = fs::path(path + "." + fs::unique_path("%%%%%%%%").string() + ".tmp");
     {
         boost::nowide::ofstream out(tmp.string(), std::ios::binary | std::ios::trunc);
         out << j.dump(1);
@@ -278,19 +295,39 @@ bool Record::save(const std::string &path) const
 std::string Record::set_aside(const std::string &path, long long now)
 {
     boost::system::error_code ec;
-    const std::string aside = path + ".damaged-" + std::to_string(now);
-    if (fs::exists(fs::path(aside), ec))
+    // Never over an earlier one: the first free of "<path>.damaged-<now>", "-2", "-3", ...
+    for (int n = 1; n <= 100; ++n) {
+        const std::string aside = path + ".damaged-" + std::to_string(now) + (n == 1 ? std::string() : "-" + std::to_string(n));
+        if (fs::exists(fs::path(aside), ec))
+            continue;
+        fs::rename(fs::path(path), fs::path(aside), ec);
+        if (!ec && fs::exists(fs::path(aside), ec) && !fs::exists(fs::path(path), ec))
+            return aside;
         return std::string();
-    fs::rename(fs::path(path), fs::path(aside), ec);
-    return ec ? std::string() : aside;
+    }
+    return std::string();
+}
+
+long long fresh_total(const Record &record, long long now)
+{
+    return record.total_s >= 0 && record.total_at > 0 && now >= record.total_at && now - record.total_at <= kTotalFreshS ? record.total_s : -1;
 }
 
 std::string record_path(const std::string &data_dir, const std::string &printer_key)
 {
-    std::string name = printer_key.empty() ? std::string("unknown") : printer_key;
-    for (char &c : name)
-        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '.'))
-            c = '_';
+    // One file per printer key and never two keys in one file: a character other than a letter, digit, '-' or '.' is
+    // written as '_' and its two hex digits ("192.168.1.243:80" -> "192.168.1.243_3a80").
+    std::string name;
+    for (const char c : printer_key.empty() ? std::string("unknown") : printer_key) {
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '.') {
+            name += c;
+        } else {
+            static const char hex[] = "0123456789abcdef";
+            name += '_';
+            name += hex[(static_cast<unsigned char>(c) >> 4) & 0xf];
+            name += hex[static_cast<unsigned char>(c) & 0xf];
+        }
+    }
     return (fs::path(data_dir) / "nia" / "care" / (name + ".json")).string();
 }
 

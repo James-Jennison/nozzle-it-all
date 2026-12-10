@@ -42,12 +42,15 @@ struct Record
 {
     std::vector<Item> yours;
     std::vector<Done> done;
+    long long         total_s  = -1; ///< the printer's total print time, seconds, when last read on the Care side; -1 never
+    long long         total_at = 0;  ///< when it was read, Unix seconds
 
     /// Reads *path*; a missing file gives an empty record. A file that cannot be opened or read, is larger than this
     /// app writes, is not a record or holds more entries than this app writes gives an empty record and sets *damaged*.
     static Record load(const std::string &path, bool *damaged = nullptr);
-    /// Moves a damaged record at *path* aside, to "<path>.damaged-<Unix seconds>", so writing a new one never loses it.
-    /// Returns the new name, or an empty string when it could not be moved.
+    /// Moves a damaged record at *path* aside, to the first free "<path>.damaged-<now>", "-2", ... "-100", never over
+    /// an earlier one, so writing a new one never loses it. Returns the new name, or an empty string when it could not
+    /// be moved (the record is then left where it is).
     static std::string set_aside(const std::string &path, long long now);
     /// Writes *path* whole, through a file beside it; false when it could not.
     bool save(const std::string &path) const;
@@ -89,5 +92,13 @@ State worst(const std::vector<Item> &items, const Record &record, long long now,
 
 /// The record's file in *data_dir* for the printer at *printer_key* (U1Jobs::printer_key()).
 std::string record_path(const std::string &data_dir, const std::string &printer_key);
+
+/// How long a printer total read on the Care side counts for the send window's print-hour reminders: older, those
+/// schedules are not counted there (the Care side reads the total afresh).
+constexpr long long kTotalFreshS = 7 * 86400;
+
+/// The printer total the send window may use from *record* at *now*: the one last read on the Care side when it is at
+/// most kTotalFreshS old, else -1.
+long long fresh_total(const Record &record, long long now);
 
 }} // namespace Slic3r::PrinterCare

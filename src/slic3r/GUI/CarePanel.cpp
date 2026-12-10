@@ -36,7 +36,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
-#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -92,14 +91,6 @@ bool load_for_change(wxWindow *parent, const std::string &path, PC::Record &reco
         return false;
     }
     return true;
-}
-
-/// The printer's total print time last read on the Care side, by host (main thread only): lets the send window count
-/// print-hour schedules without asking the printer. -1 when not read in this session.
-std::map<std::string, long long> &known_totals()
-{
-    static std::map<std::string, long long> totals;
-    return totals;
 }
 
 wxString day(long long when) { return when > 0 ? wxDateTime(time_t(when)).Format("%Y-%m-%d") : wxString(); }
@@ -390,8 +381,18 @@ void CarePanel::read_totals()
             }
             m_total_s    = total;
             m_total_jobs = jobs;
-            if (total >= 0)
-                known_totals()[host] = total;
+            if (total >= 0) {
+                // Kept in the printer's own record, with when it was read, for the send window (PC::fresh_total). Not
+                // written into a damaged record.
+                bool              damaged = false;
+                const std::string path    = record_file(host);
+                PC::Record        record  = PC::Record::load(path, &damaged);
+                if (!damaged) {
+                    record.total_s  = total;
+                    record.total_at = (long long) std::time(nullptr);
+                    record.save(path);
+                }
+            }
             rebuild();
         });
     });
@@ -432,15 +433,21 @@ void CarePanel::rebuild()
                  format_wxstr(_L("Print time the printer has recorded: %1% hours over %2% prints (from the printer's own history)."),
                               int(m_total_s / 3600), std::max(0, m_total_jobs)),
                  Label::Body_13, NIATheme::text(dark), 10);
-    else
+    else {
         add_text(this, m_rows, _L("The printer's own print time could not be read (it needs a Klipper printer's job history)."), Label::Body_13,
-                 NIATheme::text_muted(dark), 10);
+                 NIATheme::text_muted(dark), 4);
+        auto *again = new ::Button(this, _L("Read again"));
+        again->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+        again->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { read_totals(); }); });
+        m_rows->Add(again, 0, wxBOTTOM, FromDIP(10));
+    }
 
     bool                    damaged = false;
     const PC::Record        record  = PC::Record::load(record_file(m_host), &damaged);
     if (damaged)
-        add_text(this, m_rows, _L("This printer's care record could not be read; nothing in it is shown. Changing anything here keeps the unreadable file beside the new "
-                    "record, renamed \".damaged-...\"."),
+        add_text(this, m_rows, format_wxstr(_L("This printer's care record could not be read; nothing in it is shown. The file is %1%. It is kept: the first "
+                                 "change made here renames it with \".damaged-\" and the time added, and starts a new record."),
+                              from_path(record_file(m_host))),
                  Label::Body_13, NIATheme::danger(dark), 8);
     const long long now = (long long) std::time(nullptr);
 
@@ -464,6 +471,9 @@ void CarePanel::rebuild()
             if (st.hours_since >= 0.)
                 // TRN %1% is a number of hours; the figure is worked out from the printer's own job history.
                 done += " " + format_wxstr(_L("%1% print hours since (from the printer's history)."), int(std::floor(st.hours_since)));
+            else if (item.every_hours > 0 && last->print_s < 0)
+                done += " " + _L("Print hours since are not counted: it was marked done for an earlier day, when the printer's print time "
+                                 "is not known. Mark it done on the day it is done to count print hours.");
             else if (st.hours_went_back && item.every_hours > 0)
                 done += " " + _L("The printer's recorded print time is now less than when this was marked done, so the print hours since "
                                  "cannot be counted. Mark it done again to count from now.");
@@ -617,11 +627,10 @@ wxString care_reminder(const std::string &host)
     const PC::Record record = PC::Record::load(record_file(host), &damaged);
     std::vector<PC::Item> items = PC::maker_items(pm.second);
     items.insert(items.end(), record.yours.begin(), record.yours.end());
-    // The printer is not asked here: print-hour schedules count from the total last read on the Care side in this
-    // session, and are left out when it was not read.
-    const auto      known = known_totals().find(host);
-    const long long total = known == known_totals().end() ? -1 : known->second;
+    // The printer is not asked here: print-hour schedules count from the total last read on the Care side, kept in the
+    // record, when it is at most PC::kTotalFreshS old; otherwise they are left out (calendar schedules always count).
     const long long now   = (long long) std::time(nullptr);
+    const long long total = PC::fresh_total(record, now);
     const PC::State worst = PC::worst(items, record, now, total);
     if (worst != PC::State::Overdue && worst != PC::State::DueSoon)
         return {};

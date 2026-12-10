@@ -92,7 +92,9 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
     namespace fs = boost::filesystem;
     const fs::path dir  = fs::temp_directory_path() / fs::unique_path("nia-care-%%%%-%%%%");
     const std::string path = PC::record_path(dir.string(), "192.168.1.243:80");
-    CHECK(fs::path(path).filename().string() == "192.168.1.243_80.json");
+    CHECK(fs::path(path).filename().string() == "192.168.1.243_3a80.json");
+    // Two keys never share a file: ':' and '_' are written differently.
+    CHECK(PC::record_path(dir.string(), "a:b") != PC::record_path(dir.string(), "a_b"));
 
     PC::Record r;
     PC::Item   nozzle;
@@ -108,6 +110,8 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
     r.done.push_back({a, 1796000000, 3600, "replaced"});
     r.done.push_back({a, 1796500000, -1, ""});
     r.done.push_back({"u1-pogo-pins", 1796400000, -1, ""});
+    r.total_s  = 7200;
+    r.total_at = 1796500000;
     REQUIRE(r.save(path));
 
     bool damaged = true;
@@ -116,6 +120,13 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
     REQUIRE(back.yours.size() == 2);
     CHECK(back.yours[1].every_hours == 200);
     CHECK(back.done.size() == 3);
+    CHECK(back.total_s == 7200);
+    CHECK(back.total_at == 1796500000);
+    // The total counts for the send window for a week after it was read, then not.
+    CHECK(PC::fresh_total(back, 1796500000 + 7 * DAY) == 7200);
+    CHECK(PC::fresh_total(back, 1796500000 + 7 * DAY + 1) == -1);
+    CHECK(PC::fresh_total(back, 1796500000 - 1) == -1);
+    CHECK(PC::fresh_total(PC::Record(), 1796500000) == -1);
     REQUIRE(back.last_done(a) != nullptr);
     CHECK(back.last_done(a)->when == 1796500000); // the latest
     CHECK(back.last_done("nothing") == nullptr);
@@ -132,12 +143,26 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
     const PC::Record bad = PC::Record::load(path, &damaged);
     CHECK(damaged);
     CHECK(bad.done.empty());
-    // A schedule outside what NIA writes is read as none.
-    { std::ofstream(path) << R"({"yours":[{"id":"yours-1","name":"X","every_days":99999999}],"done":[{"item":"yours-1","when":-5}]})"; }
-    const PC::Record odd = PC::Record::load(path, &damaged);
-    REQUIRE(odd.yours.size() == 1);
-    CHECK(odd.yours[0].every_days == 0);
-    CHECK(odd.done.empty());
+    // Anything the app would not have written makes the whole record damaged; nothing in it is used.
+    const char *odd[] = {
+        R"({"yours":[{"id":"yours-1","name":"X","every_days":99999999}]})", // a schedule beyond kEveryMax
+        R"({"done":[{"item":"yours-1","when":-5}]})",                       // a time before 1970
+        R"({"yours":{"id":"yours-1"}})",                                     // not a list
+        R"({"done":"none"})",                                                // not a list
+        R"({"yours":[{"id":"yours-1","name":"X","every_days":7},{"id":"yours-1","name":"Y","every_days":7}]})", // one id twice
+        R"({"yours":[{"id":"maker","name":"X","every_days":7}]})",          // not an id of the user's own
+        R"({"yours":[{"id":"yours-1","name":"X"}]})",                       // no schedule
+        R"({"done":[{"item":"a","when":"yesterday"}]})",                    // not a time
+        R"({"done":[1]})",                                                  // not an entry
+        R"({"total_s":"lots","total_at":1})",                               // not a number
+    };
+    for (const char *text : odd) {
+        { std::ofstream(path) << text; }
+        const PC::Record back_odd = PC::Record::load(path, &damaged);
+        CHECK(damaged);
+        CHECK(back_odd.yours.empty());
+        CHECK(back_odd.done.empty());
+    }
     fs::remove_all(dir);
 }
 
@@ -187,13 +212,15 @@ TEST_CASE("A record file the app would not have written is read as damaged and c
     PC::Record::load(folder, &damaged);
     CHECK(damaged);
 
-    // A schedule longer than the app writes is read as none, in days and in print hours alike.
-    { std::ofstream(path) << R"({"yours":[{"id":"yours-1","name":"X","every_hours":3651},{"id":"yours-2","name":"Y","every_hours":3650}]})"; }
+    // The longest schedule the app writes is read back; one longer makes the record damaged.
+    { std::ofstream(path) << R"({"yours":[{"id":"yours-2","name":"Y","every_hours":3650}]})"; }
     const PC::Record r = PC::Record::load(path, &damaged);
     CHECK_FALSE(damaged);
-    REQUIRE(r.yours.size() == 2);
-    CHECK(r.yours[0].every_hours == 0);
-    CHECK(r.yours[1].every_hours == PC::kEveryMax);
+    REQUIRE(r.yours.size() == 1);
+    CHECK(r.yours[0].every_hours == PC::kEveryMax);
+    { std::ofstream(path) << R"({"yours":[{"id":"yours-2","name":"Y","every_hours":3651}]})"; }
+    PC::Record::load(path, &damaged);
+    CHECK(damaged);
 
     // Set aside: the file keeps its content under a new name, and the record's own name is free.
     { std::ofstream(path) << "not json"; }
@@ -201,9 +228,10 @@ TEST_CASE("A record file the app would not have written is read as damaged and c
     CHECK(aside == path + ".damaged-1796900000");
     CHECK_FALSE(fs::exists(path));
     CHECK(fs::exists(aside));
-    // Never over an earlier one.
+    // Never over an earlier one: a second in the same second gets the next free name.
     { std::ofstream(path) << "not json either"; }
-    CHECK(PC::Record::set_aside(path, 1796900000).empty());
-    CHECK(fs::exists(path));
+    CHECK(PC::Record::set_aside(path, 1796900000) == path + ".damaged-1796900000-2");
+    CHECK_FALSE(fs::exists(path));
+    CHECK(fs::exists(aside));
     fs::remove_all(dir);
 }

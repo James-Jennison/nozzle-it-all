@@ -61,7 +61,8 @@ ColorDecomposeRecipeResult lookup_standard_recipe(
 double color_decompose_lab_distance(const std::string& a_hex, const std::string& b_hex);
 
 // How a wanted colour is printed with what is loaded: a loaded filament that is about as close as the slicer's mix of the
-// loaded filaments (within 3), or else that mix. Measured for AI Auto-paint on red/green/white/yellow and red/green/
+// loaded filaments (within 3), or that already looks right (within kColorDecomposeLooksRight) and is no more than twice as
+// far as the mix, or else that mix. Measured for AI Auto-paint on red/green/white/yellow and red/green/
 // yellow/black: what looks right comes within 4.4-17.9 of the colour, visibly another colour from 27.6; `far` is set
 // past 25.
 struct ColorDecomposeChoice {
@@ -75,6 +76,7 @@ struct ColorDecomposeChoice {
     bool                      decided{false};
 };
 constexpr double kColorDecomposeFar = 25.;
+constexpr double kColorDecomposeLooksRight = 18.; // the right-looking range measured above ends at 17.9
 ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex,
                                                    const std::vector<ColorDecomposePhysicalFilament>& loaded);
 

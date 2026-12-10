@@ -173,3 +173,29 @@ TEST_CASE("A colour goes to a loaded filament, or to a mix of them that is clear
     // Nothing loaded: nothing decided.
     CHECK_FALSE(Slic3r::choose_loaded_filament_or_mix("#D67A2E", {}).decided);
 }
+
+TEST_CASE("A loaded filament that already looks right is kept over a mix only a little closer", "[TextureImport][Regression]")
+{
+    // The Roman terrace planter's filaments; the AI asked light grey #C8CACC for its walls, which the designer printed in
+    // the loaded white (10.0 from the grey). The slicer's mix of white and brown comes 6.2 from it: not twice as close.
+    auto slot = [](const char* hex, unsigned index) {
+        Slic3r::ColorDecomposePhysicalFilament f;
+        f.color_hex      = hex;
+        f.type           = "PLA";
+        f.filament_index = index;
+        return f;
+    };
+    const std::vector<Slic3r::ColorDecomposePhysicalFilament> loaded{slot("#D9E5EC", 1), slot("#D29D00", 2), slot("#161616", 3), slot("#9E6A4B", 4)};
+    REQUIRE(Slic3r::color_decompose_lab_distance("#D9E5EC", "#C8CACC") < Slic3r::kColorDecomposeLooksRight);
+    const auto grey = Slic3r::choose_loaded_filament_or_mix("#C8CACC", loaded);
+    CHECK(grey.decided);
+    CHECK(grey.filament_index == 1);
+    CHECK(grey.components.empty());
+    CHECK_FALSE(grey.far);
+
+    // A tan no loaded filament looks right for (each is past the right-looking range) still gets whatever is closest.
+    const auto tan = Slic3r::choose_loaded_filament_or_mix("#C8A27A", loaded);
+    CHECK(tan.decided);
+    for (const auto& f : loaded)
+        CHECK(Slic3r::color_decompose_lab_distance(tan.made_hex, "#C8A27A") <= Slic3r::color_decompose_lab_distance(f.color_hex, "#C8A27A"));
+}

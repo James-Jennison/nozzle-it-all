@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,12 @@ std::string entry_text(const std::string &path, const std::string &name);
 
 // "key = value" lines of a PrusaSlicer project settings file ("; key = value" per line).
 std::vector<std::string> prusa_settings(const std::string &config_text);
+
+// One listed item as it is shown: cut after kShownMax characters (a UTF-8 character is never split), "…" added. A
+// setting's value can be a whole G-code script on one line (a PrusaSlicer start G-code of 12,645 characters), and the
+// message dialog's word wrap takes minutes on a line that long.
+constexpr size_t kShownMax = 100;
+std::string shown(const std::string &item);
 
 // What is lost, from the file's entries and what the loader said. For PrusaSlicer, *prusa_config* is the text of
 // its project settings, which this app does not use.

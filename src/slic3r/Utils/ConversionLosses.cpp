@@ -83,6 +83,18 @@ std::vector<std::string> prusa_settings(const std::string &config_text)
     return out;
 }
 
+std::string shown(const std::string &item)
+{
+    size_t at = 0, count = 0;
+    while (at < item.size() && count < kShownMax) {
+        ++at;
+        while (at < item.size() && (static_cast<unsigned char>(item[at]) & 0xC0) == 0x80)
+            ++at; // a UTF-8 continuation byte belongs to the character before it
+        ++count;
+    }
+    return at < item.size() ? item.substr(0, at) + "\xE2\x80\xA6" : item;
+}
+
 Losses losses(Source source, const std::vector<std::string> &all, const std::string &prusa_config, const std::vector<std::string> &unknown_keys,
               const std::vector<std::string> &replaced)
 {

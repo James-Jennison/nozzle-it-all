@@ -9541,7 +9541,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                     return wxString();
                                 wxString text = "\n\n" + format_wxstr(heading, items.size());
                                 for (const std::string &item : items)
-                                    text += "\n    " + from_u8(item);
+                                    text += "\n    " + from_u8(CL::shown(item));
                                 return text;
                             };
                             // TRN %1% is a file name; %2% is the slicer that wrote it, or "other".

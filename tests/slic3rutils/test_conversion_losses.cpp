@@ -47,3 +47,23 @@ TEST_CASE("Other 3MFs lose what is outside the model; this app's own reader repo
     CHECK(ConversionLosses::entries("/no/such/file.3mf").empty());
     CHECK(ConversionLosses::entry_text("/no/such/file.3mf", "3D/3dmodel.model").empty());
 }
+
+TEST_CASE("A listed item is cut short, never inside a character", "[ConversionLosses][Regression]")
+{
+    // A PrusaSlicer start G-code is one line of thousands of characters; listed whole, the notice took minutes to lay out.
+    const std::string start_gcode = "start_gcode = " + std::string(12645, 'G');
+    const std::string cut         = ConversionLosses::shown(start_gcode);
+    CHECK(cut == start_gcode.substr(0, ConversionLosses::kShownMax) + "\xE2\x80\xA6");
+
+    const std::string short_item = "layer_height = 0.2";
+    CHECK(ConversionLosses::shown(short_item) == short_item);
+    const std::string exactly(ConversionLosses::kShownMax, 'x');
+    CHECK(ConversionLosses::shown(exactly) == exactly);
+
+    // Two-byte characters ("é") are counted as characters and kept whole.
+    std::string accents;
+    for (size_t i = 0; i < ConversionLosses::kShownMax + 5; ++i)
+        accents += "\xC3\xA9";
+    const std::string accents_cut = ConversionLosses::shown(accents);
+    CHECK(accents_cut == accents.substr(0, 2 * ConversionLosses::kShownMax) + "\xE2\x80\xA6");
+}

@@ -902,7 +902,7 @@ void MeshyDialog::finish(const std::string &path)
         e.size_mm  = size;
         e.colours  = c->get(kSection, "pending_colours") == "1";
         e.credits  = credits;
-        e.sent     = atoll(c->get(kSection, "pending_sent").c_str());
+        e.sent     = atoll(c->get(kSection, "pending_sent").c_str()) / 1000; // kept in milliseconds while pending
         e.fetched  = (long long) std::time(nullptr);
         std::string error;
         if (!Meshy::save_history(history_dir(), e, error))
@@ -1031,6 +1031,8 @@ void MeshyDialog::delete_entry(const Meshy::HistoryEntry &entry)
                          "again; only a new request, which is paid, makes it again."),
                       _L("Delete a Meshy model"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
     ask.SetButtonLabel(wxID_YES, _L("Delete"));
+    // Enter keeps the model: MsgDialog puts the focus on Yes whatever the default style says (measured: Enter deleted).
+    ask.SetButtonLabel(wxID_NO, _L("Keep it"), true);
     if (ask.ShowModal() != wxID_YES)
         return;
     std::string error;

@@ -77,6 +77,8 @@ struct ColorDecomposeChoice {
 };
 constexpr double kColorDecomposeFar = 25.;
 constexpr double kColorDecomposeLooksRight = 18.; // the right-looking range measured above ends at 17.9
+// The rule above for one loaded filament and one mix, by their CIE76 distances to the colour wanted.
+bool loaded_filament_preferred(double loaded_distance, double mix_distance);
 ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex,
                                                    const std::vector<ColorDecomposePhysicalFilament>& loaded);
 

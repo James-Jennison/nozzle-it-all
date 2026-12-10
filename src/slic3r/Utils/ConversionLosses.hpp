@@ -33,7 +33,8 @@ std::vector<std::string> prusa_settings(const std::string &config_text);
 
 // One listed item as it is shown: cut after kShownMax characters (a UTF-8 character is never split), "…" added. A
 // setting's value can be a whole G-code script on one line (a PrusaSlicer start G-code of 12,645 characters), and the
-// message dialog's word wrap takes minutes on a line that long.
+// message dialog's word wrap takes minutes on a line that long. The item is taken as UTF-8; malformed bytes are cut
+// like characters and never read past the end.
 constexpr size_t kShownMax = 100;
 std::string shown(const std::string &item);
 

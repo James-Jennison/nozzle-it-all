@@ -66,4 +66,17 @@ TEST_CASE("A listed item is cut short, never inside a character", "[ConversionLo
         accents += "\xC3\xA9";
     const std::string accents_cut = ConversionLosses::shown(accents);
     CHECK(accents_cut == accents.substr(0, 2 * ConversionLosses::kShownMax) + "\xE2\x80\xA6");
+
+    // Three- and four-byte characters ("€", an emoji) at the cut are kept whole.
+    for (const std::string wide : {std::string("\xE2\x82\xAC"), std::string("\xF0\x9F\x98\x80")}) {
+        const std::string item = std::string(ConversionLosses::kShownMax - 1, 'x') + wide + wide;
+        CHECK(ConversionLosses::shown(item) == std::string(ConversionLosses::kShownMax - 1, 'x') + wide + "\xE2\x80\xA6");
+    }
+    // Malformed: stray continuation bytes go with the byte before them; the result is never longer than the input plus
+    // the ellipsis.
+    const std::string stray = "\x80\x80" + std::string(ConversionLosses::kShownMax + 10, 'y');
+    const std::string stray_cut = ConversionLosses::shown(stray);
+    CHECK(stray_cut.size() <= stray.size() + 3);
+    CHECK(stray_cut.substr(0, 2) == "\x80\x80");
+    CHECK(ConversionLosses::shown(std::string("\xE2\x82")) == std::string("\xE2\x82")); // a cut-off character, short
 }

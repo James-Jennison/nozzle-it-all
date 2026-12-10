@@ -199,3 +199,20 @@ TEST_CASE("A loaded filament that already looks right is kept over a mix only a 
     for (const auto& f : loaded)
         CHECK(Slic3r::color_decompose_lab_distance(tan.made_hex, "#C8A27A") <= Slic3r::color_decompose_lab_distance(f.color_hex, "#C8A27A"));
 }
+
+TEST_CASE("A mix wins over a loaded filament only where it is clearly closer", "[TextureImport][Regression]")
+{
+    using Slic3r::loaded_filament_preferred;
+    // About as close as the mix: the loaded filament, near or far.
+    CHECK(loaded_filament_preferred(4.0, 1.0));
+    CHECK(loaded_filament_preferred(30.0, 27.0));
+    CHECK_FALSE(loaded_filament_preferred(30.1, 27.0));
+    // Already looking right (up to kColorDecomposeLooksRight) and the mix not twice as close: the loaded filament.
+    CHECK(loaded_filament_preferred(10.0, 6.2)); // the planter's walls
+    CHECK(loaded_filament_preferred(Slic3r::kColorDecomposeLooksRight, Slic3r::kColorDecomposeLooksRight / 2.0));
+    // The mix at least twice as close, or the loaded filament past the right-looking range: the mix.
+    CHECK_FALSE(loaded_filament_preferred(15.0, 5.0));
+    CHECK_FALSE(loaded_filament_preferred(10.0, 4.9));
+    CHECK_FALSE(loaded_filament_preferred(Slic3r::kColorDecomposeLooksRight + 0.1, 10.0));
+    CHECK_FALSE(loaded_filament_preferred(40.0, 14.1)); // skin from a mix where the nearest loaded filament is far
+}

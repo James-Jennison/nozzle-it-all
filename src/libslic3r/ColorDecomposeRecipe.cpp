@@ -551,6 +551,15 @@ double color_decompose_lab_distance(const std::string& a_hex, const std::string&
     return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
 }
 
+bool loaded_filament_preferred(double loaded_distance, double mix_distance)
+{
+    // About as close as the mix (within 3), or already looking right and the mix not at least twice as close (measured:
+    // a planter's light grey walls went to a white-and-brown mix 6.2 from the grey although the loaded white was 10.0
+    // from it).
+    return loaded_distance <= mix_distance + 3.0 ||
+           (loaded_distance <= kColorDecomposeLooksRight && loaded_distance <= 2.0 * mix_distance);
+}
+
 ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex,
                                                    const std::vector<ColorDecomposePhysicalFilament>& loaded)
 {
@@ -573,11 +582,7 @@ ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex
     out.made_hex = single_hex;
     out.far      = single_d > kColorDecomposeFar && single_d < 1e9;
     const double mix_d = recipe.valid && !recipe.matched_color_hex.empty() ? color_decompose_lab_distance(recipe.matched_color_hex, wanted_hex) : 1e9;
-    // Also a loaded filament that already looks right (kColorDecomposeLooksRight) unless the mix is at least twice as close
-    // (measured: a planter's light grey walls went to a white-and-brown mix 6.2 from the grey although the loaded white
-    // was 10.0 from it).
-    const bool looks_right = single_d <= kColorDecomposeLooksRight && single_d <= 2.0 * mix_d;
-    if (out.filament_index > 0 && (single_d <= mix_d + 3.0 || looks_right)) {
+    if (out.filament_index > 0 && loaded_filament_preferred(single_d, mix_d)) {
         out.decided = true;
         return out;
     }

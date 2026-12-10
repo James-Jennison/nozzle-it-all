@@ -215,6 +215,10 @@ public:
     // Colours go only to the loaded filaments and mixes, never to new filaments (shown as a choice in the dialog).
     void                               set_loaded_filaments_only(bool only);
     bool                               loaded_filaments_only() const { return m_loaded_only; }
+private:
+    // In loaded-only mode: the dialog index of the loaded filament, or of a mix of them, that prints `color`; -1 if none.
+    int                                loaded_filament_or_mix(const std::array<std::size_t, 3>& color);
+public:
     bool                               fallback_to_geometry_only() const { return m_fallback_to_geometry_only; }
     // Colors of virtual filaments that need to be created after dialog confirmation.
     // Index i corresponds to filament index (m_existing_filament_count + i).

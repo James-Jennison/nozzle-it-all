@@ -56,6 +56,28 @@ ColorDecomposeRecipeResult lookup_standard_recipe(
 // Look up the measured blend color for an exact (component_hexes, ratios) match
 // in the standard color recipe table. Returns the measured hex color if found
 // with reliable source data ("measured" or "interpolated"), empty string otherwise.
+// CIE L*a*b* difference (1976) of two "#RRGGBB" colours, the measure the colour recipes are judged by; 1e9 when either is
+// not a colour.
+double color_decompose_lab_distance(const std::string& a_hex, const std::string& b_hex);
+
+// How a wanted colour is printed with what is loaded: a loaded filament that is about as close as the slicer's mix of the
+// loaded filaments (within 3), or else that mix. Measured for AI Auto-paint on red/green/white/yellow and red/green/
+// yellow/black: what looks right comes within 4.4-17.9 of the colour, visibly another colour from 27.6; `far` is set
+// past 25.
+struct ColorDecomposeChoice {
+    unsigned int              filament_index{0}; // 1-based loaded filament, or 0 for a mix
+    std::vector<unsigned int> components;        // the mix: 1-based loaded filaments
+    std::vector<int>          ratios;
+    std::string               made_hex;          // what it prints as
+    bool                      far{false};        // made_hex is past kColorDecomposeFar from the colour wanted
+    // false when neither rule decided (no mix of the loaded filaments comes out of the mixer): filament_index is then the
+    // nearest loaded filament, a fallback.
+    bool                      decided{false};
+};
+constexpr double kColorDecomposeFar = 25.;
+ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex,
+                                                   const std::vector<ColorDecomposePhysicalFilament>& loaded);
+
 std::string lookup_measured_blend_color(const std::vector<std::string>& component_hexes,
                                        const std::vector<int>& ratios);
 

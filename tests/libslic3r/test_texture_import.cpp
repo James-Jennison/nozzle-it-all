@@ -1,6 +1,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "libslic3r/ColorDecomposeRecipe.hpp"
 #include "libslic3r/Format/AssimpImport.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/TexturePainting.hpp"
@@ -135,18 +136,40 @@ TEST_CASE("A glTF model stands up: its Y-up turned to the plate's Z-up, its fron
     CHECK(lo[1] == -5.f);         // what faced +Z faces -Y, the plate's front
 }
 
-TEST_CASE("A painted file's colours go to the nearest loaded filaments, not to the same slot numbers", "[TextureImport][Regression]")
+TEST_CASE("A colour goes to a loaded filament, or to a mix of them that is clearly closer", "[TextureImport][Regression]")
 {
-    // Sophia.3mf from MakerWorld (8 filaments for a Bambu H2C) against red, green, yellow, black loaded.
-    const std::vector<std::string> file{"#C3B7A5FF", "#D67A2EFF", "#455576FF", "#091835FF", "#5D311FFF", "not a colour"};
-    const std::vector<std::string> loaded{"#C12E1F", "#18803B", "#F4D53F", "#000000"};
-    const std::map<int, int>       slots = Slic3r::nearest_filament_slots(file, loaded);
-    CHECK(slots.size() == 5);              // the slot without a colour keeps its number
-    CHECK(slots.count(5) == 0);
-    CHECK(slots.at(3) == 3);               // near-black navy -> black
-    CHECK(slots.at(1) == 0);               // orange -> red
-    for (const auto& [from, to] : slots)
-        CHECK((to >= 0 && to < int(loaded.size())));
-    CHECK(Slic3r::nearest_filament_slots(file, {}).empty());
-    CHECK(Slic3r::nearest_filament_slots(file, {"#FFFFFF"}).at(4) == 0);
+    // Red, green, yellow, black loaded (the Christmas locomotive project); colours from Sophia.3mf (MakerWorld).
+    auto slot = [](const char* hex, unsigned index) {
+        Slic3r::ColorDecomposePhysicalFilament f;
+        f.color_hex      = hex;
+        f.type           = "PLA";
+        f.filament_index = index;
+        return f;
+    };
+    const std::vector<Slic3r::ColorDecomposePhysicalFilament> loaded{slot("#C12E1F", 1), slot("#18803B", 2), slot("#F4D53F", 3), slot("#000000", 4)};
+
+    // A colour that is a loaded filament takes it, and is not far.
+    const auto red = Slic3r::choose_loaded_filament_or_mix("#C12E1F", loaded);
+    CHECK(red.decided);
+    CHECK(red.filament_index == 1);
+    CHECK(red.components.empty());
+    CHECK_FALSE(red.far);
+
+    // Orange (the coat): no loaded filament is near it; whatever is chosen prints closer to it than plain red or yellow.
+    const auto orange = Slic3r::choose_loaded_filament_or_mix("#D67A2E", loaded);
+    CHECK(orange.decided);
+    const double made = Slic3r::color_decompose_lab_distance(orange.made_hex, "#D67A2E");
+    CHECK(made <= Slic3r::color_decompose_lab_distance("#C12E1F", "#D67A2E"));
+    CHECK(made <= Slic3r::color_decompose_lab_distance("#F4D53F", "#D67A2E"));
+    if (!orange.components.empty()) {
+        CHECK(orange.filament_index == 0);
+        CHECK(orange.components.size() == orange.ratios.size());
+        for (unsigned c : orange.components)
+            CHECK((c >= 1 && c <= 4));
+    }
+
+    // Not a colour: nothing decided.
+    CHECK_FALSE(Slic3r::choose_loaded_filament_or_mix("not a colour", loaded).decided);
+    // Nothing loaded: nothing decided.
+    CHECK_FALSE(Slic3r::choose_loaded_filament_or_mix("#D67A2E", {}).decided);
 }

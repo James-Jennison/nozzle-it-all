@@ -529,4 +529,78 @@ std::string lookup_measured_blend_color(const std::vector<std::string>& componen
     return lab_to_srgb_hex({num_l / den, num_a / den, num_b / den});
 }
 
+double color_decompose_lab_distance(const std::string& a_hex, const std::string& b_hex)
+{
+    const auto lab = [](const std::string& hex, double out[3]) {
+        ColorDecomposeRgb c;
+        if (!color_decompose_hex_to_rgb(hex, c))
+            return false;
+        const auto lin = [](double v) { v /= 255.; return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        const double r = lin(c.r), g = lin(c.g), b = lin(c.b);
+        const double x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b,
+                     z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+        const auto f = [](double t) { return t > 0.008856 ? std::cbrt(t) : 7.787 * t + 16. / 116.; };
+        out[0] = 116. * f(y) - 16.;
+        out[1] = 500. * (f(x) - f(y));
+        out[2] = 200. * (f(y) - f(z));
+        return true;
+    };
+    double p[3], q[3];
+    if (!lab(a_hex, p) || !lab(b_hex, q))
+        return 1e9;
+    return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
+}
+
+ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex,
+                                                   const std::vector<ColorDecomposePhysicalFilament>& loaded)
+{
+    ColorDecomposeChoice out;
+    ColorDecomposeRgb    target;
+    if (!color_decompose_hex_to_rgb(wanted_hex, target))
+        return out;
+    const ColorDecomposeRecipeResult recipe = recommend_from_physical_filaments(target, loaded, std::string());
+    // A loaded filament at least about as close as the mix is taken instead: a mix only where it is clearly closer
+    // (measured: a near-white was given green and white 20/80 although a white filament was loaded).
+    double      single_d = 1e9;
+    std::string single_hex;
+    for (const ColorDecomposePhysicalFilament& f : loaded)
+        if (!f.is_mixed)
+            if (const double d = color_decompose_lab_distance(f.color_hex, wanted_hex); d < single_d) {
+                single_d           = d;
+                single_hex         = f.color_hex;
+                out.filament_index = f.filament_index;
+            }
+    out.made_hex = single_hex;
+    out.far      = single_d > kColorDecomposeFar && single_d < 1e9;
+    const double mix_d = recipe.valid && !recipe.matched_color_hex.empty() ? color_decompose_lab_distance(recipe.matched_color_hex, wanted_hex) : 1e9;
+    if (out.filament_index > 0 && single_d <= mix_d + 3.0) {
+        out.decided = true;
+        return out;
+    }
+    if (!recipe.valid || recipe.components.empty())
+        return out;
+    if (recipe.components.size() == 1) { // a loaded filament is that colour already
+        out.filament_index = recipe.components.front().filament_index;
+        out.made_hex       = recipe.matched_color_hex;
+        out.far            = mix_d > kColorDecomposeFar;
+        out.decided        = out.filament_index > 0;
+        return out;
+    }
+    std::vector<unsigned int> components;
+    std::vector<int>          ratios;
+    for (const ColorDecomposeRecipeComponent& c : recipe.components) {
+        if (c.filament_index == 0) // a base colour that is not loaded: no mix of the loaded filaments
+            return out;
+        components.push_back(c.filament_index);
+        ratios.push_back(c.ratio);
+    }
+    out.filament_index = 0;
+    out.components     = std::move(components);
+    out.ratios         = std::move(ratios);
+    out.made_hex       = recipe.matched_color_hex.empty() ? wanted_hex : recipe.matched_color_hex;
+    out.far            = mix_d > kColorDecomposeFar;
+    out.decided        = true;
+    return out;
+}
+
 } // namespace Slic3r

@@ -2772,6 +2772,36 @@ int TextureImportDialog::add_virtual_filament(const std::array<float, 4>& rgba, 
     return new_idx;
 }
 
+int TextureImportDialog::loaded_filament_or_mix(const std::array<std::size_t, 3>& color)
+{
+    std::vector<Slic3r::ColorDecomposePhysicalFilament> loaded;
+    for (const TextureFilamentEntry& entry : m_filament_entries) {
+        if (entry.kind != TextureFilamentKind::ExistingPhysical && entry.kind != TextureFilamentKind::ExistingMixed)
+            continue;
+        Slic3r::ColorDecomposePhysicalFilament f;
+        f.color_hex      = entry.color_hex;
+        f.is_mixed       = entry.kind == TextureFilamentKind::ExistingMixed;
+        f.filament_index = unsigned(entry.dialog_index + 1);
+        loaded.push_back(f);
+    }
+    const Slic3r::ColorDecomposeChoice choice = Slic3r::choose_loaded_filament_or_mix(rgb_to_hex(color).ToStdString(), loaded);
+    if (!choice.decided)
+        return -1;
+    if (choice.components.empty())
+        return int(choice.filament_index) - 1;
+    std::vector<int> components;
+    for (unsigned int c : choice.components)
+        components.push_back(int(c) - 1);
+    for (const TextureFilamentEntry& entry : m_filament_entries) {
+        if (!texture_entry_is_mixed(entry.kind) || entry.mixed_ratios != choice.ratios ||
+            entry.mixed_components.size() != choice.components.size())
+            continue;
+        if (std::equal(entry.mixed_components.begin(), entry.mixed_components.end(), choice.components.begin()))
+            return entry.dialog_index;
+    }
+    return add_virtual_mixed_filament(choice.made_hex, components, choice.ratios);
+}
+
 int TextureImportDialog::add_virtual_mixed_filament(const std::string& color_hex,
                                                     const std::vector<int>& component_dialog_indices,
                                                     const std::vector<int>& ratios)
@@ -3539,9 +3569,11 @@ void TextureImportDialog::do_auto_match()
 
     auto get_or_add_virtual_filament = [this, &previous_virtual_by_cluster, &find_virtual_filament_by_color](
         const std::array<std::size_t, 3>& color) -> int {
-        // Loaded filaments only: no new filament; the caller falls back to the closest loaded filament or mix.
+        // Loaded filaments only: no new filament. The slicer's mixer may make the colour from the loaded filaments: a loaded
+        // filament about as close is taken, else that mix (one of the same recipe if the project or this dialog has it);
+        // otherwise the caller falls back to the closest loaded filament or mix.
         if (m_loaded_only)
-            return -1;
+            return loaded_filament_or_mix(color);
         auto previous_it = previous_virtual_by_cluster.find(color);
         if (previous_it != previous_virtual_by_cluster.end() &&
             previous_it->second >= (int)m_existing_filament_count &&

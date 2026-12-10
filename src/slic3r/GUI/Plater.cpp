@@ -301,6 +301,7 @@
 #include "TextureImportDialog.hpp"
 #include "ImportedColoursDialog.hpp"
 #include "libslic3r/ImportedColours.hpp"
+#include "libslic3r/ColorDecomposeRecipe.hpp"
 #include "libslic3r/TexturePainting.hpp"
 #include "ColorDecomposeSupport.hpp"
 #include "FilamentBitmapUtils.hpp"
@@ -9659,22 +9660,62 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                                [](const ModelVolume *v) { return v->is_mm_painted(); });
                         });
                         if (painted && file_colours != nullptr && loaded_colours != nullptr && !file_colours->values.empty()) {
-                            std::map<int, int> slots = Slic3r::nearest_filament_slots(file_colours->values, loaded_colours->values);
-                            for (auto it = slots.begin(); it != slots.end();)
-                                it = used.count(it->first + 1) ? std::next(it) : slots.erase(it); // only what the file uses
+                            // The loaded filaments and mixes, as Auto-paint offers them to the slicer's mixer.
+                            const DynamicPrintConfig &project    = wxGetApp().preset_bundle->project_config;
+                            const auto               *types      = project.option<ConfigOptionStrings>("filament_type");
+                            const auto               *is_mixed   = project.option<ConfigOptionBools>("filament_is_mixed");
+                            std::vector<ColorDecomposePhysicalFilament> loaded;
+                            for (size_t k = 0; k < loaded_colours->values.size(); ++k) {
+                                ColorDecomposePhysicalFilament f;
+                                f.color_hex      = loaded_colours->values[k];
+                                f.type           = types && k < types->values.size() ? types->values[k] : std::string();
+                                f.is_mixed       = is_mixed && k < is_mixed->values.size() && is_mixed->values[k];
+                                f.filament_index = unsigned(k + 1);
+                                loaded.push_back(f);
+                            }
+                            std::map<int, int>       slots; // the file's zero-based slot -> ours
+                            std::vector<std::string> far;
+                            int                      mixes = 0;
+                            for (size_t k = 0; k < file_colours->values.size(); ++k) {
+                                if (!used.count(int(k) + 1))
+                                    continue; // only what the file uses
+                                const std::string wanted = file_colours->values[k].substr(0, 7);
+                                const ColorDecomposeChoice choice = choose_loaded_filament_or_mix(wanted, loaded);
+                                int to = int(choice.filament_index) - 1;
+                                if (!choice.components.empty()) {
+                                    // A mix of the loaded filaments: an existing one of the same recipe, or a new one.
+                                    to = sidebar->ensure_mixed_filament(choice.components, choice.ratios);
+                                    if (to >= 0)
+                                        ++mixes;
+                                }
+                                if (to < 0)
+                                    continue; // nothing to give it: the slot keeps its number, as before
+                                slots[int(k)] = to;
+                                if (choice.far)
+                                    far.push_back(wanted);
+                            }
                             if (!slots.empty()) {
                                 Slic3r::remap_model_filament_slots(model, slots);
                                 std::string pairs;
                                 for (const auto &[from, to] : slots)
                                     pairs += (pairs.empty() ? "" : ", ") + std::to_string(from + 1) + " " + file_colours->values[size_t(from)] +
                                              " -> " + std::to_string(to + 1);
-                                BOOST_LOG_TRIVIAL(info) << "load_3mf_file: painted filaments of " << path.string() << " given to the nearest loaded: " << pairs;
-                                q->get_notification_manager()->push_notification(
-                                    NotificationType::CustomNotification, NotificationManager::NotificationLevel::RegularNotificationLevel,
-                                    into_u8(format_wxstr(_L_PLURAL("%1%: its %2% painted colour was given to the nearest of your loaded filaments and mixes.",
-                                                                   "%1%: its %2% painted colours were given to the nearest of your loaded filaments and mixes.",
-                                                                   slots.size()),
-                                                         from_path(path.filename()), slots.size())));
+                                BOOST_LOG_TRIVIAL(info) << "load_3mf_file: painted filaments of " << path.string() << " given to the nearest loaded filament or mix: " << pairs;
+                                wxString text = format_wxstr(_L_PLURAL("%1%: its %2% painted colour was given to the nearest of your loaded filaments, or a mix of them.",
+                                                                       "%1%: its %2% painted colours were given to the nearest of your loaded filaments, or a mix of them.",
+                                                                       slots.size()),
+                                                             from_path(path.filename()), slots.size());
+                                if (!far.empty()) {
+                                    std::string list;
+                                    for (const std::string &c : far)
+                                        list += (list.empty() ? "" : ", ") + c;
+                                    // TRN %1% is a list of colours such as "#D67A2E, #455576".
+                                    text += " " + format_wxstr(_L("No filament or mix you have loaded comes close to %1%; load a filament of that colour to print it as it is."),
+                                                               from_u8(list));
+                                }
+                                q->get_notification_manager()->push_notification(NotificationType::CustomNotification,
+                                                                                  NotificationManager::NotificationLevel::RegularNotificationLevel,
+                                                                                  into_u8(text));
                             }
                         }
                     }

@@ -380,30 +380,6 @@ void GLGizmoAiPaint::on_reply(const SemanticPaintReply &reply)
     m_step = Step::CloseUps;
 }
 
-namespace {
-// CIE L*a*b* difference (1976) of two "#RRGGBB" colours, the measure the slicer's colour recipes are judged by.
-double lab_distance(const std::string &a_hex, const std::string &b_hex)
-{
-    const auto lab = [](const std::string &hex, double out[3]) {
-        ColorDecomposeRgb c;
-        if (!color_decompose_hex_to_rgb(hex, c))
-            return false;
-        const auto lin = [](double v) { v /= 255.; return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
-        const double r = lin(c.r), g = lin(c.g), b = lin(c.b);
-        const double x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b,
-                     z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
-        const auto f = [](double t) { return t > 0.008856 ? std::cbrt(t) : 7.787 * t + 16. / 116.; };
-        out[0] = 116. * f(y) - 16.;
-        out[1] = 500. * (f(x) - f(y));
-        out[2] = 200. * (f(y) - f(z));
-        return true;
-    };
-    double p[3], q[3];
-    if (!lab(a_hex, p) || !lab(b_hex, q))
-        return 1e9;
-    return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
-}
-} // namespace
 
 void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
 {
@@ -412,12 +388,9 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
     // added on Apply; the Owner, 2026-12-08: "Yes, shown first").
     m_draft->mixes.clear();
     m_draft->far_colours.clear();
-    // A colour asked for that the closest the loaded filaments make is still this far from (CIE76) is a different
-    // colour, and the user is told. Measured with the slicer's mixer (recommend_from_physical_filaments) on red, green,
-    // white, yellow and on red, green, yellow, black: what looks right comes within 4.4-17.9 (pink, skin, brown, dark
-    // brown, orange, tan, lips, stone); what is visibly another colour starts at 27.6 (dark grey made olive, lips made
-    // brown without white, lavender made light pink at 31, near-black made brown at 37.5, light blue made light green).
-    constexpr double k_far = 25.;
+    // A colour asked for that the closest the loaded filaments make is still far from is a different colour, and the user
+    // is told (choose_loaded_filament_or_mix, kColorDecomposeFar: measured with the slicer's mixer on red, green, white,
+    // yellow and on red, green, yellow, black).
     auto note_far = [&](const std::string &asked, const std::string &made) {
         if (std::none_of(m_draft->far_colours.begin(), m_draft->far_colours.end(), [&](const auto &f) { return f.first == asked; }))
             m_draft->far_colours.emplace_back(asked, made);
@@ -436,41 +409,18 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
         ColorDecomposeRgb target;
         if (m_draft->suggested[i] != 0 || wanted[i].empty() || !color_decompose_hex_to_rgb(wanted[i], target))
             continue;
-        const ColorDecomposeRecipeResult recipe = recommend_from_physical_filaments(target, physical, std::string());
-        // A loaded filament at least about as close as the mix is taken instead: a mix only where it is clearly closer
-        // (measured: a near-white was given green and white 20/80 although a white filament was loaded).
-        int    single   = 0;
-        double single_d = 1e9;
-        for (const SP::FilamentInfo &f : m_draft->filaments)
-            if (f.mixed_of.empty())
-                if (const double d = lab_distance(f.color_hex, wanted[i]); d < single_d) {
-                    single_d = d;
-                    single   = f.index;
-                }
-        const double mix_d = recipe.valid && !recipe.matched_color_hex.empty() ? lab_distance(recipe.matched_color_hex, wanted[i]) : 1e9;
-        if (single > 0 && single_d <= mix_d + 3.0) {
-            m_draft->suggested[i] = single;
-            if (single_d > k_far)
-                for (const SP::FilamentInfo &f : m_draft->filaments)
-                    if (f.index == single)
-                        note_far(wanted[i], f.color_hex);
+        const ColorDecomposeChoice choice = choose_loaded_filament_or_mix(wanted[i], physical);
+        if (!choice.decided)
             continue;
-        }
-        if (mix_d > k_far && mix_d < 1e9)
-            note_far(wanted[i], recipe.matched_color_hex);
-        if (!recipe.valid || recipe.components.empty())
-            continue;
-        if (recipe.components.size() == 1) { // a loaded filament is that colour already
-            m_draft->suggested[i] = int(recipe.components.front().filament_index);
+        if (choice.far)
+            note_far(wanted[i], choice.made_hex);
+        if (choice.components.empty()) { // a loaded filament
+            m_draft->suggested[i] = int(choice.filament_index);
             continue;
         }
         GLGizmoAiPaint::Draft::Mix mix;
-        for (const ColorDecomposeRecipeComponent &c : recipe.components) {
-            mix.components.push_back(c.filament_index);
-            mix.ratios.push_back(c.ratio);
-        }
-        if (std::find(mix.components.begin(), mix.components.end(), 0u) != mix.components.end())
-            continue;
+        mix.components = choice.components;
+        mix.ratios     = choice.ratios;
         if (const int existing = find_fixed_mixed_filament(project, mix.components, mix.ratios); existing >= 0) {
             m_draft->suggested[i] = existing + 1;
             continue;
@@ -479,7 +429,7 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
         while (at < m_draft->mixes.size() && (m_draft->mixes[at].components != mix.components || m_draft->mixes[at].ratios != mix.ratios))
             ++at;
         if (at == m_draft->mixes.size()) {
-            mix.color_hex  = recipe.matched_color_hex.empty() ? wanted[i] : recipe.matched_color_hex;
+            mix.color_hex  = choice.made_hex;
             mix.wanted_hex = wanted[i];
             m_draft->mixes.push_back(std::move(mix));
         }

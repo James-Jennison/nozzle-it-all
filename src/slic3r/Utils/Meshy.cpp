@@ -723,8 +723,10 @@ std::vector<HistoryEntry> history(const std::string &dir)
         e.sent     = num("sent", 0);
         e.fetched  = num("fetched", 0);
         e.recorded = true;
-        // The record names its own file, in this folder, of this task: nothing else is loaded from it.
-        if (e.task != p.stem().string() || (e.file != e.task + ".stl" && e.file != e.task + ".glb") || !fs::exists(fs::path(dir) / e.file, ec))
+        // The record names its own file, in this folder, of this task: nothing else is loaded from it. (Its own error
+        // code: the folder walk's must only report the walk.)
+        boost::system::error_code fec;
+        if (e.task != p.stem().string() || (e.file != e.task + ".stl" && e.file != e.task + ".glb") || !fs::is_regular_file(fs::path(dir) / e.file, fec))
             continue;
         recorded_files.push_back(e.file);
         out.push_back(std::move(e));
@@ -759,10 +761,10 @@ bool remove_history(const std::string &dir, const std::string &task, std::string
     }
     bool ok = true;
     for (const char *ext : {".stl", ".glb", ".json"}) {
+        // remove() of a file that is not there returns false without an error; only a real failure sets the code.
         boost::system::error_code ec;
         const fs::path p = fs::path(dir) / (task + ext);
-        if (fs::exists(p, ec) && !fs::remove(p, ec))
-            ok = false;
+        fs::remove(p, ec);
         if (ec)
             ok = false;
     }

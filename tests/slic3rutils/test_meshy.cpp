@@ -313,5 +313,26 @@ TEST_CASE("Each Meshy model is kept with what was asked, when and what it cost, 
     CHECK_FALSE(fs::exists(dir / "01a2-text.json"));
     CHECK(Meshy::history(dir.string()).size() == 2);
     CHECK_FALSE(Meshy::remove_history(dir.string(), "../x", error));
+
+    // A record is local, editable text: a size outside what NIA asks for is read as none, a newer format is skipped.
+    write(dir / "01a7-size.stl", "solid z\nendsolid z\n");
+    write(dir / "01a7-size.json", R"({"version":1,"task":"01a7-size","file":"01a7-size.stl","kind":"text-to-3d","size_mm":100000,"fetched":1796901000})");
+    write(dir / "01a8-new.stl", "solid w\nendsolid w\n");
+    write(dir / "01a8-new.json", R"({"version":99,"task":"01a8-new","file":"01a8-new.stl","fetched":1796902000})");
+    for (const auto &h : Meshy::history(dir.string())) {
+        if (h.task == "01a7-size") {
+            CHECK(h.recorded);
+            CHECK(h.size_mm == 0);
+        }
+        if (h.task == "01a8-new")
+            CHECK_FALSE(h.recorded); // listed by its file only
+    }
+
+    // A "model" that is a folder is not deleted, and its record stays.
+    fs::create_directories(dir / "01a9-dir.stl");
+    write(dir / "01a9-dir.json", R"({"version":1,"task":"01a9-dir","file":"01a9-dir.stl","fetched":1796903000})");
+    CHECK_FALSE(Meshy::remove_history(dir.string(), "01a9-dir", error));
+    CHECK(fs::exists(dir / "01a9-dir.stl"));
+    CHECK(fs::exists(dir / "01a9-dir.json"));
     fs::remove_all(dir);
 }

@@ -982,8 +982,8 @@ void MeshyDialog::show_history()
             what = format_wxstr(_L("From pictures: %1%"), from_u8(e.asked));
         wxString about;
         if (e.fetched > 0)
-            // TRN %1% is a date and time.
-            about += format_wxstr(_L("Fetched %1%."), wxDateTime(time_t(e.fetched)).Format("%Y-%m-%d %H:%M")) + " ";
+            // TRN %1% is a date and time. "File saved" for a model without a record: the file's own time, not the fetch.
+            about += format_wxstr(e.recorded ? _L("Fetched %1%.") : _L("File saved %1%."), wxDateTime(time_t(e.fetched)).Format("%Y-%m-%d %H:%M")) + " ";
         about += e.colours ? _L("With the model's colours.") : _L("Shape only.");
         if (e.credits >= 0)
             about += " " + format_wxstr(_L_PLURAL("Meshy charged %1% credit.", "Meshy charged %1% credits.", e.credits), e.credits);
@@ -1016,7 +1016,8 @@ void MeshyDialog::load_entry(const Meshy::HistoryEntry &entry)
 {
     const std::string path = (fs::path(history_dir()) / entry.file).string();
     boost::system::error_code ec;
-    if (!fs::exists(path, ec)) {
+    if (!fs::is_regular_file(path, ec)) {
+        show_info(this, _L("This model's file is no longer on this computer."), _L("Earlier models"));
         CallAfter([this]() { show_history(); }); // the list is rebuilt after this button's own click
         return;
     }

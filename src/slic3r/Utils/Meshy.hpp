@@ -145,6 +145,9 @@ struct HistoryEntry
     long long   fetched{0};    // Unix seconds the model was downloaded (the file's own time when not recorded)
     bool        recorded{false};
 };
+constexpr int kHistoryVersion = 1;   // the record's format
+constexpr int kSizeMinMm      = 1;   // the sizes the dialog asks for; a record outside them is read as no size
+constexpr int kSizeMaxMm      = 500;
 // Whether a task number can name files: letters, digits and dashes only, 1 to 64 characters.
 bool                      valid_task_id(const std::string &task);
 bool                      save_history(const std::string &dir, const HistoryEntry &entry, std::string &error);

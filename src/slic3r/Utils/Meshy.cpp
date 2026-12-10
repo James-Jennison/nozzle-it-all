@@ -656,7 +656,10 @@ bool save_history(const std::string &dir, const HistoryEntry &entry, std::string
         error = _u8L("This model could not be added to the history.");
         return false;
     }
+    boost::system::error_code dec;
+    fs::create_directories(fs::path(dir), dec);
     json j;
+    j["version"]  = kHistoryVersion;
     j["task"]     = entry.task;
     j["kind"]     = entry.kind;
     j["asked"]    = entry.asked;
@@ -717,9 +720,16 @@ std::vector<HistoryEntry> history(const std::string &dir)
         e.asked    = str("asked");
         e.model    = str("model");
         e.file     = str("file");
+        // A record is local, editable text: values outside what NIA writes are read as unknown, never used as given.
+        if (num("version", kHistoryVersion) > kHistoryVersion)
+            continue;
         e.size_mm  = int(num("size_mm", 0));
+        if (e.size_mm < kSizeMinMm || e.size_mm > kSizeMaxMm)
+            e.size_mm = 0;
         e.colours  = j.contains("colours") && j["colours"].is_boolean() && j["colours"].get<bool>();
         e.credits  = int(num("credits", -1));
+        if (e.credits < 0 || e.credits > 100000)
+            e.credits = -1;
         e.sent     = num("sent", 0);
         e.fetched  = num("fetched", 0);
         e.recorded = true;
@@ -731,9 +741,13 @@ std::vector<HistoryEntry> history(const std::string &dir)
         recorded_files.push_back(e.file);
         out.push_back(std::move(e));
     }
-    for (fs::directory_iterator it(fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) {
+    boost::system::error_code ec2; // the second walk's own code: an error ending the first does not skip it
+    for (fs::directory_iterator it(fs::path(dir), ec2), end; !ec2 && it != end; it.increment(ec2)) {
         const fs::path p = it->path();
         const std::string ext = p.extension().string();
+        boost::system::error_code rec;
+        if (!fs::is_regular_file(fs::symlink_status(p, rec)))
+            continue;
         if ((ext != ".stl" && ext != ".glb") || !valid_task_id(p.stem().string()) ||
             std::find(recorded_files.begin(), recorded_files.end(), p.filename().string()) != recorded_files.end())
             continue;
@@ -759,14 +773,36 @@ bool remove_history(const std::string &dir, const std::string &task, std::string
         error = _u8L("This model could not be deleted.");
         return false;
     }
+    // Only regular files of this task, in this folder; the model first, and its record only once the model is gone (a
+    // record left without its model is not listed; a model left without its record is listed as one without a record).
     bool ok = true;
-    for (const char *ext : {".stl", ".glb", ".json"}) {
-        // remove() of a file that is not there returns false without an error; only a real failure sets the code.
+    for (const char *ext : {".stl", ".glb"}) {
         boost::system::error_code ec;
         const fs::path p = fs::path(dir) / (task + ext);
+        const fs::file_status st = fs::symlink_status(p, ec);
+        if (!fs::exists(st))
+            continue;
+        if (!fs::is_regular_file(st)) {
+            ok = false;
+            continue;
+        }
         fs::remove(p, ec);
         if (ec)
             ok = false;
+    }
+    if (ok) {
+        boost::system::error_code ec;
+        const fs::path p = fs::path(dir) / (task + ".json");
+        const fs::file_status st = fs::symlink_status(p, ec);
+        if (fs::exists(st)) {
+            if (!fs::is_regular_file(st))
+                ok = false;
+            else {
+                fs::remove(p, ec);
+                if (ec)
+                    ok = false;
+            }
+        }
     }
     if (!ok)
         error = _u8L("This model could not be deleted.");

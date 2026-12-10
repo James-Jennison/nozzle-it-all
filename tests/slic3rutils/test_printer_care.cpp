@@ -73,6 +73,12 @@ TEST_CASE("A care item is due by the calendar, by print hours, or not known unti
     CHECK(PC::status(hours, &d2, now, 1101 * 3600).state == PC::State::Overdue);
     // The printer's total not known now, or not when it was done: print hours are not known, so it is not due by them.
     CHECK(PC::status(hours, &d2, now, -1).state == PC::State::Ok);
+    CHECK_FALSE(PC::status(hours, &d2, now, -1).hours_went_back);
+    // The printer's total now below the one recorded (its history cleared, or another printer): said, not counted.
+    st = PC::status(hours, &d2, now, 500 * 3600);
+    CHECK(st.hours_went_back);
+    CHECK(st.hours_since < 0.);
+    CHECK(st.state == PC::State::Ok);
     d2.print_s = -1;
     CHECK(PC::status(hours, &d2, now, 1101 * 3600).state == PC::State::Ok);
 
@@ -145,4 +151,59 @@ TEST_CASE("Only items recorded as done remind, and the worst one decides", "[Pri
     CHECK(PC::worst(items, r, now, -1) == PC::State::DueSoon);
     r.done.push_back({"u1-timing-belts", now - 40 * DAY, -1, ""});
     CHECK(PC::worst(items, r, now, -1) == PC::State::Overdue);
+}
+
+TEST_CASE("A record file the app would not have written is read as damaged and can be moved aside", "[PrinterCare]")
+{
+    namespace fs = boost::filesystem;
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("nia-care-%%%%-%%%%");
+    fs::create_directories(dir);
+    const std::string path = (dir / "printer.json").string();
+    bool damaged = true;
+
+    // No file: an empty record, not damaged.
+    CHECK(PC::Record::load(path, &damaged).done.empty());
+    CHECK_FALSE(damaged);
+
+    // Larger than the app writes: damaged, whatever it holds.
+    { std::ofstream(path) << R"({"done":[]})" << std::string(size_t(5) << 20, ' '); }
+    PC::Record::load(path, &damaged);
+    CHECK(damaged);
+
+    // More done entries than the app writes: damaged, nothing used.
+    {
+        std::ofstream out(path);
+        out << R"({"done":[)";
+        for (int i = 0; i < 50001; ++i)
+            out << (i ? "," : "") << R"({"item":"a","when":1796000000})";
+        out << "]}";
+    }
+    CHECK(PC::Record::load(path, &damaged).done.empty());
+    CHECK(damaged);
+
+    // A folder where the record should be: damaged, not missing.
+    const std::string folder = (dir / "folder.json").string();
+    fs::create_directories(folder);
+    PC::Record::load(folder, &damaged);
+    CHECK(damaged);
+
+    // A schedule longer than the app writes is read as none, in days and in print hours alike.
+    { std::ofstream(path) << R"({"yours":[{"id":"yours-1","name":"X","every_hours":3651},{"id":"yours-2","name":"Y","every_hours":3650}]})"; }
+    const PC::Record r = PC::Record::load(path, &damaged);
+    CHECK_FALSE(damaged);
+    REQUIRE(r.yours.size() == 2);
+    CHECK(r.yours[0].every_hours == 0);
+    CHECK(r.yours[1].every_hours == PC::kEveryMax);
+
+    // Set aside: the file keeps its content under a new name, and the record's own name is free.
+    { std::ofstream(path) << "not json"; }
+    const std::string aside = PC::Record::set_aside(path, 1796900000);
+    CHECK(aside == path + ".damaged-1796900000");
+    CHECK_FALSE(fs::exists(path));
+    CHECK(fs::exists(aside));
+    // Never over an earlier one.
+    { std::ofstream(path) << "not json either"; }
+    CHECK(PC::Record::set_aside(path, 1796900000).empty());
+    CHECK(fs::exists(path));
+    fs::remove_all(dir);
 }

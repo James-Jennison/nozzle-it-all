@@ -11,6 +11,9 @@ namespace Slic3r { namespace PrinterCare {
 
 enum class Source { Maker, Yours };
 
+/// The longest schedule, in days or in print hours, that the app writes or reads back.
+constexpr int kEveryMax = 3650;
+
 struct Item
 {
     std::string id;           ///< a maker item's fixed id, or "yours-<n>"
@@ -40,9 +43,12 @@ struct Record
     std::vector<Item> yours;
     std::vector<Done> done;
 
-    /// Reads *path*; a missing file gives an empty record, one that cannot be read gives an empty record and sets
-    /// *damaged*.
+    /// Reads *path*; a missing file gives an empty record. A file that cannot be opened or read, is larger than this
+    /// app writes, is not a record or holds more entries than this app writes gives an empty record and sets *damaged*.
     static Record load(const std::string &path, bool *damaged = nullptr);
+    /// Moves a damaged record at *path* aside, to "<path>.damaged-<Unix seconds>", so writing a new one never loses it.
+    /// Returns the new name, or an empty string when it could not be moved.
+    static std::string set_aside(const std::string &path, long long now);
     /// Writes *path* whole, through a file beside it; false when it could not.
     bool save(const std::string &path) const;
     /// The latest time *item_id* was marked done; nullptr when never.
@@ -59,13 +65,16 @@ std::vector<Item> maker_items(const std::string &printer_model);
 /// When the maker says calibration should be run again, one sentence each; empty when not known.
 std::vector<std::string> maker_calibration_notes(const std::string &printer_model);
 
+/// In order of how much a state asks for attention: status() and worst() take the larger.
 enum class State { NotRecorded, NoSchedule, Ok, DueSoon, Overdue };
+static_assert(State::Ok < State::DueSoon && State::DueSoon < State::Overdue, "status() and worst() take the larger state");
 
 struct Status
 {
     State     state = State::NotRecorded;
     long long seconds_left = 0;   ///< calendar: until due (negative: overdue by); 0 without a calendar interval
     double    hours_since  = -1.; ///< print hours since it was done, from the printer's own history; -1 when not known
+    bool      hours_went_back = false; ///< the printer's total now is less than when it was done (its history was cleared or it is another printer)
     bool      by_hours     = false; ///< the state comes from print hours (the user's schedule) rather than the calendar
 };
 

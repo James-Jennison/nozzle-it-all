@@ -24,6 +24,8 @@ namespace {
 
 constexpr long long kDay      = 86400;
 constexpr size_t    kFileMax  = size_t(4) << 20; // a record larger than this is not one this app wrote
+constexpr size_t    kYoursMax = 500;             // nor one with more of the user's schedules
+constexpr size_t    kDoneMax  = 50000;           // or more done entries (one a day for over a century)
 constexpr int       kMonth    = 30;
 constexpr int       kQuarter  = 91;
 
@@ -102,6 +104,7 @@ Status status(const Item &item, const Done *last, long long now, long long print
     Status s;
     if (last != nullptr && last->print_s >= 0 && print_total_s >= last->print_s)
         s.hours_since = double(print_total_s - last->print_s) / 3600.;
+    s.hours_went_back = last != nullptr && last->print_s >= 0 && print_total_s >= 0 && print_total_s < last->print_s;
     if (item.every_days <= 0 && item.every_hours <= 0) {
         s.state = State::NoSchedule;
         return s;
@@ -173,20 +176,35 @@ Record Record::load(const std::string &path, bool *damaged)
     Record r;
     if (damaged != nullptr)
         *damaged = false;
+    auto bad = [&]() {
+        if (damaged != nullptr)
+            *damaged = true;
+        return Record();
+    };
     boost::system::error_code ec;
-    if (!fs::exists(fs::path(path), ec))
+    const fs::file_status st = fs::status(fs::path(path), ec);
+    if (st.type() == fs::file_not_found)
         return r;
+    if (ec || !fs::is_regular_file(st))
+        return bad();
+    const boost::uintmax_t size = fs::file_size(fs::path(path), ec);
+    if (ec || size > kFileMax) // the size is checked before anything is read
+        return bad();
     std::string text;
     {
         boost::nowide::ifstream in(path, std::ios::binary);
+        if (!in.is_open())
+            return bad();
         text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        if (in.bad() || text.size() > kFileMax)
+            return bad();
     }
-    const json j = text.size() <= kFileMax ? json::parse(text, nullptr, false) : json();
-    if (!j.is_object()) {
-        if (damaged != nullptr)
-            *damaged = true;
-        return r;
-    }
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object())
+        return bad();
+    if ((j.contains("yours") && j["yours"].is_array() && j["yours"].size() > kYoursMax) ||
+        (j.contains("done") && j["done"].is_array() && j["done"].size() > kDoneMax))
+        return bad();
     auto str = [](const json &o, const char *k) { return o.contains(k) && o[k].is_string() ? o[k].get<std::string>() : std::string(); };
     auto num = [](const json &o, const char *k, long long d) { return o.contains(k) && o[k].is_number_integer() ? o[k].get<long long>() : d; };
     if (j.contains("yours") && j["yours"].is_array())
@@ -199,11 +217,11 @@ Record Record::load(const std::string &path, bool *damaged)
             item.action = str(o, "action");
             item.note   = str(o, "note");
             item.source = Source::Yours;
-            // A schedule is a whole number of days or print hours, at most ten years of either; anything else is none.
+            // A schedule is a whole number of days or print hours up to kEveryMax, as the app writes; anything else is none.
             const long long days  = num(o, "every_days", 0);
             const long long hours = num(o, "every_hours", 0);
-            item.every_days  = days > 0 && days <= 3650 ? int(days) : 0;
-            item.every_hours = hours > 0 && hours <= 87600 ? int(hours) : 0;
+            item.every_days  = days > 0 && days <= kEveryMax ? int(days) : 0;
+            item.every_hours = hours > 0 && hours <= kEveryMax ? int(hours) : 0;
             if (!item.id.empty() && !item.name.empty())
                 r.yours.push_back(std::move(item));
         }
@@ -255,6 +273,16 @@ bool Record::save(const std::string &path) const
         return false;
     }
     return true;
+}
+
+std::string Record::set_aside(const std::string &path, long long now)
+{
+    boost::system::error_code ec;
+    const std::string aside = path + ".damaged-" + std::to_string(now);
+    if (fs::exists(fs::path(aside), ec))
+        return std::string();
+    fs::rename(fs::path(path), fs::path(aside), ec);
+    return ec ? std::string() : aside;
 }
 
 std::string record_path(const std::string &data_dir, const std::string &printer_key)

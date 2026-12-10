@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -80,6 +81,27 @@ std::pair<std::string, std::string> preset_and_model(const std::string &host)
 
 std::string record_file(const std::string &host) { return PC::record_path(data_dir(), U1Jobs::printer_key(host)); }
 
+/// Reads the record at *path* to change it. A damaged one is first moved aside, never overwritten; false (and the user
+/// told) when it could not be.
+bool load_for_change(wxWindow *parent, const std::string &path, PC::Record &record)
+{
+    bool damaged = false;
+    record       = PC::Record::load(path, &damaged);
+    if (damaged && PC::Record::set_aside(path, (long long) std::time(nullptr)).empty()) {
+        show_error(parent, _L("This printer's care record could not be read, and it could not be moved aside to keep it. Nothing was changed."));
+        return false;
+    }
+    return true;
+}
+
+/// The printer's total print time last read on the Care side, by host (main thread only): lets the send window count
+/// print-hour schedules without asking the printer. -1 when not read in this session.
+std::map<std::string, long long> &known_totals()
+{
+    static std::map<std::string, long long> totals;
+    return totals;
+}
+
 wxString day(long long when) { return when > 0 ? wxDateTime(time_t(when)).Format("%Y-%m-%d") : wxString(); }
 
 wxString interval_words(const PC::Item &item)
@@ -98,7 +120,9 @@ wxString state_words(const PC::Item &item, const PC::Status &st)
 {
     // Calendar days between today and the due date, in local time: due at noon tomorrow is "in 1 day", not 0.
     const wxDateTime due  = wxDateTime(time_t(wxDateTime::Now().GetTicks() + st.seconds_left)).GetDateOnly();
-    const long long   days = std::llabs(std::llround(due.GetJDN() - wxDateTime::Today().GetJDN())); // rounded: 23 or 25 hours across DST
+    // Signed: negative when the due date is past. Rounded: a DST day is 23 or 25 hours.
+    const long long ahead = std::llround(due.GetJDN() - wxDateTime::Today().GetJDN());
+    const long long days  = std::llabs(ahead);
     switch (st.state) {
     case PC::State::NotRecorded: return _L("Not recorded yet: mark it done the next time, or on the day it was last done.");
     case PC::State::NoSchedule: return _L("No schedule");
@@ -106,14 +130,16 @@ wxString state_words(const PC::Item &item, const PC::Status &st)
         if (st.by_hours)
             // TRN %1% is a number of print hours.
             return format_wxstr(_L("Overdue: %1% print hours since (your schedule)."), int(std::floor(st.hours_since)));
-        return days == 0 ? _L("Due today.") : format_wxstr(_L_PLURAL("Overdue by %1% day.", "Overdue by %1% days.", days), days);
+        // Overdue means the due moment has passed, so its date is today or earlier.
+        return ahead >= 0 ? _L("Overdue: it was due earlier today.") :
+                            format_wxstr(_L_PLURAL("Overdue by %1% day.", "Overdue by %1% days.", days), days);
     case PC::State::DueSoon:
         if (st.by_hours)
             return format_wxstr(_L("Due soon: %1% of %2% print hours."), int(std::floor(st.hours_since)), item.every_hours);
-        return days == 0 ? _L("Due today.") : format_wxstr(_L_PLURAL("Due in %1% day.", "Due in %1% days.", days), days);
+        return ahead <= 0 ? _L("Due today.") : format_wxstr(_L_PLURAL("Due in %1% day.", "Due in %1% days.", days), days);
     case PC::State::Ok:
         if (item.every_days > 0)
-            return format_wxstr(_L_PLURAL("Due in %1% day.", "Due in %1% days.", days), days);
+            return ahead <= 0 ? _L("Due today.") : format_wxstr(_L_PLURAL("Due in %1% day.", "Due in %1% days.", days), days);
         return format_wxstr(_L("%1% of %2% print hours."), int(std::floor(std::max(0., st.hours_since))), item.every_hours);
     }
     return {};
@@ -219,7 +245,7 @@ public:
         s->Add(m_action, 0, wxALL, FromDIP(12));
         s->Add(new wxStaticText(this, wxID_ANY, _L("Every")), 0, wxLEFT | wxRIGHT, FromDIP(12));
         auto *every = new wxBoxSizer(wxHORIZONTAL);
-        m_count     = new SpinInput(this, "30", "", wxDefaultPosition, wxSize(FromDIP(90), -1), 0, 1, 3650, 30);
+        m_count     = new SpinInput(this, "30", "", wxDefaultPosition, wxSize(FromDIP(90), -1), 0, 1, PC::kEveryMax, 30);
         m_unit      = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(160), -1), 0, nullptr, wxCB_READONLY);
         m_unit->Append(_L("days"));
         m_unit->Append(_L("print hours"));
@@ -228,7 +254,7 @@ public:
         every->Add(m_unit, 0);
         s->Add(every, 0, wxALL, FromDIP(12));
         m_error = new wxStaticText(this, wxID_ANY, wxEmptyString);
-        m_error->SetForegroundColour(NIATheme::danger(false));
+        m_error->SetForegroundColour(NIATheme::danger(wxGetApp().dark_mode()));
         s->Add(m_error, 0, wxLEFT | wxRIGHT, FromDIP(12));
         auto *btns = new DialogButtons(this, {"OK", "Cancel"});
         btns->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
@@ -251,7 +277,7 @@ public:
         PC::Item i;
         i.name   = name();
         i.action = into_u8(m_action->GetTextCtrl()->GetValue().Trim().Trim(false));
-        const int n = std::clamp(m_count->GetValue(), 1, 3650);
+        const int n = std::clamp(m_count->GetValue(), 1, PC::kEveryMax);
         (m_unit->GetSelection() == 1 ? i.every_hours : i.every_days) = n;
         return i;
     }
@@ -362,6 +388,8 @@ void CarePanel::read_totals()
             }
             m_total_s    = total;
             m_total_jobs = jobs;
+            if (total >= 0)
+                known_totals()[host] = total;
             rebuild();
         });
     });
@@ -409,7 +437,8 @@ void CarePanel::rebuild()
     bool                    damaged = false;
     const PC::Record        record  = PC::Record::load(record_file(m_host), &damaged);
     if (damaged)
-        add_text(this, m_rows, _L("This printer's care record could not be read; nothing in it is shown. Marking something done starts a new record."),
+        add_text(this, m_rows, _L("This printer's care record could not be read; nothing in it is shown. Changing anything here keeps the unreadable file beside the new "
+                    "record, renamed \".damaged-...\"."),
                  Label::Body_13, NIATheme::danger(dark), 8);
     const long long now = (long long) std::time(nullptr);
 
@@ -433,6 +462,9 @@ void CarePanel::rebuild()
             if (st.hours_since >= 0.)
                 // TRN %1% is a number of hours; the figure is worked out from the printer's own job history.
                 done += " " + format_wxstr(_L("%1% print hours since (from the printer's history)."), int(std::floor(st.hours_since)));
+            else if (st.hours_went_back && item.every_hours > 0)
+                done += " " + _L("The printer's recorded print time is now less than when this was marked done, so the print hours since "
+                                 "cannot be counted. Mark it done again to count from now.");
             if (!last->note.empty())
                 done += " " + from_u8(last->note);
             add_text(row, text, done, Label::Body_13, NIATheme::text_muted(dark));
@@ -525,9 +557,10 @@ void CarePanel::mark_done(const std::string &item_id, const wxString &name)
     DoneDialog dlg(this, name);
     if (dlg.ShowModal() != wxID_OK)
         return;
-    bool       damaged = false;
     const std::string path = record_file(m_host);
-    PC::Record record = PC::Record::load(path, &damaged);
+    PC::Record        record;
+    if (!load_for_change(this, path, record))
+        return;
     PC::Done   done;
     done.item_id = item_id;
     done.when    = dlg.when();
@@ -545,9 +578,10 @@ void CarePanel::add_schedule()
     ScheduleDialog dlg(this);
     if (dlg.ShowModal() != wxID_OK)
         return;
-    bool              damaged = false;
-    const std::string path    = record_file(m_host);
-    PC::Record        record  = PC::Record::load(path, &damaged);
+    const std::string path = record_file(m_host);
+    PC::Record        record;
+    if (!load_for_change(this, path, record))
+        return;
     record.add_yours(dlg.item());
     if (!record.save(path))
         show_error(this, _L("The care record could not be saved."));
@@ -562,9 +596,10 @@ void CarePanel::remove_schedule(const std::string &id, const wxString &name)
     ask.SetButtonLabel(wxID_NO, _L("Keep it"), true);
     if (ask.ShowModal() != wxID_YES)
         return;
-    bool              damaged = false;
-    const std::string path    = record_file(m_host);
-    PC::Record        record  = PC::Record::load(path, &damaged);
+    const std::string path = record_file(m_host);
+    PC::Record        record;
+    if (!load_for_change(this, path, record))
+        return;
     record.remove_yours(id);
     if (!record.save(path))
         show_error(this, _L("The care record could not be saved."));
@@ -580,20 +615,20 @@ wxString care_reminder(const std::string &host)
     const PC::Record record = PC::Record::load(record_file(host), &damaged);
     std::vector<PC::Item> items = PC::maker_items(pm.second);
     items.insert(items.end(), record.yours.begin(), record.yours.end());
-    // Calendar only here: the printer's print time is not read for the send window, so print-hour schedules are
-    // shown on the Care side.
-    const long long now = (long long) std::time(nullptr);
-    wxString        names;
-    PC::State       worst = PC::State::Ok;
-    for (const PC::Item &item : items) {
-        const PC::State st = PC::status(item, record.last_done(item.id), now, -1).state;
-        if (st != PC::State::Overdue && st != PC::State::DueSoon)
-            continue;
-        worst = std::max(worst, st);
-        names += (names.empty() ? wxString() : wxString(", ")) + from_u8(item.name);
-    }
-    if (names.empty())
+    // The printer is not asked here: print-hour schedules count from the total last read on the Care side in this
+    // session, and are left out when it was not read.
+    const auto      known = known_totals().find(host);
+    const long long total = known == known_totals().end() ? -1 : known->second;
+    const long long now   = (long long) std::time(nullptr);
+    const PC::State worst = PC::worst(items, record, now, total);
+    if (worst != PC::State::Overdue && worst != PC::State::DueSoon)
         return {};
+    wxString names;
+    for (const PC::Item &item : items) {
+        const PC::State st = PC::status(item, record.last_done(item.id), now, total).state;
+        if (st == PC::State::Overdue || st == PC::State::DueSoon)
+            names += (names.empty() ? wxString() : wxString(", ")) + from_u8(item.name);
+    }
     // TRN %1% lists care items, for example "Timing belts, Pogo pins".
     return format_wxstr(worst == PC::State::Overdue ? _L("Care overdue on this printer: %1%. See the Printer tab's Care side; printing is not blocked.") :
                                                       _L("Care due soon on this printer: %1%. See the Printer tab's Care side."),

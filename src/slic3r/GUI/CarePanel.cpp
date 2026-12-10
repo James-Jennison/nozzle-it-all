@@ -96,7 +96,9 @@ wxString interval_words(const PC::Item &item)
 
 wxString state_words(const PC::Item &item, const PC::Status &st)
 {
-    const long long days = std::llabs(st.seconds_left) / 86400;
+    // Calendar days between today and the due date, in local time: due at noon tomorrow is "in 1 day", not 0.
+    const wxDateTime due  = wxDateTime(time_t(wxDateTime::Now().GetTicks() + st.seconds_left)).GetDateOnly();
+    const long long   days = std::llabs(std::llround(due.GetJDN() - wxDateTime::Today().GetJDN())); // rounded: 23 or 25 hours across DST
     switch (st.state) {
     case PC::State::NotRecorded: return _L("Not recorded yet: mark it done the next time, or on the day it was last done.");
     case PC::State::NoSchedule: return _L("No schedule");
@@ -108,7 +110,7 @@ wxString state_words(const PC::Item &item, const PC::Status &st)
     case PC::State::DueSoon:
         if (st.by_hours)
             return format_wxstr(_L("Due soon: %1% of %2% print hours."), int(std::floor(st.hours_since)), item.every_hours);
-        return format_wxstr(_L_PLURAL("Due in %1% day.", "Due in %1% days.", days), days);
+        return days == 0 ? _L("Due today.") : format_wxstr(_L_PLURAL("Due in %1% day.", "Due in %1% days.", days), days);
     case PC::State::Ok:
         if (item.every_days > 0)
             return format_wxstr(_L_PLURAL("Due in %1% day.", "Due in %1% days.", days), days);

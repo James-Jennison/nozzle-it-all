@@ -10928,7 +10928,10 @@ bool GUI_App::check_url_association(std::wstring url_prefix, std::wstring& reg_b
         }))
         return false;
     std::string       out;
-    if (FILE *pipe = popen(("xdg-mime query default x-scheme-handler/" + prefix + " 2>/dev/null").c_str(), "r")) {
+    // At most 3 s where coreutils' timeout is there: Preferences asks this off the main thread and waits for it as it
+    // closes.
+    const std::string query = "xdg-mime query default x-scheme-handler/" + prefix;
+    if (FILE *pipe = popen(("if command -v timeout >/dev/null 2>&1; then timeout 3 " + query + "; else " + query + "; fi 2>/dev/null").c_str(), "r")) {
         char buf[512];
         while (fgets(buf, sizeof(buf), pipe) != nullptr)
             out += buf;

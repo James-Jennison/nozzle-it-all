@@ -38,10 +38,14 @@ std::thread            g_thread;
 
 #ifdef __linux__
 // Linux only: while the main thread has not answered for 300 ms, it is asked every 100 ms (SIGUSR2) to write its own
-// call stack to <file>.stacks, so a long wait shows where it was spent. backtrace() is called once at start, so the
-// signal handler does not load anything.
-pthread_t g_main;
-int       g_stack_fd = -1;
+// call stack to <file>.stacks, so a long wait shows where it was spent. A measuring aid, not for normal use: glibc lists
+// backtrace() as not async-signal-safe (its first call loads libgcc, so it is called once at start;
+// backtrace_symbols_fd() is listed as AS-Safe). The handler, the previous SIGUSR2 action and the file are all put back
+// by stop().
+pthread_t        g_main;
+int              g_stack_fd = -1;
+struct sigaction g_old_usr2{};
+bool             g_usr2_set = false;
 void      write_stack(int)
 {
     void     *frames[48];
@@ -83,7 +87,7 @@ void start()
         sa.sa_handler = write_stack;
         sa.sa_flags   = SA_RESTART;
         sigemptyset(&sa.sa_mask);
-        sigaction(SIGUSR2, &sa, nullptr);
+        g_usr2_set = sigaction(SIGUSR2, &sa, &g_old_usr2) == 0;
     }
 #endif
     BOOST_LOG_TRIVIAL(info) << "stall watch: writing main-thread waits over 500 ms to " << file;
@@ -123,7 +127,17 @@ void stop()
         return;
     g_state->stop = true;
     if (g_thread.joinable())
-        g_thread.join();
+        g_thread.join(); // the only sender of SIGUSR2; none comes after this
+#ifdef __linux__
+    if (g_usr2_set)
+        sigaction(SIGUSR2, &g_old_usr2, nullptr);
+    g_usr2_set = false;
+    if (g_stack_fd >= 0)
+        ::close(g_stack_fd);
+    g_stack_fd = -1;
+#endif
+    // A ping still queued holds the state by itself; it only sets a number there.
+    g_state.reset();
 }
 
 }}} // namespace Slic3r::GUI::NIAStallWatch

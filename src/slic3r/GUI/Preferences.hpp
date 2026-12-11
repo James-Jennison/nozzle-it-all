@@ -8,6 +8,8 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <thread>
+#include <vector>
 #include <tuple>
 #include <wx/dialog.h>
 #include <wx/string.h>
@@ -59,6 +61,7 @@ protected:
     wxScrolledWindow* m_parent;
     TabCtrl* m_pref_tabs;
     std::shared_ptr<std::atomic<bool>> m_ai_alive;     // false once the dialog is gone
+    std::vector<std::thread>           m_link_checks;  // the link rows' questions to the desktop, joined when the dialog goes
     std::function<void()>              m_ai_show_rows; // hides the AI rows that do not belong to the chosen way of sending
     std::map<PreferencesTab, int> m_tab_index;   // position of each tab in m_pref_tabs
 

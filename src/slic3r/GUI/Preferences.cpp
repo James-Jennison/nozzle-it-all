@@ -1439,9 +1439,10 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
         const std::wstring p    = prefix;
         // The desktop is asked off the main thread: each question runs xdg-mime, about 0.2 s, which held the dialog
         // up as it opened (Phase 8A, A1).
-        auto show = [state, p, alive = m_ai_alive] {
+        auto show = [this, state, p, alive = m_ai_alive] {
             state->SetLabel(_L("Checking which app opens these links..."));
-            std::thread([state, p, alive]() {
+            // Kept, not detached: the dialog joins it as it goes, so no question outlives the dialog or the app.
+            m_link_checks.emplace_back([state, p, alive]() {
                 std::wstring bin;
                 const bool   ours = wxGetApp().check_url_association(p, bin);
                 wxGetApp().CallAfter([state, ours, bin, alive]() {
@@ -1461,7 +1462,7 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                     state->Wrap(state->GetMinSize().x);
                     state->GetParent()->Layout();
                 });
-            }).detach();
+            });
         };
         show();
         use->Bind(wxEVT_BUTTON, [p, show](wxCommandEvent &) {
@@ -2018,6 +2019,10 @@ PreferencesDialog::~PreferencesDialog()
     // A connection test still running finds this and leaves the closed window alone.
     if (m_ai_alive)
         m_ai_alive->store(false);
+    // A link row's question ends within its time limit (check_url_association); its answer is dropped above.
+    for (std::thread &check : m_link_checks)
+        if (check.joinable())
+            check.join();
 }
 
 void PreferencesDialog::select_tab(PreferencesTab tab, const std::string& option)

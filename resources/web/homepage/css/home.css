@@ -1152,7 +1152,7 @@ body.cloud-mode #LeftBoard
 #LibrarySearch
 {
 	margin-left: auto;
-	width: 280px;
+	width: 340px;
 	height: 28px;
 	padding: 0 10px;
 	border: 1px solid var(--border-color);
@@ -1170,6 +1170,19 @@ body.cloud-mode #LeftBoard
 .FileActions + .FileActions
 {
 	margin-top: 0;
+}
+
+/* The library's two buttons go on two lines when they do not fit side by side (long translations); the card keeps
+   room for that, so hovering never moves the cards below it. */
+.FileItem:hover .FileActions + .FileActions
+{
+	flex-wrap: wrap;
+	row-gap: 0;
+}
+
+.FileItem
+{
+	min-height: 300px;
 }
 
 .FileActionsVersions,

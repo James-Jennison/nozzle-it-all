@@ -161,6 +161,7 @@ void show_versions(const std::string &path)
         return;
     ProjectHistoryDialog dialog(wxGetApp().mainframe, path);
     dialog.ShowModal();
+    refresh_recent(); // a version saved from the dialog changes the count on the card
 }
 
 }}} // namespace Slic3r::GUI::ProjectLibraryHome

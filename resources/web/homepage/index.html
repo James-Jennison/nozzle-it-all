@@ -204,7 +204,9 @@
 		if (e.shiftKey && e.metaKey)
 			OutputKey(e.keyCode, false, true, true);
 
-		if (window.event) {
+		// Keys are kept from the page, except plain typing into a text field (the project library's search box).
+		var typing = e.target && (e.target.tagName == "INPUT" || e.target.tagName == "TEXTAREA") && !e.ctrlKey && !e.metaKey;
+		if (window.event && !typing) {
 			try { e.keyCode = 0; } catch (e) { }
 			e.returnValue = false;
 		}

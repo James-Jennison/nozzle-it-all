@@ -472,7 +472,9 @@ function ToggleLibraryTrash()
 	$("#TrashArea").css("display", LibraryShowingTrash ? "flex" : "none");
 	$("#FileList").toggle(!LibraryShowingTrash);
 	$("#LibrarySearch").toggle(!LibraryShowingTrash);
-	$("#LibraryTrashBtn").toggleClass("ButtonStyleConfirm", LibraryShowingTrash).toggleClass("ButtonStyleRegular", !LibraryShowingTrash);
+	// The button leads back out of the Trash view; its data-i18n changes with it, so TranslatePage() keeps it.
+	$("#LibraryTrashBtn").attr("data-i18n", LibraryShowingTrash ? "back_to_projects" : "trash")
+		.text(LibraryShowingTrash ? T("back_to_projects", "Back to projects") : T("trash", "Trash"));
 	// The title's data-i18n changes with it, so TranslatePage() keeps it.
 	$("#RecentTitle").attr("data-i18n", LibraryShowingTrash ? "trash" : "recently_opened")
 		.text(LibraryShowingTrash ? T("trash", "Trash") : T("recently_opened", "Recently opened"));

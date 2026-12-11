@@ -1579,6 +1579,11 @@ void MainFrame::init_tabpanel() {
         else if (panel == m_monitor_page) {
             //monitor
         }
+        // The project library's cards show how many versions each project has, which a save or a send elsewhere
+        // changes: the list is sent again each time Home is shown.
+        if (m_last_selected_tab == TAB_ID_HOME)
+            if (WebViewPanel* home = WebViewPanel::if_built())
+                home->SendRecentList(-1);
 #ifdef SLIC3R_CAD
         // Any page that is not Design takes the Design status line down with it — see
         // DesignPanel::on_tab_hidden for why the popup does not follow the page on its own.

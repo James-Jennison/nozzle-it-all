@@ -327,7 +327,7 @@ wxBoxSizer *PreferencesDialog::create_item_label(wxString label, wxString toolti
     if(ORCA_ONLINE_SERVICES && !wiki_url.IsEmpty())
         url = "https://www.orcaslicer.com/wiki/" + wiki_url;
 
-    auto label_ctrl = new WikiLabel(m_parent, label, url, wxDefaultPosition, DESIGN_TITLE_SIZE);
+    auto label_ctrl = new WikiLabel(m_parent, label, url, wxDefaultPosition, PREFS_TITLE_SIZE);
 
     label_ctrl->SetToolTip(tooltip);
 
@@ -343,7 +343,7 @@ std::tuple<wxBoxSizer*, ComboBox*> PreferencesDialog::create_item_combobox_base(
 
     wxBoxSizer *m_sizer = create_item_label(title, tip, wiki_url);
 
-    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, DESIGN_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
+    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, PREFS_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
     combobox->GetDropDown().SetUseContentWidth(true);
     combobox->SetToolTip(tip);
     combobox->SetName(param);   // select_tab() finds the row by this name
@@ -462,7 +462,7 @@ wxBoxSizer *PreferencesDialog::create_item_language_combobox(wxString title, wxS
 
     wxBoxSizer *m_sizer = create_item_label(title, tip);
 
-    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, DESIGN_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
+    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, PREFS_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
     combobox->GetDropDown().SetUseContentWidth(true);
     combobox->SetToolTip(tip);
 
@@ -622,7 +622,7 @@ wxBoxSizer *PreferencesDialog::create_item_region_combobox(wxString title, wxStr
 
     wxBoxSizer *m_sizer = create_item_label(title, tip);
 
-    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, DESIGN_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
+    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, PREFS_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
     combobox->GetDropDown().SetUseContentWidth(true);
     combobox->SetToolTip(tip);
 
@@ -696,7 +696,7 @@ wxBoxSizer *PreferencesDialog::create_item_loglevel_combobox(wxString title, wxS
 
     wxBoxSizer *m_sizer = create_item_label(title, tip);
 
-    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, DESIGN_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
+    auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, PREFS_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
     combobox->GetDropDown().SetUseContentWidth(true);
     combobox->SetToolTip(tip);
 
@@ -724,7 +724,7 @@ wxBoxSizer *PreferencesDialog::create_item_input(wxString title, wxString title2
 
     wxBoxSizer *m_sizer = create_item_label(title, tip, wiki_url);
 
-    auto       input = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, DESIGN_INPUT_SIZE, wxTE_PROCESS_ENTER);
+    auto       input = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, PREFS_INPUT_SIZE, wxTE_PROCESS_ENTER);
     StateColor input_bg(std::pair<wxColour, int>(wxColour("#F0F0F1"), StateColor::Disabled), std::pair<wxColour, int>(*wxWHITE, StateColor::Enabled));
     input->SetBackgroundColor(input_bg);
     input->GetTextCtrl()->SetValue(app_config->get(param));
@@ -765,7 +765,7 @@ wxBoxSizer *PreferencesDialog::create_item_spinctrl(wxString title, wxString tit
 
     wxBoxSizer *m_sizer = create_item_label(title, tip, wiki_url);
 
-    auto input = new SpinInput(m_parent, wxEmptyString, side_label, wxDefaultPosition, DESIGN_INPUT_SIZE, wxSP_ARROW_KEYS, min, max, stoi(app_config->get(param)));
+    auto input = new SpinInput(m_parent, wxEmptyString, side_label, wxDefaultPosition, PREFS_INPUT_SIZE, wxSP_ARROW_KEYS, min, max, stoi(app_config->get(param)));
     input->SetToolTip(tip);
 
     // ORCA: this one is only meaningful while the dimming it controls is enabled
@@ -818,7 +818,7 @@ wxBoxSizer *PreferencesDialog::create_camera_orbit_mult_input(wxString title, wx
 
     auto param = "camera_orbit_mult";
 
-    auto       input = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, DESIGN_INPUT_SIZE, wxTE_PROCESS_ENTER);
+    auto       input = new ::TextInput(m_parent, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, PREFS_INPUT_SIZE, wxTE_PROCESS_ENTER);
     StateColor input_bg(std::pair<wxColour, int>(wxColour("#F0F0F1"), StateColor::Disabled), std::pair<wxColour, int>(*wxWHITE, StateColor::Enabled));
     input->SetBackgroundColor(input_bg);
     input->GetTextCtrl()->SetValue(app_config->get(param));
@@ -865,7 +865,7 @@ wxBoxSizer *PreferencesDialog::create_item_decimal_input(wxString title, wxStrin
 
     wxBoxSizer *m_sizer = create_item_label(title, tip, wiki_url);
 
-    auto       input = new ::TextInput(m_parent, wxEmptyString, title2, wxEmptyString, wxDefaultPosition, DESIGN_INPUT_SIZE, wxTE_PROCESS_ENTER);
+    auto       input = new ::TextInput(m_parent, wxEmptyString, title2, wxEmptyString, wxDefaultPosition, PREFS_INPUT_SIZE, wxTE_PROCESS_ENTER);
     StateColor input_bg(std::pair<wxColour, int>(wxColour("#F0F0F1"), StateColor::Disabled), std::pair<wxColour, int>(*wxWHITE, StateColor::Enabled));
     input->SetBackgroundColor(input_bg);
     input->GetTextCtrl()->SetValue(app_config->get(param));
@@ -1721,7 +1721,7 @@ wxBoxSizer *PreferencesDialog::create_item_network_plugin_version(wxString title
 {
     wxBoxSizer *m_sizer = create_item_label(title, tooltip);
 
-    m_network_version_combo = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, DESIGN_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
+    m_network_version_combo = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, PREFS_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
     m_network_version_combo->GetDropDown().SetUseContentWidth(true);
     m_network_version_combo->SetToolTip(tooltip);
 
@@ -1858,7 +1858,7 @@ wxBoxSizer* PreferencesDialog::create_item_link_association( wxString url_prefix
     checkbox->SetValue(reg_to_current_instance); // If registered to the current instance, checkbox should be checked
 
     // build text next to checkbox
-    auto checkbox_title = new wxStaticText(m_parent, wxID_ANY, title, wxDefaultPosition, DESIGN_TITLE_SIZE);
+    auto checkbox_title = new wxStaticText(m_parent, wxID_ANY, title, wxDefaultPosition, PREFS_TITLE_SIZE);
     checkbox_title->SetToolTip(tooltip);
     checkbox_title->SetForegroundColour(DESIGN_GRAY900_COLOR);
     checkbox_title->SetFont(::Label::Body_14);
@@ -1899,7 +1899,7 @@ wxBoxSizer* PreferencesDialog::create_item_link_association( wxString url_prefix
         }
 
         registered_instance_title->SetLabel(current_association_str);
-        registered_instance_title->SetMaxSize(wxSize(DESIGN_WINDOW_SIZE.x - FromDIP(DESIGN_LEFT_MARGIN) - FromDIP(40), -1)); // prevent horizontal scroll
+        registered_instance_title->SetMaxSize(wxSize(PREFS_WINDOW_SIZE.x - FromDIP(DESIGN_LEFT_MARGIN) - FromDIP(40), -1)); // prevent horizontal scroll
     };
     update_current_association_str();
 
@@ -1922,7 +1922,7 @@ PreferencesDialog::PreferencesDialog(wxWindow *parent, wxWindowID id, const wxSt
     : DPIDialog(parent, id, _L("Preferences"), pos, size, style)
 {
     SetBackgroundColour(*wxWHITE);
-    SetMinSize(DESIGN_WINDOW_SIZE);
+    SetMinSize(PREFS_WINDOW_SIZE);
     create();
     wxGetApp().UpdateDlgDarkUI(this);
 }
@@ -2024,7 +2024,7 @@ void PreferencesDialog::on_dpi_changed(const wxRect &suggested_rect) {
             else if (auto* spn = dynamic_cast<SpinInput*>(child))
                 spn->Rescale();
             else if (auto* lbl = dynamic_cast<WikiLabel*>(child)){
-                lbl->SetSize(DESIGN_TITLE_SIZE);
+                lbl->SetSize(PREFS_TITLE_SIZE);
                 lbl->Rescale();
             }
                 

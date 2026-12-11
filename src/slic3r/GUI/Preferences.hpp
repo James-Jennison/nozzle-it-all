@@ -32,12 +32,18 @@ namespace Slic3r { namespace GUI {
 #define DESIGN_GRAY900_COLOR wxColour("#363636") // Label color
 #define DESIGN_GRAY600_COLOR wxColour("#ACACAC") // Dimmed text color
 
-// Widths grow with the app's text size setting (Preferences); the height does not, to stay on a small screen.
-#define DESIGN_WINDOW_SIZE wxSize(FromDIP(int(640 * Slic3r::NIATextSize::scale())), FromDIP(640))
-#define DESIGN_TITLE_SIZE wxSize(FromDIP(int(280 * Slic3r::NIATextSize::scale())), -1)
-#define DESIGN_COMBOBOX_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
-#define DESIGN_LARGE_COMBOBOX_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
-#define DESIGN_INPUT_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
+#define DESIGN_WINDOW_SIZE wxSize(FromDIP(640), FromDIP(640))
+#define DESIGN_TITLE_SIZE wxSize(FromDIP(280), -1)
+#define DESIGN_COMBOBOX_SIZE wxSize(FromDIP(120), -1)
+#define DESIGN_LARGE_COMBOBOX_SIZE wxSize(FromDIP(120), -1)
+#define DESIGN_INPUT_SIZE wxSize(FromDIP(120), -1)
+// The Preferences dialog's own sizes: widths grow with the app's text size setting; the height does not, to stay on a
+// small screen. (The DESIGN_ names above are shared with other dialogs' headers and must stay identical to theirs.)
+#define PREFS_WINDOW_SIZE wxSize(FromDIP(int(640 * Slic3r::NIATextSize::scale())), FromDIP(640))
+#define PREFS_TITLE_SIZE wxSize(FromDIP(int(280 * Slic3r::NIATextSize::scale())), -1)
+#define PREFS_COMBOBOX_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
+#define PREFS_LARGE_COMBOBOX_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
+#define PREFS_INPUT_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
 #define DESIGN_LEFT_MARGIN 25
 
 // The tabs other dialogs open Preferences on.

@@ -174,7 +174,7 @@ private:
         const double   stroke = FromDIP(5);
         const wxColour colour = look_colour(m_look, m_dark);
         const auto     ring   = [&](const wxColour &c, double width, double from, double to) {
-            gc->SetPen(wxGraphicsPenInfo(c, width).Cap(wxCAP_ROUND));
+            gc->SetPen(gc->CreatePen(wxGraphicsPenInfo(c, width).Cap(wxCAP_ROUND)));
             gc->SetBrush(*wxTRANSPARENT_BRUSH);
             wxGraphicsPath path = gc->CreatePath();
             path.AddArc(cx, cy, r, from, to, true);
@@ -212,7 +212,7 @@ private:
             gc->SetPen(*wxTRANSPARENT_PEN);
             gc->SetBrush(wxBrush(colour));
             gc->DrawEllipse(cx - r, cy - r, 2 * r, 2 * r);
-            gc->SetPen(wxGraphicsPenInfo(NIATheme::surface(m_dark), stroke).Cap(wxCAP_ROUND).Join(wxJOIN_ROUND));
+            gc->SetPen(gc->CreatePen(wxGraphicsPenInfo(NIATheme::surface(m_dark), stroke).Cap(wxCAP_ROUND).Join(wxJOIN_ROUND)));
             wxGraphicsPath check = gc->CreatePath();
             check.MoveToPoint(cx - r * 0.45, cy + r * 0.02);
             check.AddLineToPoint(cx - r * 0.1, cy + r * 0.35);
@@ -224,7 +224,7 @@ private:
             gc->SetPen(*wxTRANSPARENT_PEN);
             gc->SetBrush(wxBrush(colour));
             gc->DrawEllipse(cx - r, cy - r, 2 * r, 2 * r);
-            gc->SetPen(wxGraphicsPenInfo(NIATheme::surface(m_dark), stroke).Cap(wxCAP_ROUND));
+            gc->SetPen(gc->CreatePen(wxGraphicsPenInfo(NIATheme::surface(m_dark), stroke).Cap(wxCAP_ROUND)));
             gc->StrokeLine(cx, cy - r * 0.45, cx, cy + r * 0.12);
             gc->SetBrush(wxBrush(NIATheme::surface(m_dark)));
             gc->SetPen(*wxTRANSPARENT_PEN);

@@ -176,17 +176,26 @@ std::vector<TrashItem> trash_list(const std::string &trash)
     return out;
 }
 
-std::string restore_target(const std::string &original)
+namespace {
+// True only when nothing at all is at *p* (not a file, folder or link); a path that cannot be checked is not free.
+// The error code is not used for this: Boost sets it for "not found" too.
+bool is_free(const fs::path &p)
 {
     boost::system::error_code ec;
-    const fs::path            p(original);
-    if (!fs::exists(p, ec) && !ec)
+    return fs::symlink_status(p, ec).type() == fs::file_not_found;
+}
+} // namespace
+
+std::string restore_target(const std::string &original)
+{
+    const fs::path p(original);
+    if (is_free(p))
         return original;
     const std::string stem = p.stem().string();
     const std::string ext  = p.extension().string();
     for (int n = 1; n <= 100; ++n) {
         const fs::path candidate = p.parent_path() / (stem + (n == 1 ? " (restored)" : " (restored " + std::to_string(n) + ")") + ext);
-        if (!fs::exists(candidate, ec) && !ec)
+        if (is_free(candidate))
             return candidate.string();
     }
     return {};

@@ -137,7 +137,7 @@ TEST_CASE("The printer a project was saved for is read from its settings", "[Pro
     const fs::path root = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
     fs::create_directories(root);
     const fs::path    with    = root / "with.3mf";
-    const std::string settings = R"({"printer_settings_id": "Snapmaker U1 (0.4 nozzle)", "layer_height": "0.2"})";
+    const std::string settings = R"j({"printer_settings_id": "Snapmaker U1 (0.4 nozzle)", "layer_height": "0.2"})j";
     REQUIRE(mz_zip_add_mem_to_archive_file_in_place(with.string().c_str(), "Metadata/project_settings.config", settings.data(), settings.size(),
                                                     nullptr, 0, MZ_DEFAULT_COMPRESSION));
     CHECK(ProjectLibrary::project_printer(with.string()) == "Snapmaker U1 (0.4 nozzle)");

@@ -193,3 +193,52 @@ TEST_CASE("Restoring never writes over a file, whatever is at the name", "[Proje
     CHECK(fs::is_directory(project));
     fs::remove_all(root);
 }
+
+TEST_CASE("Library commands are taken only from the Home page's own document", "[ProjectLibrary]")
+{
+    const std::string home = "file:///opt/nia/resources/web/homepage/index.html?lang=en";
+    CHECK(ProjectLibrary::same_document("file:///opt/nia/resources/web/homepage/index.html?lang=en", home));
+    CHECK(ProjectLibrary::same_document("file:///opt/nia/resources/web/homepage/index.html#recent", home)); // same page
+    CHECK(ProjectLibrary::same_document("file:///opt/nia/resources/web/homepage/index%2Ehtml", home));       // escaped
+    CHECK_FALSE(ProjectLibrary::same_document("file:///opt/nia/resources/web/guide/index.html", home));      // another local page
+    CHECK_FALSE(ProjectLibrary::same_document("https://cloud.orcaslicer.com/index.html", home));             // a site
+    CHECK_FALSE(ProjectLibrary::same_document("file:///opt/nia/resources/web/homepage/index.html.evil", home));
+    CHECK_FALSE(ProjectLibrary::same_document("", home));
+}
+
+TEST_CASE("Two paths name the same file after normalising", "[ProjectLibrary]")
+{
+    CHECK(ProjectLibrary::same_path("/p/a/../b/x.3mf", "/p/b/x.3mf"));
+    CHECK_FALSE(ProjectLibrary::same_path("/p/b/x.3mf", "/p/b/y.3mf"));
+    CHECK_FALSE(ProjectLibrary::same_path("", ""));
+#ifdef _WIN32
+    CHECK(ProjectLibrary::same_path("C:\\P\\X.3MF", "c:/p/x.3mf"));
+#endif
+}
+
+TEST_CASE("An interrupted move whose original was replaced by another file is listed", "[ProjectLibrary]")
+{
+    const fs::path    root  = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    fs::create_directories(root / "p");
+    const fs::path original = root / "p" / "cup.3mf";
+    write(original, "a new cup"); // another file now at the name
+    const fs::path item = fs::path(trash) / "1000-0000abce";
+    fs::create_directories(item);
+    write(item / "item.json", "{\"id\":\"1000-0000abce\",\"name\":\"cup.3mf\",\"original\":\"" + original.generic_string() +
+                                  "\",\"trashed_ms\":1000,\"state\":\"moving\"}");
+    write(item / "cup.3mf", "the old cup");
+    REQUIRE(ProjectLibrary::trash_list(trash).size() == 1); // the old cup is not hidden
+
+    // A record that is not its folder's own, or whose original is not absolute, is not listed.
+    const fs::path other = fs::path(trash) / "1000-0000abcf";
+    fs::create_directories(other);
+    write(other / "item.json", "{\"id\":\"1000-0000abce\",\"name\":\"cup.3mf\",\"original\":\"/p/cup.3mf\",\"trashed_ms\":1000}");
+    write(other / "cup.3mf", "x");
+    const fs::path relative = fs::path(trash) / "1000-0000abd0";
+    fs::create_directories(relative);
+    write(relative / "item.json", "{\"id\":\"1000-0000abd0\",\"name\":\"cup.3mf\",\"original\":\"p/cup.3mf\",\"trashed_ms\":1000}");
+    write(relative / "cup.3mf", "x");
+    CHECK(ProjectLibrary::trash_list(trash).size() == 1);
+    fs::remove_all(root);
+}

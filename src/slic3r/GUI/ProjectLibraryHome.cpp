@@ -61,7 +61,7 @@ std::string name_of(const std::string &path) { return fs::path(path).filename().
 bool on_recent_list(const std::string &path)
 {
     for (const std::string &recent : wxGetApp().app_config->get_recent_projects())
-        if (!path.empty() && fs::path(recent) == fs::path(path))
+        if (ProjectLibrary::same_path(recent, path))
             return true;
     BOOST_LOG_TRIVIAL(warning) << "project library: " << path << " is not on the recent list; nothing done";
     return false;
@@ -111,6 +111,8 @@ void add_fields(const std::wstring &path, boost::property_tree::wptree &item)
     }
     if (!it->second.printer.empty())
         item.put(L"printer", from_u8(it->second.printer).ToStdWstring());
+    // A version is kept without the project file changing (a send, "Save a version"), so the count is read each time:
+    // one small index.json per card.
     const std::string folder = ProjectVersions::folder(data_dir(), fs::path(path).string(), std::string());
     item.put(L"versions", std::to_wstring(ProjectVersions::load(folder).size()));
 }
@@ -120,7 +122,7 @@ void move_to_trash(const std::string &path)
     if (!on_recent_list(path))
         return;
     Plater *plater = wxGetApp().plater();
-    if (plater != nullptr && !path.empty() && fs::path(into_u8(plater->get_project_filename(".3mf"))) == fs::path(path)) {
+    if (plater != nullptr && ProjectLibrary::same_path(into_u8(plater->get_project_filename(".3mf")), path)) {
         notice(_u8L("This project is open. Open another project or start a new one before moving it to the trash."), true);
         return;
     }

@@ -48,6 +48,10 @@ TrashItem trash_move(const std::string &trash, const std::string &path, long lon
 // whose move did not finish while the original is still in its place (the file was never taken from the person).
 std::vector<TrashItem> trash_list(const std::string &trash);
 
+// Left out of trash_list() as well: an item whose move did not finish while the original is still the same file
+// (a hard link to it, or the same bytes); if the original was replaced by another file, the item is listed, so the
+// earlier file is never hidden.
+//
 // The path an item is restored to: its original path, or, when something is there now, "<stem> (restored)<ext>",
 // "<stem> (restored 2)<ext>", ... beside it. Empty when no free name is found.
 std::string restore_target(const std::string &original);
@@ -58,6 +62,13 @@ std::string trash_restore(const std::string &trash, const std::string &id, Probl
 
 // Removes item *id* and its file for good. False with *problem* set on failure.
 bool trash_delete(const std::string &trash, const std::string &id, Problem &problem);
+
+// True when *a* and *b* name the same file: compared whole, separators made one, and on Windows without case.
+bool same_path(const std::string &a, const std::string &b);
+
+// True when the page *shown* (a URL) is the document *home* (a URL): both without query and fragment and with their
+// %-escapes decoded, compared whole; on Windows without case. The Home page's library commands are taken only then.
+bool same_document(const std::string &shown, const std::string &home);
 
 // The printer preset a 3MF project was saved with ("printer_settings_id" in Metadata/project_settings.config); empty
 // when the file is not such a project, it cannot be read, or that entry is larger than kMaxSettingsBytes.

@@ -28,7 +28,7 @@
 #include <string>
 #include <nlohmann/json.hpp>
 #include <boost/algorithm/string/predicate.hpp>
-#include <wx/uri.h>
+#include "slic3r/Utils/ProjectLibrary.hpp"
 #include <functional>
 #include <cstddef>
 #include <wx/dialog.h>
@@ -1092,16 +1092,8 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
                 command = message["command"].get<std::string>();
         } catch (const std::exception &) {}
         if (boost::starts_with(command, "library_")) {
-            // Unescaped, so "%20" and " " compare equal; without case on Windows, whose paths ignore it.
-            const auto document = [](const wxString &url) {
-                wxString doc = wxURI::Unescape(url.BeforeFirst('?').BeforeFirst('#'));
-#ifdef _WIN32
-                doc.MakeLower();
-#endif
-                return doc;
-            };
             const wxString shown = m_browser != nullptr ? m_browser->GetCurrentURL() : wxString();
-            if (shown.IsEmpty() || document(shown) != document(m_home_url)) {
+            if (!ProjectLibrary::same_document(into_u8(shown), into_u8(m_home_url))) {
                 BOOST_LOG_TRIVIAL(warning) << "home page: " << command << " from " << (shown.IsEmpty() ? "no page" : shown.ToUTF8().data())
                                            << " was refused";
                 return;

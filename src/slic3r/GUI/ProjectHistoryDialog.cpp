@@ -27,6 +27,7 @@
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/Widgets/TextInput.hpp"
+#include "slic3r/Utils/ProjectLibrary.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/ConversionLosses.hpp"
 #include "slic3r/Utils/InputFingerprint.hpp"
@@ -143,7 +144,7 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent, const std::string &
 
     // A project chosen on the Home page is shown as the open one when it is the open one.
     Plater *plater = wxGetApp().plater();
-    if (!project_path.empty() && (plater == nullptr || fs::path(into_u8(plater->get_project_filename(".3mf"))) != fs::path(project_path)))
+    if (!project_path.empty() && (plater == nullptr || !ProjectLibrary::same_path(into_u8(plater->get_project_filename(".3mf")), project_path)))
         m_path = project_path;
     m_project_name = !m_path.empty() ? from_path(fs::path(m_path).stem()) : plater != nullptr ? plater->get_project_name() : wxString();
     if (!m_path.empty())

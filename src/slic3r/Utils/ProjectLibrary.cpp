@@ -1,6 +1,9 @@
 #include "ProjectLibrary.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <cstring>
 #include <cstdio>
 #include <exception>
 #include <random>
@@ -8,10 +11,24 @@
 #include <string>
 #include <vector>
 
+#include <boost/algorithm/string/case_conv.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
+
+#ifdef _WIN32
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <stdio.h> // renamex_np, RENAME_EXCL
+#else
+#include <fcntl.h> // AT_FDCWD
+#include <sys/syscall.h>
+#include <unistd.h>
+#ifndef RENAME_NOREPLACE
+#define RENAME_NOREPLACE (1 << 0) // linux/fs.h
+#endif
+#endif
 
 #include "miniz.h"
 #include "libslic3r/miniz_extension.hpp"
@@ -71,6 +88,8 @@ bool read_record(const fs::path &dir, TrashItem &item, std::string *state = null
             return false;
         const nlohmann::json j = nlohmann::json::parse(in);
         item.id         = dir.filename().string();
+        if (j.at("id").get<std::string>() != item.id)
+            return false;
         item.name       = j.at("name").get<std::string>();
         item.original   = j.at("original").get<std::string>();
         item.trashed_ms = j.at("trashed_ms").get<long long>();
@@ -79,9 +98,11 @@ bool read_record(const fs::path &dir, TrashItem &item, std::string *state = null
     } catch (const std::exception &) {
         return false;
     }
-    // The file's name is joined to the item's folder: it must be a plain name.
+    // The file's name is joined to the item's folder: it must be a plain name. The record must be the folder's own,
+    // and the original an absolute path, as trash_move() writes it.
     const fs::path name(item.name);
-    if (item.name.empty() || name.filename() != name || item.name == "." || item.name == ".." || item.original.empty())
+    if (item.name.empty() || name.filename() != name || item.name == "." || item.name == ".." || item.original.empty() ||
+        !fs::path(item.original).is_absolute())
         return false;
     item.file = (dir / item.name).string();
     return true;
@@ -102,6 +123,32 @@ bool same_bytes(const fs::path &a, const fs::path &b)
         if (na == 0)
             return fa.eof() && fb.eof();
     }
+}
+
+// Renames *from* to *to* only if nothing is at *to*, in one step (Error::NameTaken otherwise). Where the system has no
+// such rename (an old Linux kernel, a filesystem that refuses it), nothing is done and Error::NotMoved is reported:
+// a file is never written over to complete a move.
+bool rename_no_replace(const fs::path &from, const fs::path &to, Problem &problem)
+{
+#ifdef _WIN32
+    // Without MOVEFILE_REPLACE_EXISTING, MoveFileEx fails when the name is taken.
+    if (::MoveFileExW(from.wstring().c_str(), to.wstring().c_str(), MOVEFILE_WRITE_THROUGH))
+        return true;
+    const DWORD err = ::GetLastError();
+    problem = (err == ERROR_ALREADY_EXISTS || err == ERROR_FILE_EXISTS) ? Problem{Error::NameTaken, {}} : Problem{Error::NotMoved, std::to_string(err)};
+    return false;
+#elif defined(__APPLE__)
+    if (::renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0)
+        return true;
+#else
+    if (::syscall(SYS_renameat2, AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0)
+        return true;
+#endif
+#ifndef _WIN32
+    const int err = errno;
+    problem = err == EEXIST ? Problem{Error::NameTaken, {}} : Problem{Error::NotMoved, std::strerror(err)};
+    return false;
+#endif
 }
 
 // The last step of place_file(): *to* holds the file, *from* is removed. If that fails and *from* is still there,
@@ -153,16 +200,8 @@ bool place_file(const fs::path &from, const fs::path &to, Problem &problem)
         return false;
     }
     if (ec) {
-        // No links on this filesystem (FAT, some network shares): the name is checked, then the copy renamed onto it.
-        // Only here can a file made at *to* between the check and the rename be written over; recorded limit.
-        if (!is_free(to)) {
-            problem = {Error::NameTaken, {}};
-            fs::remove(tmp, ignored);
-            return false;
-        }
-        fs::rename(tmp, to, ec);
-        if (ec) {
-            problem = {Error::NotMoved, ec.message()};
+        // No links on this filesystem (FAT, some network shares): a rename that fails when the name is taken.
+        if (!rename_no_replace(tmp, to, problem)) {
             fs::remove(tmp, ignored);
             return false;
         }
@@ -171,6 +210,38 @@ bool place_file(const fs::path &from, const fs::path &to, Problem &problem)
     return remove_original(from, to, problem);
 }
 } // namespace
+
+bool same_path(const std::string &a, const std::string &b)
+{
+    if (a.empty() || b.empty())
+        return false;
+    std::string pa = fs::path(a).lexically_normal().generic_string(), pb = fs::path(b).lexically_normal().generic_string();
+#ifdef _WIN32
+    boost::algorithm::to_lower(pa);
+    boost::algorithm::to_lower(pb);
+#endif
+    return pa == pb;
+}
+
+bool same_document(const std::string &shown, const std::string &home)
+{
+    const auto document = [](const std::string &url) {
+        std::string doc = url.substr(0, url.find_first_of("?#"));
+        std::string out;
+        for (size_t i = 0; i < doc.size(); ++i) {
+            if (doc[i] == '%' && i + 2 < doc.size() && std::isxdigit((unsigned char) doc[i + 1]) && std::isxdigit((unsigned char) doc[i + 2])) {
+                out += char(std::stoi(doc.substr(i + 1, 2), nullptr, 16));
+                i += 2;
+            } else
+                out += doc[i];
+        }
+#ifdef _WIN32
+        boost::algorithm::to_lower(out);
+#endif
+        return out;
+    };
+    return !shown.empty() && !home.empty() && document(shown) == document(home);
+}
 
 std::string trash_folder(const std::string &data_dir) { return (fs::path(data_dir) / "nia" / "trash").string(); }
 
@@ -239,8 +310,13 @@ std::vector<TrashItem> trash_list(const std::string &trash)
         std::string state;
         if (!read_record(it->path(), item, &state) || !fs::is_regular_file(item.file, e2))
             continue;
-        if (state == "moving" && !is_free(item.original))
-            continue; // interrupted before the original was removed: it was never taken from the person
+        if (state == "moving" && !is_free(item.original)) {
+            // Interrupted before the original was removed: hidden while the original is still that same file, as it
+            // was never taken from the person; listed when another file has taken its place.
+            boost::system::error_code e3;
+            if (fs::equivalent(item.original, item.file, e3) || same_bytes(item.original, item.file))
+                continue;
+        }
         out.push_back(item);
     }
     std::sort(out.begin(), out.end(), [](const TrashItem &a, const TrashItem &b) {

@@ -25,17 +25,19 @@
 #include "Widgets/SpinInput.hpp"
 #include "Widgets/TabCtrl.hpp"
 #include "slic3r/Utils/bambu_networking.hpp"
+#include "slic3r/Utils/NIATextSize.hpp"
 
 namespace Slic3r { namespace GUI {
 
 #define DESIGN_GRAY900_COLOR wxColour("#363636") // Label color
 #define DESIGN_GRAY600_COLOR wxColour("#ACACAC") // Dimmed text color
 
-#define DESIGN_WINDOW_SIZE wxSize(FromDIP(640), FromDIP(640))
-#define DESIGN_TITLE_SIZE wxSize(FromDIP(280), -1)
-#define DESIGN_COMBOBOX_SIZE wxSize(FromDIP(120), -1)
-#define DESIGN_LARGE_COMBOBOX_SIZE wxSize(FromDIP(120), -1)
-#define DESIGN_INPUT_SIZE wxSize(FromDIP(120), -1)
+// Widths grow with the app's text size setting (Preferences); the height does not, to stay on a small screen.
+#define DESIGN_WINDOW_SIZE wxSize(FromDIP(int(640 * Slic3r::NIATextSize::scale())), FromDIP(640))
+#define DESIGN_TITLE_SIZE wxSize(FromDIP(int(280 * Slic3r::NIATextSize::scale())), -1)
+#define DESIGN_COMBOBOX_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
+#define DESIGN_LARGE_COMBOBOX_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
+#define DESIGN_INPUT_SIZE wxSize(FromDIP(int(120 * Slic3r::NIATextSize::scale())), -1)
 #define DESIGN_LEFT_MARGIN 25
 
 // The tabs other dialogs open Preferences on.

@@ -27,6 +27,8 @@
 #include <sstream>
 #include <string>
 #include <nlohmann/json.hpp>
+#include <boost/algorithm/string/predicate.hpp>
+#include <wx/uri.h>
 #include <functional>
 #include <cstddef>
 #include <wx/dialog.h>
@@ -1078,12 +1080,32 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
 
     if (wxGetApp().get_mode() == comDevelop)
         wxLogMessage("Script message received; value = %s, handler = %s", evt.GetString(), evt.GetMessageHandler());
-    // The project library's commands (ProjectLibraryHome) move files to the trash and back: they are taken only from
-    // the Home page's own local file, never from a page this view has been navigated to.
-    if (evt.GetString().Contains("\"library_") && (m_browser == nullptr || !m_browser->GetCurrentURL().StartsWith("file:"))) {
-        BOOST_LOG_TRIVIAL(warning) << "home page: a project library command from "
-                                   << (m_browser != nullptr ? m_browser->GetCurrentURL().ToUTF8().data() : "no page") << " was refused";
-        return;
+    // The project library's commands (ProjectLibraryHome) move files to the trash and back: they are taken only while
+    // this view shows the Home page's own file (its URL without the query, compared whole), never from a page this
+    // view has been navigated to. The command is read from the message itself, as handle_web_request() reads it.
+    {
+        std::string command;
+        try {
+            const json message = json::parse(evt.GetString().ToUTF8().data());
+            if (message.is_object() && message.contains("command") && message["command"].is_string())
+                command = message["command"].get<std::string>();
+        } catch (const std::exception &) {}
+        if (boost::starts_with(command, "library_")) {
+            // Unescaped, so "%20" and " " compare equal; without case on Windows, whose paths ignore it.
+            const auto document = [](const wxString &url) {
+                wxString doc = wxURI::Unescape(url.BeforeFirst('?').BeforeFirst('#'));
+#ifdef _WIN32
+                doc.MakeLower();
+#endif
+                return doc;
+            };
+            const wxString shown = m_browser != nullptr ? m_browser->GetCurrentURL() : wxString();
+            if (shown.IsEmpty() || document(shown) != document(m_home_url)) {
+                BOOST_LOG_TRIVIAL(warning) << "home page: " << command << " from " << (shown.IsEmpty() ? "no page" : shown.ToUTF8().data())
+                                           << " was refused";
+                return;
+            }
+        }
     }
     std::string response = wxGetApp().handle_web_request(evt.GetString().ToUTF8().data());
     if (response.empty()) return;

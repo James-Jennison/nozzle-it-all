@@ -23,41 +23,47 @@ namespace Slic3r { namespace ProjectLibrary {
 namespace {
 const char *const kRecord = "item.json";
 
-std::string new_id(long long now_ms)
+std::string hex8()
 {
     std::random_device rd;
     char               hex[9];
     std::snprintf(hex, sizeof(hex), "%08x", unsigned(rd()));
-    return std::to_string(now_ms < 0 ? 0 : now_ms) + "-" + hex;
+    return hex;
 }
 
-bool write_record(const fs::path &dir, const TrashItem &item, std::string &error)
+std::string new_id(long long now_ms) { return std::to_string(now_ms < 0 ? 0 : now_ms) + "-" + hex8(); }
+
+// True only when nothing at all is at *p* (not a file, folder or link); a path that cannot be checked is not free.
+// The error code is not used for this: Boost sets it for "not found" too.
+bool is_free(const fs::path &p)
+{
+    boost::system::error_code ec;
+    return fs::symlink_status(p, ec).type() == fs::file_not_found;
+}
+
+// *state* is "moving" while the file is being taken in, then "in_trash".
+bool write_record(const fs::path &dir, const TrashItem &item, const char *state)
 {
     nlohmann::json j;
     j["id"]         = item.id;
     j["name"]       = item.name;
     j["original"]   = item.original;
     j["trashed_ms"] = item.trashed_ms;
+    j["state"]      = state;
     const fs::path tmp = dir / (std::string(kRecord) + ".tmp");
     {
         boost::nowide::ofstream out(tmp.string(), std::ios::binary | std::ios::trunc);
         out << j.dump(1);
         out.close();
-        if (!out) {
-            error = "the trash record could not be written";
+        if (!out)
             return false;
-        }
     }
     boost::system::error_code ec;
     fs::rename(tmp, dir / kRecord, ec);
-    if (ec) {
-        error = "the trash record could not be written: " + ec.message();
-        return false;
-    }
-    return true;
+    return !ec;
 }
 
-bool read_record(const fs::path &dir, TrashItem &item)
+bool read_record(const fs::path &dir, TrashItem &item, std::string *state = nullptr)
 {
     try {
         boost::nowide::ifstream in((dir / kRecord).string(), std::ios::binary);
@@ -68,6 +74,8 @@ bool read_record(const fs::path &dir, TrashItem &item)
         item.name       = j.at("name").get<std::string>();
         item.original   = j.at("original").get<std::string>();
         item.trashed_ms = j.at("trashed_ms").get<long long>();
+        if (state != nullptr)
+            *state = j.value("state", std::string("in_trash"));
     } catch (const std::exception &) {
         return false;
     }
@@ -79,34 +87,81 @@ bool read_record(const fs::path &dir, TrashItem &item)
     return true;
 }
 
-// Moves *from* to *to* (which must not exist): a rename, or across filesystems a copy that is checked, then the original
-// removed. On failure nothing is left at *to* and *from* is unchanged.
-bool move_file(const fs::path &from, const fs::path &to, std::string &error)
+bool same_bytes(const fs::path &a, const fs::path &b)
 {
-    boost::system::error_code ec;
-    fs::rename(from, to, ec);
-    if (!ec)
+    boost::nowide::ifstream fa(a.string(), std::ios::binary), fb(b.string(), std::ios::binary);
+    if (!fa || !fb)
+        return false;
+    std::vector<char> ba(1 << 16), bb(1 << 16);
+    for (;;) {
+        fa.read(ba.data(), std::streamsize(ba.size()));
+        fb.read(bb.data(), std::streamsize(bb.size()));
+        const std::streamsize na = fa.gcount(), nb = fb.gcount();
+        if (na != nb || !std::equal(ba.begin(), ba.begin() + na, bb.begin()))
+            return false;
+        if (na == 0)
+            return fa.eof() && fb.eof();
+    }
+}
+
+// Puts the file at *from* at *to*, never writing over anything at *to* (Error::NameTaken then), and removes *from* only
+// once *to* holds the same bytes. On failure *from* is unchanged and nothing of this call is left at *to*.
+bool place_file(const fs::path &from, const fs::path &to, Problem &problem)
+{
+    boost::system::error_code ec, ignored;
+    // A hard link: one step, and it fails when the name is taken.
+    fs::create_hard_link(from, to, ec);
+    if (!ec) {
+        fs::remove(from, ec);
+        if (ec) {
+            problem = {Error::OriginalNotRemoved, ec.message()};
+            fs::remove(to, ignored);
+            return false;
+        }
         return true;
-    const std::string rename_error = ec.message();
-    const fs::path    part         = to.string() + ".part";
-    fs::remove(part, ec);
-    fs::copy_file(from, part, ec);
-    boost::system::error_code size_ec;
-    if (ec || fs::file_size(part, size_ec) != fs::file_size(from, size_ec) || size_ec) {
-        error = "the file could not be moved (" + rename_error + ") or copied" + (ec ? " (" + ec.message() + ")" : std::string());
-        fs::remove(part, size_ec);
+    }
+    if (ec == boost::system::errc::file_exists) {
+        problem = {Error::NameTaken, {}};
         return false;
     }
-    fs::rename(part, to, ec);
+    // Another filesystem, or one without links: a copy under a temporary name beside *to*, compared with the original.
+    const fs::path tmp = to.parent_path() / ("." + to.filename().string() + ".nia-part-" + hex8());
+    fs::copy_file(from, tmp, fs::copy_options::none, ec); // none: fails if the temporary name exists
     if (ec) {
-        error = "the copy could not be put in place: " + ec.message();
-        fs::remove(part, ec);
+        problem = {Error::NotMoved, ec.message()};
+        fs::remove(tmp, ignored);
         return false;
     }
+    if (!same_bytes(from, tmp)) {
+        problem = {Error::CopyDiffers, {}};
+        fs::remove(tmp, ignored);
+        return false;
+    }
+    fs::create_hard_link(tmp, to, ec);
+    if (ec == boost::system::errc::file_exists) {
+        problem = {Error::NameTaken, {}};
+        fs::remove(tmp, ignored);
+        return false;
+    }
+    if (ec) {
+        // No links on this filesystem: the name is checked, then the copy renamed onto it.
+        if (!is_free(to)) {
+            problem = {Error::NameTaken, {}};
+            fs::remove(tmp, ignored);
+            return false;
+        }
+        fs::rename(tmp, to, ec);
+        if (ec) {
+            problem = {Error::NotMoved, ec.message()};
+            fs::remove(tmp, ignored);
+            return false;
+        }
+    } else
+        fs::remove(tmp, ignored);
     fs::remove(from, ec);
     if (ec) {
-        error = "the file was copied but could not be removed from where it was: " + ec.message();
-        fs::remove(to, ec);
+        problem = {Error::OriginalNotRemoved, ec.message()};
+        fs::remove(to, ignored);
         return false;
     }
     return true;
@@ -121,13 +176,13 @@ bool valid_id(const std::string &id)
     return std::regex_match(id, re);
 }
 
-TrashItem trash_move(const std::string &trash, const std::string &path, long long now_ms, std::string &error)
+TrashItem trash_move(const std::string &trash, const std::string &path, long long now_ms, Problem &problem)
 {
-    error.clear();
+    problem = {};
     boost::system::error_code ec;
     const fs::path            from(path);
     if (path.empty() || !fs::is_regular_file(from, ec)) {
-        error = "there is no file at that path";
+        problem = {Error::NoFile, {}};
         return {};
     }
     fs::create_directories(trash, ec);
@@ -140,18 +195,28 @@ TrashItem trash_move(const std::string &trash, const std::string &path, long lon
             item.id = id;
     }
     if (item.id.empty()) {
-        error = "no folder could be made in the trash" + (ec ? ": " + ec.message() : std::string());
+        problem = {Error::NoTrashFolder, ec ? ec.message() : std::string()};
         return {};
     }
     item.name       = from.filename().string();
     item.original   = fs::absolute(from).lexically_normal().string();
     item.trashed_ms = now_ms;
     item.file       = (dir / item.name).string();
-    if (!write_record(dir, item, error) || !move_file(from, item.file, error)) {
+    // The record says "moving" until the file is in: an item interrupted while its original is still in place is not
+    // listed (trash_list()), so nothing is shown as trashed that was not taken.
+    if (!write_record(dir, item, "moving")) {
+        problem = {Error::RecordNotWritten, {}};
         fs::remove_all(dir, ec);
-        BOOST_LOG_TRIVIAL(warning) << "project library: " << path << " not moved to the trash: " << error;
         return {};
     }
+    if (!place_file(from, item.file, problem)) {
+        fs::remove_all(dir, ec);
+        BOOST_LOG_TRIVIAL(warning) << "project library: " << path << " not moved to the trash (" << int(problem.error) << "): " << problem.detail;
+        return {};
+    }
+    if (!write_record(dir, item, "in_trash"))
+        // Still listed: its original is gone (trash_list()).
+        BOOST_LOG_TRIVIAL(warning) << "project library: " << item.id << " is in the trash, its record still says moving";
     BOOST_LOG_TRIVIAL(info) << "project library: " << path << " moved to the trash as " << item.id;
     return item;
 }
@@ -166,25 +231,19 @@ std::vector<TrashItem> trash_list(const std::string &trash)
         boost::system::error_code e2;
         if (!fs::is_directory(it->path(), e2) || !valid_id(it->path().filename().string()))
             continue;
-        TrashItem item;
-        if (read_record(it->path(), item) && fs::is_regular_file(item.file, e2))
-            out.push_back(item);
+        TrashItem   item;
+        std::string state;
+        if (!read_record(it->path(), item, &state) || !fs::is_regular_file(item.file, e2))
+            continue;
+        if (state == "moving" && !is_free(item.original))
+            continue; // interrupted before the original was removed: it was never taken from the person
+        out.push_back(item);
     }
     std::sort(out.begin(), out.end(), [](const TrashItem &a, const TrashItem &b) {
         return a.trashed_ms != b.trashed_ms ? a.trashed_ms > b.trashed_ms : a.id > b.id;
     });
     return out;
 }
-
-namespace {
-// True only when nothing at all is at *p* (not a file, folder or link); a path that cannot be checked is not free.
-// The error code is not used for this: Boost sets it for "not found" too.
-bool is_free(const fs::path &p)
-{
-    boost::system::error_code ec;
-    return fs::symlink_status(p, ec).type() == fs::file_not_found;
-}
-} // namespace
 
 std::string restore_target(const std::string &original)
 {
@@ -201,26 +260,44 @@ std::string restore_target(const std::string &original)
     return {};
 }
 
-std::string trash_restore(const std::string &trash, const std::string &id, std::string &error)
+std::string trash_restore(const std::string &trash, const std::string &id, Problem &problem)
 {
-    error.clear();
-    TrashItem item;
-    const fs::path dir = fs::path(trash) / id;
+    problem = {};
+    TrashItem                 item;
+    const fs::path            dir = fs::path(trash) / id;
     boost::system::error_code ec;
     if (!valid_id(id) || !read_record(dir, item) || !fs::is_regular_file(item.file, ec)) {
-        error = "that project is not in the trash";
+        problem = {Error::NotInTrash, {}};
         return {};
     }
-    const std::string target = restore_target(item.original);
-    if (target.empty()) {
-        error = "no free file name was found beside " + item.original;
-        return {};
+    std::string target;
+    // A name can be taken between choosing it and placing the file: place_file() never writes over it, and the
+    // next free name is chosen.
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        target = restore_target(item.original);
+        if (target.empty()) {
+            problem = {Error::NoFreeName, {}};
+            return {};
+        }
+        const fs::path parent = fs::path(target).parent_path();
+        if (!fs::is_directory(parent, ec)) {
+            fs::create_directories(parent, ec);
+            if (ec || !fs::is_directory(parent)) {
+                problem = {Error::NotMoved, ec ? ec.message() : std::string()};
+                return {};
+            }
+        }
+        if (place_file(item.file, target, problem))
+            break;
+        if (problem.error != Error::NameTaken) {
+            BOOST_LOG_TRIVIAL(warning) << "project library: " << id << " not restored (" << int(problem.error) << "): " << problem.detail;
+            return {};
+        }
+        target.clear();
     }
-    fs::create_directories(fs::path(target).parent_path(), ec);
-    if (!move_file(item.file, target, error)) {
-        BOOST_LOG_TRIVIAL(warning) << "project library: " << id << " not restored: " << error;
+    if (target.empty())
         return {};
-    }
+    problem = {};
     fs::remove_all(dir, ec);
     if (ec)
         BOOST_LOG_TRIVIAL(warning) << "project library: restored " << id << " but its trash folder stays: " << ec.message();
@@ -228,19 +305,19 @@ std::string trash_restore(const std::string &trash, const std::string &id, std::
     return target;
 }
 
-bool trash_delete(const std::string &trash, const std::string &id, std::string &error)
+bool trash_delete(const std::string &trash, const std::string &id, Problem &problem)
 {
-    error.clear();
+    problem = {};
     const fs::path            dir = fs::path(trash) / id;
     boost::system::error_code ec;
     if (!valid_id(id) || !fs::is_directory(dir, ec)) {
-        error = "that project is not in the trash";
+        problem = {Error::NotInTrash, {}};
         return false;
     }
     fs::remove_all(dir, ec);
     if (ec) {
-        error = ec.message();
-        BOOST_LOG_TRIVIAL(warning) << "project library: " << id << " not deleted: " << error;
+        problem = {Error::NotDeleted, ec.message()};
+        BOOST_LOG_TRIVIAL(warning) << "project library: " << id << " not deleted: " << problem.detail;
         return false;
     }
     BOOST_LOG_TRIVIAL(info) << "project library: " << id << " deleted from the trash";

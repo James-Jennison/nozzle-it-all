@@ -29,10 +29,10 @@ TEST_CASE("A project moved to the trash is listed there and restored to where it
     const fs::path project = folder / "bracket.3mf";
     write(project, "bracket project");
 
-    std::string error;
+    ProjectLibrary::Problem error;
     const auto item = ProjectLibrary::trash_move(trash, project.string(), 5000, error);
     REQUIRE_FALSE(item.id.empty());
-    CHECK(error.empty());
+    CHECK(error.error == ProjectLibrary::Error::None);
     CHECK(ProjectLibrary::valid_id(item.id));
     CHECK_FALSE(fs::exists(project)); // moved, not copied
     CHECK(read(item.file) == "bracket project");
@@ -58,7 +58,7 @@ TEST_CASE("A restored project never replaces a file now at its old path", "[Proj
     fs::create_directories(root / "p");
     const fs::path project = root / "p" / "gear.3mf";
     write(project, "old gear");
-    std::string error;
+    ProjectLibrary::Problem error;
     const auto item = ProjectLibrary::trash_move(trash, project.string(), 1000, error);
     REQUIRE_FALSE(item.id.empty());
     write(project, "new gear"); // a new file of the same name, made after the move
@@ -80,7 +80,7 @@ TEST_CASE("A restored project whose folder is gone gets its folder back", "[Proj
     fs::create_directories(root / "gone");
     const fs::path project = root / "gone" / "cup.3mf";
     write(project, "cup");
-    std::string error;
+    ProjectLibrary::Problem error;
     const auto item = ProjectLibrary::trash_move(trash, project.string(), 1000, error);
     REQUIRE_FALSE(item.id.empty());
     fs::remove_all(root / "gone");
@@ -96,7 +96,7 @@ TEST_CASE("Deleting from the trash removes the item, and only an item id is acce
     fs::create_directories(root / "p");
     write(root / "p" / "a.3mf", "a");
     write(root / "p" / "b.3mf", "b");
-    std::string error;
+    ProjectLibrary::Problem error;
     const auto a = ProjectLibrary::trash_move(trash, (root / "p" / "a.3mf").string(), 1000, error);
     const auto b = ProjectLibrary::trash_move(trash, (root / "p" / "b.3mf").string(), 2000, error);
     REQUIRE_FALSE(a.id.empty());
@@ -124,10 +124,10 @@ TEST_CASE("Moving a missing file to the trash fails and leaves the trash unchang
 {
     const fs::path root    = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
     const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
-    std::string error;
+    ProjectLibrary::Problem error;
     const auto item = ProjectLibrary::trash_move(trash, (root / "none.3mf").string(), 1000, error);
     CHECK(item.id.empty());
-    CHECK_FALSE(error.empty());
+    CHECK(error.error == ProjectLibrary::Error::NoFile);
     CHECK(ProjectLibrary::trash_list(trash).empty());
     fs::remove_all(root);
 }
@@ -149,5 +149,47 @@ TEST_CASE("The printer a project was saved for is read from its settings", "[Pro
     CHECK(ProjectLibrary::project_printer(without.string()).empty());
     write(root / "plain.stl", "solid x");
     CHECK(ProjectLibrary::project_printer((root / "plain.stl").string()).empty());
+    fs::remove_all(root);
+}
+
+TEST_CASE("A trash item whose move was interrupted is listed only once its original is gone", "[ProjectLibrary]")
+{
+    const fs::path    root  = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    fs::create_directories(root / "p");
+    const fs::path original = root / "p" / "half.3mf";
+    write(original, "half");
+    // What trash_move() leaves when stopped after its first record and the link: both names hold the file.
+    const fs::path item = fs::path(trash) / "1000-0000abcd";
+    fs::create_directories(item);
+    write(item / "item.json", "{\"id\":\"1000-0000abcd\",\"name\":\"half.3mf\",\"original\":\"" + original.generic_string() +
+                                  "\",\"trashed_ms\":1000,\"state\":\"moving\"}");
+    write(item / "half.3mf", "half");
+    CHECK(ProjectLibrary::trash_list(trash).empty()); // the original was never taken from the person
+
+    fs::remove(original);
+    const auto listed = ProjectLibrary::trash_list(trash);
+    REQUIRE(listed.size() == 1); // now the trash holds the only copy
+    CHECK(listed[0].name == "half.3mf");
+    fs::remove_all(root);
+}
+
+TEST_CASE("Restoring never writes over a file, whatever is at the name", "[ProjectLibrary]")
+{
+    const fs::path    root  = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    fs::create_directories(root / "p");
+    const fs::path project = root / "p" / "box.3mf";
+    write(project, "box");
+    ProjectLibrary::Problem error;
+    const auto item = ProjectLibrary::trash_move(trash, project.string(), 1000, error);
+    REQUIRE_FALSE(item.id.empty());
+    fs::create_directories(project); // a folder of that name now
+    write(root / "p" / "box (restored).3mf", "other");
+    const std::string restored = ProjectLibrary::trash_restore(trash, item.id, error);
+    CHECK(fs::path(restored) == root / "p" / "box (restored 2).3mf");
+    CHECK(read(restored) == "box");
+    CHECK(read(root / "p" / "box (restored).3mf") == "other");
+    CHECK(fs::is_directory(project));
     fs::remove_all(root);
 }

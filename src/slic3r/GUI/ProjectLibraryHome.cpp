@@ -1,5 +1,6 @@
 #include "ProjectLibraryHome.hpp"
 
+#include <cstdint>
 #include <ctime>
 #include <map>
 #include <string>
@@ -54,21 +55,51 @@ void refresh_recent()
 }
 
 std::string name_of(const std::string &path) { return fs::path(path).filename().string(); }
+
+// Why a trash action failed, in the person's language, with the system's own words after it when there are any.
+std::string reason(const ProjectLibrary::Problem &problem)
+{
+    using E = ProjectLibrary::Error;
+    std::string text;
+    switch (problem.error) {
+    case E::NoFile: text = _u8L("there is no file at that path"); break;
+    case E::NoTrashFolder: text = _u8L("no folder could be made in the trash"); break;
+    case E::RecordNotWritten: text = _u8L("the trash record could not be written"); break;
+    case E::NameTaken: text = _u8L("a file of that name is already there"); break;
+    case E::NotMoved: text = _u8L("the file could not be moved"); break;
+    case E::CopyDiffers: text = _u8L("the copy did not match the original, so the original was kept"); break;
+    case E::OriginalNotRemoved: text = _u8L("the file could not be removed from where it was, so it was left there"); break;
+    case E::NotInTrash: text = _u8L("it is not in the trash"); break;
+    case E::NoFreeName: text = _u8L("no free file name was found beside where it was"); break;
+    case E::NotDeleted: text = _u8L("the file could not be deleted"); break;
+    case E::None: break;
+    }
+    if (!problem.detail.empty())
+        text += " (" + problem.detail + ")";
+    return text;
+}
 } // namespace
 
 void add_fields(const std::wstring &path, boost::property_tree::wptree &item)
 {
-    // Read once per file and time it was written: the list is sent again after every change to it.
-    static std::map<std::wstring, std::pair<std::time_t, std::string>> printers;
-    boost::system::error_code ec;
+    // Read once per file, time it was written and size: the list is sent again after every change to it. The cache
+    // holds at most kCached files; past that it starts again.
+    struct Read { std::time_t written; std::uintmax_t size; std::string printer; };
+    static std::map<std::wstring, Read> printers;
+    constexpr size_t kCached = 500;
+    boost::system::error_code ec, size_ec;
     const std::time_t         written = fs::last_write_time(fs::path(path), ec);
-    if (ec)
+    const std::uintmax_t      size    = fs::file_size(fs::path(path), size_ec);
+    if (ec || size_ec)
         return;
     auto it = printers.find(path);
-    if (it == printers.end() || it->second.first != written)
-        it = printers.insert_or_assign(path, std::make_pair(written, ProjectLibrary::project_printer(fs::path(path).string()))).first;
-    if (!it->second.second.empty())
-        item.put(L"printer", from_u8(it->second.second).ToStdWstring());
+    if (it == printers.end() || it->second.written != written || it->second.size != size) {
+        if (printers.size() >= kCached)
+            printers.clear();
+        it = printers.insert_or_assign(path, Read{written, size, ProjectLibrary::project_printer(fs::path(path).string())}).first;
+    }
+    if (!it->second.printer.empty())
+        item.put(L"printer", from_u8(it->second.printer).ToStdWstring());
     const std::string folder = ProjectVersions::folder(data_dir(), fs::path(path).string(), std::string());
     item.put(L"versions", std::to_wstring(ProjectVersions::load(folder).size()));
 }
@@ -80,11 +111,11 @@ void move_to_trash(const std::string &path)
         notice(_u8L("This project is open. Open another project or start a new one before moving it to the trash."), true);
         return;
     }
-    std::string                        error;
-    const ProjectLibrary::TrashItem    item = ProjectLibrary::trash_move(trash(), path, now_ms(), error);
+    ProjectLibrary::Problem         problem;
+    const ProjectLibrary::TrashItem item = ProjectLibrary::trash_move(trash(), path, now_ms(), problem);
     if (item.id.empty()) {
         // TRN %1% is a file name, %2% the reason.
-        notice(format(_u8L("\"%1%\" could not be moved to the trash: %2%"), name_of(path), error), true);
+        notice(format(_u8L("\"%1%\" could not be moved to the trash: %2%"), name_of(path), reason(problem)), true);
         return;
     }
     if (MainFrame *frame = wxGetApp().mainframe)
@@ -102,11 +133,11 @@ void restore(const std::string &id)
             name     = item.name;
             original = item.original;
         }
-    std::string       error;
-    const std::string restored = ProjectLibrary::trash_restore(trash(), id, error);
+    ProjectLibrary::Problem problem;
+    const std::string       restored = ProjectLibrary::trash_restore(trash(), id, problem);
     if (restored.empty()) {
         // TRN %1% is a file name (may be empty), %2% the reason.
-        notice(format(_u8L("\"%1%\" could not be restored: %2%"), name, error), true);
+        notice(format(_u8L("\"%1%\" could not be restored: %2%"), name, reason(problem)), true);
         send_trash();
         return;
     }
@@ -134,13 +165,15 @@ void delete_permanently(const std::string &id)
     }
     MessageDialog dialog(wxGetApp().mainframe, format_wxstr(_L("Delete \"%1%\" permanently? This cannot be undone."), from_u8(name)),
                          _L("Delete permanently"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING);
+    // Orca's message dialog gives Yes the focus whatever the style says; No takes it here, so Enter keeps the file.
+    dialog.SetButtonLabel(wxID_NO, _L("No"), true);
     if (dialog.ShowModal() != wxID_YES)
         return;
-    std::string error;
-    if (ProjectLibrary::trash_delete(trash(), id, error))
+    ProjectLibrary::Problem problem;
+    if (ProjectLibrary::trash_delete(trash(), id, problem))
         notice(format(_u8L("\"%1%\" was deleted permanently."), name), false);
     else
-        notice(format(_u8L("\"%1%\" could not be deleted: %2%"), name, error), true);
+        notice(format(_u8L("\"%1%\" could not be deleted: %2%"), name, reason(problem)), true);
     send_trash();
 }
 

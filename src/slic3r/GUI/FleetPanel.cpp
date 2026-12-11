@@ -280,15 +280,20 @@ wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, co
     }
     // While a heater comes up to temperature: every heater with a target and a known temperature, by its card name
     // (T1..Tn for the nozzles, bed, or the printer's own name), "Heating: T1 28 / 210 °C, T3 30 / 220 °C".
+    // Two heaters to a line, so a printer with many keeps the card within a 960 px window at 150% text.
     wxString warming;
     if (Fleet::heating(reading)) {
         wxString list;
+        int      listed = 0;
         for (const Fleet::Reading::Heater &heater : reading.heaters)
-            if (heater.temperature >= 0. && heater.target > 0.)
+            if (heater.temperature >= 0. && heater.target > 0.) {
+                if (listed > 0)
+                    list += listed % 2 == 0 ? wxString(",\n") : wxString(", ");
+                ++listed;
                 // TRN One heater on a printer card: %1% its name (T1, T2, bed), %2% its temperature now, %3% its target, in °C.
-                list += (list.empty() ? wxString() : wxString(", ")) +
-                        format_wxstr(_L("%1% %2% / %3% °C"), from_u8(Fleet::heater_label(heater.name)), int(std::lround(heater.temperature)),
+                list += format_wxstr(_L("%1% %2% / %3% °C"), from_u8(Fleet::heater_label(heater.name)), int(std::lround(heater.temperature)),
                                      int(std::lround(heater.target)));
+            }
         // TRN %1% is a list of heaters coming up to temperature, such as "T1 28 / 210 °C, T3 30 / 220 °C".
         warming = format_wxstr(_L("Heating: %1%"), list);
     }
@@ -697,7 +702,9 @@ void FleetPanel::rebuild(bool force)
     for (const Row &row : rows)
         layout += "|" + row.printer.name + ":" + row.printer.host + ":" + (row.printer.selected ? "s" : "") + ":" + (row.read ? "r" : "") + ":" +
                   std::to_string(int(row.verdict.band)) + ":" + std::to_string(int(row.verdict.reason)) + (m_snapshots.count(row.printer.host) != 0 ? ":pic" : "") +
-                  ":" + std::to_string(int(row.look));
+                  ":" + std::to_string(int(row.look)) +
+                  // a detail line that gains or loses a line (another heater given a target) needs the card laid out again
+                  ":" + std::to_string(row.read ? detail(row.reading, row.verdict, row.printer.host).Freq('\n') : 0);
     if (!force && layout == m_layout) {
         for (const Row &row : rows)
             if (const auto it = m_texts.find(row.printer.host); it != m_texts.end() && it->second.detail != nullptr && row.read) {

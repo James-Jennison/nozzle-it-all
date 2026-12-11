@@ -106,6 +106,16 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
     bed.every_hours = 200;
     const std::string b = r.add_yours(bed);
     CHECK(a == "yours-1");
+    {
+        PC::Record full;
+        PC::Item   last;
+        last.name       = "Last";
+        last.every_days = 1;
+        last.id         = "yours-999999999";
+        full.yours.push_back(last);
+        CHECK(full.add_yours(nozzle).empty()); // no id left that load() would read
+        CHECK(full.yours.size() == 1);
+    }
     CHECK(b == "yours-2");
     r.done.push_back({a, 1796000000, 3600, "replaced"});
     r.done.push_back({a, 1796500000, -1, ""});
@@ -165,6 +175,8 @@ TEST_CASE("A care record keeps the user's schedules and what was done, and reads
         R"({"yours":[{"id":"yours-1","name":"X","every_days":7},{"id":"yours-1","name":"Y","every_days":7}]})", // one id twice
         R"({"yours":[{"id":"maker","name":"X","every_days":7}]})",          // not an id of the user's own
         R"({"yours":[{"id":"yours-x","name":"X","every_days":7}]})",        // not a number after "yours-"
+        R"({"yours":[{"id":"yours-07","name":"X","every_days":7}]})",       // a leading zero, which add_yours never writes
+        R"({"yours":[{"id":"yours-0","name":"X","every_days":7}]})",        // zero
         R"({"yours":[{"id":"yours-1","name":"X"}]})",                       // no schedule
         R"({"done":[{"item":"a","when":"yesterday"}]})",                    // not a time
         R"({"done":[1]})",                                                  // not an entry

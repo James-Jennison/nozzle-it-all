@@ -369,6 +369,7 @@ void CarePanel::read_totals()
         Http::get("http://" + (bare_v6 ? "[" + host + "]" : host) + "/server/history/totals")
             .timeout_connect(5)
             .timeout_max(5)
+            .size_limit(64 * 1024) // a totals reply is a few hundred bytes
             .on_progress([stop](Http::Progress, bool &cancel) { cancel = stop->load(); })
             .on_complete([&](std::string body, unsigned) {
                 const auto doc = nlohmann::json::parse(body, nullptr, false);
@@ -450,16 +451,21 @@ void CarePanel::rebuild()
     const long long total = m_total_s >= 0 ? m_total_s : kept;
     if (m_total_s >= 0)
         add_text(this, m_rows,
-                 // TRN %1% is hours with one decimal, %2% a number of prints.
-                 format_wxstr(_L("Print time the printer has recorded: %1% hours over %2% prints (from the printer's own history)."),
-                              wxString::Format("%.1f", double(m_total_s) / 3600.), std::max(0, m_total_jobs)),
+                 m_total_jobs >= 0 ?
+                     // TRN %1% is hours with one decimal, %2% a number of prints.
+                     format_wxstr(_L("Print time the printer has recorded: %1% hours over %2% prints (from the printer's own history)."),
+                                  wxString::Format("%.1f", double(m_total_s) / 3600.), m_total_jobs) :
+                     // TRN %1% is hours with one decimal.
+                     format_wxstr(_L("Print time the printer has recorded: %1% hours (from the printer's own history)."),
+                                  wxString::Format("%.1f", double(m_total_s) / 3600.)),
                  Label::Body_13, NIATheme::text(dark), 10);
     else {
         if (kept >= 0)
             add_text(this, m_rows,
                      // TRN %1% is hours with one decimal, %2% a date.
-                     format_wxstr(_L("Print time the printer had recorded when last read, on %2%: %1% hours. Print hours below count from that."),
-                                  wxString::Format("%.1f", double(kept) / 3600.), day(record.total_at)),
+                     format_wxstr(_L("Print time the printer had recorded when last read, on %2%: %1% hours. Print hours below count from that "
+                                     "(a reading is used for %3% days)."),
+                                  wxString::Format("%.1f", double(kept) / 3600.), day(record.total_at), int(PC::kTotalFreshS / 86400)),
                      Label::Body_13, NIATheme::text(dark), 4);
         add_text(this, m_rows, _L("The printer's own print time could not be read (it needs a Klipper printer's job history)."), Label::Body_13,
                  NIATheme::text_muted(dark), 4);
@@ -618,7 +624,10 @@ void CarePanel::add_schedule()
     std::string       aside;
     if (!load_for_change(this, path, record, aside))
         return;
-    record.add_yours(dlg.item());
+    if (record.add_yours(dlg.item()).empty()) {
+        show_error(this, _L("No more schedules can be added to this printer's care record."));
+        return;
+    }
     save_or_say(this, record, path, aside);
     rebuild();
 }
@@ -664,8 +673,13 @@ wxString care_reminder(const std::string &host)
         for (const PC::Item &item : record.yours)
             if (const PC::Done *last = record.last_done(item.id); item.every_hours > 0 && last != nullptr && last->print_s >= 0)
                 uncounted = true;
-    const wxString hours_note = _L("Print-hour schedules are not counted here: the printer's print time was not read on the Care side in "
-                                   "the last 7 days.");
+    const int      fresh_days = int(PC::kTotalFreshS / 86400);
+    const wxString hours_note = format_wxstr(_L_PLURAL("Print-hour schedules are not counted here: the printer's print time was not read on "
+                                                       "the Care side in the last %1% day.",
+                                                       "Print-hour schedules are not counted here: the printer's print time was not read on "
+                                                       "the Care side in the last %1% days.",
+                                                       fresh_days),
+                                             fresh_days);
     if (worst != PC::State::Overdue && worst != PC::State::DueSoon)
         return uncounted ? hours_note : wxString();
     wxString names;

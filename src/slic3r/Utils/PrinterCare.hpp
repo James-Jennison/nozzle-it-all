@@ -56,7 +56,7 @@ struct Record
     bool save(const std::string &path) const;
     /// The latest time *item_id* was marked done; nullptr when never.
     const Done *last_done(const std::string &item_id) const;
-    /// Adds a schedule of the user's own and returns its id.
+    /// Adds a schedule of the user's own and returns its id; an empty string (nothing added) when no id is left.
     std::string add_yours(Item item);
     /// Removes a schedule of the user's own and everything marked done for it.
     bool remove_yours(const std::string &id);

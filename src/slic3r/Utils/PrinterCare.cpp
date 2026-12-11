@@ -157,6 +157,8 @@ std::string Record::add_yours(Item item)
     for (const Item &y : yours)
         if (boost::starts_with(y.id, "yours-"))
             n = std::max(n, std::atoi(y.id.c_str() + 6) + 1);
+    if (n > 999999999) // load() reads ids up to nine digits
+        return std::string();
     item.id     = "yours-" + std::to_string(n);
     item.source = Source::Yours;
     yours.push_back(std::move(item));
@@ -229,7 +231,9 @@ Record Record::load(const std::string &path, bool *damaged)
         const long long hours = is_int(o, "every_hours") ? o["every_hours"].get<long long>() : (o.contains("every_hours") ? -1 : 0);
         // A whole number of days or print hours, 0 to kEveryMax, and at least one of them, as the app writes.
         const std::string number = boost::starts_with(item.id, "yours-") ? item.id.substr(6) : std::string();
-        if (number.empty() || number.size() > 9 || !std::all_of(number.begin(), number.end(), [](char c) { return c >= '0' && c <= '9'; }) ||
+        // As add_yours writes them: 1 to 999999999, no leading zero.
+        if (number.empty() || number.size() > 9 || number[0] == '0' ||
+            !std::all_of(number.begin(), number.end(), [](char c) { return c >= '0' && c <= '9'; }) ||
             item.name.empty() || !ids.insert(item.id).second || days < 0 || days > kEveryMax ||
             hours < 0 || hours > kEveryMax || days + hours == 0)
             return bad();

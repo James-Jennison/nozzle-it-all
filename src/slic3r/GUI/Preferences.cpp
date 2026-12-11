@@ -58,6 +58,7 @@
 #include <atomic>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include "libslic3r_version.h"
 #include "wx/graphics.h"
@@ -1360,6 +1361,21 @@ wxBoxSizer *PreferencesDialog::create_item_meshy()
     return box;
 }
 
+namespace {
+// Whether the app is still running, for the link rows' worker threads: they post their answer to the app only under this
+// lock and only while app_running, which GUI_App::OnExit clears (PreferencesDialog::app_closing()).
+struct LinkChecksLife
+{
+    std::mutex mutex;
+    bool       app_running = true;
+};
+std::shared_ptr<LinkChecksLife> link_checks_life()
+{
+    static const auto life = std::make_shared<LinkChecksLife>();
+    return life;
+}
+} // namespace
+
 wxBoxSizer *PreferencesDialog::create_item_myminifactory()
 {
     auto        *box = new wxBoxSizer(wxVERTICAL);
@@ -1439,12 +1455,16 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
         const std::wstring p    = prefix;
         // The desktop is asked off the main thread: each question runs xdg-mime, about 0.2 s, which held the dialog
         // up as it opened (Phase 8A, A1).
-        auto show = [this, state, p, alive = m_ai_alive] {
+        auto show = [state, p, alive = m_ai_alive] {
             state->SetLabel(_L("Checking which app opens these links..."));
-            // Kept, not detached: the dialog joins it as it goes, so no question outlives the dialog or the app.
-            m_link_checks.emplace_back([state, p, alive]() {
+            // Not waited for by anyone: closing the dialog or the app never waits on the desktop. The answer is posted only
+            // while the app is not exiting (link_checks_life()), and dropped if the dialog has gone (alive).
+            std::thread([state, p, alive, life = link_checks_life()]() {
                 std::wstring bin;
-                const bool   ours = wxGetApp().check_url_association(p, bin);
+                const bool   ours = GUI_App::check_url_association(p, bin);
+                std::lock_guard<std::mutex> lock(life->mutex);
+                if (!life->app_running)
+                    return;
                 wxGetApp().CallAfter([state, ours, bin, alive]() {
                     if (!alive || !alive->load())
                         return;
@@ -1462,7 +1482,7 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                     state->Wrap(state->GetMinSize().x);
                     state->GetParent()->Layout();
                 });
-            });
+            }).detach();
         };
         show();
         use->Bind(wxEVT_BUTTON, [p, show](wxCommandEvent &) {
@@ -2014,15 +2034,19 @@ void PreferencesDialog::create()
     CenterOnParent();
 }
 
+void PreferencesDialog::app_closing()
+{
+    const auto life = link_checks_life();
+    std::lock_guard<std::mutex> lock(life->mutex);
+    life->app_running = false;
+}
+
 PreferencesDialog::~PreferencesDialog()
 {
     // A connection test still running finds this and leaves the closed window alone.
     if (m_ai_alive)
         m_ai_alive->store(false);
-    // A link row's question ends within its time limit (check_url_association); its answer is dropped above.
-    for (std::thread &check : m_link_checks)
-        if (check.joinable())
-            check.join();
+
 }
 
 void PreferencesDialog::select_tab(PreferencesTab tab, const std::string& option)

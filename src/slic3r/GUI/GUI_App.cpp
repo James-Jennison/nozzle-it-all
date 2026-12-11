@@ -3196,6 +3196,7 @@ bool GUI_App::OnInit()
 int GUI_App::OnExit()
 {
     NIAStallWatch::stop();
+    PreferencesDialog::app_closing(); // link-row questions still running post nothing from here on
     stop_http_server();
     CameraRelay::instance().stop(); // the printer page camera's relay: its streams end here, not at static teardown
     stop_sync_user_preset();

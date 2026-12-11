@@ -61,7 +61,6 @@ protected:
     wxScrolledWindow* m_parent;
     TabCtrl* m_pref_tabs;
     std::shared_ptr<std::atomic<bool>> m_ai_alive;     // false once the dialog is gone
-    std::vector<std::thread>           m_link_checks;  // the link rows' questions to the desktop, joined when the dialog goes
     std::function<void()>              m_ai_show_rows; // hides the AI rows that do not belong to the chosen way of sending
     std::map<PreferencesTab, int> m_tab_index;   // position of each tab in m_pref_tabs
 
@@ -85,6 +84,8 @@ public:
                       long            style = wxSYSTEM_MENU | wxCAPTION | wxCLOSE_BOX);
 
     ~PreferencesDialog();
+    /// Called as the app exits (GUI_App::OnExit): link-row questions still running post nothing after this.
+    static void app_closing();
 
     void select_tab(PreferencesTab tab, const std::string& option = {});   // and scrolls a combobox option's row into view, focused
 

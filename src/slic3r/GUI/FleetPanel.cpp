@@ -258,11 +258,19 @@ wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, co
     case Fleet::Reason::StartOpen: return _L("A Start sent from this app has no settled outcome.");
     case Fleet::Reason::None: break;
     }
-    // TRN The heaters while they come up to temperature: %1% nozzle now, %2% its target, %3% bed now, %4% its target, in °C.
-    const wxString warming = Fleet::heating(reading) ? format_wxstr(_L("Heating: nozzle %1% / %2% °C, bed %3% / %4% °C"), int(std::lround(reading.nozzle)),
-                                                                     int(std::lround(reading.nozzle_target)), int(std::lround(reading.bed)),
-                                                                     int(std::lround(reading.bed_target))) :
-                                                       wxString();
+    // The heaters with a target, while one of them comes up to temperature; a heater without a target is left out.
+    wxString warming;
+    if (Fleet::heating(reading)) {
+        const int  nozzle = int(std::lround(reading.nozzle)), nozzle_target = int(std::lround(reading.nozzle_target));
+        const int  bed = int(std::lround(reading.bed)), bed_target = int(std::lround(reading.bed_target));
+        const bool n = reading.nozzle_target > 0., b = reading.bed_target > 0.;
+        // TRN The heaters while they come up to temperature: %1% nozzle now, %2% its target, %3% bed now, %4% its target, in °C.
+        warming = n && b ? format_wxstr(_L("Heating: nozzle %1% / %2% °C, bed %3% / %4% °C"), nozzle, nozzle_target, bed, bed_target) :
+                  // TRN %1% the nozzle's temperature now, %2% its target, in °C.
+                  n ? format_wxstr(_L("Heating: nozzle %1% / %2% °C"), nozzle, nozzle_target) :
+                      // TRN %1% the bed's temperature now, %2% its target, in °C.
+                      format_wxstr(_L("Heating: bed %1% / %2% °C"), bed, bed_target);
+    }
     if (verdict.band == Fleet::Band::Printing)
         // TRN %1% is a file name, %2% how far the print is, such as "25%".
         return format_wxstr(_L("%1% at %2%"), from_u8(reading.filename), percent(reading.progress)) + (warming.empty() ? wxString() : "\n" + warming);

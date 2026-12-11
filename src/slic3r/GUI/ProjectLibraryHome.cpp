@@ -15,6 +15,7 @@
 #include <wx/string.h>
 
 #include "libslic3r/Utils.hpp"
+#include "libslic3r/AppConfig.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -55,6 +56,16 @@ void refresh_recent()
 }
 
 std::string name_of(const std::string &path) { return fs::path(path).filename().string(); }
+
+// The page names a project by its path; only one on the recent list is acted on, whatever the page sends.
+bool on_recent_list(const std::string &path)
+{
+    for (const std::string &recent : wxGetApp().app_config->get_recent_projects())
+        if (!path.empty() && fs::path(recent) == fs::path(path))
+            return true;
+    BOOST_LOG_TRIVIAL(warning) << "project library: " << path << " is not on the recent list; nothing done";
+    return false;
+}
 
 // Why a trash action failed, in the person's language, with the system's own words after it when there are any.
 std::string reason(const ProjectLibrary::Problem &problem)
@@ -106,6 +117,8 @@ void add_fields(const std::wstring &path, boost::property_tree::wptree &item)
 
 void move_to_trash(const std::string &path)
 {
+    if (!on_recent_list(path))
+        return;
     Plater *plater = wxGetApp().plater();
     if (plater != nullptr && !path.empty() && fs::path(into_u8(plater->get_project_filename(".3mf"))) == fs::path(path)) {
         notice(_u8L("This project is open. Open another project or start a new one before moving it to the trash."), true);
@@ -137,7 +150,11 @@ void restore(const std::string &id)
     const std::string       restored = ProjectLibrary::trash_restore(trash(), id, problem);
     if (restored.empty()) {
         // TRN %1% is a file name (may be empty), %2% the reason.
-        notice(format(_u8L("\"%1%\" could not be restored: %2%"), name, reason(problem)), true);
+        if (name.empty())
+            notice(format(_u8L("The project could not be restored: %1%"), reason(problem)), true);
+        else
+            notice(format(_u8L("\"%1%\" could not be restored: %2%"), name, reason(problem)), true);
+        refresh_recent();
         send_trash();
         return;
     }
@@ -190,7 +207,7 @@ void send_trash()
 
 void show_versions(const std::string &path)
 {
-    if (path.empty())
+    if (!on_recent_list(path))
         return;
     ProjectHistoryDialog dialog(wxGetApp().mainframe, path);
     dialog.ShowModal();

@@ -1452,9 +1452,9 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                     state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), app));
                     state->SetToolTip(wxString(bin));
                     // The label was sized for "checking..."; it takes the width of its answer.
-                    state->SetMinSize(wxDefaultSize);
                     state->InvalidateBestSize();
-                    state->GetParent()->Layout();
+                    state->SetInitialSize(wxDefaultSize); // min size and size from the new text
+                    state->GetContainingSizer() != nullptr ? state->GetContainingSizer()->Layout() : state->GetParent()->Layout();
                 });
             }).detach();
         };

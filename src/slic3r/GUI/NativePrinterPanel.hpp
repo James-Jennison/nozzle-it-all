@@ -72,6 +72,7 @@ public:
     void on_sys_color_changed();
 
 private:
+    bool m_in_layout{false}; ///< inside Layout(): FitInside() lays out again
     struct Palette;
     Palette palette() const;
 

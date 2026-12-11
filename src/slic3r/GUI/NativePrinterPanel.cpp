@@ -222,8 +222,14 @@ NativePrinterPanel::NativePrinterPanel(wxWindow *parent, CameraFn camera_fn)
 
 bool NativePrinterPanel::Layout()
 {
+    // FitInside() sets the virtual size, which lays the window out again: that inner call only lays out.
+    if (m_in_layout)
+        return wxScrolledWindow::Layout();
+    m_in_layout = true;
     FitInside();
-    return wxScrolledWindow::Layout();
+    const bool done = wxScrolledWindow::Layout();
+    m_in_layout     = false;
+    return done;
 }
 
 NativePrinterPanel::~NativePrinterPanel()

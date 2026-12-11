@@ -1427,18 +1427,20 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                                               format_wxstr(_L("Makes this app open %1%:// links, which %2% sends to a slicer"), wxString(prefix), site));
         auto *use   = new Button(m_parent, _L("Open them here"));
         use->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
-        auto *state = new ::Label(m_parent, wxEmptyString);
-        // The answer comes after the dialog is laid out (it is asked off the main thread), so the row keeps room for
-        // a typical one; a longer app name is cut, and the whole desktop entry is in the tooltip.
-        state->SetMinSize(wxSize(state->GetTextExtent(format_wxstr(_L("opened by %1%"), "BambuStudio-Beta")).x, -1));
-        sizer->Add(use, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
-        sizer->Add(state, 0, wxALIGN_CENTER_VERTICAL);
+        sizer->Add(use, 0, wxALIGN_CENTER_VERTICAL);
         box->Add(sizer, 0, wxEXPAND);
+        // The answer goes on a line of its own under the row: the dialog has a fixed width, and the answer arrives
+        // after it is laid out (it is asked off the main thread).
+        auto *state_row = new wxBoxSizer(wxHORIZONTAL);
+        state_row->AddSpacer(FromDIP(DESIGN_LEFT_MARGIN));
+        auto *state = new ::Label(m_parent, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(570), -1));
+        state_row->Add(state, 0, wxBOTTOM, FromDIP(3));
+        box->Add(state_row, 0, wxEXPAND);
         const std::wstring p    = prefix;
         // The desktop is asked off the main thread: each question runs xdg-mime, about 0.2 s, which held the dialog
         // up as it opened (Phase 8A, A1).
         auto show = [state, p, alive = m_ai_alive] {
-            state->SetLabel(_L("checking..."));
+            state->SetLabel(_L("Checking which app opens these links..."));
             std::thread([state, p, alive]() {
                 std::wstring bin;
                 const bool   ours = wxGetApp().check_url_association(p, bin);
@@ -1452,9 +1454,12 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                         app = app.BeforeLast('.');
                     if (app.Contains("."))
                         app = app.AfterLast('.');
-                    state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), app));
+                    // TRN The answer under a link row in Preferences; %1% is an app's name.
+                    state->SetLabel(ours ? _L("These links open here.") : bin.empty() ? _L("No app is set to open these links.")
+                                                                         : format_wxstr(_L("These links open in %1%."), app));
                     state->SetToolTip(wxString(bin));
-                    state->Refresh();
+                    state->Wrap(state->GetMinSize().x);
+                    state->GetParent()->Layout();
                 });
             }).detach();
         };

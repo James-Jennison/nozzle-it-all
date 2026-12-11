@@ -140,9 +140,15 @@ TEST_CASE("A card shows heating, printing, done and needs-you from what the prin
     CHECK(look_of(printer("standby", "shutdown")) == Look::NeedsYou);
     CHECK(look_of(Fleet::Reading{}) == Look::Offline);
 
-    // A temperature the printer reports out of reason is not taken as it is.
+    // A temperature the printer reports out of reason is unknown, never taken as 0, so it cannot make a card heat.
     Fleet::Reading odd = idle;
     Fleet::read_status({{"extruder", {{"temperature", -40.}, {"target", "hot"}}}}, odd);
-    CHECK(odd.nozzle == 0.);
-    CHECK(odd.nozzle_target == 0.);
+    CHECK(odd.nozzle == -1.);
+    CHECK(odd.nozzle_target == -1.);
+    Fleet::read_status({{"extruder", {{"temperature", -40.}, {"target", 210.}}}}, odd);
+    CHECK_FALSE(Fleet::heating(odd));
+    Fleet::read_status({{"extruder", {{"temperature", 5000.}, {"target", 210.}}}}, odd);
+    CHECK_FALSE(Fleet::heating(odd));
+    // A printer that does not report a heater leaves it unknown.
+    CHECK(idle.bed == -1.);
 }

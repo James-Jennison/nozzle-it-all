@@ -43,11 +43,13 @@ struct Reading
     std::string filename;
     double      progress = 0.;       ///< 0..1
     bool        start_open = false;  ///< from this app's job journal, not from the printer
-    /// The first nozzle's heater (Klipper's "extruder") and the bed's, in °C; 0 when the printer did not say.
-    double      nozzle = 0., nozzle_target = 0., bed = 0., bed_target = 0.;
+    /// The first nozzle's heater (Klipper's "extruder") and the bed's, in °C; -1 when the printer did not say, or gave
+    /// something that is no temperature (not a number, below 0 or above 1000 °C). An unknown value is never shown.
+    double      nozzle = -1., nozzle_target = -1., bed = -1., bed_target = -1.;
 };
 
-/// A heater is still coming up to the temperature it was given: its target is set and it is more than 2 °C short.
+/// A heater is still coming up to the temperature it was given: its temperature and target are known, the target is
+/// set and the heater is more than 2 °C short of it.
 bool heating(const Reading &reading);
 
 /// How a card shows a printer (the Printers view's living cards, Phase 8A A2). Presentation only: it is decided from

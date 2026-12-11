@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <cmath>
 
 namespace Slic3r {
 namespace Fleet {
@@ -33,7 +34,10 @@ void read_status(const nlohmann::json &status, Reading &reading)
             reading.progress = std::clamp(it->get<double>(), 0., 1.);
     const auto number = [](const nlohmann::json &from, const char *key) {
         const auto it = from.find(key);
-        return it != from.end() && it->is_number() ? std::clamp(it->get<double>(), 0., 1000.) : 0.;
+        if (it == from.end() || !it->is_number())
+            return -1.;
+        const double value = it->get<double>();
+        return std::isfinite(value) && value >= 0. && value <= 1000. ? value : -1.; // no temperature: unknown, not 0
     };
     if (const nlohmann::json *nozzle = object("extruder")) {
         reading.nozzle        = number(*nozzle, "temperature");
@@ -47,7 +51,7 @@ void read_status(const nlohmann::json &status, Reading &reading)
 
 bool heating(const Reading &reading)
 {
-    const auto short_of = [](double now, double target) { return target > 0. && now < target - 2.; };
+    const auto short_of = [](double now, double target) { return now >= 0. && target > 0. && now < target - 2.; };
     return short_of(reading.nozzle, reading.nozzle_target) || short_of(reading.bed, reading.bed_target);
 }
 

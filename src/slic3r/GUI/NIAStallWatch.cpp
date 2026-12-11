@@ -79,7 +79,7 @@ void start()
     g_state = std::make_shared<State>();
 #ifdef __linux__
     g_main     = pthread_self();
-    g_stack_fd = ::open((std::string(file) + ".stacks").c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+    g_stack_fd = ::open((std::string(file) + ".stacks").c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
     if (g_stack_fd >= 0) {
         void *warm[2];
         backtrace(warm, 2);

@@ -1428,6 +1428,9 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
         auto *use   = new Button(m_parent, _L("Open them here"));
         use->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
         auto *state = new ::Label(m_parent, wxEmptyString);
+        // The answer comes after the dialog is laid out (it is asked off the main thread), so the row keeps room for
+        // a typical one; a longer app name is cut, and the whole desktop entry is in the tooltip.
+        state->SetMinSize(wxSize(state->GetTextExtent(format_wxstr(_L("opened by %1%"), "BambuStudio-Beta")).x, -1));
         sizer->Add(use, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
         sizer->Add(state, 0, wxALIGN_CENTER_VERTICAL);
         box->Add(sizer, 0, wxEXPAND);
@@ -1443,7 +1446,7 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                     if (!alive || !alive->load())
                         return;
                     // The desktop names an app by its entry, "com.orcaslicer.OrcaSlicer.desktop": shown as "OrcaSlicer",
-                    // the whole entry in the tooltip, so the answer fits the dialog sized while it was checking.
+                    // the whole entry in the tooltip.
                     wxString app = wxString(bin);
                     if (app.EndsWith(".desktop"))
                         app = app.BeforeLast('.');
@@ -1451,13 +1454,7 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                         app = app.AfterLast('.');
                     state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), app));
                     state->SetToolTip(wxString(bin));
-                    // The label was sized for "checking..."; it takes the width of its answer.
-                    state->InvalidateBestSize();
-                    state->SetInitialSize(wxDefaultSize); // min size and size from the new text
-                    if (wxSizer *row = state->GetContainingSizer())
-                        row->Layout();
-                    else
-                        state->GetParent()->Layout();
+                    state->Refresh();
                 });
             }).detach();
         };

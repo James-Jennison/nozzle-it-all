@@ -108,3 +108,41 @@ TEST_CASE("A card's camera is the printer's first enabled camera, by an address 
     CHECK(camera_addresses(R"({"result": {"webcams": []}})", "192.168.1.50").stream.empty());
     CHECK(camera_addresses("not json", "192.168.1.50").stream.empty());
 }
+
+TEST_CASE("A card shows heating, printing, done and needs-you from what the printer reports", "[Fleet]")
+{
+    using Fleet::Look;
+    const auto look_of = [](const Fleet::Reading &reading) { return Fleet::look(reading, Fleet::classify(reading)); };
+
+    Fleet::Reading idle = printer("standby");
+    CHECK(look_of(idle) == Look::Ready);
+    CHECK_FALSE(Fleet::heating(idle));
+
+    // The nozzle's target is set and it is more than 2 °C short of it: heating. At the target it is not.
+    Fleet::Reading warming = idle;
+    Fleet::read_status({{"extruder", {{"temperature", 150.}, {"target", 210.}}}, {"heater_bed", {{"temperature", 60.}, {"target", 60.}}}}, warming);
+    CHECK(warming.nozzle_target == 210.);
+    CHECK(Fleet::heating(warming));
+    CHECK(look_of(warming) == Look::Heating);
+    Fleet::read_status({{"extruder", {{"temperature", 209.}, {"target", 210.}}}}, warming);
+    CHECK_FALSE(Fleet::heating(warming));
+
+    // A print that has not moved yet while it heats shows heating; once it has progress, the ring.
+    Fleet::Reading printing = printer("printing");
+    Fleet::read_status({{"extruder", {{"temperature", 100.}, {"target", 210.}}}, {"virtual_sdcard", {{"progress", 0.}}}}, printing);
+    CHECK(look_of(printing) == Look::Heating);
+    Fleet::read_status({{"virtual_sdcard", {{"progress", 0.4}}}}, printing);
+    CHECK(look_of(printing) == Look::Printing);
+
+    CHECK(look_of(printer("complete")) == Look::Done);
+    CHECK(look_of(printer("cancelled")) == Look::Ready);
+    CHECK(look_of(printer("paused")) == Look::NeedsYou);
+    CHECK(look_of(printer("standby", "shutdown")) == Look::NeedsYou);
+    CHECK(look_of(Fleet::Reading{}) == Look::Offline);
+
+    // A temperature the printer reports out of reason is not taken as it is.
+    Fleet::Reading odd = idle;
+    Fleet::read_status({{"extruder", {{"temperature", -40.}, {"target", "hot"}}}}, odd);
+    CHECK(odd.nozzle == 0.);
+    CHECK(odd.nozzle_target == 0.);
+}

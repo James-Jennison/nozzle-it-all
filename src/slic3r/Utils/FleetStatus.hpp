@@ -43,13 +43,32 @@ struct Reading
     std::string filename;
     double      progress = 0.;       ///< 0..1
     bool        start_open = false;  ///< from this app's job journal, not from the printer
+    /// The first nozzle's heater (Klipper's "extruder") and the bed's, in °C; 0 when the printer did not say.
+    double      nozzle = 0., nozzle_target = 0., bed = 0., bed_target = 0.;
 };
+
+/// A heater is still coming up to the temperature it was given: its target is set and it is more than 2 °C short.
+bool heating(const Reading &reading);
+
+/// How a card shows a printer (the Printers view's living cards, Phase 8A A2). Presentation only: it is decided from
+/// the verdict and what was read, and changes nothing about the groups.
+enum class Look {
+    Offline,  ///< offline, not monitored or not read yet
+    Ready,
+    Heating,  ///< a heater is coming up to temperature (and no print has made progress yet)
+    Printing, ///< progress ring
+    Done,     ///< the last print completed
+    NeedsYou  ///< the verdict's Needs attention
+};
+
 
 struct Verdict
 {
     Band   band   = Band::Offline;
     Reason reason = Reason::NoAddress;
 };
+
+Look look(const Reading &reading, const Verdict &verdict);
 
 /// Fills the printer's part of a Reading from the "status" object of Moonraker's
 /// printer/objects/query?webhooks&print_stats&virtual_sdcard. *moonraker* stays false unless the print state is there.

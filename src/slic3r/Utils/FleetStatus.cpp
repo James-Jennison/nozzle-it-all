@@ -31,6 +31,39 @@ void read_status(const nlohmann::json &status, Reading &reading)
     if (const nlohmann::json *sd = object("virtual_sdcard"))
         if (const auto it = sd->find("progress"); it != sd->end() && it->is_number())
             reading.progress = std::clamp(it->get<double>(), 0., 1.);
+    const auto number = [](const nlohmann::json &from, const char *key) {
+        const auto it = from.find(key);
+        return it != from.end() && it->is_number() ? std::clamp(it->get<double>(), 0., 1000.) : 0.;
+    };
+    if (const nlohmann::json *nozzle = object("extruder")) {
+        reading.nozzle        = number(*nozzle, "temperature");
+        reading.nozzle_target = number(*nozzle, "target");
+    }
+    if (const nlohmann::json *bed = object("heater_bed")) {
+        reading.bed        = number(*bed, "temperature");
+        reading.bed_target = number(*bed, "target");
+    }
+}
+
+bool heating(const Reading &reading)
+{
+    const auto short_of = [](double now, double target) { return target > 0. && now < target - 2.; };
+    return short_of(reading.nozzle, reading.nozzle_target) || short_of(reading.bed, reading.bed_target);
+}
+
+Look look(const Reading &reading, const Verdict &verdict)
+{
+    switch (verdict.band) {
+    case Band::NeedsAttention: return Look::NeedsYou;
+    case Band::Printing: return heating(reading) && reading.progress < 0.005 ? Look::Heating : Look::Printing;
+    case Band::Ready:
+        if (heating(reading))
+            return Look::Heating;
+        return reading.print_state == "complete" ? Look::Done : Look::Ready;
+    case Band::Offline:
+    case Band::NotMonitored: break;
+    }
+    return Look::Offline;
 }
 
 Verdict classify(const Reading &reading)

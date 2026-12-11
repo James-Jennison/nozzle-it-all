@@ -28,7 +28,8 @@ namespace Slic3r::GUI {
 /// per group. While it shows, every printer is read every few seconds on a worker thread this panel owns:
 /// one read request each, never a command. Where the printer lists a camera, its card plays the camera's
 /// MJPEG stream, small; a camera without such a stream shows a still picture renewed with the status. Opening a card shows that printer on the Monitor side; it does
-/// not change the printer selected for slicing.
+/// not change the printer selected for slicing. Each card's state is drawn (Phase 8A A2): a glow while a heater comes up
+/// to temperature, a progress ring while printing, a check when the print is done, a mark when it needs a person.
 class FleetPanel final : public wxScrolledWindow
 {
 public:
@@ -62,6 +63,9 @@ private:
     wxBoxSizer   *m_rows{nullptr};
     wxStaticText *m_empty{nullptr};
     wxTimer       m_timer;
+    wxTimer       m_glow_timer; ///< breathes the glow of heating cards (Phase 8A A2); runs only while one shows
+    /// Starts or stops the glow timer for the cards now shown.
+    void update_glow();
     int           m_filter{-1}; ///< a Fleet::Band, or -1 for all
     std::string   m_shown;      ///< what the cards were built from, to skip rebuilding an unchanged list
     std::map<std::string, Fleet::Reading> m_readings; ///< by address; absent until the first read
@@ -84,6 +88,7 @@ private:
     struct Texts
     {
         wxStaticText *detail = nullptr;
+        wxWindow     *badge  = nullptr; ///< the card's drawn state (a StatusBadge, in FleetPanel.cpp)
     };
     std::map<std::string, Texts> m_texts;
     std::string                  m_layout; ///< what decides which cards exist and in what order

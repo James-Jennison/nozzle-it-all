@@ -22,6 +22,9 @@
 #include <boost/log/trivial.hpp>
 
 #include <wx/bitmap.h>
+#include <wx/dcbuffer.h>
+#include <wx/dcgraph.h>
+#include <wx/graphics.h>
 #include <wx/log.h>
 #include <wx/mstream.h>
 #include <wx/panel.h>
@@ -29,7 +32,15 @@
 #include <wx/statbmp.h>
 #include <wx/stattext.h>
 
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <set>
 #include <system_error>
@@ -68,19 +79,168 @@ wxString band_name(Fleet::Band band)
     return _L("Not monitored");
 }
 
-wxColour band_colour(Fleet::Band band, bool dark)
+wxString percent(double fraction) { return wxString::Format("%d%%", int(std::lround(fraction * 100.))); }
+
+constexpr double kPi = 3.14159265358979323846;
+
+/// Whether the system lets apps animate (GTK's gtk-enable-animations, Windows' client-area animation setting). When it
+/// does not, a card's glow stands still.
+bool motion_allowed()
 {
-    switch (band) {
-    case Fleet::Band::NeedsAttention: return NIATheme::danger(dark);
-    case Fleet::Band::Printing: return NIATheme::accent(dark);
-    case Fleet::Band::Ready: return NIATheme::ready(dark);
-    case Fleet::Band::Offline:
-    case Fleet::Band::NotMonitored: break;
+#ifdef __WXGTK__
+    gboolean enabled = TRUE;
+    if (GtkSettings *settings = gtk_settings_get_default())
+        g_object_get(settings, "gtk-enable-animations", &enabled, nullptr);
+    return enabled != FALSE;
+#elif defined(_WIN32)
+    BOOL enabled = TRUE;
+    return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) || enabled != FALSE;
+#else
+    return true;
+#endif
+}
+
+/// What a card's state reads, under its badge.
+wxString look_name(Fleet::Look look)
+{
+    switch (look) {
+    case Fleet::Look::NeedsYou: return _L("Needs you");
+    case Fleet::Look::Printing: return _L("Printing");
+    case Fleet::Look::Heating: return _L("Heating");
+    case Fleet::Look::Done: return _L("Done");
+    case Fleet::Look::Ready: return _L("Ready");
+    case Fleet::Look::Offline: break;
+    }
+    return _L("Offline");
+}
+
+wxColour look_colour(Fleet::Look look, bool dark)
+{
+    switch (look) {
+    case Fleet::Look::NeedsYou: return NIATheme::danger(dark);
+    case Fleet::Look::Printing: return NIATheme::accent(dark);
+    case Fleet::Look::Heating: return NIATheme::heat(dark);
+    case Fleet::Look::Done:
+    case Fleet::Look::Ready: return NIATheme::ready(dark);
+    case Fleet::Look::Offline: break;
     }
     return NIATheme::text_muted(dark);
 }
 
-wxString percent(double fraction) { return wxString::Format("%d%%", int(std::lround(fraction * 100.))); }
+/// A card's state at a glance, drawn: a progress ring while printing, a glow while heating, a check when done,
+/// an exclamation mark when it needs a person, a plain ring when ready, a dim one when offline.
+class StatusBadge final : public wxWindow
+{
+public:
+    static constexpr int SIZE = 56; // DIP
+
+    StatusBadge(wxWindow *parent, bool dark) : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE), m_dark(dark)
+    {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        SetBackgroundColour(parent->GetBackgroundColour());
+        SetInitialSize(FromDIP(wxSize(SIZE, SIZE)));
+        Bind(wxEVT_PAINT, &StatusBadge::on_paint, this);
+    }
+    void set(Fleet::Look look, double progress)
+    {
+        if (look == m_look && std::lround(progress * 100.) == std::lround(m_progress * 100.))
+            return;
+        m_look     = look;
+        m_progress = progress;
+        SetToolTip(look == Fleet::Look::Printing ? percent(progress) : look_name(look));
+        Refresh();
+    }
+    Fleet::Look look() const { return m_look; }
+    /// The glow's brightness, 0..1; set by the panel's timer while heating.
+    void set_glow(double glow)
+    {
+        m_glow = glow;
+        if (m_look == Fleet::Look::Heating)
+            Refresh();
+    }
+
+private:
+    void on_paint(wxPaintEvent &)
+    {
+        wxAutoBufferedPaintDC dc(this);
+        dc.SetBackground(wxBrush(GetBackgroundColour()));
+        dc.Clear();
+        std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::Create(dc));
+        if (!gc)
+            return;
+        const wxSize   size   = GetClientSize();
+        const double   r      = std::min(size.x, size.y) / 2. - FromDIP(4);
+        const double   cx     = size.x / 2., cy = size.y / 2.;
+        const double   stroke = FromDIP(5);
+        const wxColour colour = look_colour(m_look, m_dark);
+        const auto     ring   = [&](const wxColour &c, double width, double from, double to) {
+            gc->SetPen(wxGraphicsPenInfo(c, width).Cap(wxCAP_ROUND));
+            gc->SetBrush(*wxTRANSPARENT_BRUSH);
+            wxGraphicsPath path = gc->CreatePath();
+            path.AddArc(cx, cy, r, from, to, true);
+            gc->StrokePath(path);
+        };
+        const auto text = [&](const wxString &label, bool bold) {
+            wxFont font = GetFont();
+            if (bold)
+                font = font.Bold();
+            gc->SetFont(font, colour);
+            double w = 0, h = 0;
+            gc->GetTextExtent(label, &w, &h);
+            gc->DrawText(label, cx - w / 2., cy - h / 2.);
+        };
+        constexpr double top = -kPi / 2.;
+        switch (m_look) {
+        case Fleet::Look::Printing:
+            ring(NIATheme::line(m_dark), stroke, 0., 2. * kPi);
+            if (m_progress > 0.)
+                ring(colour, stroke, top, top + 2. * kPi * std::clamp(m_progress, 0., 1.));
+            text(percent(m_progress), true);
+            break;
+        case Fleet::Look::Heating: {
+            // A soft halo that breathes, inside a ring of the heat colour.
+            const double glow = 0.25 + 0.55 * m_glow;
+            gc->SetPen(*wxTRANSPARENT_PEN);
+            gc->SetBrush(gc->CreateRadialGradientBrush(cx, cy, cx, cy, r,
+                                                        wxColour(colour.Red(), colour.Green(), colour.Blue(), int(255 * glow)),
+                                                        wxColour(colour.Red(), colour.Green(), colour.Blue(), 0)));
+            gc->DrawEllipse(cx - r, cy - r, 2 * r, 2 * r);
+            ring(colour, stroke * 0.6, 0., 2. * kPi);
+            break;
+        }
+        case Fleet::Look::Done: {
+            gc->SetPen(*wxTRANSPARENT_PEN);
+            gc->SetBrush(wxBrush(colour));
+            gc->DrawEllipse(cx - r, cy - r, 2 * r, 2 * r);
+            gc->SetPen(wxGraphicsPenInfo(NIATheme::surface(m_dark), stroke).Cap(wxCAP_ROUND).Join(wxJOIN_ROUND));
+            wxGraphicsPath check = gc->CreatePath();
+            check.MoveToPoint(cx - r * 0.45, cy + r * 0.02);
+            check.AddLineToPoint(cx - r * 0.1, cy + r * 0.35);
+            check.AddLineToPoint(cx + r * 0.5, cy - r * 0.35);
+            gc->StrokePath(check);
+            break;
+        }
+        case Fleet::Look::NeedsYou: {
+            gc->SetPen(*wxTRANSPARENT_PEN);
+            gc->SetBrush(wxBrush(colour));
+            gc->DrawEllipse(cx - r, cy - r, 2 * r, 2 * r);
+            gc->SetPen(wxGraphicsPenInfo(NIATheme::surface(m_dark), stroke).Cap(wxCAP_ROUND));
+            gc->StrokeLine(cx, cy - r * 0.45, cx, cy + r * 0.12);
+            gc->SetBrush(wxBrush(NIATheme::surface(m_dark)));
+            gc->SetPen(*wxTRANSPARENT_PEN);
+            gc->DrawEllipse(cx - stroke * 0.6, cy + r * 0.38 - stroke * 0.6, stroke * 1.2, stroke * 1.2);
+            break;
+        }
+        case Fleet::Look::Ready: ring(colour, stroke * 0.6, 0., 2. * kPi); break;
+        case Fleet::Look::Offline: ring(NIATheme::line_strong(m_dark), stroke * 0.4, 0., 2. * kPi); break;
+        }
+    }
+
+    bool        m_dark;
+    Fleet::Look m_look     = Fleet::Look::Offline;
+    double      m_progress = 0.;
+    double      m_glow     = 0.;
+};
 
 wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, const std::string &host)
 {
@@ -98,9 +258,16 @@ wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, co
     case Fleet::Reason::StartOpen: return _L("A Start sent from this app has no settled outcome.");
     case Fleet::Reason::None: break;
     }
+    // TRN The heaters while they come up to temperature: %1% nozzle now, %2% its target, %3% bed now, %4% its target, in °C.
+    const wxString warming = Fleet::heating(reading) ? format_wxstr(_L("Heating: nozzle %1% / %2% °C, bed %3% / %4% °C"), int(std::lround(reading.nozzle)),
+                                                                     int(std::lround(reading.nozzle_target)), int(std::lround(reading.bed)),
+                                                                     int(std::lround(reading.bed_target))) :
+                                                       wxString();
     if (verdict.band == Fleet::Band::Printing)
         // TRN %1% is a file name, %2% how far the print is, such as "25%".
-        return format_wxstr(_L("%1% at %2%"), from_u8(reading.filename), percent(reading.progress));
+        return format_wxstr(_L("%1% at %2%"), from_u8(reading.filename), percent(reading.progress)) + (warming.empty() ? wxString() : "\n" + warming);
+    if (!warming.empty())
+        return warming;
     if (reading.print_state == "complete")
         return _L("The last print is complete.");
     if (reading.print_state == "cancelled")
@@ -113,7 +280,7 @@ Fleet::Reading read_printer(const std::string &host, const std::shared_ptr<std::
 {
     Fleet::Reading reading;
     reading.has_address = true;
-    Http::get("http://" + host + "/printer/objects/query?webhooks&print_stats&virtual_sdcard")
+    Http::get("http://" + host + "/printer/objects/query?webhooks&print_stats&virtual_sdcard&extruder&heater_bed")
         .timeout_connect(3)
         .timeout_max(5)
         .on_progress([stop](Http::Progress, bool &cancel) { cancel = stop->load(); })
@@ -182,7 +349,16 @@ FleetPanel::FleetPanel(wxWindow *parent, OpenFn open)
     outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
     SetSizer(outer);
     m_timer.SetOwner(this);
-    Bind(wxEVT_TIMER, [this](wxTimerEvent &) { read_printers(); });
+    Bind(wxEVT_TIMER, [this](wxTimerEvent &) { read_printers(); }, m_timer.GetId());
+    // A heating card's glow breathes once every two seconds; the timer runs only while one shows.
+    m_glow_timer.SetOwner(this);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent &) {
+        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const double glow = 0.5 + 0.5 * std::sin(t * kPi); // a period of 2 s
+        for (auto &[host, texts] : m_texts)
+            if (texts.badge != nullptr)
+                static_cast<StatusBadge *>(texts.badge)->set_glow(glow);
+    }, m_glow_timer.GetId());
     on_sys_color_changed();
 }
 
@@ -388,6 +564,23 @@ void FleetPanel::read_printers()
     });
 }
 
+void FleetPanel::update_glow()
+{
+    bool any = false;
+    for (const auto &[host, texts] : m_texts)
+        any = any || (texts.badge != nullptr && static_cast<StatusBadge *>(texts.badge)->look() == Fleet::Look::Heating);
+    // Only while a heating card shows and this side is shown; a steady glow when the system asks for no motion.
+    const bool run = any && m_timer.IsRunning() && motion_allowed();
+    if (run && !m_glow_timer.IsRunning())
+        m_glow_timer.Start(80);
+    else if (!run && m_glow_timer.IsRunning())
+        m_glow_timer.Stop();
+    if (any && !run)
+        for (auto &[host, texts] : m_texts)
+            if (texts.badge != nullptr)
+                static_cast<StatusBadge *>(texts.badge)->set_glow(1.);
+}
+
 void FleetPanel::set_active(bool active)
 {
     if (active) {
@@ -396,6 +589,7 @@ void FleetPanel::set_active(bool active)
         m_timer.Start(REFRESH_MS);
     } else {
         m_timer.Stop();
+        m_glow_timer.Stop();
         stop_streams(); // no camera is read while the list does not show
     }
 }
@@ -422,6 +616,7 @@ void FleetPanel::rebuild(bool force)
         bool           read = false;
         Fleet::Reading reading;
         Fleet::Verdict verdict;
+        Fleet::Look    look = Fleet::Look::Offline;
     };
     std::vector<Row> rows;
     for (const Printer &printer : printers()) {
@@ -434,6 +629,7 @@ void FleetPanel::rebuild(bool force)
             row.read    = true;
             row.reading = it->second;
             row.verdict = Fleet::classify(row.reading);
+            row.look    = Fleet::look(row.reading, row.verdict);
         }
         rows.push_back(std::move(row));
     }
@@ -449,7 +645,9 @@ void FleetPanel::rebuild(bool force)
         shown += "|" + row.printer.name + ":" + row.printer.host + ":" + (row.printer.selected ? "s" : "") + ":" + (row.read ? "r" : "") + ":" +
                  std::to_string(int(row.verdict.band)) + ":" + std::to_string(int(row.verdict.reason)) + ":" + row.reading.filename + ":" +
                  std::to_string(int(std::lround(row.reading.progress * 100.))) + ":" + row.reading.print_state + ":" + row.reading.firmware_message +
-                 (m_snapshots.count(row.printer.host) != 0 ? ":pic" : "");
+                 (m_snapshots.count(row.printer.host) != 0 ? ":pic" : "") + ":" + std::to_string(int(row.look)) + ":" +
+                 std::to_string(int(row.reading.nozzle)) + "/" + std::to_string(int(row.reading.nozzle_target)) + ":" +
+                 std::to_string(int(row.reading.bed)) + "/" + std::to_string(int(row.reading.bed_target));
     if (!force && shown == m_shown)
         return;
     m_shown = shown;
@@ -458,14 +656,18 @@ void FleetPanel::rebuild(bool force)
     std::string layout = std::string(dark ? "dark" : "light") + "|" + std::to_string(m_filter);
     for (const Row &row : rows)
         layout += "|" + row.printer.name + ":" + row.printer.host + ":" + (row.printer.selected ? "s" : "") + ":" + (row.read ? "r" : "") + ":" +
-                  std::to_string(int(row.verdict.band)) + ":" + std::to_string(int(row.verdict.reason)) + (m_snapshots.count(row.printer.host) != 0 ? ":pic" : "");
+                  std::to_string(int(row.verdict.band)) + ":" + std::to_string(int(row.verdict.reason)) + (m_snapshots.count(row.printer.host) != 0 ? ":pic" : "") +
+                  ":" + std::to_string(int(row.look));
     if (!force && layout == m_layout) {
         for (const Row &row : rows)
             if (const auto it = m_texts.find(row.printer.host); it != m_texts.end() && it->second.detail != nullptr && row.read) {
                 const wxString text = detail(row.reading, row.verdict, row.printer.host);
                 if (it->second.detail->GetLabel() != text)
                     it->second.detail->SetLabel(text);
+                if (it->second.badge != nullptr)
+                    static_cast<StatusBadge *>(it->second.badge)->set(row.look, row.reading.progress);
             }
+        update_glow();
         Layout();
         return;
     }
@@ -531,6 +733,12 @@ void FleetPanel::rebuild(bool force)
         auto *card = new wxPanel(this);
         card->SetBackgroundColour(NIATheme::surface(dark));
         auto *line = new wxBoxSizer(wxHORIZONTAL);
+        // A printer that needs a person, or whose print is done, is marked along the card's edge as well.
+        if (row.read && (row.look == Fleet::Look::NeedsYou || row.look == Fleet::Look::Done)) {
+            auto *edge = new wxPanel(card, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(4, -1)));
+            edge->SetBackgroundColour(look_colour(row.look, dark));
+            line->Add(edge, 0, wxEXPAND);
+        }
         auto *text = new wxBoxSizer(wxVERTICAL);
         const auto add_text = [&](wxSizer *to, const wxString &label, const wxColour &colour, bool bold) {
             auto *item = new wxStaticText(card, wxID_ANY, label);
@@ -542,10 +750,13 @@ void FleetPanel::rebuild(bool force)
             return item;
         };
         auto *state = new wxBoxSizer(wxVERTICAL);
-        add_text(state, row.read ? band_name(row.verdict.band) : _L("Reading…"),
-                 row.read ? band_colour(row.verdict.band, dark) : NIATheme::text_muted(dark), true);
-        state->SetMinSize(FromDIP(150), -1);
+        auto *badge = new StatusBadge(card, dark);
+        badge->set(row.read ? row.look : Fleet::Look::Offline, row.reading.progress);
+        state->Add(badge, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, FromDIP(4));
+        add_text(state, row.read ? look_name(row.look) : _L("Reading…"), row.read ? look_colour(row.look, dark) : NIATheme::text_muted(dark), true);
+        state->SetMinSize(FromDIP(110), -1);
         line->Add(state, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(12));
+        m_texts[row.printer.host].badge = badge;
         // The camera's last still picture, for a printer that has one.
         if (const auto shot = m_snapshots.find(row.printer.host); shot != m_snapshots.end()) {
             auto *picture = new wxStaticBitmap(card, wxID_ANY, wxBitmap(shot->second));
@@ -562,6 +773,8 @@ void FleetPanel::rebuild(bool force)
             add_text(text, where, NIATheme::text_muted(dark), false);
         if (row.read)
             m_texts[row.printer.host].detail = add_text(text, detail(row.reading, row.verdict, row.printer.host), NIATheme::text(dark), false);
+        else
+            m_texts[row.printer.host].detail = nullptr;
         line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM, FromDIP(10));
 
         auto *open = new ::Button(card, _L("Open"));
@@ -579,6 +792,7 @@ void FleetPanel::rebuild(bool force)
         card->SetSizer(line);
         m_rows->Add(card, 0, wxEXPAND | wxTOP, FromDIP(8));
     }
+    update_glow();
     BOOST_LOG_TRIVIAL(warning) << "Printers side: " << rows.size() << " cards";
     m_empty->SetForegroundColour(NIATheme::text_muted(dark));
     m_empty->SetLabel(rows.empty() ? _L("No printer has an address yet. Press Add printer, or enter an address in a printer's Connection settings.") :

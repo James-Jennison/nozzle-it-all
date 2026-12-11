@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cmath>
 #include <boost/optional/optional.hpp>
+
+#include "slic3r/Utils/NIATextSize.hpp"
 #include <memory>
 #include <optional>
 #include <string>
@@ -283,7 +285,8 @@ private:
         // Linux specific issue : get_dpi_for_window(this) still doesn't responce to the Display's scale in new wxWidgets(3.1.3).
         // So, calculate the m_em_unit value from the font size, as before
 #if !defined(__WXGTK__)
-        m_em_unit = std::max<size_t>(10, 10.0f * m_scale_factor);
+        // GTK measures the font, which already carries the app's text size setting; here it is applied directly.
+        m_em_unit = std::max<size_t>(10, 10.0f * m_scale_factor * NIATextSize::scale());
 #else
         // initialize default width_unit according to the width of the one symbol ("m") of the currently active font of this window.
         m_em_unit = std::max<size_t>(10, this->GetTextExtent("m").x - 1);

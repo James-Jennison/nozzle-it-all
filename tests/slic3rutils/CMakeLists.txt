@@ -47,6 +47,7 @@ add_executable(${_TEST_NAME}_tests
     test_myminifactory.cpp
     test_meshy.cpp
     test_printer_care.cpp
+    test_nia_text_size.cpp
     test_model_sources.cpp
     test_layer_timeline.cpp
     test_printer_discovery.cpp

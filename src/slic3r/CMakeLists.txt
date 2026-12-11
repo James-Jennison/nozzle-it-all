@@ -911,6 +911,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/Meshy.hpp
     Utils/PrinterCare.cpp
     Utils/PrinterCare.hpp
+    Utils/NIATextSize.cpp
+    Utils/NIATextSize.hpp
     Utils/ModelSources.cpp
     Utils/ModelSources.hpp
     Utils/MyMiniFactory.hpp

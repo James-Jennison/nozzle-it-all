@@ -1,3 +1,4 @@
+#include "slic3r/Utils/NIATextSize.hpp"
 #include "slic3r/Utils/Meshy.hpp"
 #include "slic3r/Utils/MyMiniFactory.hpp"
 #include "slic3r/Utils/ModelSources.hpp"
@@ -2089,6 +2090,20 @@ void PreferencesDialog::create_items()
     std::vector<wxString>Units = {_L("Metric") + " (mm, g)", _L("Imperial") + " (in, oz)"};
     auto item_currency         = create_item_combobox(_L("Units"), "", "use_inches", Units);
     g_sizer->Add(item_currency);
+
+    std::vector<wxString>    text_sizes;
+    std::vector<std::string> text_size_values;
+    for (const int percent : NIATextSize::choices()) {
+        // TRN %1% is a percentage, e.g. 150; the text size of the whole app.
+        text_sizes.push_back(format_wxstr(_L("%1%%%"), percent));
+        text_size_values.push_back(std::to_string(percent));
+    }
+    auto item_text_size = create_item_combobox(_L("Text size"),
+                                               // xgettext:no-c-format, no-boost-format
+                                               _L("The size of the text across the app, from 100% to 200%. It takes effect the next time the "
+                                                  "app starts."),
+                                               "nia_text_size", text_sizes, text_size_values);
+    g_sizer->Add(item_text_size);
 
     std::vector<wxString> DefaultPage = {_L("Home"), _L("Prepare")};
     auto item_default_page     = create_item_combobox(_L("Default page"), _L("Set the page opened on startup."), "default_page", DefaultPage);

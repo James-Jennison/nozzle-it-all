@@ -20,6 +20,8 @@
 #include <boost/log/trivial.hpp>
 #include <wx/string.h>
 #include <wx/stattext.h>
+
+#include "slic3r/Utils/NIATextSize.hpp"
 #ifdef __linux__
 #include <fontconfig/fontconfig.h>
 #endif
@@ -33,6 +35,7 @@ wxFont Label::sysFont(int size, bool bold)
 #ifndef __APPLE__
     size = size * 4 / 5;
 #endif
+    size = Slic3r::NIATextSize::scaled_points(size); // the app's text size setting (Preferences), 100% to 200%
 
     wxString face = "HarmonyOS Sans SC";
 

@@ -1,3 +1,4 @@
+#include "slic3r/Utils/NIATextSize.hpp"
 #include "slic3r/Utils/CameraRelay.hpp"
 #include "slic3r/Utils/PresetBundleLink.hpp"
 #include "CloudProvider.hpp"
@@ -3473,6 +3474,8 @@ bool GUI_App::on_init_inner()
     wxLog::SetLogLevel(wxLOG_Message);
 #endif
 
+    // The app's text size setting, before any font is made; a change takes effect at the next start.
+    NIATextSize::set_percent(NIATextSize::parse(app_config->get("nia_text_size")));
     ::Label::initSysFont();
 
     // Register wxInspector plugins for Orca custom controls

@@ -403,7 +403,7 @@ int get_dpi_for_window(const wxWindow *window)
 #endif
 }
 
-wxFont get_default_font_for_dpi(const wxWindow *window, int dpi)
+static wxFont system_font_for_dpi(const wxWindow *window, int dpi)
 {
 #ifdef _WIN32
     // First try to load the font with the Windows 10 specific way.
@@ -425,6 +425,14 @@ wxFont get_default_font_for_dpi(const wxWindow *window, int dpi)
     }
 #endif
     return wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+}
+
+wxFont get_default_font_for_dpi(const wxWindow *window, int dpi)
+{
+    // The system's font at this DPI, at the app's text size setting (Preferences), 100% to 200%.
+    const wxFont font  = system_font_for_dpi(window, dpi);
+    const float  scale = NIATextSize::scale();
+    return scale == 1.f || !font.IsOk() ? font : font.Scaled(scale);
 }
 
 bool check_dark_mode() {

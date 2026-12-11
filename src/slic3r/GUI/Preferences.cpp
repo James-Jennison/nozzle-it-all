@@ -1432,10 +1432,20 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
         sizer->Add(state, 0, wxALIGN_CENTER_VERTICAL);
         box->Add(sizer, 0, wxEXPAND);
         const std::wstring p    = prefix;
-        auto               show = [state, p] {
-            std::wstring bin;
-            const bool   ours = wxGetApp().check_url_association(p, bin);
-            state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), wxString(bin)));
+        // The desktop is asked off the main thread: each question runs xdg-mime, about 0.2 s, which held the dialog
+        // up as it opened (Phase 8A, A1).
+        auto show = [state, p, alive = m_ai_alive] {
+            state->SetLabel(_L("checking..."));
+            std::thread([state, p, alive]() {
+                std::wstring bin;
+                const bool   ours = wxGetApp().check_url_association(p, bin);
+                wxGetApp().CallAfter([state, ours, bin, alive]() {
+                    if (!alive || !alive->load())
+                        return;
+                    state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), wxString(bin)));
+                    state->GetParent()->Layout();
+                });
+            }).detach();
         };
         show();
         use->Bind(wxEVT_BUTTON, [p, show](wxCommandEvent &) {

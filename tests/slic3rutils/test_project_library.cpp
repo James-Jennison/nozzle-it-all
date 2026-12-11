@@ -246,3 +246,15 @@ TEST_CASE("An interrupted move whose original was replaced by another file is li
     CHECK(ProjectLibrary::trash_list(trash).size() == 1);
     fs::remove_all(root);
 }
+
+TEST_CASE("A path through a link names the same file", "[ProjectLibrary]")
+{
+    const fs::path root = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    fs::create_directories(root / "real");
+    write(root / "real" / "x.3mf", "x");
+    boost::system::error_code ec;
+    fs::create_directory_symlink(root / "real", root / "alias", ec);
+    if (!ec) // a link may not be allowed (Windows without the right); the lexical cases are tested above
+        CHECK(ProjectLibrary::same_path((root / "alias" / "x.3mf").string(), (root / "real" / "x.3mf").string()));
+    fs::remove_all(root);
+}

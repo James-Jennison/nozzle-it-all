@@ -63,7 +63,8 @@ std::string trash_restore(const std::string &trash, const std::string &id, Probl
 // Removes item *id* and its file for good. False with *problem* set on failure.
 bool trash_delete(const std::string &trash, const std::string &id, Problem &problem);
 
-// True when *a* and *b* name the same file: compared whole, separators made one, and on Windows and macOS without case.
+// True when *a* and *b* name the same file: compared whole, separators made one, and on Windows and macOS without case;
+// or, when both exist, when the filesystem says they are one file (a link in the path, another mount of it).
 bool same_path(const std::string &a, const std::string &b);
 
 // True when the page *shown* (a URL) is the document *home* (a URL): both without query and fragment and with their

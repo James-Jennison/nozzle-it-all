@@ -225,7 +225,11 @@ bool same_path(const std::string &a, const std::string &b)
     boost::algorithm::to_lower(pa);
     boost::algorithm::to_lower(pb);
 #endif
-    return pa == pb;
+    if (pa == pb)
+        return true;
+    // Two spellings of one existing file (a link in the path, another mount of it) are the same file too.
+    boost::system::error_code ec;
+    return fs::equivalent(fs::path(a), fs::path(b), ec) && !ec;
 }
 
 bool same_document(const std::string &shown, const std::string &home)

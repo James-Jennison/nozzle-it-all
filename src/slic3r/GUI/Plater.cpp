@@ -1,3 +1,4 @@
+#include "slic3r/Utils/NIATextSize.hpp"
 #include "Plater.hpp"
 #include "../Utils/NetworkAgent.hpp"
 #include "IPrinterAgent.hpp"
@@ -390,6 +391,13 @@ wxDEFINE_EVENT(EVT_NOTICE_CHILDE_SIZE_CHANGED, SimpleEvent);
 wxDEFINE_EVENT(EVT_NOTICE_FULL_SCREEN_CHANGED, IntEvent);
 #define PRINTER_THUMBNAIL_SIZE (wxSize(40, 40)) // ORCA
 #define PRINTER_PANEL_SIZE (    wxSize(70, 60)) // ORCA
+// The printer row's boxes hold text, so they grow with the app's text size setting (Preferences); the pictures in them
+// keep their size.
+static wxSize text_sized(const wxSize &size)
+{
+    const float k = Slic3r::NIATextSize::scale();
+    return wxSize(int(std::lround(size.GetWidth() * k)), int(std::lround(size.GetHeight() * k)));
+}
 #define PRINTER_PANEL_RADIUS (6) // ORCA
 #define BTN_SYNC_SIZE (wxSize(FromDIP(96), FromDIP(98)))
 
@@ -2958,7 +2966,7 @@ Sidebar::Sidebar(Plater *parent)
         p->panel_printer_preset = new StaticBox(p->m_panel_printer_content);
         p->panel_printer_preset->SetCornerRadius(FromDIP(PRINTER_PANEL_RADIUS));
         p->panel_printer_preset->SetBorderColor(panel_color.bd_normal);
-        p->panel_printer_preset->SetMinSize(FromDIP(PRINTER_PANEL_SIZE));
+        p->panel_printer_preset->SetMinSize(FromDIP(text_sized(PRINTER_PANEL_SIZE)));
         p->panel_printer_preset->Bind(wxEVT_LEFT_DOWN, [this](auto & evt) {
             p->combo_printer->wxEvtHandler::ProcessEvent(evt);
         });
@@ -2967,7 +2975,7 @@ Sidebar::Sidebar(Plater *parent)
             auto current_width = e.GetSize().GetWidth();
             auto narrow_width  = FromDIP(235);
             auto label_width   = p->combo_printer->GetTextExtent(p->combo_printer->GetStringSelection()).GetWidth(); 
-            auto min_width     = label_width + FromDIP(25  + PRINTER_PANEL_SIZE.GetWidth());
+            auto min_width     = label_width + FromDIP(25  + text_sized(PRINTER_PANEL_SIZE).GetWidth());
             if(((min_width < narrow_width && min_width > current_width) || (current_width < narrow_width && min_width > narrow_width)) && p->image_printer->IsShown())
                 p->image_printer->Hide();
             else if((current_width > min_width || !(current_width < narrow_width)) && !p->image_printer->IsShown())
@@ -3062,7 +3070,7 @@ Sidebar::Sidebar(Plater *parent)
         p->panel_nozzle_dia = new StaticBox(p->m_panel_printer_content);
         p->panel_nozzle_dia->SetCornerRadius(FromDIP(PRINTER_PANEL_RADIUS));
         p->panel_nozzle_dia->SetBorderColor(panel_color.bd_normal);
-        p->panel_nozzle_dia->SetMinSize(FromDIP(PRINTER_PANEL_SIZE));
+        p->panel_nozzle_dia->SetMinSize(FromDIP(text_sized(PRINTER_PANEL_SIZE)));
         p->panel_nozzle_dia->Bind(wxEVT_LEFT_DOWN, [this](auto & evt) {
             p->combo_nozzle_dia->wxEvtHandler::ProcessEvent(evt);
         });
@@ -3075,8 +3083,8 @@ Sidebar::Sidebar(Plater *parent)
         p->combo_nozzle_dia = new ComboBox(p->panel_nozzle_dia, wxID_ANY, wxString(""), wxDefaultPosition, wxDefaultSize, 0, nullptr, wxCB_READONLY);
         p->combo_nozzle_dia->SetBorderWidth(0);
         p->combo_nozzle_dia->GetDropDown().SetUseContentWidth(true);
-        p->combo_nozzle_dia->SetMinSize(FromDIP(wxSize(PRINTER_PANEL_SIZE.GetWidth() - 4, 26))); // requires a static value in here
-        p->combo_nozzle_dia->SetMaxSize(FromDIP(wxSize(PRINTER_PANEL_SIZE.GetWidth() - 4, 26))); // using -1 with wxEXPAND has issues
+        p->combo_nozzle_dia->SetMinSize(FromDIP(text_sized(wxSize(PRINTER_PANEL_SIZE.GetWidth() - 4, 26)))); // requires a static value in here
+        p->combo_nozzle_dia->SetMaxSize(FromDIP(text_sized(wxSize(PRINTER_PANEL_SIZE.GetWidth() - 4, 26)))); // using -1 with wxEXPAND has issues
         p->combo_nozzle_dia->Bind(wxEVT_COMBOBOX, [this](auto &e) {
             // This box is the machine-variant selector, so it switches the printer preset directly
             // instead of feeding an extruder card's combo. Deferred, because switching preset
@@ -3103,8 +3111,8 @@ Sidebar::Sidebar(Plater *parent)
 
         p->label_nozzle_type = new Label(p->panel_nozzle_dia, _L("Brass"), LB_PROPAGATE_MOUSE_EVENT | wxST_ELLIPSIZE_END | wxALIGN_CENTRE_HORIZONTAL);
         p->label_nozzle_type->SetFont(Label::Body_10);
-        p->label_nozzle_type->SetMinSize(FromDIP(wxSize(56, -1)));
-        p->label_nozzle_type->SetMaxSize(FromDIP(wxSize(56, -1)));
+        p->label_nozzle_type->SetMinSize(wxSize(FromDIP(text_sized(wxSize(56, 0)).GetWidth()), -1));
+        p->label_nozzle_type->SetMaxSize(wxSize(FromDIP(text_sized(wxSize(56, 0)).GetWidth()), -1));
 
         // highlight border on hover
         auto nozzle_dia_hovered = std::make_shared<std::unordered_set<wxWindow*>>();
@@ -3134,7 +3142,7 @@ Sidebar::Sidebar(Plater *parent)
         p->panel_printer_bed = new StaticBox(p->m_panel_printer_content);
         p->panel_printer_bed->SetCornerRadius(FromDIP(PRINTER_PANEL_RADIUS));
         p->panel_printer_bed->SetBorderColor(panel_color.bd_normal);
-        p->panel_printer_bed->SetMinSize(FromDIP(PRINTER_PANEL_SIZE));
+        p->panel_printer_bed->SetMinSize(FromDIP(text_sized(PRINTER_PANEL_SIZE)));
         p->panel_printer_bed->Bind(wxEVT_LEFT_DOWN, [this](auto &evt) {
             on_leave_image_printer_bed(evt);
             p->combo_printer_bed->wxEvtHandler::ProcessEvent(evt);
@@ -5570,7 +5578,7 @@ void Sidebar::msw_rescale()
     p->m_printer_icon->msw_rescale();
     p->m_printer_setting->msw_rescale();
 
-    p->panel_printer_preset->SetMinSize(FromDIP(PRINTER_PANEL_SIZE));
+    p->panel_printer_preset->SetMinSize(FromDIP(text_sized(PRINTER_PANEL_SIZE)));
     p->panel_printer_preset->SetCornerRadius(FromDIP(PRINTER_PANEL_RADIUS));
     p->image_printer->SetSize(FromDIP(PRINTER_THUMBNAIL_SIZE));
     update_printer_thumbnail();
@@ -5578,11 +5586,11 @@ void Sidebar::msw_rescale()
     p->combo_printer->SetMaxSize(wxSize(-1, FromDIP(30))); // limiting height makes badge visible
     p->btn_edit_printer->msw_rescale();
 
-    p->panel_nozzle_dia->SetMinSize(FromDIP(PRINTER_PANEL_SIZE));
+    p->panel_nozzle_dia->SetMinSize(FromDIP(text_sized(PRINTER_PANEL_SIZE)));
     p->panel_nozzle_dia->SetCornerRadius(FromDIP(PRINTER_PANEL_RADIUS));
     p->combo_nozzle_dia->Rescale();
 
-    p->panel_printer_bed->SetMinSize(FromDIP(PRINTER_PANEL_SIZE));
+    p->panel_printer_bed->SetMinSize(FromDIP(text_sized(PRINTER_PANEL_SIZE)));
     p->panel_printer_bed->SetCornerRadius(FromDIP(PRINTER_PANEL_RADIUS));
     p->combo_printer_bed->Rescale();
     p->combo_printer_bed->SetMinSize(FromDIP(wxSize(18,-1))); // ORCA show only arrow

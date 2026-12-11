@@ -5,6 +5,7 @@
 #include "slic3r/Utils/MoonrakerLive.hpp"
 
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/timer.h>
 
 #include <atomic>
@@ -49,7 +50,8 @@ std::string viewed_printer_name();
 /// current job on the left, telemetry, quick controls and materials on the
 /// right. Sections are driven by what the printer reports, so it adapts to
 /// any Moonraker printer; narrow windows stack into one column.
-class NativePrinterPanel final : public wxPanel
+/// Scrolls vertically when its content is taller than the window: a small window, or a large text size (Preferences).
+class NativePrinterPanel final : public wxScrolledWindow
 {
 public:
     /// Called with (true, lan_host, webcam) when the camera should run and
@@ -58,6 +60,9 @@ public:
 
     NativePrinterPanel(wxWindow *parent, CameraFn camera_fn);
     ~NativePrinterPanel() override;
+    /// Sets the scrolled height from the content's minimum before laying out, so a taller window still stretches the
+    /// camera and a shorter one scrolls.
+    bool Layout() override;
 
     /// Parent for the camera view the owner creates.
     wxWindow *camera_host() const { return m_camera_host; }

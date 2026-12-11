@@ -1,3 +1,4 @@
+#include "slic3r/Utils/NIATextSize.hpp"
 #include "NativePrinterPanel.hpp"
 
 #include <wx/choicdlg.h>
@@ -207,14 +208,22 @@ template<class F> void NativePrinterPanel::post(F &&fn)
 }
 
 NativePrinterPanel::NativePrinterPanel(wxWindow *parent, CameraFn camera_fn)
-    : wxPanel(parent), m_camera_fn(std::move(camera_fn)), m_lifetime(std::make_shared<std::atomic<NativePrinterPanel *>>(this))
+    : wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL), m_camera_fn(std::move(camera_fn)), m_lifetime(std::make_shared<std::atomic<NativePrinterPanel *>>(this))
 {
+    SetScrollRate(0, FromDIP(12));
     build();
     apply_colors();
     Bind(wxEVT_SIZE, [this](wxSizeEvent &e) {
-        set_compact(e.GetSize().GetWidth() < FromDIP(900));
+        // One column below 900 DIP, more at a larger text size (Preferences), whose columns need more room.
+        set_compact(e.GetSize().GetWidth() < FromDIP(int(900 * NIATextSize::scale())));
         e.Skip();
     });
+}
+
+bool NativePrinterPanel::Layout()
+{
+    FitInside();
+    return wxScrolledWindow::Layout();
 }
 
 NativePrinterPanel::~NativePrinterPanel()

@@ -5243,7 +5243,10 @@ bool GUI_App::tabs_as_menu() const
 
 wxSize GUI_App::get_min_size() const
 {
-    return wxSize(76*m_em_unit, 49 * m_em_unit);
+    // In em at 100% text: a larger text size (Preferences) must not make the window too big for a small screen
+    // (fixed rule 12: usable at 150% text in a 960x640 window).
+    const float text = NIATextSize::scale();
+    return wxSize(int(76 * m_em_unit / text), int(49 * m_em_unit / text));
 }
 
 float GUI_App::toolbar_icon_scale(const bool is_limited/* = false*/) const

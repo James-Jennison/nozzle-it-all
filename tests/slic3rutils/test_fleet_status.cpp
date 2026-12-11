@@ -121,7 +121,7 @@ TEST_CASE("A card shows heating, printing, done and needs-you from what the prin
     // The nozzle's target is set and it is more than 2 °C short of it: heating. At the target it is not.
     Fleet::Reading warming = idle;
     Fleet::read_status({{"extruder", {{"temperature", 150.}, {"target", 210.}}}, {"heater_bed", {{"temperature", 60.}, {"target", 60.}}}}, warming);
-    CHECK(warming.nozzle_target == 210.);
+    REQUIRE(warming.heaters.size() == 2);
     CHECK(Fleet::heating(warming));
     CHECK(look_of(warming) == Look::Heating);
     Fleet::read_status({{"extruder", {{"temperature", 209.}, {"target", 210.}}}}, warming);
@@ -143,12 +143,53 @@ TEST_CASE("A card shows heating, printing, done and needs-you from what the prin
     // A temperature the printer reports out of reason is unknown, never taken as 0, so it cannot make a card heat.
     Fleet::Reading odd = idle;
     Fleet::read_status({{"extruder", {{"temperature", -40.}, {"target", "hot"}}}}, odd);
-    CHECK(odd.nozzle == -1.);
-    CHECK(odd.nozzle_target == -1.);
+    REQUIRE(odd.heaters.size() == 1);
+    CHECK(odd.heaters[0].temperature == -1.);
+    CHECK(odd.heaters[0].target == -1.);
     Fleet::read_status({{"extruder", {{"temperature", -40.}, {"target", 210.}}}}, odd);
     CHECK_FALSE(Fleet::heating(odd));
     Fleet::read_status({{"extruder", {{"temperature", 5000.}, {"target", 210.}}}}, odd);
     CHECK_FALSE(Fleet::heating(odd));
-    // A printer that does not report a heater leaves it unknown.
-    CHECK(idle.bed == -1.);
+    // A printer that does not report a heater has none on its card.
+    CHECK(idle.heaters.empty());
+}
+
+TEST_CASE("Every heater the printer lists is read, so a card heats when any nozzle does", "[Fleet]")
+{
+    // A four-toolhead printer lists its heaters; the next read asks for each.
+    Fleet::Reading u1 = printer("standby");
+    Fleet::read_status({{"heaters", {{"available_heaters", {"heater_bed", "extruder", "extruder1", "extruder2", "extruder3"}}}}}, u1);
+    REQUIRE(u1.available_heaters.size() == 5);
+    const std::string query = Fleet::status_query(u1.available_heaters);
+    for (const char *name : {"&heaters", "&extruder&", "&extruder1", "&extruder2", "&extruder3", "&heater_bed"})
+        CHECK(query.find(name) != std::string::npos);
+    // Before any list is known, the first nozzle and the bed are asked for.
+    CHECK(Fleet::status_query({}) == "webhooks&print_stats&virtual_sdcard&heaters&extruder&heater_bed");
+    // A name with a space is escaped; one with anything else is not asked for.
+    CHECK(Fleet::status_query({"heater_generic chamber", "x&y"}).find("&heater_generic%20chamber") != std::string::npos);
+    CHECK(Fleet::status_query({"x&y"}).find("x") == std::string::npos);
+
+    // T1 idle, T3 and T4 heating: the card heats, and the heaters are in nozzle order, then the bed.
+    Fleet::read_status({{"extruder", {{"temperature", 27.}, {"target", 0.}}},
+                        {"extruder2", {{"temperature", 30.}, {"target", 220.}}},
+                        {"extruder3", {{"temperature", 150.}, {"target", 210.}}},
+                        {"extruder1", {{"temperature", 26.}, {"target", 0.}}},
+                        {"heater_bed", {{"temperature", 25.}, {"target", 0.}}}},
+                       u1);
+    REQUIRE(u1.heaters.size() == 5);
+    CHECK(u1.heaters[0].name == "extruder");
+    CHECK(u1.heaters[1].name == "extruder1");
+    CHECK(u1.heaters[2].name == "extruder2");
+    CHECK(u1.heaters[3].name == "extruder3");
+    CHECK(u1.heaters[4].name == "heater_bed");
+    CHECK_FALSE(Fleet::heating(u1.heaters[0]));
+    CHECK(Fleet::heating(u1.heaters[2]));
+    CHECK(Fleet::heating(u1.heaters[3]));
+    CHECK(Fleet::heating(u1));
+    CHECK(Fleet::look(u1, Fleet::classify(u1)) == Fleet::Look::Heating);
+
+    CHECK(Fleet::heater_label("extruder") == "T1");
+    CHECK(Fleet::heater_label("extruder2") == "T3");
+    CHECK(Fleet::heater_label("heater_bed") == "bed");
+    CHECK(Fleet::heater_label("heater_generic chamber") == "chamber");
 }

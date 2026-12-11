@@ -79,6 +79,9 @@ private:
     };
     /// By address: each printer's first enabled camera. Filled and read only by the worker thread, one pass at a time.
     std::shared_ptr<std::map<std::string, Camera>> m_cameras;
+    /// By address: the heaters the printer listed at its last read (Klipper's heaters.available_heaters), each asked for at
+    /// the next. Filled and read only by the worker thread, one pass at a time.
+    std::shared_ptr<std::map<std::string, std::vector<std::string>>> m_heater_lists;
     /// By address: the camera stream now being read for a card. Main thread only.
     std::map<std::string, std::unique_ptr<MjpegStream>> m_streams;
     MjpegRetirement                                     m_retired; ///< streams being stopped; waited for when this panel goes

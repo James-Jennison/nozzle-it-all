@@ -2,6 +2,10 @@
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <utility>
+#include <vector>
 #include <cmath>
 
 namespace Slic3r {
@@ -39,20 +43,81 @@ void read_status(const nlohmann::json &status, Reading &reading)
         const double value = it->get<double>();
         return std::isfinite(value) && value >= 0. && value <= 1000. ? value : -1.; // no temperature: unknown, not 0
     };
-    if (const nlohmann::json *nozzle = object("extruder")) {
-        reading.nozzle        = number(*nozzle, "temperature");
-        reading.nozzle_target = number(*nozzle, "target");
+    if (const nlohmann::json *list = object("heaters"))
+        if (const auto it = list->find("available_heaters"); it != list->end() && it->is_array()) {
+            reading.available_heaters.clear();
+            for (const auto &name : *it)
+                if (name.is_string() && !name.get<std::string>().empty() && reading.available_heaters.size() < 32)
+                    reading.available_heaters.push_back(name.get<std::string>());
+        }
+    // Every heater the status carries: the ones listed, or before a list is known the first nozzle and the bed.
+    std::vector<std::string> names = reading.available_heaters;
+    if (names.empty())
+        names = {"extruder", "heater_bed"};
+    for (const std::string &name : names)
+        if (const nlohmann::json *heater = object(name.c_str())) {
+            Reading::Heater one{name, number(*heater, "temperature"), number(*heater, "target")};
+            const auto known = std::find_if(reading.heaters.begin(), reading.heaters.end(), [&name](const Reading::Heater &h) { return h.name == name; });
+            if (known != reading.heaters.end())
+                *known = one;
+            else
+                reading.heaters.push_back(one);
+        }
+    // Nozzles first in their number order, then the bed, then the rest.
+    const auto rank = [](const std::string &name) -> std::pair<int, int> {
+        if (name == "extruder")
+            return {0, 0};
+        if (name.rfind("extruder", 0) == 0 && name.size() > 8 && std::all_of(name.begin() + 8, name.end(), ::isdigit))
+            return {0, std::atoi(name.c_str() + 8)};
+        return {name == "heater_bed" ? 1 : 2, 0};
+    };
+    std::stable_sort(reading.heaters.begin(), reading.heaters.end(),
+                     [&rank](const Reading::Heater &a, const Reading::Heater &b) { return rank(a.name) < rank(b.name); });
+}
+
+std::string heater_label(const std::string &name)
+{
+    if (name == "extruder")
+        return "T1";
+    if (name.rfind("extruder", 0) == 0 && name.size() > 8 && std::all_of(name.begin() + 8, name.end(), ::isdigit))
+        return "T" + std::to_string(std::atoi(name.c_str() + 8) + 1);
+    if (name == "heater_bed")
+        return "bed";
+    const size_t space = name.find(' ');
+    return space == std::string::npos ? name : name.substr(space + 1);
+}
+
+std::string status_query(const std::vector<std::string> &known)
+{
+    std::string query = "webhooks&print_stats&virtual_sdcard&heaters";
+    const std::vector<std::string> names = known.empty() ? std::vector<std::string>{"extruder", "heater_bed"} : known;
+    for (const std::string &name : names) {
+        // Klipper object names are letters, digits, '_' and a space before an object's own name: the space is escaped,
+        // anything else makes the name not asked for.
+        std::string escaped;
+        bool        ok = true;
+        for (const char c : name) {
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
+                escaped += c;
+            else if (c == ' ')
+                escaped += "%20";
+            else
+                ok = false;
+        }
+        if (ok && !escaped.empty())
+            query += "&" + escaped;
     }
-    if (const nlohmann::json *bed = object("heater_bed")) {
-        reading.bed        = number(*bed, "temperature");
-        reading.bed_target = number(*bed, "target");
-    }
+    return query;
+}
+
+bool heating(const Reading::Heater &heater)
+{
+    return heater.temperature >= 0. && heater.target > 0. && heater.temperature < heater.target - 2.;
 }
 
 bool heating(const Reading &reading)
 {
-    const auto short_of = [](double now, double target) { return now >= 0. && target > 0. && now < target - 2.; };
-    return short_of(reading.nozzle, reading.nozzle_target) || short_of(reading.bed, reading.bed_target);
+    return std::any_of(reading.heaters.begin(), reading.heaters.end(), [](const Reading::Heater &h) { return heating(h); });
 }
 
 Look look(const Reading &reading, const Verdict &verdict)

@@ -83,6 +83,15 @@ wxString band_name(Fleet::Band band)
     return _L("Not monitored");
 }
 
+/// The heaters' temperatures and targets, whole degrees, for the cards' change check.
+std::string heaters_key(const Fleet::Reading &reading)
+{
+    std::string key;
+    for (const Fleet::Reading::Heater &h : reading.heaters)
+        key += h.name + "=" + std::to_string(int(h.temperature)) + "/" + std::to_string(int(h.target)) + ";";
+    return key;
+}
+
 wxString percent(double fraction) { return wxString::Format("%d%%", int(std::lround(fraction * 100.))); }
 
 constexpr double kPi = 3.14159265358979323846;
@@ -269,18 +278,19 @@ wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, co
     case Fleet::Reason::StartOpen: return _L("A Start sent from this app has no settled outcome.");
     case Fleet::Reason::None: break;
     }
-    // The heaters with a target, while one of them comes up to temperature; a heater without a target is left out.
+    // While a heater comes up to temperature: every heater with a target and a known temperature, by its card name
+    // (T1..Tn for the nozzles, bed, or the printer's own name), "Heating: T1 28 / 210 °C, T3 30 / 220 °C".
     wxString warming;
     if (Fleet::heating(reading)) {
-        const int  nozzle = int(std::lround(reading.nozzle)), nozzle_target = int(std::lround(reading.nozzle_target));
-        const int  bed = int(std::lround(reading.bed)), bed_target = int(std::lround(reading.bed_target));
-        const bool n = reading.nozzle >= 0. && reading.nozzle_target > 0., b = reading.bed >= 0. && reading.bed_target > 0.;
-        // TRN The heaters while they come up to temperature: %1% nozzle now, %2% its target, %3% bed now, %4% its target, in °C.
-        warming = n && b ? format_wxstr(_L("Heating: nozzle %1% / %2% °C, bed %3% / %4% °C"), nozzle, nozzle_target, bed, bed_target) :
-                  // TRN %1% the nozzle's temperature now, %2% its target, in °C.
-                  n ? format_wxstr(_L("Heating: nozzle %1% / %2% °C"), nozzle, nozzle_target) :
-                      // TRN %1% the bed's temperature now, %2% its target, in °C.
-                      format_wxstr(_L("Heating: bed %1% / %2% °C"), bed, bed_target);
+        wxString list;
+        for (const Fleet::Reading::Heater &heater : reading.heaters)
+            if (heater.temperature >= 0. && heater.target > 0.)
+                // TRN One heater on a printer card: %1% its name (T1, T2, bed), %2% its temperature now, %3% its target, in °C.
+                list += (list.empty() ? wxString() : wxString(", ")) +
+                        format_wxstr(_L("%1% %2% / %3% °C"), from_u8(Fleet::heater_label(heater.name)), int(std::lround(heater.temperature)),
+                                     int(std::lround(heater.target)));
+        // TRN %1% is a list of heaters coming up to temperature, such as "T1 28 / 210 °C, T3 30 / 220 °C".
+        warming = format_wxstr(_L("Heating: %1%"), list);
     }
     if (verdict.band == Fleet::Band::Printing)
         // TRN %1% is a file name, %2% how far the print is, such as "25%".
@@ -295,11 +305,12 @@ wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, co
 }
 
 /// One read request to one printer. Runs on the worker thread.
-Fleet::Reading read_printer(const std::string &host, const std::shared_ptr<std::atomic<bool>> &stop)
+/// *heaters* are the heaters the printer listed at its last read, each asked for (none known yet: the first nozzle and the bed).
+Fleet::Reading read_printer(const std::string &host, const std::shared_ptr<std::atomic<bool>> &stop, const std::vector<std::string> &heaters)
 {
     Fleet::Reading reading;
     reading.has_address = true;
-    Http::get("http://" + host + "/printer/objects/query?webhooks&print_stats&virtual_sdcard&extruder&heater_bed")
+    Http::get("http://" + host + "/printer/objects/query?" + Fleet::status_query(heaters))
         .timeout_connect(3)
         .timeout_max(5)
         .on_progress([stop](Http::Progress, bool &cancel) { cancel = stop->load(); })
@@ -357,6 +368,7 @@ FleetPanel::FleetPanel(wxWindow *parent, OpenFn open)
     , m_reading(std::make_shared<std::atomic<bool>>(false))
     , m_stop(std::make_shared<std::atomic<bool>>(false))
     , m_cameras(std::make_shared<std::map<std::string, Camera>>())
+    , m_heater_lists(std::make_shared<std::map<std::string, std::vector<std::string>>>())
 {
     SetScrollRate(0, FromDIP(12));
     auto *outer = new wxBoxSizer(wxVERTICAL);
@@ -455,7 +467,7 @@ void FleetPanel::read_printers()
             ended.insert(host);
         else if (stream->frames() > 0)
             playing.insert(host);
-    m_reader = std::thread([hosts, playing, ended, alive = m_alive, reading = m_reading, stop = m_stop, cameras = m_cameras, panel = this] {
+    m_reader = std::thread([hosts, playing, ended, alive = m_alive, reading = m_reading, stop = m_stop, cameras = m_cameras, heater_lists = m_heater_lists, panel = this] {
         std::map<std::string, Fleet::Reading> readings;
         std::map<std::string, std::string>    pictures; // by address: the bytes of a still picture, empty for none
         std::map<std::string, std::string>    streams;  // by address: where the camera's stream is, empty for none
@@ -469,9 +481,9 @@ void FleetPanel::read_printers()
             std::string           picture;
             std::optional<Camera> camera; // what is known of its camera after this read; none when it is no Moonraker printer
         };
-        const auto read_one = [&stop, &playing](const std::string &host, std::optional<Camera> known) {
+        const auto read_one = [&stop, &playing](const std::string &host, std::optional<Camera> known, std::vector<std::string> heaters) {
             Read read;
-            read.reading = read_printer(host, stop);
+            read.reading = read_printer(host, stop, heaters);
             // From this app's own record, not from the printer.
             read.reading.start_open = U1Jobs::unresolved(host).has_value();
             // A still picture from the printer's camera, when it answers as a Moonraker printer and lists one.
@@ -492,11 +504,13 @@ void FleetPanel::read_printers()
             for (size_t i = first; i < std::min(hosts.size(), first + 8); ++i) {
                 const auto known = cameras->find(hosts[i]);
                 const auto camera = known == cameras->end() ? std::optional<Camera>() : std::optional<Camera>(known->second);
+                const auto listed  = heater_lists->find(hosts[i]);
+                const std::vector<std::string> heaters = listed == heater_lists->end() ? std::vector<std::string>() : listed->second;
                 // When no thread can be had the printer is read here, one after another, as before.
                 try {
-                    batch.emplace_back(hosts[i], std::async(std::launch::async, read_one, hosts[i], camera));
+                    batch.emplace_back(hosts[i], std::async(std::launch::async, read_one, hosts[i], camera, heaters));
                 } catch (const std::system_error &) {
-                    batch.emplace_back(hosts[i], std::async(std::launch::deferred, read_one, hosts[i], camera));
+                    batch.emplace_back(hosts[i], std::async(std::launch::deferred, read_one, hosts[i], camera, heaters));
                 }
             }
             for (auto &[host, pending] : batch) {
@@ -512,6 +526,8 @@ void FleetPanel::read_printers()
                     streams.emplace(host, read.camera->stream);
                 } else if (read.reading.moonraker == false)
                     cameras->erase(host);
+                if (!read.reading.available_heaters.empty())
+                    (*heater_lists)[host] = read.reading.available_heaters; // asked for at the next read
                 pictures.emplace(host, std::move(read.picture));
                 readings.emplace(host, std::move(read.reading));
             }
@@ -665,8 +681,7 @@ void FleetPanel::rebuild(bool force)
                  std::to_string(int(row.verdict.band)) + ":" + std::to_string(int(row.verdict.reason)) + ":" + row.reading.filename + ":" +
                  std::to_string(int(std::lround(row.reading.progress * 100.))) + ":" + row.reading.print_state + ":" + row.reading.firmware_message +
                  (m_snapshots.count(row.printer.host) != 0 ? ":pic" : "") + ":" + std::to_string(int(row.look)) + ":" +
-                 std::to_string(int(row.reading.nozzle)) + "/" + std::to_string(int(row.reading.nozzle_target)) + ":" +
-                 std::to_string(int(row.reading.bed)) + "/" + std::to_string(int(row.reading.bed_target));
+                 heaters_key(row.reading);
     if (!force && shown == m_shown)
         return;
     m_shown = shown;

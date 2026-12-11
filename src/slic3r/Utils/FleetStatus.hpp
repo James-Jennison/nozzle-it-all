@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <vector>
 
 namespace Slic3r {
 
@@ -43,13 +44,31 @@ struct Reading
     std::string filename;
     double      progress = 0.;       ///< 0..1
     bool        start_open = false;  ///< from this app's job journal, not from the printer
-    /// The first nozzle's heater (Klipper's "extruder") and the bed's, in °C; -1 when the printer did not say, or gave
-    /// something that is no temperature (not a number, below 0 or above 1000 °C). An unknown value is never shown.
-    double      nozzle = -1., nozzle_target = -1., bed = -1., bed_target = -1.;
+    /// The heaters the printer lists (Klipper's heaters.available_heaters), as it names them: "extruder", "extruder1",
+    /// ..., "heater_bed", "heater_generic chamber". Read with the status, so the next read can ask for each.
+    std::vector<std::string> available_heaters;
+    struct Heater
+    {
+        std::string name;               ///< Klipper's object name
+        double      temperature = -1.;  ///< °C; -1 when the printer gave no temperature (not a number, below 0 or above 1000 °C)
+        double      target      = -1.;  ///< likewise
+    };
+    /// Every listed heater the status reported, nozzles first (extruder, extruder1, ...), then the bed, then the rest.
+    std::vector<Heater> heaters;
 };
+
+/// How a heater is named on a card: "extruder" T1, "extruderN" T(N+1), "heater_bed" bed, anything else its own name
+/// after Klipper's object kind ("heater_generic chamber" -> chamber).
+std::string heater_label(const std::string &name);
+
+/// The objects a read asks for: the status, the heater list and every heater *known* lists (or, before any is known,
+/// the first nozzle and the bed), as the query string of Moonraker's printer/objects/query.
+std::string status_query(const std::vector<std::string> &known);
 
 /// A heater is still coming up to the temperature it was given: its temperature and target are known, the target is
 /// set and the heater is more than 2 °C short of it.
+bool heating(const Reading::Heater &heater);
+/// Any of the printer's heaters is heating.
 bool heating(const Reading &reading);
 
 /// How a card shows a printer (the Printers view's living cards, Phase 8A A2). Presentation only: it is decided from

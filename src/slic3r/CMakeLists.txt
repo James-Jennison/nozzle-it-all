@@ -105,6 +105,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/SetupCompareDialog.cpp
     GUI/ProjectHistoryDialog.cpp
     GUI/ProjectLibraryHome.cpp
+    GUI/NIAStallWatch.cpp
     GUI/PrintGoalDialog.cpp
     GUI/PrintEvidenceDialog.cpp
     GUI/PrintEvidenceDialog.hpp
@@ -117,6 +118,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/PrintGoalDialog.hpp
     GUI/ProjectHistoryDialog.hpp
     GUI/ProjectLibraryHome.hpp
+    GUI/NIAStallWatch.hpp
     GUI/SetupCompareDialog.hpp
     GUI/CalibrationResultDialog.hpp
     GUI/SettingOverridesPanel.cpp

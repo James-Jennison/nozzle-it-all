@@ -19,6 +19,7 @@
 #include "WebUserLoginDialog.hpp"
 #include "WebViewDialog.hpp"
 #include "ProjectLibraryHome.hpp"
+#include "NIAStallWatch.hpp"
 #include "slic3r/Utils/BBLCloudServiceAgent.hpp"
 #include "slic3r/Utils/CloudDeleteQueue.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
@@ -3194,6 +3195,7 @@ bool GUI_App::OnInit()
 
 int GUI_App::OnExit()
 {
+    NIAStallWatch::stop();
     stop_http_server();
     CameraRelay::instance().stop(); // the printer page camera's relay: its streams end here, not at static teardown
     stop_sync_user_preset();
@@ -4071,6 +4073,7 @@ bool GUI_App::on_init_inner()
     // Close the splash now that the main UI is visible.
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }
     BOOST_LOG_TRIVIAL(info) << "main frame firstly shown";
+    NIAStallWatch::start(); // only with NIA_STALL_WATCH set (Phase 8A, A1 measurements)
 
 #ifdef __WXGTK__
     // wxGTK can defer the initial native map while it requests frame extents.

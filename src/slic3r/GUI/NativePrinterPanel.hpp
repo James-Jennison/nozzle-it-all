@@ -4,6 +4,7 @@
 #include "libslic3r/PrinterSnapshot.hpp"
 #include "slic3r/Utils/MoonrakerLive.hpp"
 
+#include <wx/event.h>
 #include <wx/panel.h>
 #include <wx/scrolwin.h>
 #include <wx/timer.h>
@@ -72,6 +73,8 @@ public:
     void on_sys_color_changed();
 
 private:
+    /// Scrolls the page for a wheel turn over a control that must not take it; the event is not passed on.
+    void scroll_by_wheel(const wxMouseEvent &e);
     bool m_in_layout{false}; ///< inside Layout(): FitInside() lays out again
     struct Palette;
     Palette palette() const;

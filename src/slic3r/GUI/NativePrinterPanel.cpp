@@ -220,6 +220,17 @@ NativePrinterPanel::NativePrinterPanel(wxWindow *parent, CameraFn camera_fn)
     });
 }
 
+void NativePrinterPanel::scroll_by_wheel(const wxMouseEvent &e)
+{
+    if (e.GetWheelAxis() != wxMOUSE_WHEEL_VERTICAL || e.GetWheelRotation() == 0)
+        return;
+    const int delta = e.GetWheelDelta() > 0 ? e.GetWheelDelta() : 120;
+    const int lines = -e.GetWheelRotation() * std::max(1, e.GetLinesPerAction()) / delta;
+    int       x = 0, y = 0;
+    GetViewStart(&x, &y);
+    Scroll(-1, std::max(0, y + lines));
+}
+
 bool NativePrinterPanel::Layout()
 {
     // FitInside() sets the virtual size, which lays the window out again: that inner call only lays out.
@@ -1068,6 +1079,9 @@ void NativePrinterPanel::rebuild_controls()
             m_client->send_gcode(r.part_fan ? PP::Commands::set_part_fan(v) : PP::Commands::set_fan(r.control, v),
                                  [this](const std::string &e) { post([e](NativePrinterPanel *self) { self->report_error("fan", e); }); });
         };
+        // The page scrolls: a wheel turn over a fan slider scrolls it and never moves the slider, which would send the
+        // printer a new fan speed for each step (measured: one turn sent M106 eight times, 100% down to 0%).
+        row.slider->Bind(wxEVT_MOUSEWHEEL, [this](wxMouseEvent &e) { scroll_by_wheel(e); });
         row.slider->Bind(wxEVT_SCROLL_THUMBRELEASE, [send](wxScrollEvent &e) { wxCommandEvent c; send(c); e.Skip(); });
         row.slider->Bind(wxEVT_SCROLL_CHANGED, [send](wxScrollEvent &e) { wxCommandEvent c; send(c); e.Skip(); });
         m_fan_rows.push_back(row);

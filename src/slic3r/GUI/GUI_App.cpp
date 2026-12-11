@@ -18,6 +18,7 @@
 #include "PresetBundleDialog.hpp"
 #include "WebUserLoginDialog.hpp"
 #include "WebViewDialog.hpp"
+#include "ProjectLibraryHome.hpp"
 #include "slic3r/Utils/BBLCloudServiceAgent.hpp"
 #include "slic3r/Utils/CloudDeleteQueue.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
@@ -6012,6 +6013,27 @@ std::string GUI_App::handle_web_request(std::string cmd)
                         desktop_open_any_folder(FilePath);
                     }
                 }
+            }
+            // The Home page's project library (ProjectLibraryHome): the trash and each project's versions.
+            else if (command_str.compare("library_get_trash") == 0) {
+                CallAfter([] { ProjectLibraryHome::send_trash(); });
+            }
+            else if (command_str.compare("library_move_to_trash") == 0 || command_str.compare("library_show_versions") == 0 ||
+                     command_str.compare("library_restore") == 0 || command_str.compare("library_delete") == 0) {
+                const std::string value = root.get<std::string>(command_str.compare("library_restore") == 0 || command_str.compare("library_delete") == 0
+                                                                    ? "data.id" : "data.path", "");
+                CallAfter([command_str, value] {
+                    if (wxGetApp().is_closing())
+                        return;
+                    if (command_str == "library_move_to_trash")
+                        ProjectLibraryHome::move_to_trash(value);
+                    else if (command_str == "library_show_versions")
+                        ProjectLibraryHome::show_versions(value);
+                    else if (command_str == "library_restore")
+                        ProjectLibraryHome::restore(value);
+                    else
+                        ProjectLibraryHome::delete_permanently(value);
+                });
             }
             else if (command_str.compare("homepage_open_hotspot") == 0) {
                 if (root.get_child_optional("data") != boost::none) {

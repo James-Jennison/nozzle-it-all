@@ -6,6 +6,7 @@ function OnInit()
 {
 	//-----Official-----
     TranslatePage();
+    $("#LibrarySearch").attr("placeholder", T("search_projects", "Search projects: name, folder or printer"));
     let pluginTip = document.getElementById("NoPluginText");
     if (pluginTip)
         AppendTemplate(pluginTip, T("plugin_not_detected", "Bambu Network plug-in not detected. Click <a>here</a> to install it."),
@@ -61,6 +62,16 @@ function Set_RecentFile_MouseRightBtn_Event()
 			OnExploreRecentFile();
 		return false; // Block events from parent
 	});
+	$(".FileActionsVersions").mousedown(function(e){
+		if(e.which == 1)
+			SendLibraryCommand("library_show_versions", {"path": $(this).attr('fpath')});
+		return false; // Block events from parent
+	});
+	$(".FileActionsTrash").mousedown(function(e){
+		if(e.which == 1)
+			SendLibraryCommand("library_move_to_trash", {"path": $(this).attr('fpath')});
+		return false; // Block events from parent
+	});
 	$(".FileActionsRemove").mousedown(function(e){		
 		RightBtnFilePath=$(this).attr('fpath');
 		if(e.which == 1)
@@ -111,6 +122,10 @@ function HandleStudio( pVal )
 	
 	if (strCmd == "get_recent_projects") {
     ShowRecentFileList(pVal["response"]);
+  } else if (strCmd == "library_trash") {
+    ShowLibraryTrash(pVal["response"] || []);
+  } else if (strCmd == "library_notice") {
+    ShowLibraryNotice(pVal["data"] || {});
   } else if (strCmd == "orca_userlogin") {
     SetOrcaLoginInfo(pVal["data"]["avatar"], pVal["data"]["name"], pVal["data"]["account"]);
   } else if (strCmd == "orca_useroffline") {
@@ -351,14 +366,42 @@ function SetMallUrl( strUrl )
 }
 
 
+// --- Project library (NIA): the recent list with search, a trash and each project's versions. The C++ side is
+// ProjectLibraryHome; it adds "printer" and "versions" to each recent item and answers the library_* commands.
+var LibraryProjects = [];
+var LibraryShowingTrash = false;
+var LibraryUndoId = "";
+
+function EscapeHtml(sText)
+{
+	return String(sText === undefined || sText === null ? "" : sText)
+		.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 function ShowRecentFileList( pList )
 {
-	let nTotal=pList.length;
-	
+	LibraryProjects = pList || [];
+	RenderRecentFileList();
+}
+
+// What the search box matches: the project's name, its path (its folder) and the printer it was saved for.
+function LibraryMatches(OneFile, sQuery)
+{
+	if (sQuery == "")
+		return true;
+	return [OneFile['project_name'], OneFile['path'], OneFile['printer']].some(function (v) {
+		return v !== undefined && String(v).toLowerCase().indexOf(sQuery) >= 0;
+	});
+}
+
+function RenderRecentFileList()
+{
+	let sQuery = ($("#LibrarySearch").val() || "").trim().toLowerCase();
 	let strHtml='';
-	for(let n=0;n<nTotal;n++)
+	let nShown=0;
+	for(let n=0;n<LibraryProjects.length;n++)
 	{
-		let OneFile=pList[n];
+		let OneFile=LibraryProjects[n];
 		
 		let sPath=OneFile['path'];
 		let sImg=OneFile["image"] || sImages[sPath];
@@ -366,28 +409,41 @@ function ShowRecentFileList( pList )
 		let sName=OneFile['project_name'];
 		let sPublished=OneFile['published'] == '1';
 		sImages[sPath] = sImg;
-		
-		//let index=sPath.lastIndexOf('\\')>0?sPath.lastIndexOf('\\'):sPath.lastIndexOf('\/');
-		//let sShortName=sPath.substring(index+1,sPath.length);
+		if (!LibraryMatches(OneFile, sQuery))
+			continue;
+		++nShown;
 
 		let isExist  = !isNaN(sTime[0]); // its a valid file with time stamp
 		let btnStyle = isExist ? "ButtonStyleConfirm" : "ButtonStyleDisabled";
 		let btnPath  = isExist ? sPath : ""; // blank path will disable btn event
+		let sPrinter = OneFile['printer'] || "";
+		let sVersions = OneFile['versions'];
 		
 		let sBadge=sPublished? '<span class="FilePublishedBadge">'+T("published_badge", "PUB")+'</span>':'';
 		let sLogoBadge=sPublished? '<img class="FileLogoBadge" src="../../images/OrcaSlicer_gradient_circle.svg" alt="" />':'';
 
-		let TmpHtml='<div class="FileItem"  fpath="'+sPath+'"  >'+
-						'<a class="FileTip" title="'+sPath+'"></a>'+
-						'<div class="FileImg" ><img src="'+sImg+'" onerror="this.onerror=null;this.src=\'img/d.png\';"  alt="No Image"  />'+sLogoBadge+'</div>'+
-						'<div class="FileNamePack">'+sBadge+'<div class="FileName TextS1">'+sName+'</div></div>'+
-						'<div class="FileDate">'+sTime+'</div>'+
+		let sLibraryActions='';
+		if (isExist)
+			sLibraryActions='<div class="FileActions">'+
+								'<div class="FileActionsVersions ButtonStyleRegular ButtonTypeWindow" fpath="'+EscapeHtml(sPath)+'">'+
+									EscapeHtml(sVersions !== undefined ? T("versions_count", "Versions (%s)", sVersions) : T("versions", "Versions"))+'</div>'+
+								'<div class="FileActionsTrash ButtonStyleRegular ButtonTypeWindow" fpath="'+EscapeHtml(sPath)+'">'+
+									EscapeHtml(T("move_to_trash", "Move to trash"))+'</div>'+
+							'</div>';
+
+		let TmpHtml='<div class="FileItem"  fpath="'+EscapeHtml(sPath)+'"  >'+
+						'<a class="FileTip" title="'+EscapeHtml(sPath)+'"></a>'+
+						'<div class="FileImg" ><img src="'+EscapeHtml(sImg)+'" onerror="this.onerror=null;this.src=\'img/d.png\';"  alt="No Image"  />'+sLogoBadge+'</div>'+
+						'<div class="FileNamePack">'+sBadge+'<div class="FileName TextS1">'+EscapeHtml(sName)+'</div></div>'+
+						'<div class="FileDate">'+EscapeHtml(sTime)+'</div>'+
+						'<div class="FileDate FilePrinter">'+EscapeHtml(sPrinter)+'</div>'+
 						'<div class="FileActions">'+
-							'<div class="FileActionsReveal '+btnStyle+' ButtonTypeWindow trans" fpath="'+btnPath+'" data-i18n="show_in_folder">Show in folder</div>'+
-							'<div class="FileActionsRemove ButtonStyleAlert ButtonTypeWindow" fpath="'+sPath+'">'+
+							'<div class="FileActionsReveal '+btnStyle+' ButtonTypeWindow trans" fpath="'+EscapeHtml(btnPath)+'" data-i18n="show_in_folder">Show in folder</div>'+
+							'<div class="FileActionsRemove ButtonStyleAlert ButtonTypeWindow" fpath="'+EscapeHtml(sPath)+'">'+
 								'<div class="icon16"/></div>'+
 							'</div>'+
 						'</div>'+
+						sLibraryActions+
 			    	'</div>';
 		
 		strHtml+=TmpHtml;
@@ -395,9 +451,82 @@ function ShowRecentFileList( pList )
 	
 	$("#FileList").html(strHtml);	
 	TranslatePage();   // translate the data-i18n attributes on the freshly inserted cards
+	$("#LibraryNoMatch").toggle(!LibraryShowingTrash && nShown == 0 && LibraryProjects.length > 0);
 	
     Set_RecentFile_MouseRightBtn_Event();
 	UpdateRecentClearBtnDisplay();
+}
+
+function SendLibraryCommand(strCommand, pData)
+{
+	var tSend={};
+	tSend['sequence_id']=Math.round(new Date() / 1000);
+	tSend['command']=strCommand;
+	tSend['data']=pData || {};
+	SendWXMessage( JSON.stringify(tSend) );
+}
+
+function ToggleLibraryTrash()
+{
+	LibraryShowingTrash = !LibraryShowingTrash;
+	$("#TrashArea").css("display", LibraryShowingTrash ? "flex" : "none");
+	$("#FileList").toggle(!LibraryShowingTrash);
+	$("#LibrarySearch").toggle(!LibraryShowingTrash);
+	$("#LibraryTrashBtn").toggleClass("ButtonStyleConfirm", LibraryShowingTrash).toggleClass("ButtonStyleRegular", !LibraryShowingTrash);
+	// The title's data-i18n changes with it, so TranslatePage() keeps it.
+	$("#RecentTitle").attr("data-i18n", LibraryShowingTrash ? "trash" : "recently_opened")
+		.text(LibraryShowingTrash ? T("trash", "Trash") : T("recently_opened", "Recently opened"));
+	UpdateRecentClearBtnDisplay();
+	RenderRecentFileList();
+	if (LibraryShowingTrash)
+		SendLibraryCommand("library_get_trash");
+}
+
+function ShowLibraryTrash(pList)
+{
+	let strHtml='';
+	for (let n=0; n<pList.length; n++)
+	{
+		let OneItem=pList[n];
+		let sOriginal=String(OneItem['original'] || "");
+		let nCut=Math.max(sOriginal.lastIndexOf('/'), sOriginal.lastIndexOf('\\'));
+		let sFolder=nCut > 0 ? sOriginal.substring(0, nCut) : sOriginal;
+		strHtml+='<div class="TrashItem">'+
+					'<div class="TrashText">'+
+						'<div class="FileName TextS1" title="'+EscapeHtml(sOriginal)+'">'+EscapeHtml(OneItem['name'])+'</div>'+
+						'<div class="FileDate" title="'+EscapeHtml(sOriginal)+'">'+EscapeHtml(T("trashed_from", "From %s", sFolder))+'</div>'+
+						'<div class="FileDate">'+EscapeHtml(OneItem['trashed'])+'</div>'+
+					'</div>'+
+					'<div class="TrashRestore ButtonStyleConfirm ButtonTypeWindow" tid="'+EscapeHtml(OneItem['id'])+'">'+EscapeHtml(T("restore", "Restore"))+'</div>'+
+					'<div class="TrashDelete ButtonStyleAlert ButtonTypeWindow" tid="'+EscapeHtml(OneItem['id'])+'">'+EscapeHtml(T("delete_permanently", "Delete permanently"))+'</div>'+
+				'</div>';
+	}
+	if (pList.length == 0)
+		strHtml='<div class="TrashEmpty">'+EscapeHtml(T("trash_empty", "The trash is empty."))+'</div>';
+	$("#TrashList").html(strHtml);
+	$(".TrashRestore").click(function () { SendLibraryCommand("library_restore", {"id": $(this).attr('tid')}); });
+	$(".TrashDelete").click(function () { SendLibraryCommand("library_delete", {"id": $(this).attr('tid')}); });
+}
+
+function ShowLibraryNotice(pData)
+{
+	LibraryUndoId = pData['undo'] || "";
+	$("#LibraryNoticeText").text(pData['text'] || "");
+	$("#LibraryNotice").toggleClass("LibraryNoticeWarning", pData['warning'] == true).css("display", "flex");
+	$("#LibraryNoticeUndo").toggle(LibraryUndoId != "");
+}
+
+function HideLibraryNotice()
+{
+	LibraryUndoId = "";
+	$("#LibraryNotice").hide();
+}
+
+function OnLibraryUndo()
+{
+	if (LibraryUndoId != "")
+		SendLibraryCommand("library_restore", {"id": LibraryUndoId});
+	HideLibraryNotice();
 }
 /*
 function ShowRecnetFileContextMenu()
@@ -532,7 +661,7 @@ function UpdateRecentClearBtnDisplay()
 {
     let AllFile=$(".FileItem");
 	let nFile=AllFile.length;	
-	if( nFile>0 )
+	if( nFile>0 && !LibraryShowingTrash )
 		$("#RecentClearAllBtn").show();
 	else
 		$("#RecentClearAllBtn").hide();

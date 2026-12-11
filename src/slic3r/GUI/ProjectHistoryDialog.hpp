@@ -23,13 +23,17 @@ namespace Slic3r { namespace GUI {
 class ProjectHistoryDialog : public DPIDialog
 {
 public:
-    explicit ProjectHistoryDialog(wxWindow *parent);
+    /// The versions of the open project, or with *project_path* those of the project file there (the Home page's
+    /// library): then nothing of the open project is shown, and no version can be saved from the dialog.
+    explicit ProjectHistoryDialog(wxWindow *parent, const std::string &project_path = {});
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
 
 private:
     std::string                              m_folder;
+    std::string                              m_path;         ///< the project file shown; empty for the open project
+    wxString                                 m_project_name; ///< the name a version opened as a copy is given
     std::vector<ProjectVersions::Version>    m_versions; // newest first
     std::vector<U1Jobs::Job>                 m_jobs;
     ::TextInput                             *m_name{nullptr};

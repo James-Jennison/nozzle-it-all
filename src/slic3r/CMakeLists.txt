@@ -104,6 +104,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/CalibrationResultDialog.cpp
     GUI/SetupCompareDialog.cpp
     GUI/ProjectHistoryDialog.cpp
+    GUI/ProjectLibraryHome.cpp
     GUI/PrintGoalDialog.cpp
     GUI/PrintEvidenceDialog.cpp
     GUI/PrintEvidenceDialog.hpp
@@ -115,6 +116,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/ModelDiscoveryDialog.hpp
     GUI/PrintGoalDialog.hpp
     GUI/ProjectHistoryDialog.hpp
+    GUI/ProjectLibraryHome.hpp
     GUI/SetupCompareDialog.hpp
     GUI/CalibrationResultDialog.hpp
     GUI/SettingOverridesPanel.cpp
@@ -903,6 +905,7 @@ set(SLIC3R_GUI_SOURCES
     Utils/ConversionLosses.hpp
     Utils/TaskNames.cpp
     Utils/ProjectVersions.cpp
+    Utils/ProjectLibrary.cpp
     Utils/InputFingerprint.cpp
     Utils/Printability.cpp
     Utils/PrintEvidence.cpp
@@ -920,6 +923,7 @@ set(SLIC3R_GUI_SOURCES
     Utils/Printability.hpp
     Utils/InputFingerprint.hpp
     Utils/ProjectVersions.hpp
+    Utils/ProjectLibrary.hpp
     Utils/TaskNames.hpp
     Utils/SetupCompare.hpp
     Utils/PostProcessApproval.hpp

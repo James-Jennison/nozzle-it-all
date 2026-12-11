@@ -133,7 +133,7 @@ void keep_print_inputs(const ProjectVersions::Version &version, const std::vecto
     }
 }
 
-ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
+ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent, const std::string &project_path)
     : DPIDialog(parent ? parent : static_cast<wxWindow *>(wxGetApp().mainframe), wxID_ANY, _L("Project history"), wxDefaultPosition, wxDefaultSize,
                 wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
 {
@@ -141,6 +141,13 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
     SetFont(Label::Body_14);
     auto *sizer = new wxBoxSizer(wxVERTICAL);
 
+    // A project chosen on the Home page is shown as the open one when it is the open one.
+    Plater *plater = wxGetApp().plater();
+    if (!project_path.empty() && (plater == nullptr || fs::path(into_u8(plater->get_project_filename(".3mf"))) != fs::path(project_path)))
+        m_path = project_path;
+    m_project_name = !m_path.empty() ? from_path(fs::path(m_path).stem()) : plater != nullptr ? plater->get_project_name() : wxString();
+    if (!m_path.empty())
+        SetTitle(format_wxstr(_L("Project history: %1%"), m_project_name));
     auto *intro = new Label(this, _L("Versions of this project are kept when it is saved and when it is sent to a printer, with what became of each "
                                      "print. A version opens as a copy: the project's own file is not replaced."),
                             LB_AUTO_WRAP);
@@ -155,6 +162,7 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
     m_save->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
     name_row->Add(m_save, 0, wxALIGN_CENTER_VERTICAL);
     sizer->Add(name_row, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    sizer->Show(name_row, m_path.empty()); // a version is saved from the open project only
 
     auto *middle = new wxBoxSizer(wxHORIZONTAL);
     m_list       = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(480), FromDIP(260)), wxLC_REPORT | wxLC_SINGLE_SEL);
@@ -174,10 +182,13 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
     middle->Add(preview, 0, wxEXPAND);
     sizer->Add(middle, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
 
-    sizer->Add(new Label(this, _L("Undo steps in this session, newest first (Edit > Undo goes back through them):")), 0, wxLEFT | wxRIGHT | wxTOP,
-               FromDIP(12));
+    auto *undo_label = new Label(this, _L("Undo steps in this session, newest first (Edit > Undo goes back through them):"));
+    sizer->Add(undo_label, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
     m_undo = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, FromDIP(90)), wxTE_MULTILINE | wxTE_READONLY);
     sizer->Add(m_undo, 0, wxEXPAND | wxALL, FromDIP(12));
+    // The Undo steps belong to the open project.
+    undo_label->Show(m_path.empty());
+    m_undo->Show(m_path.empty());
 
     auto *buttons = new DialogButtons(this, {"OK"});
     buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
@@ -203,7 +214,7 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
             return;
         const ProjectVersions::Version v    = m_versions[size_t(i)];
         const wxString                 path = from_path(fs::path(m_folder) / v.file);
-        const wxString name = format_wxstr(_L("%1% (version of %2%)"), wxGetApp().plater()->get_project_name(), when(v.created_ms));
+        const wxString name = format_wxstr(_L("%1% (version of %2%)"), m_project_name, when(v.created_ms));
         BOOST_LOG_TRIVIAL(info) << "project history: opening version " << v.id;
         EndModal(wxID_OK);
         wxGetApp().CallAfter([path, name]() {
@@ -214,7 +225,7 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
 
     // Undo steps: Orca's own stack, read through the plater.
     wxString steps;
-    for (int i = 0;; ++i) {
+    for (int i = 0; m_path.empty(); ++i) {
         const char *text = nullptr;
         if (!wxGetApp().plater()->undo_redo_string_getter(true, i, &text) || text == nullptr)
             break;
@@ -230,7 +241,7 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent)
 
 void ProjectHistoryDialog::reload()
 {
-    m_folder   = versions_folder();
+    m_folder   = m_path.empty() ? versions_folder() : ProjectVersions::folder(data_dir(), m_path, std::string());
     m_versions = ProjectVersions::load(m_folder);
     std::reverse(m_versions.begin(), m_versions.end());
     m_jobs = U1Jobs::load_all();

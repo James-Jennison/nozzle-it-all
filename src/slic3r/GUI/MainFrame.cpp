@@ -2,6 +2,7 @@
 #include "CalibrationResultDialog.hpp"
 #include "SetupCompareDialog.hpp"
 #include "ProjectHistoryDialog.hpp"
+#include "ProjectLibraryHome.hpp"
 #include "PrintGoalDialog.hpp"
 #include "PrintEvidenceDialog.hpp"
 #include "MeshyDialog.hpp"
@@ -4973,6 +4974,7 @@ void MainFrame::get_recent_projects(boost::property_tree::wptree &tree, int imag
         if (!ec) {
             std::wstring time = wxDateTime(t).FormatISOCombined(' ').ToStdWstring();
             item.put(L"time", time);
+            ProjectLibraryHome::add_fields(proj, item); // what the Home page's project library shows and searches
             if (i <= images) {
                 auto thumbnail = m_recent_projects.GetThumbnailUrl(i);
                 if (!thumbnail.empty()) item.put(L"image", thumbnail);

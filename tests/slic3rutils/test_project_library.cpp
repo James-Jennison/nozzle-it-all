@@ -1,0 +1,153 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+#include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
+
+#include "miniz.h"
+#include "slic3r/Utils/ProjectLibrary.hpp"
+
+using namespace Slic3r;
+namespace fs = boost::filesystem;
+
+namespace {
+void write(const fs::path &path, const std::string &text) { boost::nowide::ofstream(path.string(), std::ios::binary) << text; }
+std::string read(const fs::path &path)
+{
+    boost::nowide::ifstream in(path.string(), std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+} // namespace
+
+TEST_CASE("A project moved to the trash is listed there and restored to where it was", "[ProjectLibrary]")
+{
+    const fs::path root    = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const fs::path folder  = root / "projects";
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    fs::create_directories(folder);
+    const fs::path project = folder / "bracket.3mf";
+    write(project, "bracket project");
+
+    std::string error;
+    const auto item = ProjectLibrary::trash_move(trash, project.string(), 5000, error);
+    REQUIRE_FALSE(item.id.empty());
+    CHECK(error.empty());
+    CHECK(ProjectLibrary::valid_id(item.id));
+    CHECK_FALSE(fs::exists(project)); // moved, not copied
+    CHECK(read(item.file) == "bracket project");
+
+    const auto listed = ProjectLibrary::trash_list(trash);
+    REQUIRE(listed.size() == 1);
+    CHECK(listed[0].id == item.id);
+    CHECK(listed[0].name == "bracket.3mf");
+    CHECK(fs::path(listed[0].original) == project);
+    CHECK(listed[0].trashed_ms == 5000);
+
+    const std::string restored = ProjectLibrary::trash_restore(trash, item.id, error);
+    CHECK(fs::path(restored) == project);
+    CHECK(read(project) == "bracket project");
+    CHECK(ProjectLibrary::trash_list(trash).empty());
+    fs::remove_all(root);
+}
+
+TEST_CASE("A restored project never replaces a file now at its old path", "[ProjectLibrary]")
+{
+    const fs::path root    = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    fs::create_directories(root / "p");
+    const fs::path project = root / "p" / "gear.3mf";
+    write(project, "old gear");
+    std::string error;
+    const auto item = ProjectLibrary::trash_move(trash, project.string(), 1000, error);
+    REQUIRE_FALSE(item.id.empty());
+    write(project, "new gear"); // a new file of the same name, made after the move
+
+    const std::string restored = ProjectLibrary::trash_restore(trash, item.id, error);
+    CHECK(fs::path(restored) == root / "p" / "gear (restored).3mf");
+    CHECK(read(project) == "new gear");
+    CHECK(read(restored) == "old gear");
+
+    write(root / "p" / "gear (restored).3mf", "x");
+    CHECK(fs::path(ProjectLibrary::restore_target(project.string())) == root / "p" / "gear (restored 2).3mf");
+    fs::remove_all(root);
+}
+
+TEST_CASE("A restored project whose folder is gone gets its folder back", "[ProjectLibrary]")
+{
+    const fs::path root    = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    fs::create_directories(root / "gone");
+    const fs::path project = root / "gone" / "cup.3mf";
+    write(project, "cup");
+    std::string error;
+    const auto item = ProjectLibrary::trash_move(trash, project.string(), 1000, error);
+    REQUIRE_FALSE(item.id.empty());
+    fs::remove_all(root / "gone");
+    CHECK(fs::path(ProjectLibrary::trash_restore(trash, item.id, error)) == project);
+    CHECK(read(project) == "cup");
+    fs::remove_all(root);
+}
+
+TEST_CASE("Deleting from the trash removes the item, and only an item id is accepted", "[ProjectLibrary]")
+{
+    const fs::path root    = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    fs::create_directories(root / "p");
+    write(root / "p" / "a.3mf", "a");
+    write(root / "p" / "b.3mf", "b");
+    std::string error;
+    const auto a = ProjectLibrary::trash_move(trash, (root / "p" / "a.3mf").string(), 1000, error);
+    const auto b = ProjectLibrary::trash_move(trash, (root / "p" / "b.3mf").string(), 2000, error);
+    REQUIRE_FALSE(a.id.empty());
+    REQUIRE_FALSE(b.id.empty());
+    const auto listed = ProjectLibrary::trash_list(trash);
+    REQUIRE(listed.size() == 2);
+    CHECK(listed[0].id == b.id); // newest first
+
+    CHECK_FALSE(ProjectLibrary::valid_id(".."));
+    CHECK_FALSE(ProjectLibrary::valid_id("../p"));
+    CHECK_FALSE(ProjectLibrary::valid_id(""));
+    CHECK_FALSE(ProjectLibrary::trash_delete(trash, "..", error));
+    CHECK(fs::exists(root / "data" / "nia" / "trash"));
+    CHECK(ProjectLibrary::trash_restore(trash, "../../p", error).empty());
+
+    CHECK(ProjectLibrary::trash_delete(trash, a.id, error));
+    const auto left = ProjectLibrary::trash_list(trash);
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].id == b.id);
+    CHECK_FALSE(fs::exists(a.file));
+    fs::remove_all(root);
+}
+
+TEST_CASE("Moving a missing file to the trash fails and leaves the trash unchanged", "[ProjectLibrary]")
+{
+    const fs::path root    = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    const std::string trash = ProjectLibrary::trash_folder((root / "data").string());
+    std::string error;
+    const auto item = ProjectLibrary::trash_move(trash, (root / "none.3mf").string(), 1000, error);
+    CHECK(item.id.empty());
+    CHECK_FALSE(error.empty());
+    CHECK(ProjectLibrary::trash_list(trash).empty());
+    fs::remove_all(root);
+}
+
+TEST_CASE("The printer a project was saved for is read from its settings", "[ProjectLibrary]")
+{
+    const fs::path root = fs::temp_directory_path() / fs::unique_path("library-test-%%%%-%%%%");
+    fs::create_directories(root);
+    const fs::path    with    = root / "with.3mf";
+    const std::string settings = R"({"printer_settings_id": "Snapmaker U1 (0.4 nozzle)", "layer_height": "0.2"})";
+    REQUIRE(mz_zip_add_mem_to_archive_file_in_place(with.string().c_str(), "Metadata/project_settings.config", settings.data(), settings.size(),
+                                                    nullptr, 0, MZ_DEFAULT_COMPRESSION));
+    CHECK(ProjectLibrary::project_printer(with.string()) == "Snapmaker U1 (0.4 nozzle)");
+
+    const fs::path    without = root / "without.3mf";
+    const std::string model   = "<model/>";
+    REQUIRE(mz_zip_add_mem_to_archive_file_in_place(without.string().c_str(), "3D/3dmodel.model", model.data(), model.size(), nullptr, 0,
+                                                    MZ_DEFAULT_COMPRESSION));
+    CHECK(ProjectLibrary::project_printer(without.string()).empty());
+    write(root / "plain.stl", "solid x");
+    CHECK(ProjectLibrary::project_printer((root / "plain.stl").string()).empty());
+    fs::remove_all(root);
+}

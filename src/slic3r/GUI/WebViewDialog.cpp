@@ -89,6 +89,22 @@ static json home_page_strings()
         {"clear_all", _u8L("Clear all")},
         {"remove", _u8L("Remove")},
         {"show_in_folder", _u8L("Show in folder")},
+        // The project library (ProjectLibraryHome).
+        {"search_projects", _u8L("Search projects: name, folder or printer")},
+        {"no_projects_match", _u8L("No projects match the search.")},
+        {"move_to_trash", _u8L("Move to trash")},
+        {"versions", _u8L("Versions")},
+        // TRN Shown on a project in the Home page's list: how many saved versions of it are kept. %s is a number.
+        {"versions_count", _u8L("Versions (%s)")},
+        {"trash", _u8L("Trash")},
+        {"trash_intro", _u8L("Projects moved to the trash. Restore puts one back where it was; Delete permanently removes it for good.")},
+        {"trash_empty", _u8L("The trash is empty.")},
+        // TRN %s is a folder path.
+        {"trashed_from", _u8L("From %s")},
+        {"restore", _u8L("Restore")},
+        {"delete_permanently", _u8L("Delete permanently")},
+        {"undo", _u8L("Undo")},
+        {"dismiss", _u8L("Dismiss")},
     };
 }
 
@@ -1061,6 +1077,13 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
 
     if (wxGetApp().get_mode() == comDevelop)
         wxLogMessage("Script message received; value = %s, handler = %s", evt.GetString(), evt.GetMessageHandler());
+    // The project library's commands (ProjectLibraryHome) move files to the trash and back: they are taken only from
+    // the Home page's own local file, never from a page this view has been navigated to.
+    if (evt.GetString().Contains("\"library_") && (m_browser == nullptr || !m_browser->GetCurrentURL().StartsWith("file:"))) {
+        BOOST_LOG_TRIVIAL(warning) << "home page: a project library command from "
+                                   << (m_browser != nullptr ? m_browser->GetCurrentURL().ToUTF8().data() : "no page") << " was refused";
+        return;
+    }
     std::string response = wxGetApp().handle_web_request(evt.GetString().ToUTF8().data());
     if (response.empty()) return;
 

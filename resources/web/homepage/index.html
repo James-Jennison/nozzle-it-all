@@ -133,6 +133,15 @@
 		<div id="RecentTitleBlock">
 		    <div id="RecentTitle" class="Content-Title TextS1" data-i18n="recently_opened">Recently opened</div>
 			<div id="RecentClearAllBtn" class="ButtonStyleRegular ButtonTypeWindow" onClick="OnDeleteAllRecentFiles()" data-i18n="clear_all">Clear all</div>
+			<!-- NIA project library: search, trash (ProjectLibraryHome) -->
+			<input id="LibrarySearch" type="search" oninput="RenderRecentFileList()" />
+			<div id="LibraryTrashBtn" class="ButtonStyleRegular ButtonTypeWindow" onClick="ToggleLibraryTrash()" data-i18n="trash">Trash</div>
+		</div>
+		<div id="LibraryNotice"><span id="LibraryNoticeText"></span><div id="LibraryNoticeUndo" class="ButtonStyleRegular ButtonTypeWindow" onClick="OnLibraryUndo()" data-i18n="undo">Undo</div><div class="ButtonStyleRegular ButtonTypeWindow" onClick="HideLibraryNotice()" data-i18n="dismiss">Dismiss</div></div>
+		<div id="LibraryNoMatch" data-i18n="no_projects_match">No projects match the search.</div>
+		<div id="TrashArea">
+			<div id="TrashIntro" data-i18n="trash_intro">Projects moved to the trash. Restore puts one back where it was; Delete permanently removes it for good.</div>
+			<div id="TrashList" class="thin-scroll"></div>
 		</div>
 		<div id="FileList" class="thin-scroll">
 			<!-- EXAMPLE GENERATED BLOCK

@@ -471,8 +471,10 @@ void FleetPanel::read_printers()
         std::map<std::string, Fleet::Reading> readings;
         std::map<std::string, std::string>    pictures; // by address: the bytes of a still picture, empty for none
         std::map<std::string, std::string>    streams;  // by address: where the camera's stream is, empty for none
-        for (const std::string &host : ended)
+        for (const std::string &host : ended) {
             cameras->erase(host);
+            heater_lists->erase(host);
+        }
         // The printers are read side by side, eight at a time, so that one which does not answer holds up
         // nobody else's card. The camera list is touched only on this thread, before and after.
         struct Read
@@ -526,8 +528,12 @@ void FleetPanel::read_printers()
                     streams.emplace(host, read.camera->stream);
                 } else if (read.reading.moonraker == false)
                     cameras->erase(host);
+                // The heaters the printer lists now are asked for at the next read; one it no longer lists is not.
+                // Without a list in this answer the next read asks for the first nozzle and the bed, and the list again.
                 if (!read.reading.available_heaters.empty())
-                    (*heater_lists)[host] = read.reading.available_heaters; // asked for at the next read
+                    (*heater_lists)[host] = read.reading.available_heaters;
+                else
+                    heater_lists->erase(host);
                 pictures.emplace(host, std::move(read.picture));
                 readings.emplace(host, std::move(read.reading));
             }

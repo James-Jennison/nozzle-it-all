@@ -41,19 +41,21 @@ std::thread            g_thread;
 // call stack to <file>.stacks, so a long wait shows where it was spent. A measuring aid, not for normal use: glibc lists
 // backtrace() as not async-signal-safe (its first call loads libgcc, so it is called once at start;
 // backtrace_symbols_fd() is listed as AS-Safe). The handler, the previous SIGUSR2 action and the file are all put back
-// by stop().
+// by stop(), except the handler: it stays, doing nothing once the file is closed, so a signal already on its way when
+// the watch stops cannot meet the default action (which ends the process).
 pthread_t        g_main;
-int              g_stack_fd = -1;
-struct sigaction g_old_usr2{};
-bool             g_usr2_set = false;
+std::atomic<int> g_stack_fd{-1};
 void      write_stack(int)
 {
+    const int fd = g_stack_fd.load();
+    if (fd < 0)
+        return; // the watch has stopped
     void     *frames[48];
     const int n = backtrace(frames, 48);
     static const char head[] = "-- main thread stack\n";
-    if (write(g_stack_fd, head, sizeof(head) - 1) < 0)
+    if (write(fd, head, sizeof(head) - 1) < 0)
         return;
-    backtrace_symbols_fd(frames, n, g_stack_fd);
+    backtrace_symbols_fd(frames, n, fd);
 }
 #endif
 
@@ -87,7 +89,7 @@ void start()
         sa.sa_handler = write_stack;
         sa.sa_flags   = SA_RESTART;
         sigemptyset(&sa.sa_mask);
-        g_usr2_set = sigaction(SIGUSR2, &sa, &g_old_usr2) == 0;
+        sigaction(SIGUSR2, &sa, nullptr);
     }
 #endif
     BOOST_LOG_TRIVIAL(info) << "stall watch: writing main-thread waits over 500 ms to " << file;
@@ -129,12 +131,10 @@ void stop()
     if (g_thread.joinable())
         g_thread.join(); // the only sender of SIGUSR2; none comes after this
 #ifdef __linux__
-    if (g_usr2_set)
-        sigaction(SIGUSR2, &g_old_usr2, nullptr);
-    g_usr2_set = false;
-    if (g_stack_fd >= 0)
-        ::close(g_stack_fd);
-    g_stack_fd = -1;
+    // The handler runs on the main thread, as stop() does, so it cannot be writing while the file is closed here.
+    const int fd = g_stack_fd.exchange(-1);
+    if (fd >= 0)
+        ::close(fd);
 #endif
     // A ping still queued holds the state by itself; it only sets a number there.
     g_state.reset();

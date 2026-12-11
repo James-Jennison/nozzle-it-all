@@ -1922,7 +1922,15 @@ PreferencesDialog::PreferencesDialog(wxWindow *parent, wxWindowID id, const wxSt
     : DPIDialog(parent, id, _L("Preferences"), pos, size, style)
 {
     SetBackgroundColour(*wxWHITE);
-    SetMinSize(PREFS_WINDOW_SIZE);
+    {
+        // The width grows with the text size setting; never past the screen's work area (fixed rule 12, 960x640).
+        const int    display = wxDisplay::GetFromWindow(parent != nullptr ? parent : this);
+        const wxRect area    = wxDisplay(display == wxNOT_FOUND ? 0u : unsigned(display)).GetClientArea();
+        wxSize       size    = PREFS_WINDOW_SIZE;
+        size.x               = std::min(size.x, area.width);
+        size.y               = std::min(size.y, area.height);
+        SetMinSize(size);
+    }
     create();
     wxGetApp().UpdateDlgDarkUI(this);
 }
@@ -2098,7 +2106,7 @@ void PreferencesDialog::create_items()
         text_sizes.push_back(format_wxstr(_L("%1%%%"), percent));
         text_size_values.push_back(std::to_string(percent));
     }
-    auto item_text_size = create_item_combobox(_L("Text size"),
+    auto item_text_size = create_item_combobox(_L("Text size (requires restart)"),
                                                // xgettext:no-c-format, no-boost-format
                                                _L("The size of the text across the app, from 100% to 200%. It takes effect the next time the "
                                                   "app starts."),

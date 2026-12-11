@@ -254,20 +254,36 @@ static gboolean slider_scroll_to_page(GtkWidget *, GdkEventScroll *event, gpoint
 }
 #endif
 
+void NativePrinterPanel::unhook_fan_sliders()
+{
+#ifdef __WXGTK__
+    for (FanRow &row : m_fan_rows)
+        if (row.wheel_hook != 0 && row.slider != nullptr && row.slider->m_scale != nullptr) {
+            g_signal_handler_disconnect(row.slider->m_scale, row.wheel_hook);
+            row.wheel_hook = 0;
+        }
+#endif
+}
+
 bool NativePrinterPanel::Layout()
 {
-    // FitInside() sets the virtual size, which lays the window out again: that inner call only lays out.
+    // FitInside() sets the virtual size, which lays the window out again: that inner call only lays out. The flag is
+    // reset however the call ends.
     if (m_in_layout)
         return wxScrolledWindow::Layout();
-    m_in_layout = true;
+    struct Reentry
+    {
+        bool &flag;
+        explicit Reentry(bool &f) : flag(f) { flag = true; }
+        ~Reentry() { flag = false; }
+    } reentry(m_in_layout);
     FitInside();
-    const bool done = wxScrolledWindow::Layout();
-    m_in_layout     = false;
-    return done;
+    return wxScrolledWindow::Layout();
 }
 
 NativePrinterPanel::~NativePrinterPanel()
 {
+    unhook_fan_sliders(); // the sliders are children and still exist here
     m_lifetime->store(nullptr);
     disconnect();
 }
@@ -1077,6 +1093,7 @@ void NativePrinterPanel::acknowledge_fault()
 
 void NativePrinterPanel::rebuild_controls()
 {
+    unhook_fan_sliders();
     m_controls_grid->Clear(true);
     m_fan_rows.clear();
     m_light_rows.clear();
@@ -1109,7 +1126,7 @@ void NativePrinterPanel::rebuild_controls()
                 scroll_by_rotation(e.GetWheelDelta() > 0 ? e.GetWheelRotation() * 120 / e.GetWheelDelta() : 0);
         });
 #ifdef __WXGTK__
-        g_signal_connect(row.slider->m_scale, "scroll-event", G_CALLBACK(slider_scroll_to_page), this);
+        row.wheel_hook = g_signal_connect(row.slider->m_scale, "scroll-event", G_CALLBACK(slider_scroll_to_page), this);
 #endif
         row.slider->Bind(wxEVT_SCROLL_THUMBRELEASE, [send](wxScrollEvent &e) { wxCommandEvent c; send(c); e.Skip(); });
         row.slider->Bind(wxEVT_SCROLL_CHANGED, [send](wxScrollEvent &e) { wxCommandEvent c; send(c); e.Skip(); });

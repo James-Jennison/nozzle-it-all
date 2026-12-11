@@ -75,8 +75,10 @@ public:
     void on_sys_color_changed();
 
 private:
-    bool m_in_layout{false};
-    int  m_wheel_rest{0}; ///< scroll_by_rotation(): what is left of small wheel steps, in 1/120 of a scroll unit ///< inside Layout(): FitInside() lays out again
+    bool m_in_layout{false}; ///< inside Layout(): FitInside() lays out again
+    int  m_wheel_rest{0};    ///< scroll_by_rotation(): what is left of small wheel steps, in 1/120 of a scroll unit
+    /// Disconnects the GTK wheel hooks of the fan sliders (no-op elsewhere): before they are cleared and at destruction.
+    void unhook_fan_sliders();
     struct Palette;
     Palette palette() const;
 
@@ -206,6 +208,7 @@ private:
         wxSlider             *slider   = nullptr;
         wxStaticText         *value    = nullptr;
         long                  hold_until_ms = 0; ///< ignore echoes right after a user change
+        unsigned long         wheel_hook    = 0; ///< GTK: the scroll-event handler on the slider's scale
     };
     std::vector<FanRow> m_fan_rows;
     struct LightRow

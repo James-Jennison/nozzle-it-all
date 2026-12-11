@@ -17,8 +17,18 @@ TEST_CASE("The text size setting reads only the offered sizes, and anything else
     CHECK(NIATextSize::parse(other) == 100);
 }
 
+namespace {
+// The factor is process-wide: each test case that sets it puts it back to 100% however the case ends.
+struct ResetTextSize
+{
+    ResetTextSize() { NIATextSize::set_percent(100); }
+    ~ResetTextSize() { NIATextSize::set_percent(100); }
+};
+} // namespace
+
 TEST_CASE("The text size factor scales font point sizes, rounded and at least 1", "[NIATextSize]")
 {
+    const ResetTextSize reset;
     NIATextSize::set_percent(150);
     CHECK(NIATextSize::scale() == 1.5f);
     CHECK(NIATextSize::scaled_points(10) == 15);
@@ -31,5 +41,4 @@ TEST_CASE("The text size factor scales font point sizes, rounded and at least 1"
     NIATextSize::set_percent(130);
     CHECK(NIATextSize::scale() == 1.f);
     CHECK(NIATextSize::scaled_points(12) == 12);
-    NIATextSize::set_percent(100);
 }

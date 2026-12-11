@@ -1454,7 +1454,10 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                     // The label was sized for "checking..."; it takes the width of its answer.
                     state->InvalidateBestSize();
                     state->SetInitialSize(wxDefaultSize); // min size and size from the new text
-                    state->GetContainingSizer() != nullptr ? state->GetContainingSizer()->Layout() : state->GetParent()->Layout();
+                    if (wxSizer *row = state->GetContainingSizer())
+                        row->Layout();
+                    else
+                        state->GetParent()->Layout();
                 });
             }).detach();
         };

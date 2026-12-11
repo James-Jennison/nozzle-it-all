@@ -64,6 +64,8 @@ public:
     /// Sets the scrolled height from the content's minimum before laying out, so a taller window still stretches the
     /// camera and a shorter one scrolls.
     bool Layout() override;
+    /// Scrolls the page by a wheel turn: *rotation* in wheel units, 120 a notch, positive away from the user.
+    void scroll_by_rotation(int rotation);
 
     /// Parent for the camera view the owner creates.
     wxWindow *camera_host() const { return m_camera_host; }
@@ -73,9 +75,8 @@ public:
     void on_sys_color_changed();
 
 private:
-    /// Scrolls the page for a wheel turn over a control that must not take it; the event is not passed on.
-    void scroll_by_wheel(const wxMouseEvent &e);
-    bool m_in_layout{false}; ///< inside Layout(): FitInside() lays out again
+    bool m_in_layout{false};
+    int  m_wheel_rest{0}; ///< scroll_by_rotation(): what is left of small wheel steps, in 1/120 of a scroll unit ///< inside Layout(): FitInside() lays out again
     struct Palette;
     Palette palette() const;
 

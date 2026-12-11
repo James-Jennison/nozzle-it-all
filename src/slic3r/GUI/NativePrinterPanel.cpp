@@ -37,6 +37,9 @@
 #include <wx/tglbtn.h>
 #include <wx/time.h>
 
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -220,16 +223,36 @@ NativePrinterPanel::NativePrinterPanel(wxWindow *parent, CameraFn camera_fn)
     });
 }
 
-void NativePrinterPanel::scroll_by_wheel(const wxMouseEvent &e)
+void NativePrinterPanel::scroll_by_rotation(int rotation)
 {
-    if (e.GetWheelAxis() != wxMOUSE_WHEEL_VERTICAL || e.GetWheelRotation() == 0)
+    // Three scroll units a notch, as wx scrolls a window; what is left of a small touchpad step is kept for the next.
+    m_wheel_rest += -rotation * 3;
+    const int lines = m_wheel_rest / 120;
+    m_wheel_rest -= lines * 120;
+    if (lines == 0)
         return;
-    const int delta = e.GetWheelDelta() > 0 ? e.GetWheelDelta() : 120;
-    const int lines = -e.GetWheelRotation() * std::max(1, e.GetLinesPerAction()) / delta;
-    int       x = 0, y = 0;
+    int x = 0, y = 0;
     GetViewStart(&x, &y);
     Scroll(-1, std::max(0, y + lines));
 }
+
+#ifdef __WXGTK__
+// GTK3 gives a wheel turn to the GtkScale inside a wxSlider before wx sees it on the slider's outer box, so the slider
+// would move (wx/gtk/slider.cpp packs m_scale in a box). This handler on the scale itself takes the turn: the page
+// scrolls and the scale is told the event was handled.
+static gboolean slider_scroll_to_page(GtkWidget *, GdkEventScroll *event, gpointer panel)
+{
+    int rotation = 0;
+    switch (event->direction) {
+    case GDK_SCROLL_UP: rotation = 120; break;
+    case GDK_SCROLL_DOWN: rotation = -120; break;
+    case GDK_SCROLL_SMOOTH: rotation = int(-event->delta_y * 120.); break;
+    default: break;
+    }
+    static_cast<NativePrinterPanel *>(panel)->scroll_by_rotation(rotation);
+    return TRUE;
+}
+#endif
 
 bool NativePrinterPanel::Layout()
 {
@@ -1081,7 +1104,13 @@ void NativePrinterPanel::rebuild_controls()
         };
         // The page scrolls: a wheel turn over a fan slider scrolls it and never moves the slider, which would send the
         // printer a new fan speed for each step (measured: one turn sent M106 eight times, 100% down to 0%).
-        row.slider->Bind(wxEVT_MOUSEWHEEL, [this](wxMouseEvent &e) { scroll_by_wheel(e); });
+        row.slider->Bind(wxEVT_MOUSEWHEEL, [this](wxMouseEvent &e) {
+            if (e.GetWheelAxis() == wxMOUSE_WHEEL_VERTICAL)
+                scroll_by_rotation(e.GetWheelDelta() > 0 ? e.GetWheelRotation() * 120 / e.GetWheelDelta() : 0);
+        });
+#ifdef __WXGTK__
+        g_signal_connect(row.slider->m_scale, "scroll-event", G_CALLBACK(slider_scroll_to_page), this);
+#endif
         row.slider->Bind(wxEVT_SCROLL_THUMBRELEASE, [send](wxScrollEvent &e) { wxCommandEvent c; send(c); e.Skip(); });
         row.slider->Bind(wxEVT_SCROLL_CHANGED, [send](wxScrollEvent &e) { wxCommandEvent c; send(c); e.Skip(); });
         m_fan_rows.push_back(row);

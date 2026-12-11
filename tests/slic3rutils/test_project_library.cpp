@@ -213,6 +213,10 @@ TEST_CASE("Two paths name the same file after normalising", "[ProjectLibrary]")
     CHECK_FALSE(ProjectLibrary::same_path("", ""));
 #ifdef _WIN32
     CHECK(ProjectLibrary::same_path("C:\\P\\X.3MF", "c:/p/x.3mf"));
+#elif defined(__APPLE__)
+    CHECK(ProjectLibrary::same_path("/Users/P/X.3MF", "/Users/p/x.3mf"));
+#else
+    CHECK_FALSE(ProjectLibrary::same_path("/p/X.3mf", "/p/x.3mf")); // Linux file names keep their case
 #endif
 }
 

@@ -110,6 +110,9 @@ bool read_record(const fs::path &dir, TrashItem &item, std::string *state = null
 
 bool same_bytes(const fs::path &a, const fs::path &b)
 {
+    boost::system::error_code ea, eb;
+    if (fs::file_size(a, ea) != fs::file_size(b, eb) || ea || eb)
+        return false; // sizes first: a listing never reads two files of different sizes
     boost::nowide::ifstream fa(a.string(), std::ios::binary), fb(b.string(), std::ios::binary);
     if (!fa || !fb)
         return false;
@@ -216,7 +219,9 @@ bool same_path(const std::string &a, const std::string &b)
     if (a.empty() || b.empty())
         return false;
     std::string pa = fs::path(a).lexically_normal().generic_string(), pb = fs::path(b).lexically_normal().generic_string();
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
+    // Windows and macOS (APFS and HFS+ as set up by default) ignore case in file names. On a case-sensitive macOS
+    // volume two names differing only in case then count as one: the open project is refused for both.
     boost::algorithm::to_lower(pa);
     boost::algorithm::to_lower(pb);
 #endif
@@ -235,7 +240,7 @@ bool same_document(const std::string &shown, const std::string &home)
             } else
                 out += doc[i];
         }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
         boost::algorithm::to_lower(out);
 #endif
         return out;
@@ -378,6 +383,11 @@ std::string trash_restore(const std::string &trash, const std::string &id, Probl
     if (target.empty())
         return {};
     problem = {};
+    // The record goes first: if the folder then cannot be removed, the item is no longer listed, so it is never
+    // restored a second time.
+    fs::remove(dir / kRecord, ec);
+    if (ec)
+        BOOST_LOG_TRIVIAL(warning) << "project library: restored " << id << " but its record stays: " << ec.message();
     fs::remove_all(dir, ec);
     if (ec)
         BOOST_LOG_TRIVIAL(warning) << "project library: restored " << id << " but its trash folder stays: " << ec.message();

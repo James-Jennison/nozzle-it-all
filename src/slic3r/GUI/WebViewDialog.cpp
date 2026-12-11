@@ -100,6 +100,7 @@ static json home_page_strings()
         {"versions_count", _u8L("Versions (%s)")},
         {"trash", _u8L("Trash")},
         {"back_to_projects", _u8L("Back to projects")},
+        {"loading", _u8L("Loading…")},
         {"trash_intro", _u8L("Projects moved to the trash. Restore puts one back where it was; Delete permanently removes it for good.")},
         {"trash_empty", _u8L("The trash is empty.")},
         // TRN %s is a folder path.

@@ -480,8 +480,11 @@ function ToggleLibraryTrash()
 		.text(LibraryShowingTrash ? T("trash", "Trash") : T("recently_opened", "Recently opened"));
 	UpdateRecentClearBtnDisplay();
 	RenderRecentFileList();
-	if (LibraryShowingTrash)
+	if (LibraryShowingTrash) {
+		// Nothing of an earlier visit is shown while the list is asked for again.
+		$("#TrashList").html('<div class="TrashEmpty">'+EscapeHtml(T("loading", "Loading…"))+'</div>');
 		SendLibraryCommand("library_get_trash");
+	}
 }
 
 function ShowLibraryTrash(pList)

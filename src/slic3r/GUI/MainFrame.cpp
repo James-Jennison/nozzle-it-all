@@ -1580,7 +1580,7 @@ void MainFrame::init_tabpanel() {
             //monitor
         }
         // The project library's cards show how many versions each project has, which a save or a send elsewhere
-        // changes: the list is sent again each time Home is shown.
+        // changes: the list is sent again each time Home is shown (m_last_selected_tab is the page just selected).
         if (m_last_selected_tab == TAB_ID_HOME)
             if (WebViewPanel* home = WebViewPanel::if_built())
                 home->SendRecentList(-1);

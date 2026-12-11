@@ -10,8 +10,10 @@
 // removes it. No wxWidgets dependency, so it is unit-tested directly.
 //
 // A file is never written over: it is placed by a hard link, which fails when the name is taken, or, where that cannot
-// be done (another filesystem, one without links), by a copy made under a temporary name, compared byte for byte with
-// the original, then put in place. The original is removed only after that.
+// be done (another filesystem), by a copy made under a temporary name, compared byte for byte with the original, then
+// linked to the name. On a filesystem without links the name is checked and the copy renamed onto it, which leaves a
+// moment in which a file made at that name would be written over. The original is removed only after the copy is in
+// place, and the copy is taken away again only while the original is still there.
 namespace Slic3r { namespace ProjectLibrary {
 
 struct TrashItem

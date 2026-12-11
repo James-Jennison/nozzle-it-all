@@ -104,6 +104,22 @@ bool same_bytes(const fs::path &a, const fs::path &b)
     }
 }
 
+// The last step of place_file(): *to* holds the file, *from* is removed. If that fails and *from* is still there,
+// *to* is taken away again (the person keeps the file where it was); if *from* is gone all the same, *to* stays, so
+// the only copy is never removed.
+bool remove_original(const fs::path &from, const fs::path &to, Problem &problem)
+{
+    boost::system::error_code ec, ignored;
+    fs::remove(from, ec);
+    if (!ec)
+        return true;
+    if (is_free(from))
+        return true; // gone despite the error: *to* is now the file
+    problem = {Error::OriginalNotRemoved, ec.message()};
+    fs::remove(to, ignored);
+    return false;
+}
+
 // Puts the file at *from* at *to*, never writing over anything at *to* (Error::NameTaken then), and removes *from* only
 // once *to* holds the same bytes. On failure *from* is unchanged and nothing of this call is left at *to*.
 bool place_file(const fs::path &from, const fs::path &to, Problem &problem)
@@ -111,15 +127,8 @@ bool place_file(const fs::path &from, const fs::path &to, Problem &problem)
     boost::system::error_code ec, ignored;
     // A hard link: one step, and it fails when the name is taken.
     fs::create_hard_link(from, to, ec);
-    if (!ec) {
-        fs::remove(from, ec);
-        if (ec) {
-            problem = {Error::OriginalNotRemoved, ec.message()};
-            fs::remove(to, ignored);
-            return false;
-        }
-        return true;
-    }
+    if (!ec)
+        return remove_original(from, to, problem);
     if (ec == boost::system::errc::file_exists) {
         problem = {Error::NameTaken, {}};
         return false;
@@ -144,7 +153,8 @@ bool place_file(const fs::path &from, const fs::path &to, Problem &problem)
         return false;
     }
     if (ec) {
-        // No links on this filesystem: the name is checked, then the copy renamed onto it.
+        // No links on this filesystem (FAT, some network shares): the name is checked, then the copy renamed onto it.
+        // Only here can a file made at *to* between the check and the rename be written over; recorded limit.
         if (!is_free(to)) {
             problem = {Error::NameTaken, {}};
             fs::remove(tmp, ignored);
@@ -158,13 +168,7 @@ bool place_file(const fs::path &from, const fs::path &to, Problem &problem)
         }
     } else
         fs::remove(tmp, ignored);
-    fs::remove(from, ec);
-    if (ec) {
-        problem = {Error::OriginalNotRemoved, ec.message()};
-        fs::remove(to, ignored);
-        return false;
-    }
-    return true;
+    return remove_original(from, to, problem);
 }
 } // namespace
 

@@ -1442,7 +1442,15 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
                 wxGetApp().CallAfter([state, ours, bin, alive]() {
                     if (!alive || !alive->load())
                         return;
-                    state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), wxString(bin)));
+                    // The desktop names an app by its entry, "com.orcaslicer.OrcaSlicer.desktop": shown as "OrcaSlicer",
+                    // the whole entry in the tooltip, so the answer fits the dialog sized while it was checking.
+                    wxString app = wxString(bin);
+                    if (app.EndsWith(".desktop"))
+                        app = app.BeforeLast('.');
+                    if (app.Contains("."))
+                        app = app.AfterLast('.');
+                    state->SetLabel(ours ? _L("opened here") : bin.empty() ? _L("not set") : format_wxstr(_L("opened by %1%"), app));
+                    state->SetToolTip(wxString(bin));
                     // The label was sized for "checking..."; it takes the width of its answer.
                     state->SetMinSize(wxDefaultSize);
                     state->InvalidateBestSize();

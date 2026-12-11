@@ -7,6 +7,7 @@
 #include "I18N.hpp"
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
+#include "slic3r/Utils/NIATextSize.hpp"
 #include "Widgets/Button.hpp"
 #include "format.hpp"
 #include "libslic3r/DeviceWorkspaceState.hpp"
@@ -37,6 +38,9 @@
 #endif
 #ifdef _WIN32
 #include <windows.h>
+#endif
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 
 #include <algorithm>
@@ -95,6 +99,11 @@ bool motion_allowed()
 #elif defined(_WIN32)
     BOOL enabled = TRUE;
     return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) || enabled != FALSE;
+#elif defined(__APPLE__)
+    // macOS's Reduce motion (System Settings > Accessibility > Display), as the system keeps it.
+    Boolean found = false;
+    const Boolean reduce = CFPreferencesGetAppBooleanValue(CFSTR("reduceMotion"), CFSTR("com.apple.universalaccess"), &found);
+    return !(found && reduce);
 #else
     return true;
 #endif
@@ -138,7 +147,9 @@ public:
     {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
         SetBackgroundColour(parent->GetBackgroundColour());
-        SetInitialSize(FromDIP(wxSize(SIZE, SIZE)));
+        // With the text size (Preferences), so the badge keeps its place beside the label under it.
+        const int side = int(std::lround(SIZE * NIATextSize::scale()));
+        SetInitialSize(FromDIP(wxSize(side, side)));
         Bind(wxEVT_PAINT, &StatusBadge::on_paint, this);
     }
     void set(Fleet::Look look, double progress)

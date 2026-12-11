@@ -379,8 +379,10 @@ void CarePanel::read_totals()
                 if (t.is_object() && t.contains("total_print_time") && t["total_print_time"].is_number() && t["total_print_time"].get<double>() >= 0. &&
                     t["total_print_time"].get<double>() < 1e12) // beyond that it is not a print time; also keeps the cast defined
                     total = (long long) t["total_print_time"].get<double>();
-                if (t.is_object() && t.contains("total_jobs") && t["total_jobs"].is_number_integer())
-                    jobs = t["total_jobs"].get<int>();
+                // Moonraker sends the count as a number that may be a float (140.0 from a Centauri Carbon, read 2026-12-11).
+                if (t.is_object() && t.contains("total_jobs") && t["total_jobs"].is_number() && t["total_jobs"].get<double>() >= 0. &&
+                    t["total_jobs"].get<double>() < 1e9)
+                    jobs = int(std::llround(t["total_jobs"].get<double>()));
             })
             .on_error([](std::string, std::string, unsigned) {})
             .perform_sync();

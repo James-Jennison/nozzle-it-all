@@ -446,6 +446,14 @@ ColorRGBA color_from_model_volume(const ModelVolume& model_volume)
     return color;
 }
 
+Transform3d GLVolume::render_matrix() const
+{
+    Transform3d m = world_matrix();
+    if (settle_dz != 0.)
+        m.pretranslate(Vec3d(0., 0., settle_dz));
+    return m;
+}
+
 Transform3d GLVolume::world_matrix() const
 {
     Transform3d m = m_instance_transformation.get_matrix() * m_volume_transformation.get_matrix();
@@ -1327,7 +1335,7 @@ void GLVolumeCollection::render(GLVolumeCollection::ERenderType       type,
             shader->set_uniform("extruder_printable_heights", extruder_printable_heights);
         }
 
-        shader->set_uniform("volume_world_matrix", volume.first->world_matrix());
+        shader->set_uniform("volume_world_matrix", volume.first->render_matrix());
         shader->set_uniform("slope.actived", m_slope.isGlobalActive && !volume.first->is_modifier && !volume.first->is_wipe_tower);
         shader->set_uniform("slope.volume_world_normal_matrix", static_cast<Matrix3f>(volume.first->world_matrix().matrix().block(0, 0, 3, 3).inverse().transpose().cast<float>()));
         shader->set_uniform("slope.normal_z", support_normal_z);
@@ -1344,7 +1352,7 @@ void GLVolumeCollection::render(GLVolumeCollection::ERenderType       type,
 
 		auto red_color = ColorRGBA{1.0f, 0.0f, 0.0f, 1.0f};//slice_error
         volume.first->model.set_color(volume.first->slice_error ? red_color : volume.first->render_color);
-        const Transform3d model_matrix = volume.first->world_matrix();
+        const Transform3d model_matrix = volume.first->render_matrix();
         shader->set_uniform("view_model_matrix", view_matrix * model_matrix);
         shader->set_uniform("projection_matrix", projection_matrix);
         const Matrix3d view_normal_matrix = view_matrix.matrix().block(0, 0, 3, 3) * model_matrix.matrix().block(0, 0, 3, 3).inverse().transpose();

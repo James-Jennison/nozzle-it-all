@@ -2168,6 +2168,13 @@ void PreferencesDialog::create_items()
                                                "nia_text_size", text_sizes, text_size_values);
     g_sizer->Add(item_text_size);
 
+    auto item_motion = create_item_checkbox(_L("Small motion"),
+                                            _L("Objects settle onto the plate when they are added, the tools above the 3D view lift a little "
+                                               "under the cursor, progress moves instead of jumping and a heating printer's glow breathes. "
+                                               "There is no motion while the system asks for reduced motion, whatever this setting."),
+                                            "nia_motion");
+    g_sizer->Add(item_motion);
+
     std::vector<wxString> DefaultPage = {_L("Home"), _L("Prepare")};
     auto item_default_page     = create_item_combobox(_L("Default page"), _L("Set the page opened on startup."), "default_page", DefaultPage);
     g_sizer->Add(item_default_page);

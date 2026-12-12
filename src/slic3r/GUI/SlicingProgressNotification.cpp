@@ -10,6 +10,7 @@
 #include <cstdint>
 #include "slic3r/GUI/ImGuiWrapper.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/NIAMotionGUI.hpp"
 #include <sstream>
 #include <ios>
 #include <iomanip>
@@ -89,6 +90,7 @@ bool NotificationManager::SlicingProgressNotification::set_progress_state(Notifi
 	case Slic3r::GUI::NotificationManager::SlicingProgressNotification::SlicingProgressState::SP_BEGAN:
 		m_state = EState::Hidden;
 		set_percentage(-1);
+		m_shown.set(0., GLCanvas3D::timestamp_now(), true);
 		m_has_print_info = false;
 		set_export_possible(false);
 		m_sp_state = state;
@@ -97,6 +99,8 @@ bool NotificationManager::SlicingProgressNotification::set_progress_state(Notifi
 	case Slic3r::GUI::NotificationManager::SlicingProgressNotification::SlicingProgressState::SP_PROGRESS:
 		if ((m_sp_state != SlicingProgressState::SP_BEGAN && m_sp_state != SlicingProgressState::SP_PROGRESS) || percent < m_percentage)
 			return false;
+		// The bar moves to the new value over a moment (it starts from 0 for a new run, see SP_BEGAN).
+		m_shown.set(percent, GLCanvas3D::timestamp_now(), !NIAMotion::allowed());
 		set_percentage(percent);
 		m_sp_state = state;
         m_current_fade_opacity = 1;
@@ -196,6 +200,11 @@ bool  NotificationManager::SlicingProgressNotification::update_state(bool paused
 	bool ret = PopNotification::update_state(paused, delta);
 	if (m_sp_state == SlicingProgressState::SP_COMPLETED)
 		ret = true;
+	// Frames while the shown percentage is still moving.
+	if (m_sp_state == SlicingProgressState::SP_PROGRESS && m_state != EState::Hidden && m_shown.moving(GLCanvas3D::timestamp_now())) {
+		m_next_render = std::min<int64_t>(m_next_render, 16);
+		ret = true;
+	}
 
 	// sets Estate to hidden
 	if (get_state() == PopNotification::EState::ClosePending || get_state() == PopNotification::EState::Finished)
@@ -390,7 +399,8 @@ void Slic3r::GUI::NotificationManager::SlicingProgressNotification::render_bar(c
 
 	ImVec2 lineStart = pos;
 	ImVec2 lineEnd = lineStart + size;
-	ImVec2 midPoint = ImVec2(lineStart.x + (lineEnd.x - lineStart.x) * m_percentage, lineEnd.y);
+	const float shown = std::clamp(float(m_shown.value(GLCanvas3D::timestamp_now())), 0.f, 1.f);
+	ImVec2 midPoint = ImVec2(lineStart.x + (lineEnd.x - lineStart.x) * shown, lineEnd.y);
 	ImGui::GetWindowDrawList()->AddRectFilled(lineStart, lineEnd, bg_color);
 	ImGui::GetWindowDrawList()->AddRectFilled(lineStart, midPoint, progress_color);
 	
@@ -398,7 +408,7 @@ void Slic3r::GUI::NotificationManager::SlicingProgressNotification::render_bar(c
 	ImVec2 text_pos = ImVec2(pos.x, pos.y + size.y + m_line_height * 0.2f);
 	std::string text;
 	std::stringstream stream;
-	stream << std::fixed << std::setprecision(2) << (int)(m_percentage * 100) << "%";
+	stream << std::fixed << std::setprecision(2) << (int)(shown * 100) << "%";
 	text = stream.str();
 	ImGui::SetCursorScreenPos(text_pos);
 	imgui.text(text.c_str());

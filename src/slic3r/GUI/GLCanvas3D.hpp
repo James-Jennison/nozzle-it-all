@@ -707,6 +707,12 @@ private:
     DesignSketchTool* m_design_sketch_tool{nullptr};
 #endif
 
+    // NIA small motion: instances that settle onto the plate after being added, by ModelInstance id: when it started
+    // (GLCanvas3D::timestamp_now()) and from how high (mm). m_instances_seen holds the instances already shown.
+    struct Settling { int64_t start; double drop; };
+    std::map<size_t, Settling> m_settling;
+    std::set<size_t>           m_instances_seen;
+
     //BBS: add canvas type for assemble view usage
     ECanvasType m_canvas_type;
     // Objects drawn with the phong shader's studio lighting whatever the realistic-view settings
@@ -1558,6 +1564,10 @@ private:
     void _render_cad_grid(const Transform3d& view_matrix, const Transform3d& projection_matrix);
     //BBS: add outline drawing logic
     void _render_objects(GLVolumeCollection::ERenderType type, bool with_outline = true);
+    // NIA small motion: after a scene reload, starts the settle of every instance not shown before; before drawing,
+    // sets each volume's settle_dz and asks for the next frame while any instance is still settling.
+    void start_settling();
+    void apply_settling();
     // IMEX ghost volumes owned by PartPlate, drawn through the shader the caller bound:
     // the shaded pass's transparent half, or the X-Ray pass below.
     void _render_imex_ghosts(bool xray_pass = false);

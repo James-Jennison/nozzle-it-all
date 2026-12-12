@@ -5,6 +5,7 @@
 #include "GUI.hpp"
 #include "GUI_App.hpp"
 #include "I18N.hpp"
+#include "NIAMotionGUI.hpp"
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
 #include "slic3r/Utils/NIATextSize.hpp"
@@ -33,15 +34,6 @@
 #include <wx/statbmp.h>
 #include <wx/stattext.h>
 
-#ifdef __WXGTK__
-#include <gtk/gtk.h>
-#endif
-#ifdef _WIN32
-#include <windows.h>
-#endif
-#ifdef __APPLE__
-#include <CoreFoundation/CoreFoundation.h>
-#endif
 
 #include <algorithm>
 #include <chrono>
@@ -95,28 +87,6 @@ std::string heaters_key(const Fleet::Reading &reading)
 wxString percent(double fraction) { return wxString::Format("%d%%", int(std::lround(fraction * 100.))); }
 
 constexpr double kPi = 3.14159265358979323846;
-
-/// Whether the system lets apps animate (GTK's gtk-enable-animations, Windows' client-area animation setting). When it
-/// does not, a card's glow stands still.
-bool motion_allowed()
-{
-#ifdef __WXGTK__
-    gboolean enabled = TRUE;
-    if (GtkSettings *settings = gtk_settings_get_default())
-        g_object_get(settings, "gtk-enable-animations", &enabled, nullptr);
-    return enabled != FALSE;
-#elif defined(_WIN32)
-    BOOL enabled = TRUE;
-    return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) || enabled != FALSE;
-#elif defined(__APPLE__)
-    // macOS's Reduce motion (System Settings > Accessibility > Display), as the system keeps it.
-    Boolean found = false;
-    const Boolean reduce = CFPreferencesGetAppBooleanValue(CFSTR("reduceMotion"), CFSTR("com.apple.universalaccess"), &found);
-    return !(found && reduce);
-#else
-    return true;
-#endif
-}
 
 /// What a card's state reads, under its badge.
 wxString look_name(Fleet::Look look)
@@ -615,8 +585,8 @@ void FleetPanel::update_glow()
     bool any = false;
     for (const auto &[host, texts] : m_texts)
         any = any || (texts.badge != nullptr && static_cast<StatusBadge *>(texts.badge)->look() == Fleet::Look::Heating);
-    // Only while a heating card shows and this side is shown; a steady glow when the system asks for no motion.
-    const bool run = any && m_timer.IsRunning() && motion_allowed();
+    // Only while a heating card shows and this side is shown; a steady glow when motion is off (NIAMotion::allowed()).
+    const bool run = any && m_timer.IsRunning() && NIAMotion::allowed();
     if (run && !m_glow_timer.IsRunning())
         m_glow_timer.Start(80);
     else if (!run && m_glow_timer.IsRunning())

@@ -346,6 +346,11 @@ public:
     int                 instance_idx() const { return this->composite_id.instance_id; }
 
     Transform3d         world_matrix() const;
+    // How far above its place the volume is drawn while it settles onto the plate after being added (NIA small
+    // motion), in mm. Drawing only: picking, bounding boxes and the model never see it.
+    double              settle_dz{ 0. };
+    // world_matrix() raised by settle_dz: the matrix the volume is drawn with.
+    Transform3d         render_matrix() const;
     bool                is_left_handed() const;
 
     const BoundingBoxf3& transformed_bounding_box() const;

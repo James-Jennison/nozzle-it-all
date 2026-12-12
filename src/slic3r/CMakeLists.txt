@@ -105,6 +105,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/SetupCompareDialog.cpp
     GUI/ProjectHistoryDialog.cpp
     GUI/ProjectLibraryHome.cpp
+    GUI/NIAMotionGUI.cpp
+    GUI/NIAMotionGUI.hpp
     GUI/NIAStallWatch.cpp
     GUI/PrintGoalDialog.cpp
     GUI/PrintEvidenceDialog.cpp
@@ -917,6 +919,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/PrinterCare.cpp
     Utils/PrinterCare.hpp
     Utils/NIATextSize.cpp
+    Utils/NIAMotion.cpp
+    Utils/NIAMotion.hpp
     Utils/NIATextSize.hpp
     Utils/ModelSources.cpp
     Utils/ModelSources.hpp

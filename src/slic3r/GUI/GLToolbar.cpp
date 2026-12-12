@@ -6,6 +6,7 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/Camera.hpp"
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/NIAMotionGUI.hpp"
 
 #include <boost/container_hash/hash.hpp>
 #include <boost/functional/hash.hpp>
@@ -210,6 +211,28 @@ void GLToolbarItem::render(unsigned int tex_id, float left, float right, float b
         ret.right_top = { right, top };
         return ret;
     };
+
+    // NIA small motion: an icon under the cursor grows a little over a moment and settles back when the cursor leaves;
+    // it stands still when motion is off.
+    const int64_t now = GLCanvas3D::timestamp_now();
+    const bool    lift_on = is_hovered() && !is_disabled();
+    if (NIAMotion::allowed())
+        m_lift.update(lift_on, now);
+    else
+        m_lift.jump(false, now);
+    if (m_lift.amount() > 0.) {
+        const float grow = 0.08f * float(Slic3r::NIAMotion::ease_out(m_lift.amount()));
+        const float dx   = (right - left) * grow * 0.5f;
+        const float dy   = (top - bottom) * grow * 0.5f;
+        left -= dx;
+        right += dx;
+        bottom -= dy;
+        top += dy;
+    }
+    if (m_lift.moving())
+        if (Plater *plater = wxGetApp().plater())
+            if (GLCanvas3D *canvas = plater->get_current_canvas3D())
+                canvas->schedule_extra_frame(16);
 
     GLTexture::render_sub_texture(tex_id, left, right, bottom, top, uvs(tex_width, tex_height, icon_size));
 }

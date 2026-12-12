@@ -3,6 +3,7 @@
 
 #include "DailyTips.hpp"
 #include "NotificationManager.hpp"
+#include "slic3r/Utils/NIAMotion.hpp"
 #include <wx/event.h>
 #include <functional>
 #include <string>
@@ -72,6 +73,9 @@ protected:
 protected:
     ImVec2                  m_window_pos;
     float                   m_percentage{ 0.0f };
+    // The percentage the bar shows: it follows m_percentage over a moment instead of jumping (NIA small motion), and
+    // jumps when motion is off.
+    Slic3r::NIAMotion::Follower m_shown;
     int64_t                 m_before_complete_start;
     // if returns false, process was already canceled
     std::function<bool()>	m_cancel_callback;

@@ -98,6 +98,8 @@
 #include "MainFrame.hpp"
 #include "WipeTowerDialog.hpp"
 #include "GUI_App.hpp"
+#include "NIAMotionGUI.hpp"
+#include "slic3r/Utils/NIAMotion.hpp"
 #include "LinuxDisplayBackend.hpp"
 #include "Shortcuts.hpp"
 #include "GUI_ObjectList.hpp"
@@ -3904,8 +3906,55 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
     if (curr_gizmo != nullptr && !m_selection.is_empty())
         curr_gizmo->register_raycasters_for_picking();
 
+    start_settling();
+
     // and force this canvas to be redrawn.
     m_dirty = true;
+}
+
+void GLCanvas3D::start_settling()
+{
+    if (m_canvas_type != ECanvasType::CanvasView3D || m_model == nullptr)
+        return;
+    const bool    motion = NIAMotion::allowed();
+    const int64_t now    = timestamp_now();
+    std::set<size_t> shown;
+    for (const ModelObject *object : m_model->objects)
+        for (size_t i = 0; i < object->instances.size(); ++i) {
+            const size_t id = object->instances[i]->id().id;
+            shown.insert(id);
+            if (motion && m_instances_seen.count(id) == 0)
+                m_settling[id] = Settling{now, Slic3r::NIAMotion::settle_drop(object->instance_bounding_box(i).size().z())};
+        }
+    // Forget the instances no longer shown, so one put back (undo of a delete) settles again.
+    m_instances_seen = std::move(shown);
+    for (auto it = m_settling.begin(); it != m_settling.end();)
+        it = m_instances_seen.count(it->first) == 0 ? m_settling.erase(it) : std::next(it);
+}
+
+void GLCanvas3D::apply_settling()
+{
+    if (m_model == nullptr)
+        return;
+    if (m_settling.empty() && std::none_of(m_volumes.volumes.begin(), m_volumes.volumes.end(),
+                                           [](const GLVolume *v) { return v->settle_dz != 0.; }))
+        return;
+    const int64_t now = timestamp_now();
+    if (!NIAMotion::allowed())
+        m_settling.clear();
+    for (GLVolume *volume : m_volumes.volumes) {
+        volume->settle_dz = 0.;
+        const int o = volume->object_idx(), i = volume->instance_idx();
+        if (m_settling.empty() || o < 0 || o >= int(m_model->objects.size()) || i < 0 ||
+            i >= int(m_model->objects[o]->instances.size()))
+            continue;
+        if (auto it = m_settling.find(m_model->objects[o]->instances[i]->id().id); it != m_settling.end())
+            volume->settle_dz = Slic3r::NIAMotion::settle_offset(it->second.drop, now - it->second.start);
+    }
+    for (auto it = m_settling.begin(); it != m_settling.end();)
+        it = now - it->second.start >= Slic3r::NIAMotion::kDurationMs ? m_settling.erase(it) : std::next(it);
+    if (!m_settling.empty())
+        schedule_extra_frame(16);
 }
 
 void GLCanvas3D::load_shells(const Print& print, bool force_previewing)
@@ -9668,6 +9717,9 @@ void GLCanvas3D::_render_objects(GLVolumeCollection::ERenderType type, bool with
 {
     if (m_volumes.empty())
         return;
+
+    if (m_canvas_type == ECanvasType::CanvasView3D)
+        apply_settling();
 
     glsafe(::glEnable(GL_DEPTH_TEST));
 

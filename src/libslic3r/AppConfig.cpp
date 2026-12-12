@@ -509,6 +509,10 @@ void AppConfig::set_defaults()
         set_bool("show_splash_screen", true);
     }
 
+    // NIA small motion (objects settle onto the plate, tools lift under the cursor, progress moves): on by default.
+    if (get("nia_motion").empty())
+        set_bool("nia_motion", true);
+
     if(get("auto_arrange").empty()) {
         set_bool("auto_arrange", true);
     }

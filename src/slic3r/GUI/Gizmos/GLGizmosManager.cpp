@@ -3,6 +3,7 @@
 #include "slic3r/GUI/3DScene.hpp"
 #include "slic3r/GUI/Camera.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/NIAMotionGUI.hpp"
 #include "slic3r/GUI/Shortcuts.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -1347,6 +1348,14 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
 
     bool is_render_current = false;
 
+    // NIA small motion: a tool's icon under the cursor grows a little over a moment and settles back when the cursor
+    // leaves; it stands still when motion is off.
+    const int64_t now          = GLCanvas3D::timestamp_now();
+    const bool    motion       = NIAMotion::allowed();
+    bool          lift_moving  = false;
+    if (m_lift.size() != m_gizmos.size())
+        m_lift.assign(m_gizmos.size(), Slic3r::NIAMotion::Fader());
+
     for (size_t idx : selectable_idxs) {
         GLGizmoBase* gizmo = m_gizmos[idx].get();
         const unsigned int sprite_id = gizmo->get_sprite_id();
@@ -1358,8 +1367,19 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
         const float v_top    = v_offset + sprite_id * dv;
         const float v_bottom = v_top + dv - v_offset;
 
-        if (draw_icons)
-            GLTexture::render_sub_texture(icons_texture_id, top_x, top_x + icons_size_x, top_y - icons_size_y, top_y, { { u_left, v_bottom }, { u_right, v_bottom }, { u_right, v_top }, { u_left, v_top } });
+        if (draw_icons) {
+            Slic3r::NIAMotion::Fader &lift    = m_lift[idx];
+            const bool                lift_on = m_hover == idx && gizmo->is_activable();
+            if (motion)
+                lift.update(lift_on, now);
+            else
+                lift.jump(false, now);
+            lift_moving      = lift_moving || lift.moving();
+            const float grow = 0.08f * float(Slic3r::NIAMotion::ease_out(lift.amount()));
+            const float dx   = icons_size_x * grow * 0.5f;
+            const float dy   = icons_size_y * grow * 0.5f;
+            GLTexture::render_sub_texture(icons_texture_id, top_x - dx, top_x + icons_size_x + dx, top_y - icons_size_y - dy, top_y + dy, { { u_left, v_bottom }, { u_right, v_bottom }, { u_right, v_top }, { u_left, v_top } });
+        }
         if (idx == m_current
             // Orca: Show Svg dialog at the same place as emboss gizmo
             || (m_current == Svg && idx == Emboss)) {
@@ -1374,6 +1394,8 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
         }
         top_x += stride_x;
     }
+    if (lift_moving)
+        m_parent.schedule_extra_frame(16);
 
     // BBS simplify gizmo is not a selected gizmo and need to render input window
     if (!draw_icons && !is_render_current && m_current != Undefined) {

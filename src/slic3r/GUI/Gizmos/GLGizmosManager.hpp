@@ -3,6 +3,7 @@
 
 #include "slic3r/GUI/GLTexture.hpp"
 #include "slic3r/GUI/GLToolbar.hpp"
+#include "slic3r/Utils/NIAMotion.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoBase.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmosCommon.hpp"
 //BBS: GUI refactor: add object manipulation
@@ -143,6 +144,8 @@ private:
     EType m_current;
     EType m_hover;
     std::pair<EType, bool> m_highlight; // bool true = higlightedShown, false = highlightedHidden
+    // How far each tool's icon has lifted under the cursor, 0 to 1 (NIA small motion); updated as they are drawn.
+    mutable std::vector<Slic3r::NIAMotion::Fader> m_lift;
 
     //BBS: GUI refactor: add object manipulation
     GizmoObjectManipulation m_object_manipulation;

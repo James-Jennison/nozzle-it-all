@@ -10,6 +10,7 @@
 #include "GLTexture.hpp"
 #include "Event.hpp"
 #include "libslic3r/Point.hpp"
+#include "slic3r/Utils/NIAMotion.hpp"
 
 class wxEvtHandler;
 
@@ -176,6 +177,8 @@ private:
     Data m_data;
     EActionType m_last_action_type;
     EHighlightState m_highlight_state;
+    // How far the icon has lifted under the cursor, 0 to 1 (NIA small motion); updated as it is drawn.
+    mutable Slic3r::NIAMotion::Fader m_lift;
 public:
     // remember left position for rendering menu
     mutable float render_left_pos;

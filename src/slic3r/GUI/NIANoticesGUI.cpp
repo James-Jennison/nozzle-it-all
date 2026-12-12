@@ -18,6 +18,7 @@
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/PrintEvidence.hpp"
 
 namespace Slic3r { namespace GUI {

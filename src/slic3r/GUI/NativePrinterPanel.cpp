@@ -527,6 +527,11 @@ void NativePrinterPanel::refresh_job_identity(const PP::Snapshot &s)
 {
     // The job this app sent under this exact name to this printer, if any. Looked up when the
     // file or its state changes; the record also takes the outcome the printer reports.
+    // The last progress shown while the file printed: where a job stopped, kept with its outcome.
+    if (!s.filename.empty() && (s.job_state == PP::JobState::Printing || s.job_state == PP::JobState::Paused)) {
+        m_progress_file = s.filename;
+        m_progress      = s.progress;
+    }
     const bool changed = s.filename != m_identity_file || s.job_state != m_identity_state;
     if (!changed)
         return;
@@ -543,12 +548,15 @@ void NativePrinterPanel::refresh_job_identity(const PP::Snapshot &s)
     }
     if (job->state == U1Jobs::State::Printing && s.job_state != PP::JobState::Printing && s.job_state != PP::JobState::Paused) {
         // Re-read and write under the journal's lock, so a send on another thread is never overwritten.
-        const PP::JobState outcome = s.job_state;
-        const auto         updated = U1Jobs::update(
+        const PP::JobState outcome    = s.job_state;
+        const double       stopped_at = m_progress_file == s.filename ? m_progress : -1.;
+        const auto         updated    = U1Jobs::update(
             job->id,
-            [outcome](U1Jobs::Job &record) -> std::optional<U1Jobs::State> {
+            [outcome, stopped_at](U1Jobs::Job &record) -> std::optional<U1Jobs::State> {
                 if (record.state != U1Jobs::State::Printing)
                     return std::nullopt;
+                if (stopped_at > 0.)
+                    record.progress = std::min(1., stopped_at);
                 switch (outcome) {
                 case PP::JobState::Complete: return U1Jobs::State::Completed;
                 case PP::JobState::Cancelled: return U1Jobs::State::Cancelled;

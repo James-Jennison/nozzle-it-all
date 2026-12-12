@@ -130,6 +130,8 @@ private:
     std::string                          m_host;
     std::string                          m_identity_file;       ///< file the identity line describes
     PrinterPanel::JobState               m_identity_state = PrinterPanel::JobState::Standby;
+    std::string        m_progress_file;      ///< the file the last progress below was shown for while it printed
+    double             m_progress = -1.;     ///< 0..1; where a job stopped, kept with its outcome
 
     PrinterPanel::Capabilities m_caps;
     PrinterPanel::Snapshot     m_snapshot;

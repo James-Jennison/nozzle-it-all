@@ -741,7 +741,8 @@ private:
     std::string m_sidebar_field;
     // when true renders an extra frame by not resetting m_dirty to false
     // see request_extra_frame()
-    bool m_extra_frame_requested;
+    // mutable: a frame may be asked for while drawing, from code that holds the canvas as const (the toolbar).
+    mutable bool m_extra_frame_requested;
     bool m_event_handlers_bound{ false };
 
     GLVolumeCollection m_volumes;
@@ -1403,7 +1404,7 @@ public:
     void set_cursor(ECursorType type);
     void msw_rescale() { m_gcode_viewer.invalidate_legend(); }
 
-    void request_extra_frame() { m_extra_frame_requested = true; }
+    void request_extra_frame() const { m_extra_frame_requested = true; }
 
     void schedule_extra_frame(int milliseconds);
 

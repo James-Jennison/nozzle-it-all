@@ -112,8 +112,16 @@ TEST_CASE("NIA motion: a fader rises while on and falls while off", "[NIAMotion]
     NIAMotion::Fader fresh(100);
     CHECK(fresh.update(true, 20000) == 0.);
     CHECK(fresh.moving());
-    // A clock that goes back does not move it.
+    // A clock that goes back does not move it; the lift then goes on from where it is.
     CHECK(fresh.update(true, 19000) == 0.);
+    CHECK_THAT(fresh.update(true, 19050), WithinAbs(0.5, 1e-12));
+    // Also in the middle of a motion: it neither jumps back nor stalls.
+    NIAMotion::Fader mid(100);
+    mid.update(true, 30000);
+    CHECK_THAT(mid.update(true, 30040), WithinAbs(0.4, 1e-12));
+    CHECK_THAT(mid.update(true, 29000), WithinAbs(0.4, 1e-12));
+    CHECK_THAT(mid.update(true, 29030), WithinAbs(0.7, 1e-12));
+    CHECK(mid.update(true, 29060) == 1.);
     fader.jump(true, 3000);
     CHECK(fader.amount() == 1.);
     CHECK_FALSE(fader.moving());

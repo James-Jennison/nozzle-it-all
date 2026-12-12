@@ -579,7 +579,7 @@ void GLToolbar::render(const GLCanvas3D& parent,GLToolbarItem::EType type)
     // too (asked while drawing: a timer alone draws nothing unless the scene is dirty).
     for (const GLToolbarItem *item : m_items)
         if (item->lift_moving()) {
-            const_cast<GLCanvas3D &>(parent).request_extra_frame();
+            parent.request_extra_frame();
             break;
         }
 }

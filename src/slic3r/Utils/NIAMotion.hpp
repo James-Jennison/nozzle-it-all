@@ -70,6 +70,7 @@ private:
     bool    m_on     = false;
     double  m_from   = 0.; // the amount when the current direction began
     int64_t m_start  = 0;  // when it began (the first update that saw it)
+    int64_t m_last   = 0;  // the last update's time
 };
 
 }} // namespace Slic3r::NIAMotion

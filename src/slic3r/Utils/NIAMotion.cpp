@@ -55,6 +55,13 @@ bool Follower::moving(int64_t now_ms) const { return m_from != m_to && now_ms - 
 
 double Fader::update(bool on, int64_t now_ms)
 {
+    // A clock that went back (the Windows clock follows the system time) restarts the current direction from where the
+    // amount is, so it neither jumps back nor stalls.
+    if (now_ms < m_last) {
+        m_from  = m_amount;
+        m_start = now_ms;
+    }
+    m_last = now_ms;
     if (on != m_on) {
         m_on    = on;
         m_from  = m_amount;
@@ -75,6 +82,7 @@ void Fader::jump(bool on, int64_t now_ms)
     m_on     = on;
     m_from   = m_amount;
     m_start  = now_ms;
+    m_last   = now_ms;
 }
 
 }} // namespace Slic3r::NIAMotion

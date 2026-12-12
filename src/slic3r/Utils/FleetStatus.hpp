@@ -44,6 +44,7 @@ struct Reading
     std::string filename;
     double      progress = 0.;       ///< 0..1
     bool        start_open = false;  ///< from this app's job journal, not from the printer
+    long long   job_estimate_s = -1; ///< from this app's job journal: the slicer's estimate of the job printing; -1 when none
     /// The heaters the printer lists (Klipper's heaters.available_heaters), as it names them: "extruder", "extruder1",
     /// ..., "heater_bed", "heater_generic chamber". Read with the status, so the next read can ask for each.
     std::vector<std::string> available_heaters;

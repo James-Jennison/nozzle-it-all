@@ -2,6 +2,9 @@
 
 #include "slic3r/Utils/PrintEvidence.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace Slic3r { namespace NIANotices {
 
 const char *config_key(Kind kind)
@@ -45,6 +48,35 @@ std::optional<TimeAgainst> time_against_estimate(const U1Jobs::Job &job)
     out.estimated_s = estimated;
     // Toward zero, so a print that took any time is never "100% shorter".
     out.percent     = int(100. * double(out.actual_s - estimated) / double(estimated));
+    return out;
+}
+
+long long remaining_s(long long estimate_s, double factor, double progress)
+{
+    if (estimate_s <= 0)
+        return -1;
+    const double scale = factor > 0. ? factor : 1.;
+    return std::llround(double(estimate_s) * scale * (1. - std::clamp(progress, 0., 1.)));
+}
+
+std::optional<SpoolForecast> spool_forecast(const Spools::Spool &spool, long long now_ms)
+{
+    const long long day_ms = 24LL * 3600 * 1000;
+    long long       from   = now_ms - kForecastDays * day_ms;
+    if (spool.created_ms > from && spool.created_ms <= now_ms)
+        from = spool.created_ms;
+    SpoolForecast out;
+    for (const Spools::Use &use : spool.uses)
+        // Uses by jobs only: an entry without a job is a printer's count when the spool was added.
+        if (!use.job_id.empty() && use.grams > 0. && use.at_ms >= from && use.at_ms <= now_ms) {
+            ++out.prints;
+            out.grams += use.grams;
+        }
+    const double left = Spools::remaining(spool).grams;
+    if (out.prints < kForecastPrints || out.grams <= 0. || left <= 0.)
+        return std::nullopt;
+    out.days      = std::max(1., double(now_ms - from) / double(day_ms));
+    out.days_left = left / (out.grams / out.days);
     return out;
 }
 

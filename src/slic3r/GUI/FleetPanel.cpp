@@ -8,6 +8,7 @@
 #include "NIAMotionGUI.hpp"
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
+#include "PrintEvidenceDialog.hpp"
 #include "slic3r/Utils/NIATextSize.hpp"
 #include "Widgets/Button.hpp"
 #include "format.hpp"
@@ -15,6 +16,8 @@
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/Utils/Http.hpp"
+#include "slic3r/Utils/NIANotices.hpp"
+#include "slic3r/Utils/PrintEvidence.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
 
 #include <optional>
@@ -267,9 +270,19 @@ wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, co
         // TRN %1% is a list of heaters coming up to temperature, such as "T1 28 / 210 °C, T3 30 / 220 °C".
         warming = format_wxstr(_L("Heating: %1%"), list);
     }
-    if (verdict.band == Fleet::Band::Printing)
+    if (verdict.band == Fleet::Band::Printing) {
         // TRN %1% is a file name, %2% how far the print is, such as "25%".
-        return format_wxstr(_L("%1% at %2%"), from_u8(reading.filename), percent(reading.progress)) + (warming.empty() ? wxString() : "\n" + warming);
+        wxString text = format_wxstr(_L("%1% at %2%"), from_u8(reading.filename), percent(reading.progress));
+        // A job this app sent: its time left by the slicer's estimate, scaled by this printer's finished prints when
+        // the person kept that scale ("Estimates and finished prints"), the same scale the send dialog shows.
+        const double factor = time_factor(host);
+        if (const long long left = NIANotices::remaining_s(reading.job_estimate_s, factor, reading.progress); left >= 0)
+            // TRN %1% is a time such as "1h 20m".
+            text += "\n" + format_wxstr(factor > 0. ? _L("About %1% left by your finished prints on this printer.") :
+                                                       _L("About %1% left by the slicer's estimate."),
+                                         from_u8(PrintEvidence::format_duration(left)));
+        return text + (warming.empty() ? wxString() : "\n" + warming);
+    }
     if (!warming.empty())
         return warming;
     if (reading.print_state == "complete")
@@ -469,6 +482,10 @@ void FleetPanel::read_printers()
             read.reading = read_printer(host, stop, heaters);
             // From this app's own record, not from the printer.
             read.reading.start_open = U1Jobs::unresolved(host).has_value();
+            // The slicer's estimate of a job this app sent, while the printer prints its file (NIA A5).
+            if (!read.reading.filename.empty() && (read.reading.print_state == "printing" || read.reading.print_state == "paused"))
+                if (const std::optional<U1Jobs::Job> job = U1Jobs::find(host, read.reading.filename))
+                    read.reading.job_estimate_s = PrintEvidence::parse_duration(job->origin.estimated_time);
             // A still picture from the printer's camera, when it answers as a Moonraker printer and lists one.
             // The list is asked for once; a printer that was away is asked again when it is back.
             if (!read.reading.moonraker || stop->load())

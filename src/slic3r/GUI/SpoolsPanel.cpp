@@ -22,6 +22,7 @@
 #include "libslic3r/U1PrintTask.hpp"
 #include "libslic3r/AfcLanes.hpp"
 #include "slic3r/Utils/SpoolJobs.hpp"
+#include "slic3r/Utils/NIANotices.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
 #include "slic3r/Utils/U1LanPrintHost.hpp"
 
@@ -308,6 +309,20 @@ void SpoolsPanel::rebuild()
                      NIATheme::heat(dark), false);
         else if (!spool.drying.empty())
             add_text(format_wxstr(_L("Last dried until %1%"), when(spool.drying.back().end_ms)), NIATheme::text_muted(dark), false);
+        // How long it lasts at the rate the jobs sent from this app took from it lately (NIA A5).
+        if (const auto forecast = NIANotices::spool_forecast(spool, U1Jobs::now_ms())) {
+            const int days  = int(std::floor(forecast->days_left));
+            const int weeks = days / 7;
+            add_text(days < 2   ? _L("About a day left at this rate (prints from this app over the last 30 days).") :
+                     days < 14  ? format_wxstr(_L_PLURAL("About %1% day left at this rate (prints from this app over the last 30 days).",
+                                                         "About %1% days left at this rate (prints from this app over the last 30 days).", days),
+                                               days) :
+                     weeks <= 8 ? format_wxstr(_L_PLURAL("About %1% week left at this rate (prints from this app over the last 30 days).",
+                                                         "About %1% weeks left at this rate (prints from this app over the last 30 days).", weeks),
+                                               weeks) :
+                                  _L("More than two months left at this rate (prints from this app over the last 30 days)."),
+                     NIATheme::text_muted(dark), false);
+        }
         line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
 
         const Spools::Remaining left     = Spools::remaining(spool);

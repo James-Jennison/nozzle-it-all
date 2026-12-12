@@ -183,3 +183,47 @@ TEST_CASE("A completed job's end time is taken from the history after its outcom
     boost::system::error_code ec;
     fs::remove_all(dir, ec);
 }
+
+TEST_CASE("A printing job's time left is its estimate scaled by the printer's prints for the part not printed", "[NIANotices]")
+{
+    CHECK(NIANotices::remaining_s(3600, 0., 0.25) == 2700);   // no scale kept: the estimate as it is
+    CHECK(NIANotices::remaining_s(3600, 1.2, 0.25) == 3240);  // 3600 * 1.2 * 0.75
+    CHECK(NIANotices::remaining_s(3600, 1.2, 1.5) == 0);      // a progress past the end is the end
+    CHECK(NIANotices::remaining_s(-1, 1.2, 0.25) == -1);      // no estimate: nothing said
+    CHECK(NIANotices::remaining_s(0, 1.2, 0.25) == -1);
+}
+
+TEST_CASE("A spool's forecast comes from at least three job uses over the last thirty days", "[NIANotices]")
+{
+    const long long day = 24LL * 3600 * 1000, now = 400 * day;
+    Spools::Spool   spool;
+    spool.number     = 1;
+    spool.initial_g  = 1000.;
+    spool.created_ms = now - 100 * day;
+    // Two job uses in the window: not enough.
+    spool.uses = {{"a", 100., false, now - 20 * day}, {"b", 100., false, now - 10 * day}};
+    CHECK_FALSE(NIANotices::spool_forecast(spool, now));
+    // A third, and one older than the window and a printer's count (no job), neither counted.
+    spool.uses.push_back({"c", 100., false, now - 1 * day});
+    spool.uses.push_back({"d", 400., false, now - 40 * day});
+    spool.uses.push_back({"", 50., false, now - 5 * day});
+    const auto forecast = NIANotices::spool_forecast(spool, now);
+    REQUIRE(forecast);
+    CHECK(forecast->prints == 3);
+    CHECK_THAT(forecast->grams, Catch::Matchers::WithinAbs(300., 1e-9));
+    CHECK_THAT(forecast->days, Catch::Matchers::WithinAbs(30., 1e-9));
+    // Left: 1000 - (100 * 3 + 400 + 50) = 250 g, at 10 g a day: 25 days.
+    CHECK_THAT(forecast->days_left, Catch::Matchers::WithinAbs(25., 1e-6));
+    // A spool added ten days ago: the window is those ten days.
+    Spools::Spool recent = spool;
+    recent.created_ms    = now - 10 * day;
+    recent.uses          = {{"a", 50., false, now - 9 * day}, {"b", 50., false, now - 5 * day}, {"c", 50., false, now - 1 * day}};
+    const auto short_window = NIANotices::spool_forecast(recent, now);
+    REQUIRE(short_window);
+    CHECK_THAT(short_window->days, Catch::Matchers::WithinAbs(10., 1e-9));
+    CHECK_THAT(short_window->days_left, Catch::Matchers::WithinAbs(850. / 15., 1e-6));
+    // Nothing left: no forecast.
+    Spools::Spool empty = spool;
+    empty.initial_g     = 300.;
+    CHECK_FALSE(NIANotices::spool_forecast(empty, now));
+}

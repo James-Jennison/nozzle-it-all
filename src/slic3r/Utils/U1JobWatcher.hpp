@@ -42,8 +42,8 @@ public:
     /// Runs on the watcher's thread after every pass, with the jobs still printing (empty when none).
     using ActiveFn = std::function<void(const std::vector<Active> &)>;
 
-    /// Runs on the watcher's thread when a job that had already ended before its end (cancelled or failed after
-    /// its Start) is given the part of its filament the printer's history says was fed.
+    /// Runs on the watcher's thread when a job that had already ended is given, from the printer's history, the
+    /// part of its filament that was fed (a job cancelled or failed after its Start) or its missing times.
     using FedFn = std::function<void(const U1Jobs::Job &)>;
 
     explicit U1JobWatcher(ChangeFn on_change = {}, ActiveFn on_active = {}, FedFn on_fed = {});
@@ -75,6 +75,9 @@ public:
     static constexpr int FED_LAST_PASS = 31;
     /// Whether *job* is such a job at *now_ms*.
     static bool lacks_fed(const U1Jobs::Job &job, long long now_ms);
+    /// Likewise for a job that ended (completed, cancelled or failed) whose record lacks its start or end time:
+    /// the printer's history may write the end only after the watcher first read the outcome.
+    static bool lacks_times(const U1Jobs::Job &job, long long now_ms);
     /// Whether the history is asked in pass *pass* (counted from 0) for such a job.
     static bool asks_fed(int pass);
 

@@ -5,6 +5,7 @@
 
 #include "slic3r/Utils/NIANotices.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
+#include "slic3r/Utils/U1JobWatcher.hpp"
 
 using namespace Slic3r;
 namespace fs = boost::filesystem;
@@ -116,6 +117,61 @@ TEST_CASE("A job that ends is recorded with the last progress seen, and only wit
     const auto read = U1Jobs::get(job.id);
     REQUIRE(read);
     CHECK_THAT(read->progress, Catch::Matchers::WithinAbs(0.43, 1e-9));
+
+    U1Jobs::set_journal_dir_for_tests({});
+    boost::system::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("A job that ended without its times is looked up again in the printer's history", "[NIANotices]")
+{
+    const long long now = 1763000000000LL;
+    U1Jobs::Job     job = ended("192.168.1.50", "/p/a.3mf", 1, U1Jobs::State::Completed, now - 60000);
+    job.start_sent      = true;
+    job.started_ms      = now - 50000;
+    CHECK(U1JobWatcher::lacks_times(job, now)); // the end is missing
+    for (const U1Jobs::State state : {U1Jobs::State::Cancelled, U1Jobs::State::Failed}) {
+        U1Jobs::Job stopped = job;
+        stopped.state       = state;
+        CHECK(U1JobWatcher::lacks_times(stopped, now));
+    }
+    U1Jobs::Job timed = job;
+    timed.ended_ms    = now - 1000;
+    CHECK_FALSE(U1JobWatcher::lacks_times(timed, now));
+    U1Jobs::Job printing = job;
+    printing.state       = U1Jobs::State::Printing;
+    CHECK_FALSE(U1JobWatcher::lacks_times(printing, now));
+    U1Jobs::Job refused = job;
+    refused.start_sent  = false;
+    CHECK_FALSE(U1JobWatcher::lacks_times(refused, now));
+    U1Jobs::Job old = job;
+    old.created_ms  = now - U1JobWatcher::FED_WINDOW_MS;
+    CHECK_FALSE(U1JobWatcher::lacks_times(old, now));
+}
+
+TEST_CASE("A completed job's end time is taken from the history after its outcome", "[NIANotices]")
+{
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("nia-notices-%%%%-%%%%");
+    fs::create_directories(dir);
+    U1Jobs::set_journal_dir_for_tests(dir);
+
+    U1Jobs::Job job = ended("192.168.1.50", "/p/a.3mf", 1, U1Jobs::State::Printing, U1Jobs::now_ms());
+    job.sha256      = std::string(64, 'a');
+    job.remote_path = U1Jobs::remote_name("part.gcode", job.id);
+    job.start_sent  = true;
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Printing));
+    U1Jobs::PrinterRecord done;
+    done.outcome    = U1Jobs::State::Completed;
+    done.started_ms = 1000;
+    REQUIRE(U1Jobs::record_outcome(job.id, done, "complete"));
+    // Later the history has the end: it is taken without an outcome.
+    U1Jobs::PrinterRecord later;
+    later.started_ms = 1000;
+    later.ended_ms   = 61000;
+    const auto written = U1Jobs::record_outcome(job.id, later, {});
+    REQUIRE(written);
+    CHECK(written->state == U1Jobs::State::Completed);
+    CHECK(written->ended_ms == 61000);
 
     U1Jobs::set_journal_dir_for_tests({});
     boost::system::error_code ec;

@@ -101,6 +101,13 @@ bool U1JobWatcher::lacks_fed(const U1Jobs::Job &job, long long now_ms)
            job.created_ms > 0 && now_ms - job.created_ms < FED_WINDOW_MS;
 }
 
+bool U1JobWatcher::lacks_times(const U1Jobs::Job &job, long long now_ms)
+{
+    return job.start_sent &&
+           (job.state == U1Jobs::State::Completed || job.state == U1Jobs::State::Cancelled || job.state == U1Jobs::State::Failed) &&
+           (job.started_ms == 0 || job.ended_ms == 0) && job.created_ms > 0 && now_ms - job.created_ms < FED_WINDOW_MS;
+}
+
 bool U1JobWatcher::asks_fed(int pass)
 {
     // 0, 1, 3, 7, 15, 31: one less than a power of two.
@@ -111,13 +118,16 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
                              const std::atomic<bool> *stop, const FedFn &on_fed, std::map<std::string, int> *fed_passes,
                              std::map<std::string, double> *last_progress)
 {
-    // Jobs that stopped before their end and do not yet say how much filament they fed: the printer's history
-    // has that figure, though not always at the moment the end is first read (and the Printer tab reads an end
-    // from the live state, without the history). Only the figure and missing times are taken, never an outcome.
+    // Jobs that stopped before their end and do not yet say how much filament they fed, and jobs that ended without
+    // their times: the printer's history has them, though not always at the moment the end is first read (and the
+    // Printer tab reads an end from the live state, without the history). Only the figure and missing times are
+    // taken, never an outcome.
     {
         const long long now = U1Jobs::now_ms();
         std::vector<U1Jobs::Job> lacking = U1Jobs::load_all();
-        lacking.erase(std::remove_if(lacking.begin(), lacking.end(), [now](const U1Jobs::Job &job) { return !lacks_fed(job, now); }), lacking.end());
+        lacking.erase(std::remove_if(lacking.begin(), lacking.end(),
+                                     [now](const U1Jobs::Job &job) { return !lacks_fed(job, now) && !lacks_times(job, now); }),
+                      lacking.end());
         if (fed_passes != nullptr)
             for (auto it = fed_passes->begin(); it != fed_passes->end();)
                 it = std::any_of(lacking.begin(), lacking.end(), [&](const U1Jobs::Job &job) { return job.id == it->first; }) ? std::next(it) :
@@ -129,11 +139,12 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
             if (!asks_fed(pass) || U1Jobs::sending_now(job.printer))
                 continue;
             auto listed = U1Jobs::record_from_history(job, get_result("http://" + job.printer + "/server/history/list?limit=50&order=desc", stop));
-            if (!listed || listed->fed_part < 0.)
+            if (!listed || (listed->fed_part < 0. && listed->started_ms <= 0 && listed->ended_ms <= 0))
                 continue;
             listed->outcome.reset();
-            if (const auto written = U1Jobs::record_outcome(job.id, *listed, {}); written && written->fed_part >= 0.) {
-                BOOST_LOG_TRIVIAL(info) << "U1 job watcher: job " << written->id << " fed " << written->fed_part << " of its filament";
+            if (const auto written = U1Jobs::record_outcome(job.id, *listed, {})) { // written only when something was taken
+                BOOST_LOG_TRIVIAL(info) << "U1 job watcher: job " << written->id << " fed " << written->fed_part << " of its filament, started "
+                                        << written->started_ms << ", ended " << written->ended_ms;
                 if (on_fed)
                     on_fed(*written);
             }

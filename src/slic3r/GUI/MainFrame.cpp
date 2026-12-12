@@ -1717,11 +1717,14 @@ void MainFrame::init_tabpanel() {
             m_u1_paused = std::move(paused);
         });
     }, [this](const U1Jobs::Job& job) {
-        // On the watcher's thread: a job that had stopped has been given how much of its filament was fed. That
-        // goes to the spool list; the job's end was told when it ended.
+        // On the watcher's thread: a job that had ended has been given how much of its filament was fed, or its
+        // times. What it fed goes to the spool list, and a completed job with both times is told against its
+        // estimate; the job's end was told when it ended.
         wxGetApp().CallAfter([this, job] {
-            if (!wxGetApp().is_closing() && wxGetApp().mainframe == this)
+            if (!wxGetApp().is_closing() && wxGetApp().mainframe == this) {
                 record_u1_job_use(job);
+                nia_notice_job_written(job);
+            }
         });
     });
 

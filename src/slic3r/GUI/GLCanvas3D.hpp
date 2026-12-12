@@ -1633,6 +1633,7 @@ private:
     void _render_arrange_menu(float left, float right, float bottom, float top);
     void _render_3d_navigator();
     void _render_tippy();
+    float _navigator_px() const;
 
     void _update_volumes_hover_state();
 

@@ -142,6 +142,9 @@ void TippyOverlay::tick()
 {
     if (!m_alive->load() || wxGetApp().is_closing() || !enabled())
         return;
+    // Printers are read only while Tippy is drawn: on another page (or hidden) nothing is read.
+    if (now_ms() - m_last_drawn > 2 * kReadEveryMs)
+        return;
     read_printers();
     // Time passes for "away" too: the shown canvas draws again, which decides the mood afresh.
     if (Plater *plater = wxGetApp().plater())
@@ -156,6 +159,8 @@ void TippyOverlay::read_printers()
         if (!p.host.empty())
             printers.push_back(p);
     if (printers.empty()) {
+        // A pass still reading has an older list: its result is dropped (see m_generation).
+        ++m_generation;
         m_printers.clear();
         return;
     }
@@ -163,41 +168,50 @@ void TippyOverlay::read_printers()
         return; // the last pass is still reading
     if (m_reader.joinable())
         m_reader.join(); // it has finished: its flag was clear
-    m_reader = std::thread([printers, heaters = m_heaters, alive = m_alive, stop = m_stop, reading = m_reading] {
+    m_reader = std::thread([printers, heaters = m_heaters, alive = m_alive, stop = m_stop, reading = m_reading, generation = m_generation] {
         std::vector<Tippy::Printer>                    read;
         std::map<std::string, std::vector<std::string>> lists;
-        for (const FleetPanel::Printer &p : printers) {
-            if (stop->load())
-                break;
-            Fleet::Reading reading_one;
-            try {
-                const auto listed = heaters.find(p.host);
-                reading_one = FleetPanel::read_status(p.host, stop, listed == heaters.end() ? std::vector<std::string>() : listed->second);
-                // From this app's own record, not from the printer (as on the Printers side).
-                reading_one.start_open = U1Jobs::unresolved(p.host).has_value();
-            } catch (const std::exception &e) {
-                BOOST_LOG_TRIVIAL(warning) << "Tippy: reading " << p.host << " failed: " << e.what();
-                reading_one             = Fleet::Reading{};
-                reading_one.has_address = true;
+        // Whatever happens below, the flag is cleared, so a failed pass never stops the next one.
+        struct Clear
+        {
+            std::shared_ptr<std::atomic<bool>> flag;
+            ~Clear() { flag->store(false); }
+        } clear{reading};
+        try {
+            for (const FleetPanel::Printer &p : printers) {
+                if (stop->load())
+                    break;
+                Fleet::Reading reading_one;
+                try {
+                    const auto listed = heaters.find(p.host);
+                    reading_one = FleetPanel::read_status(p.host, stop, listed == heaters.end() ? std::vector<std::string>() : listed->second);
+                    // From this app's own record, not from the printer (as on the Printers side).
+                    reading_one.start_open = U1Jobs::unresolved(p.host).has_value();
+                } catch (const std::exception &e) {
+                    BOOST_LOG_TRIVIAL(warning) << "Tippy: reading " << p.host << " failed: " << e.what();
+                    reading_one             = Fleet::Reading{};
+                    reading_one.has_address = true;
+                }
+                const Fleet::Verdict verdict = Fleet::classify(reading_one);
+                Tippy::Printer       t;
+                t.name             = p.name;
+                t.look             = Fleet::look(reading_one, verdict);
+                t.reason           = verdict.reason;
+                t.progress         = reading_one.progress;
+                t.filename         = reading_one.filename;
+                t.firmware_message = reading_one.firmware_message;
+                read.push_back(std::move(t));
+                if (!reading_one.available_heaters.empty())
+                    lists[p.host] = reading_one.available_heaters;
             }
-            const Fleet::Verdict verdict = Fleet::classify(reading_one);
-            Tippy::Printer       t;
-            t.name             = p.name;
-            t.look             = Fleet::look(reading_one, verdict);
-            t.reason           = verdict.reason;
-            t.progress         = reading_one.progress;
-            t.filename         = reading_one.filename;
-            t.firmware_message = reading_one.firmware_message;
-            read.push_back(std::move(t));
-            if (!reading_one.available_heaters.empty())
-                lists[p.host] = reading_one.available_heaters;
-        }
-        const bool stopped = stop->load();
-        reading->store(false);
-        if (stopped || !alive->load())
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(error) << "Tippy: a printer pass failed: " << e.what();
             return;
-        wxGetApp().CallAfter([alive, read = std::move(read), lists = std::move(lists)]() mutable {
-            if (!alive->load() || wxGetApp().is_closing() || s_tippy == nullptr)
+        }
+        if (stop->load() || !alive->load())
+            return;
+        wxGetApp().CallAfter([alive, generation, read = std::move(read), lists = std::move(lists)]() mutable {
+            if (!alive->load() || wxGetApp().is_closing() || s_tippy == nullptr || s_tippy->m_generation != generation)
                 return;
             s_tippy->m_printers = std::move(read);
             s_tippy->m_heaters  = std::move(lists);
@@ -228,6 +242,7 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
 {
     if (!enabled() || !m_alive->load())
         return;
+    m_last_drawn = now_ms();
     start();
 
     Tippy::Inputs in;
@@ -311,7 +326,8 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
     ImGui::SetNextWindowPos(ImVec2(pos.x + tile.x + 8.f * scale, pos.y + tile.y), ImGuiCond_Always, ImVec2(0.f, 1.f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.f, 0.f), ImVec2(420.f * scale, display.y));
     const ImGuiWindowFlags box_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav;
+                                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav |
+                                       ImGuiWindowFlags_NoFocusOnAppearing;
     // Orca's own window look, light or dark with the app.
     imgui.push_common_window_style(scale);
     if (ImGui::Begin("##nia_tippy_box", nullptr, box_flags)) {

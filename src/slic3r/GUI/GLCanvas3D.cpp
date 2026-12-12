@@ -6928,16 +6928,18 @@ void GLCanvas3D::_render_tippy()
 {
     if (m_canvas_type == ECanvasType::CanvasAssembleView)
         return;
-    float bottom = 0.f;
-    if (wxGetApp().show_3d_navigator()) {
-        float sc = get_scale();
+    TippyOverlay::get().render(*this, wxGetApp().show_3d_navigator() ? _navigator_px() : 0.f);
+}
+
+// The 3D navigator's size in pixels, as _render_3d_navigator() places it in the bottom-left corner.
+float GLCanvas3D::_navigator_px() const
+{
+    float sc = get_scale();
 #ifdef WIN32
-        const int dpi = get_dpi_for_window(wxGetApp().GetTopWindow());
-        sc *= (float) dpi / (float) DPI_DEFAULT;
+    const int dpi = get_dpi_for_window(wxGetApp().GetTopWindow());
+    sc *= (float) dpi / (float) DPI_DEFAULT;
 #endif // WIN32
-        bottom = NAVIGATOR_SIZE * sc; // the navigator's height, as _render_3d_navigator() places it
-    }
-    TippyOverlay::get().render(*this, bottom);
+    return NAVIGATOR_SIZE * sc;
 }
 
 void GLCanvas3D::_render_3d_navigator()
@@ -6974,12 +6976,6 @@ void GLCanvas3D::_render_3d_navigator()
     strcpy(style.FaceLabels[ImGuizmo::FACES::FACE_LEFT], _u8L_CONTEXT("Left", "Camera View").c_str());
     strcpy(style.FaceLabels[ImGuizmo::FACES::FACE_RIGHT], _u8L_CONTEXT("Right", "Camera View").c_str());
 
-    float sc = get_scale();
-#ifdef WIN32
-    const int dpi = get_dpi_for_window(wxGetApp().GetTopWindow());
-    sc *= (float) dpi / (float) DPI_DEFAULT;
-#endif // WIN32
-
     const float viewManipulateLeft = 0;
     const float viewManipulateTop  = io.DisplaySize.y;
     const float camDistance        = 8.f;
@@ -6997,7 +6993,7 @@ void GLCanvas3D::_render_3d_navigator()
         }
     }
 
-    const float size  = NAVIGATOR_SIZE * sc;
+    const float size  = _navigator_px();
     m_canvas_toolbar_pos[0] = size;
     const auto result = ImGuizmo::ViewManipulate(cameraView, cameraProjection, ImGuizmo::OPERATION::ROTATE, ImGuizmo::MODE::WORLD, nullptr,
                                                  camDistance, ImVec2(viewManipulateLeft, viewManipulateTop - size), ImVec2(size, size),

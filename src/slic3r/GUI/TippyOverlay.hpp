@@ -58,6 +58,8 @@ private:
     std::vector<Tippy::Printer>             m_printers;                 ///< as last read
     std::map<std::string, std::vector<std::string>> m_heaters;          ///< each printer's heater list, by address
     int64_t                                 m_last_touch = 0;
+    int64_t                                 m_last_drawn = 0;            ///< when a canvas last drew Tippy
+    uint64_t                                m_generation = 0;            ///< bumped when the printer list empties
     std::array<std::unique_ptr<GLTexture>, 6> m_textures;               ///< by Tippy::Mood; loaded on first use
     std::array<bool, 6>                     m_texture_failed{};
     Tippy::Mood                             m_mood     = Tippy::Mood::Idle;

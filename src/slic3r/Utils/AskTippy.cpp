@@ -80,6 +80,13 @@ std::string printer_words(const Printer &p)
     return o.str();
 }
 
+// A project's file name from its path, either separator.
+std::string project_name(const std::string &path)
+{
+    const size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
 } // namespace
 
 std::string records_text(const Records &records, const std::function<std::string(const std::string &host)> &printer_name)
@@ -117,8 +124,9 @@ std::string records_text(const Records &records, const std::function<std::string
             o << "; took " << PrintEvidence::format_duration(t->actual_s) << " (slicer estimate " << PrintEvidence::format_duration(t->estimated_s) << ")";
         else if (!j.origin.estimated_time.empty())
             o << "; slicer estimate " << j.origin.estimated_time;
+        // The project by its file name only: where it lies on this computer is no business of the AI service.
         if (!j.origin.project.empty())
-            o << "; project " << j.origin.project << (j.origin.plate > 0 ? ", plate " + std::to_string(j.origin.plate) : std::string());
+            o << "; project " << project_name(j.origin.project) << (j.origin.plate > 0 ? ", plate " + std::to_string(j.origin.plate) : std::string());
         if (!j.assessment.empty())
             o << "; the person judged it: " << j.assessment;
         o << "\n";
@@ -173,10 +181,10 @@ std::string prompt(const std::string &question, const std::string &records)
 
 std::string plain(std::string answer)
 {
-    // Bold and italic marks some services add anyway ("**about 2 g**"): the window shows plain text.
-    for (const char *mark : {"**", "__"})
-        for (size_t at = answer.find(mark); at != std::string::npos; at = answer.find(mark, at))
-            answer.erase(at, 2);
+    // Bold marks some services add anyway ("**about 2 g**"): the window shows plain text. Only "**": "__" can be part
+    // of a file name.
+    for (size_t at = answer.find("**"); at != std::string::npos; at = answer.find("**", at))
+        answer.erase(at, 2);
     return answer;
 }
 

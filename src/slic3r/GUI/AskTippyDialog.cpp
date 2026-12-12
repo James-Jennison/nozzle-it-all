@@ -343,11 +343,12 @@ void AskTippyDialog::send()
     show_page(Wait);
     TippyOverlay::set_thinking(true);
     BOOST_LOG_TRIVIAL(info) << "Ask Tippy: sent " << m_prompt.size() << " characters to " << semantic_paint_recipient(m_settings);
-    std::thread([this, asked, settings = m_settings, prompt = m_prompt, alive = m_alive, stop = m_stop]() {
+    const std::string sent_to = semantic_paint_recipient(m_settings); // named in the answer, whatever changes meanwhile
+    std::thread([this, asked, sent_to, settings = m_settings, prompt = m_prompt, alive = m_alive, stop = m_stop]() {
         SemanticPaintReply reply = semantic_paint_query(settings, prompt, {}, stop.get());
         if (!alive->load())
             return;
-        wxGetApp().CallAfter([this, asked, alive, stop, reply = std::move(reply)]() {
+        wxGetApp().CallAfter([this, asked, alive, stop, sent_to, reply = std::move(reply)]() {
             if (!alive->load() || wxGetApp().is_closing() || asked != m_asked || stop->load())
                 return;
             TippyOverlay::set_thinking(false);
@@ -356,7 +357,7 @@ void AskTippyDialog::send()
                 m_answer->SetValue(from_u8(AskTippy::plain(reply.text)));
                 m_answer_note->SetLabel(format_wxstr(_L("Worded by %1% from the records shown before sending. It can be wrong: check what matters "
                                                         "on the Printer tab or the spool list."),
-                                                     from_u8(semantic_paint_recipient(m_settings))));
+                                                     from_u8(sent_to)));
             } else {
                 m_answer->SetValue(reply.ok ? _L("The AI service answered with nothing.") :
                                               format_wxstr(_L("No answer: %1%"), from_u8(reply.error)));

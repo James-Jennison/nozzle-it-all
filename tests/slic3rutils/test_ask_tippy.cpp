@@ -47,6 +47,8 @@ TEST_CASE("Ask Tippy's records name printers, prints, spools and care as NIA has
     done.started_ms            = now - 2 * day;
     done.ended_ms              = done.started_ms + 110LL * 60 * 1000;
     done.assessment            = "success";
+    done.origin.project        = "/home/someone/projects/benchy.3mf";
+    done.origin.plate          = 2;
     U1Jobs::Job stopped = job("vase.gcode", U1Jobs::State::Cancelled, now - day);
     stopped.progress    = 0.435;
     r.jobs              = {done, stopped};
@@ -68,6 +70,9 @@ TEST_CASE("Ask Tippy's records name printers, prints, spools and care as NIA has
     CHECK(has(text, "Old (192.168.1.60): not answering"));
     CHECK(has(text, "benchy.gcode on Spare: finished; took 1h 50m (slicer estimate 1h 40m)"));
     CHECK(has(text, "the person judged it: success"));
+    // The project by its file name only.
+    CHECK(has(text, "project benchy.3mf, plate 2"));
+    CHECK_FALSE(has(text, "/home/someone"));
     CHECK(has(text, "vase.gcode on Spare: cancelled at 43%"));
     // Newest first.
     CHECK(text.find("vase.gcode") < text.find("benchy.gcode"));
@@ -110,7 +115,7 @@ TEST_CASE("Ask Tippy's prompt holds the rules, the records and the trimmed quest
 
 TEST_CASE("Ask Tippy shows answers as plain text", "[AskTippy]")
 {
-    CHECK(AskTippy::plain("Spool 1 has **about 2 g** left; __check__ it.") == "Spool 1 has about 2 g left; check it.");
+    CHECK(AskTippy::plain("Spool 1 has **about 2 g** left; my__part.gcode stays.") == "Spool 1 has about 2 g left; my__part.gcode stays.");
     CHECK(AskTippy::plain("no marks") == "no marks");
     CHECK(AskTippy::plain("3 * 4 = 12") == "3 * 4 = 12");
     CHECK(has(AskTippy::prompt("q", "r"), "without Markdown"));

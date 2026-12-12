@@ -30,7 +30,7 @@ struct TimeAgainst
 {
     long long actual_s    = 0; ///< from start to end, by the printer's own history (pauses included)
     long long estimated_s = 0; ///< the slicer's estimate as the job recorded it
-    int       percent     = 0; ///< (actual - estimated) / estimated, rounded; negative when quicker
+    int       percent     = 0; ///< (actual - estimated) / estimated in percent, toward zero; negative when quicker
 };
 /// For a completed job whose record has both times and a readable estimate; empty otherwise.
 std::optional<TimeAgainst> time_against_estimate(const U1Jobs::Job &job);

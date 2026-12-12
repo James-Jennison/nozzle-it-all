@@ -66,6 +66,12 @@ TEST_CASE("A completed print's time is told against its estimate only with both 
     quick.ended_ms    = quick.started_ms + 80LL * 60 * 1000;
     REQUIRE(NIANotices::time_against_estimate(quick));
     CHECK(NIANotices::time_against_estimate(quick)->percent == -20);
+    // 39 s against 3h 19m: never "100% shorter".
+    U1Jobs::Job brief = job;
+    brief.origin.estimated_time = "3h 19m 26s";
+    brief.ended_ms              = brief.started_ms + 39000;
+    REQUIRE(NIANotices::time_against_estimate(brief));
+    CHECK(NIANotices::time_against_estimate(brief)->percent == -99);
 
     U1Jobs::Job no_end = job;
     no_end.ended_ms    = 0;

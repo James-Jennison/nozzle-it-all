@@ -1,7 +1,5 @@
 #include "NIANotices.hpp"
 
-#include <cmath>
-
 #include "slic3r/Utils/PrintEvidence.hpp"
 
 namespace Slic3r { namespace NIANotices {
@@ -45,7 +43,8 @@ std::optional<TimeAgainst> time_against_estimate(const U1Jobs::Job &job)
     TimeAgainst out;
     out.actual_s    = (job.ended_ms - job.started_ms) / 1000;
     out.estimated_s = estimated;
-    out.percent     = int(std::lround(100. * double(out.actual_s - estimated) / double(estimated)));
+    // Toward zero, so a print that took any time is never "100% shorter".
+    out.percent     = int(100. * double(out.actual_s - estimated) / double(estimated));
     return out;
 }
 

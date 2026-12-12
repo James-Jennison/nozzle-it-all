@@ -81,20 +81,26 @@ std::string nia_printer_name(const std::string &printer)
     return printer;
 }
 
-void nia_notice_project_opened(Plater &plater)
+NIAProjectOpened nia_project_opened_now(Plater &plater)
 {
-    if (!nia_notice_on(NIANotices::Kind::LastResult) || wxGetApp().preset_bundle == nullptr)
-        return;
+    NIAProjectOpened opened;
     const wxString            file = plater.get_project_filename(".3mf");
     boost::system::error_code ec;
-    if (file.empty() || !boost::filesystem::exists(into_path(file), ec))
+    if (!file.empty() && boost::filesystem::exists(into_path(file), ec))
+        opened.project = into_u8(file);
+    if (wxGetApp().preset_bundle != nullptr)
+        if (const std::string host = wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("print_host"); !host.empty())
+            opened.printer = U1Jobs::printer_key(host);
+    opened.plate = plater.get_partplate_list().get_curr_plate_index() + 1;
+    return opened;
+}
+
+void nia_notice_project_opened(const NIAProjectOpened &opened)
+{
+    if (!nia_notice_on(NIANotices::Kind::LastResult) || opened.project.empty() || opened.printer.empty())
         return;
-    const std::string host = wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("print_host");
-    if (host.empty())
-        return;
-    const std::string printer = U1Jobs::printer_key(host);
-    const int         plate   = plater.get_partplate_list().get_curr_plate_index() + 1;
-    const std::optional<U1Jobs::Job> job = NIANotices::last_result(U1Jobs::load_all(), into_u8(file), plate, printer);
+    const int plate = opened.plate;
+    const std::optional<U1Jobs::Job> job = NIANotices::last_result(U1Jobs::load_all(), opened.project, plate, opened.printer);
     if (!job)
         return;
     const wxString name = from_u8(nia_printer_name(job->printer));
@@ -121,7 +127,9 @@ void nia_notice_job_written(const U1Jobs::Job &job)
 {
     static std::set<std::string> told; // main thread only
     const std::optional<NIANotices::TimeAgainst> time = NIANotices::time_against_estimate(job);
-    if (!time || !told.insert(job.id).second)
+    // A job is marked told only when its notice is shown now (on, and the 3D view's notifications are there).
+    if (!time || !nia_notice_on(NIANotices::Kind::PrintTime) || wxGetApp().plater() == nullptr ||
+        wxGetApp().plater()->get_notification_manager() == nullptr || !told.insert(job.id).second)
         return;
     const wxString file = from_u8(job.origin.file_name.empty() ? job.remote_path : job.origin.file_name);
     // TRN %1% is a file name, %2% a printer's name, %3% and %4% times such as "2h 3m".

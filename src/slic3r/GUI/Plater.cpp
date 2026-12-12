@@ -16788,10 +16788,11 @@ void Plater::load_project(wxString const& filename2,
             ctx.code = Slic3r::LifecycleEvtCode::Ok;
             Slic3r::fire_lifecycle_event(Slic3r::LifecycleEvent::ProjectOpened, ctx);
         }
-        // How the last print of the plate shown ended on the selected printer, once the project is up (NIA A5).
-        wxGetApp().CallAfter([this] {
+        // How the last print of the plate shown ended on the selected printer, once the project is up (NIA A5). The
+        // project, printer and plate are those of this opening, whatever changes before the notice is shown.
+        wxGetApp().CallAfter([opened = nia_project_opened_now(*this)] {
             if (!wxGetApp().is_closing())
-                nia_notice_project_opened(*this);
+                nia_notice_project_opened(opened);
         });
 
     } else {

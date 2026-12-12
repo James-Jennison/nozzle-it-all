@@ -537,6 +537,13 @@ void NativePrinterPanel::refresh_job_identity(const PP::Snapshot &s)
         return;
     m_identity_file  = s.filename;
     m_identity_state = s.job_state;
+    // Read here, then forgotten once the printer shows the print stopped, so a later run of a file of the same name
+    // never takes it.
+    const double stopped_at = m_progress_file == s.filename ? std::max(m_progress, s.progress) : s.progress;
+    if (s.job_state != PP::JobState::Printing && s.job_state != PP::JobState::Paused) {
+        m_progress_file.clear();
+        m_progress = -1.;
+    }
     std::optional<U1Jobs::Job> job;
     if (!s.filename.empty())
         job = U1Jobs::find(m_host, s.filename);
@@ -549,8 +556,6 @@ void NativePrinterPanel::refresh_job_identity(const PP::Snapshot &s)
     if (job->state == U1Jobs::State::Printing && s.job_state != PP::JobState::Printing && s.job_state != PP::JobState::Paused) {
         // Re-read and write under the journal's lock, so a send on another thread is never overwritten.
         const PP::JobState outcome    = s.job_state;
-        // The furthest of the last progress shown while it printed and what the printer shows now.
-        const double       stopped_at = std::max(m_progress_file == s.filename ? m_progress : -1., s.progress);
         const auto         updated    = U1Jobs::update(
             job->id,
             [outcome, stopped_at](U1Jobs::Job &record) -> std::optional<U1Jobs::State> {

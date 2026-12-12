@@ -401,6 +401,12 @@ void FleetPanel::show_picture(const std::string &host, const wxImage &image)
         it->second->SetBitmap(wxBitmap(kept));
 }
 
+Fleet::Reading FleetPanel::read_status(const std::string &host, const std::shared_ptr<std::atomic<bool>> &stop,
+                                      const std::vector<std::string> &heaters)
+{
+    return read_printer(host, stop, heaters);
+}
+
 std::vector<FleetPanel::Printer> FleetPanel::printers()
 {
     std::vector<Printer> list;

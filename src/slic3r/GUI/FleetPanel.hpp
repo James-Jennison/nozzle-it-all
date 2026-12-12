@@ -45,15 +45,20 @@ public:
     void reload();
     void on_sys_color_changed();
 
-private:
     struct Printer
     {
         std::string name;             ///< the preset's name
         std::string host;             ///< empty when the preset has no usable LAN address
         bool        selected = false; ///< the preset selected for slicing
     };
-    /// The printers to show: presets with an address, one per address, and the selected preset in any case.
+    /// The printers to show: presets with an address, one per address, and the selected preset in any case. Main thread.
     static std::vector<Printer> printers();
+    /// One read of the printer at *host*: the status query (Fleet::status_query with *heaters*), one read request, never
+    /// a command. Blocks for at most a few seconds; for a worker thread. *stop* set cancels it. Also used by Tippy (A4).
+    static Fleet::Reading read_status(const std::string &host, const std::shared_ptr<std::atomic<bool>> &stop,
+                                      const std::vector<std::string> &heaters);
+
+private:
     void rebuild(bool force);
     /// Reads every printer once on the worker thread; the cards are rebuilt on the main thread when it is done.
     void read_printers();

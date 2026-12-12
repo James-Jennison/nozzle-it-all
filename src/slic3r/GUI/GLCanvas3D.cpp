@@ -99,6 +99,7 @@
 #include "WipeTowerDialog.hpp"
 #include "GUI_App.hpp"
 #include "NIAMotionGUI.hpp"
+#include "TippyOverlay.hpp"
 #include "slic3r/Utils/NIAMotion.hpp"
 #include "LinuxDisplayBackend.hpp"
 #include "Shortcuts.hpp"
@@ -4205,6 +4206,7 @@ void GLCanvas3D::on_char(wxKeyEvent& evt)
 {
     if (!m_initialized)
         return;
+    TippyOverlay::get().touch();
 
     // see include/wx/defs.h enum wxKeyCode
     int keyCode = evt.GetKeyCode();
@@ -4514,6 +4516,7 @@ void GLCanvas3D::release_held_modifiers()
 
 void GLCanvas3D::on_key(wxKeyEvent& evt)
 {
+    TippyOverlay::get().touch();
 #ifdef __APPLE__
     // A key the input method used for a composition must not also edit the text field: Esc would revert
     // it, Backspace delete a character, Enter add a line.
@@ -4880,6 +4883,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
 {
     if (!m_initialized || !_set_current())
         return;
+    TippyOverlay::get().touch();
 
     // BBS: single snapshot
     Plater::SingleSnapshot single(wxGetApp().plater());
@@ -6918,6 +6922,23 @@ void GLCanvas3D::_render_arrange_menu(float left, float right, float bottom, flo
 }
 
 static const float cameraProjection[16] = {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f};
+
+// Tippy (NIA Phase 8A A4), above the 3D navigator in the canvases that show the plate.
+void GLCanvas3D::_render_tippy()
+{
+    if (m_canvas_type == ECanvasType::CanvasAssembleView)
+        return;
+    float bottom = 0.f;
+    if (wxGetApp().show_3d_navigator()) {
+        float sc = get_scale();
+#ifdef WIN32
+        const int dpi = get_dpi_for_window(wxGetApp().GetTopWindow());
+        sc *= (float) dpi / (float) DPI_DEFAULT;
+#endif // WIN32
+        bottom = NAVIGATOR_SIZE * sc; // the navigator's height, as _render_3d_navigator() places it
+    }
+    TippyOverlay::get().render(*this, bottom);
+}
 
 void GLCanvas3D::_render_3d_navigator()
 {
@@ -10323,6 +10344,7 @@ void GLCanvas3D::_render_overlays()
     m_center_of_mass.render_details(*this);
 
     _render_3d_navigator();
+    _render_tippy();
 
     _render_canvas_toolbar();
 

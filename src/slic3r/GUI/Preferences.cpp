@@ -2175,6 +2175,13 @@ void PreferencesDialog::create_items()
                                             "nia_motion");
     g_sizer->Add(item_motion);
 
+    auto item_tippy = create_item_checkbox(_L("Show Tippy"),
+                                           _L("Tippy sits above the 3D navigator and shows what is going on: idle, slicing, printing, "
+                                              "finished, something wrong, or asleep when you have been away. Click Tippy to see why. "
+                                              "Tippy works without AI."),
+                                           "nia_tippy");
+    g_sizer->Add(item_tippy);
+
     std::vector<wxString> DefaultPage = {_L("Home"), _L("Prepare")};
     auto item_default_page     = create_item_combobox(_L("Default page"), _L("Set the page opened on startup."), "default_page", DefaultPage);
     g_sizer->Add(item_default_page);

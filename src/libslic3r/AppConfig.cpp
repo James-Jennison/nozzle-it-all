@@ -512,6 +512,9 @@ void AppConfig::set_defaults()
     // NIA small motion (objects settle onto the plate, tools lift under the cursor, progress moves): on by default.
     if (get("nia_motion").empty())
         set_bool("nia_motion", true);
+    // Tippy in the 3D view (NIA Phase 8A A4): on by default.
+    if (get("nia_tippy").empty())
+        set_bool("nia_tippy", true);
 
     if(get("auto_arrange").empty()) {
         set_bool("auto_arrange", true);

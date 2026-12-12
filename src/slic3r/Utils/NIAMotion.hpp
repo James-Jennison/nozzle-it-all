@@ -35,9 +35,9 @@ public:
     /// Sets the target at time *now_ms*. The value then moves from where it is now to *target*. A target below the
     /// value (a new run) or *immediate* moves it at once.
     void set(double target, int64_t now_ms, bool immediate);
-    /// The value at *now_ms*.
+    /// The value at *now_ms*; the target when *now_ms* is before the motion began (a clock that went back).
     double value(int64_t now_ms) const;
-    /// True while the value is still on its way to the target at *now_ms*.
+    /// True while the value is still on its way to the target at *now_ms* (false for a clock that went back).
     bool moving(int64_t now_ms) const;
     double target() const { return m_to; }
 

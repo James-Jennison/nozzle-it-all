@@ -47,11 +47,15 @@ void Follower::set(double target, int64_t now_ms, bool immediate)
 
 double Follower::value(int64_t now_ms) const
 {
+    // A clock that went back before the motion began (the Windows clock follows the system time) shows the target: the
+    // motion ends instead of jumping back or running on until the clock catches up.
+    if (now_ms < m_start)
+        return m_to;
     const double t = double(now_ms - m_start) / double(kDurationMs);
     return m_from + (m_to - m_from) * ease_out(t);
 }
 
-bool Follower::moving(int64_t now_ms) const { return m_from != m_to && now_ms - m_start < kDurationMs; }
+bool Follower::moving(int64_t now_ms) const { return m_from != m_to && now_ms >= m_start && now_ms - m_start < kDurationMs; }
 
 double Fader::update(bool on, int64_t now_ms)
 {

@@ -71,6 +71,13 @@ TEST_CASE("NIA motion: a follower moves to its target over the time limit", "[NI
     CHECK(f.value(2000 + NIAMotion::kDurationMs / 2) == 0.5);
     CHECK(f.value(2000 + NIAMotion::kDurationMs * 2) == 0.8);
 
+    // A clock that goes back before the motion began ends it at the target: no jump back, no frames asked for.
+    NIAMotion::Follower back;
+    back.set(0.2, 100, true);
+    back.set(0.6, 1000, false);
+    CHECK(back.value(500) == 0.6);
+    CHECK_FALSE(back.moving(500));
+
     // The same target again does not restart the motion.
     f.set(0.8, 5000, false);
     CHECK_FALSE(f.moving(5000));

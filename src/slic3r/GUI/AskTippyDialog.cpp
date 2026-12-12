@@ -353,7 +353,7 @@ void AskTippyDialog::send()
             TippyOverlay::set_thinking(false);
             BOOST_LOG_TRIVIAL(info) << "Ask Tippy: " << (reply.ok ? "answered, " + std::to_string(reply.text.size()) + " characters" : "failed: " + reply.error);
             if (reply.ok && !reply.text.empty()) {
-                m_answer->SetValue(from_u8(reply.text));
+                m_answer->SetValue(from_u8(AskTippy::plain(reply.text)));
                 m_answer_note->SetLabel(format_wxstr(_L("Worded by %1% from the records shown before sending. It can be wrong: check what matters "
                                                         "on the Printer tab or the spool list."),
                                                      from_u8(semantic_paint_recipient(m_settings))));

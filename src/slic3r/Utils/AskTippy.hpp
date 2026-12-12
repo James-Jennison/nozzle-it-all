@@ -44,6 +44,9 @@ std::string records_text(const Records &records, const std::function<std::string
 /// The whole prompt: how to answer, the records, and the question (trimmed, at most kMaxQuestion characters).
 std::string prompt(const std::string &question, const std::string &records);
 
+/// The answer as plain text: Markdown bold and italic marks ("**", "__") taken out.
+std::string plain(std::string answer);
+
 /// "YYYY-MM-DD HH:MM" in local time; empty for 0.
 std::string local_time(long long ms);
 

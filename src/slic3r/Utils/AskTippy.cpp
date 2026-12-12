@@ -165,10 +165,19 @@ std::string prompt(const std::string &question, const std::string &records)
     o << "You are Tippy, the helper in the 3D printing app Nozzle It All. Answer the person's question about their "
          "workshop from the records below only. If the records do not say, say so plainly; never guess or make up a "
          "number, a date or a cause. You cannot do anything for the person, only answer. Answer in a few short "
-         "sentences, in the language of the question.\n\n"
+         "sentences, in the language of the question, as plain text without Markdown.\n\n"
       << "Records:\n"
       << records << "\nQuestion: " << q << "\n";
     return o.str();
+}
+
+std::string plain(std::string answer)
+{
+    // Bold and italic marks some services add anyway ("**about 2 g**"): the window shows plain text.
+    for (const char *mark : {"**", "__"})
+        for (size_t at = answer.find(mark); at != std::string::npos; at = answer.find(mark, at))
+            answer.erase(at, 2);
+    return answer;
 }
 
 }} // namespace Slic3r::AskTippy

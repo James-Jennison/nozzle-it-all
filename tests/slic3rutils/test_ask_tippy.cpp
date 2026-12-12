@@ -107,3 +107,11 @@ TEST_CASE("Ask Tippy's prompt holds the rules, the records and the trimmed quest
     CHECK(longer.find(std::string(AskTippy::kMaxQuestion, 'x')) != std::string::npos);
     CHECK(longer.find(std::string(AskTippy::kMaxQuestion + 1, 'x')) == std::string::npos);
 }
+
+TEST_CASE("Ask Tippy shows answers as plain text", "[AskTippy]")
+{
+    CHECK(AskTippy::plain("Spool 1 has **about 2 g** left; __check__ it.") == "Spool 1 has about 2 g left; check it.");
+    CHECK(AskTippy::plain("no marks") == "no marks");
+    CHECK(AskTippy::plain("3 * 4 = 12") == "3 * 4 = 12");
+    CHECK(has(AskTippy::prompt("q", "r"), "without Markdown"));
+}

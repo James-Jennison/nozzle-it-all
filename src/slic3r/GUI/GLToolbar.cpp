@@ -232,7 +232,7 @@ void GLToolbarItem::render(unsigned int tex_id, float left, float right, float b
     if (m_lift.moving())
         if (Plater *plater = wxGetApp().plater())
             if (GLCanvas3D *canvas = plater->get_current_canvas3D())
-                canvas->schedule_extra_frame(16);
+                canvas->request_extra_frame();
 
     GLTexture::render_sub_texture(tex_id, left, right, bottom, top, uvs(tex_width, tex_height, icon_size));
 }

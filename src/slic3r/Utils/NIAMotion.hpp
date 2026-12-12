@@ -20,7 +20,7 @@ bool setting_on(const std::string &value);
 /// Ease-out (cubic): 0 at t <= 0, 1 at t >= 1, fast at first and gentle at the end.
 double ease_out(double t);
 
-/// How far above the plate an object of *height_mm* starts when it is added: a tenth of its height, 2 to 6 mm.
+/// How far above its place an object of *height_mm* starts when it is added: half its height, 5 to 12 mm.
 double settle_drop(double height_mm);
 
 /// The height above its place, in mm, of an object dropped from *drop_mm*, *elapsed_ms* after it was added: *drop_mm*

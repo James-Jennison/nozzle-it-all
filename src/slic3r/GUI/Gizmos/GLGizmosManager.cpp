@@ -1395,7 +1395,7 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
         top_x += stride_x;
     }
     if (lift_moving)
-        m_parent.schedule_extra_frame(16);
+        m_parent.request_extra_frame();
 
     // BBS simplify gizmo is not a selected gizmo and need to render input window
     if (!draw_icons && !is_render_current && m_current != Undefined) {

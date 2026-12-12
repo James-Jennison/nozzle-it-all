@@ -33,9 +33,9 @@ TEST_CASE("NIA motion: ease-out runs from 0 to 1 and stays there", "[NIAMotion]"
 TEST_CASE("NIA motion: an added object settles from a small height within the time limit", "[NIAMotion]")
 {
     CHECK(NIAMotion::kDurationMs < 250);
-    CHECK(NIAMotion::settle_drop(5.) == 2.);
-    CHECK(NIAMotion::settle_drop(40.) == 4.);
-    CHECK(NIAMotion::settle_drop(500.) == 6.);
+    CHECK(NIAMotion::settle_drop(5.) == 5.);
+    CHECK(NIAMotion::settle_drop(16.) == 8.);
+    CHECK(NIAMotion::settle_drop(500.) == 12.);
     CHECK(NIAMotion::settle_offset(4., 0) == 4.);
     CHECK(NIAMotion::settle_offset(4., -5) == 4.);
     CHECK(NIAMotion::settle_offset(4., NIAMotion::kDurationMs) == 0.);

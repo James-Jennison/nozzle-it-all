@@ -3953,8 +3953,9 @@ void GLCanvas3D::apply_settling()
     }
     for (auto it = m_settling.begin(); it != m_settling.end();)
         it = now - it->second.start >= Slic3r::NIAMotion::kDurationMs ? m_settling.erase(it) : std::next(it);
+    // Called while drawing: the next frame is drawn too (a scheduled timer alone draws nothing unless the scene is dirty).
     if (!m_settling.empty())
-        schedule_extra_frame(16);
+        request_extra_frame();
 }
 
 void GLCanvas3D::load_shells(const Print& print, bool force_previewing)

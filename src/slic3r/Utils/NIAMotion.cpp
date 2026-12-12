@@ -13,7 +13,7 @@ double ease_out(double t)
     return 1. - u * u * u;
 }
 
-double settle_drop(double height_mm) { return std::clamp(height_mm * 0.1, 2., 6.); }
+double settle_drop(double height_mm) { return std::clamp(height_mm * 0.5, 5., 12.); }
 
 double settle_offset(double drop_mm, int64_t elapsed_ms)
 {

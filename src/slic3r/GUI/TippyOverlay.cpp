@@ -115,7 +115,6 @@ bool TippyOverlay::enabled()
 
 TippyOverlay::TippyOverlay()
 {
-    m_last_touch = now_ms();
     m_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent &) { tick(); });
 }
 
@@ -127,7 +126,14 @@ TippyOverlay::~TippyOverlay()
         m_reader.join();
 }
 
-void TippyOverlay::touch() { m_last_touch = now_ms(); }
+void TippyOverlay::touch()
+{
+    // Back from away: draw again now, so Tippy wakes with the first touch instead of at the next tick.
+    if (m_mood == Tippy::Mood::Asleep)
+        if (Plater *plater = wxGetApp().plater())
+            if (GLCanvas3D *canvas = plater->get_current_canvas3D())
+                canvas->set_as_dirty();
+}
 
 void TippyOverlay::start()
 {
@@ -158,10 +164,17 @@ void TippyOverlay::read_printers()
     for (const FleetPanel::Printer &p : FleetPanel::printers())
         if (!p.host.empty())
             printers.push_back(p);
-    if (printers.empty()) {
-        // A pass still reading has an older list: its result is dropped (see m_generation).
+    // A pass started for another list is dropped when its result arrives (see m_generation).
+    std::string key;
+    for (const FleetPanel::Printer &p : printers)
+        key += p.name + '\n' + p.host + '\n';
+    if (key != m_list_key) {
+        m_list_key = key;
         ++m_generation;
+    }
+    if (printers.empty()) {
         m_printers.clear();
+        m_heaters.clear();
         return;
     }
     if (m_reading->exchange(true))
@@ -253,7 +266,8 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
     }
     in.printers = m_printers;
     const int64_t now = now_ms();
-    in.away_ms        = std::max<int64_t>(now - m_last_touch, 0);
+    // Away: no mouse or key event anywhere in the app (GUI_App::FilterEvent keeps the time).
+    in.away_ms = std::max(wxGetApp().input_idle_ms(), 0);
     const Tippy::Verdict verdict = Tippy::decide(in);
 
     // A new mood fades in over the previous one (NIA small motion); at once when motion is off.

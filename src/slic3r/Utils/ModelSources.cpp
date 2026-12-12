@@ -494,7 +494,7 @@ class CommonsSource : public Source
 public:
     std::string id() const override { return "commons"; }
     std::string name() const override { return "Wikimedia Commons"; }
-    std::string rules() const override { return "STL files, each under its own licence; its creator is credited where the licence asks for it."; }
+    std::string rules() const override { return "STL files, each under its own license; its creator is credited where the license asks for it."; }
     Page        search(const std::string &query, int page, const Access &) override
     {
         std::string error;

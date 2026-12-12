@@ -1078,7 +1078,7 @@ void TroubleshootDialog::RebuildSystemProfiles()
     
     MessageDialog msg(this,
         _L("Restart Required") + "\n" +
-        wxString::Format(_L("Please make sure no instances of %s are running"), SLIC3R_APP_FULL_NAME) + "\n" +
+        wxString::Format(_L("Make sure no instances of %s are running."), SLIC3R_APP_FULL_NAME) + "\n" +
         _L("Do you want to continue?")
         , wxString(SLIC3R_APP_FULL_NAME), wxICON_QUESTION | wxOK | wxCANCEL
     );

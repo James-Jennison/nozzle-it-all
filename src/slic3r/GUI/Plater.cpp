@@ -3424,7 +3424,7 @@ Sidebar::Sidebar(Plater *parent)
     // A search of the filament catalogue (3dfilamentprofiles.com) that needs no printer.
     auto* find_btn = new ScalableButton(p->m_panel_filament_title, wxID_ANY, "search", wxEmptyString, wxDefaultSize, wxDefaultPosition,
                                         wxBU_EXACTFIT | wxNO_BORDER, false, 16);
-    find_btn->SetToolTip(_L("Find a filament in the 3D Filament Profiles catalogue"));
+    find_btn->SetToolTip(_L("Find a filament in the 3D Filament Profiles catalog"));
     find_btn->Bind(wxEVT_BUTTON, [](wxCommandEvent&) {
         // Not on the stack of the click: the dialog is modal.
         wxGetApp().CallAfter([] {
@@ -6549,7 +6549,7 @@ void Sidebar::sync_ams_list(bool is_from_big_sync_btn)
     wxGetApp().app_config ->set("ams_filament_ids", p->ams_list_device, ams_filament_ids);
     if (!unknowns.empty()) {
         MessageDialog dlg(this,
-            wxString::Format(_L("There are unknown or incompatible filaments mapped to generic presets.\nPlease update or restart %s to check for updated system presets."), SLIC3R_APP_FULL_NAME) + detail,
+            wxString::Format(_L("There are unknown or incompatible filaments mapped to generic presets.\nUpdate or restart %s to check for updated system presets."), SLIC3R_APP_FULL_NAME) + detail,
             _L("Sync filaments with AMS"), wxOK);
         dlg.ShowModal();
     }
@@ -9711,7 +9711,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                     pairs += (pairs.empty() ? "" : ", ") + std::to_string(from + 1) + " " + file_colours->values[size_t(from)] +
                                              " -> " + std::to_string(to + 1);
                                 BOOST_LOG_TRIVIAL(info) << "load_3mf_file: painted filaments of " << path.string() << " given to the nearest loaded filament or mix: " << pairs;
-                                wxString text = format_wxstr(_L_PLURAL("%1%: its %2% painted colour was given to the nearest of your loaded filaments, or a mix of them.",
+                                wxString text = format_wxstr(_L_PLURAL("%1%: its %2% painted color was given to the nearest of your loaded filaments, or a mix of them.",
                                                                        "%1%: its %2% painted colours were given to the nearest of your loaded filaments, or a mix of them.",
                                                                        slots.size()),
                                                              from_path(path.filename()), slots.size());
@@ -9720,7 +9720,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                     for (const std::string &c : far_colours)
                                         list += (list.empty() ? "" : ", ") + c;
                                     // TRN %1% is a list of colours such as "#D67A2E, #455576".
-                                    text += " " + format_wxstr(_L("No filament or mix you have loaded comes close to %1%; load a filament of that colour to print it as it is."),
+                                    text += " " + format_wxstr(_L("No filament or mix you have loaded comes close to %1%; load a filament of that color to print it as it is."),
                                                                from_u8(list));
                                 }
                                 q->get_notification_manager()->push_notification(NotificationType::CustomNotification,
@@ -17044,7 +17044,7 @@ void Plater::import_model_id(wxString download_info)
             unused_filename.clear();
         }
         if (unused_filename.empty()) {
-            msg = wxString::Format(_L("Importing to %s failed. Please download the file and import it manually."), SLIC3R_APP_FULL_NAME);
+            msg = wxString::Format(_L("Importing to %s failed. Download the file and import it manually."), SLIC3R_APP_FULL_NAME);
             return;
         }
         filename = from_u8(unused_filename);
@@ -17103,7 +17103,7 @@ void Plater::import_model_id(wxString download_info)
                         error);
 
                     if (retry_count == max_retries) {
-                        msg = wxString::Format(_L("Importing to %s failed. Please download the file and import it manually."), SLIC3R_APP_FULL_NAME);
+                        msg = wxString::Format(_L("Importing to %s failed. Download the file and import it manually."), SLIC3R_APP_FULL_NAME);
                         cont = false;
                     }
                 })
@@ -17126,7 +17126,7 @@ void Plater::import_model_id(wxString download_info)
                         }
                         boost::system::error_code ec;
                         fs::remove(tmp_path, ec);
-                        msg = wxString::Format(_L("Importing to %s failed. Please download the file and import it manually."), SLIC3R_APP_FULL_NAME);
+                        msg = wxString::Format(_L("Importing to %s failed. Download the file and import it manually."), SLIC3R_APP_FULL_NAME);
                 }).perform_sync();
 
                 // for break while
@@ -22313,7 +22313,7 @@ void Plater::reprint_u1_job(const std::string &job_id)
 
 void Plater::start_queued_u1_job(const std::string &queue_id)
 {
-    const wxString                      title = _L("Review and Start");
+    const wxString                      title = _L("Review and start");
     const std::optional<U1Jobs::Queued> entry = U1Jobs::queued(queue_id);
     if (!entry) {
         show_error(this, _L("That file is not in the queue any more."), false);

@@ -3100,7 +3100,7 @@ void GUI_App::run_nia_settings_migration()
                                         ? wxString::Format(
                                               _L("Settings were imported with the warnings you approved. Your previous settings remain available at the backup path below.\n\nMigration report: %s\n\nBackup: %s"),
                                               wxString::FromUTF8(result.report_path), wxString::FromUTF8(result.backup_path))
-                                        : wxString::Format(_L("Settings were copied successfully.\n\nMigration report: %s"),
+                                        : wxString::Format(_L("Settings copied.\n\nMigration report: %s"),
                                                            wxString::FromUTF8(result.report_path));
     wxMessageBox(result_message, result.partial ? _L("Settings imported with warnings") : _L("Settings imported"),
                  wxOK | (result.partial ? wxICON_WARNING : wxICON_INFORMATION));

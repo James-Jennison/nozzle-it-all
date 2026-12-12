@@ -320,7 +320,7 @@ bool confirm_save_with_unresolved_plugins(wxWindow* parent, const ConfigBase& co
                               "the application won't know which plugins to offer, and the settings may not work there."),
                            rows);
 
-    MessageDialog dlg(parent, message, _L("Plugin Not Identified"), wxOK | wxCANCEL | wxICON_WARNING);
+    MessageDialog dlg(parent, message, _L("Plugin not identified"), wxOK | wxCANCEL | wxICON_WARNING);
     dlg.SetButtonLabel(wxID_OK, _L("Save anyway"));
     dlg.SetButtonLabel(wxID_CANCEL, _L("Cancel"), true); // the safe choice gets the focus
     return dlg.ShowModal() == wxID_OK;
@@ -343,7 +343,7 @@ bool confirm_save_presets_with_unresolved_plugins(wxWindow* parent, const std::v
            "the application won't know which plugins to offer, and the settings may not work there."),
         rows);
 
-    MessageDialog dlg(parent, message, _L("Plugin Not Identified"), wxOK | wxCANCEL | wxICON_WARNING);
+    MessageDialog dlg(parent, message, _L("Plugin not identified"), wxOK | wxCANCEL | wxICON_WARNING);
     dlg.SetButtonLabel(wxID_OK, _L("Save anyway"));
     dlg.SetButtonLabel(wxID_CANCEL, _L("Cancel"), true); // the safe choice gets the focus
     return dlg.ShowModal() == wxID_OK;

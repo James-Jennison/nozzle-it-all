@@ -2278,7 +2278,7 @@ bool sync_filaments_from_lanes(wxWindow* parent)
         else if (!value)
             detail = _L("This printer reports no filament lanes. The sync reads the lane data a filament changer such as a CANVAS on COSMOS (AFC) writes to the printer; this printer has none.");
         else if (!lane_data_is_recognised(*value))
-            detail = _L("This printer's filament lane data is in a form this version does not read, so nothing was changed. The sync reads lane data as a CANVAS on COSMOS (AFC) writes it: one entry per lane, each naming its tool, material and colour.");
+            detail = _L("This printer's filament lane data is in a form this version does not read, so nothing was changed. The sync reads lane data as a CANVAS on COSMOS (AFC) writes it: one entry per lane, each naming its tool, material and color.");
         else
             detail = _L("The printer's filament lanes are all empty, or none is mapped to a tool.");
         MessageDialog(parent, detail, _L("Sync filaments"), wxOK | wxICON_INFORMATION).ShowModal();

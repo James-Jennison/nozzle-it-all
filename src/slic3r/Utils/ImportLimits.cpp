@@ -192,19 +192,19 @@ std::string heading(Kind kind)
 
 std::vector<std::string> statements(Kind kind, bool step_precision_asked)
 {
-    const char* no_unit = L("It names no unit of length. Sizes are taken as millimetres; if an object comes out very small, you are asked whether it was saved in inches or metres.");
+    const char* no_unit = L("It names no unit of length. Sizes are taken as millimeters; if an object comes out very small, you are asked whether it was saved in inches or meters.");
     switch (kind) {
     case Kind::Stl:
-        return { L("An STL file holds a surface and nothing else: no colours, no separate parts and no settings."), no_unit };
+        return { L("An STL file holds a surface and nothing else: no colors, no separate parts and no settings."), no_unit };
     case Kind::Obj:
         return { L("An OBJ file holds shapes and no settings."),
-                 L("It may hold colours, or a picture laid over the surface. If it does, you are asked after loading how to turn them into filament colours."),
+                 L("It may hold colors, or a picture laid over the surface. If it does, you are asked after loading how to turn them into filament colors."),
                  no_unit };
     case Kind::Step: {
         std::vector<std::string> out = { L("A STEP file holds exact curved shapes. They are turned into flat triangles as they are brought in, so a curve becomes many small flat faces.") };
         if (step_precision_asked)
             out.emplace_back(L("The next window asks how finely the curves are divided."));
-        out.emplace_back(L("Its parts and their names are kept. Colours in the file are not brought in, and it holds no settings."));
+        out.emplace_back(L("Its parts and their names are kept. Colors in the file are not brought in, and it holds no settings."));
         return out;
     }
     case Kind::ThreeMfPrusa:

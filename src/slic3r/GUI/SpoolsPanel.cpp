@@ -398,7 +398,7 @@ void SpoolsPanel::add_by_hand()
                    {{_L("Name"), wxEmptyString, {}, 0},
                     {_L("Brand"), wxEmptyString, {}, 0},
                     {_L("Material"), "PLA", {}, 0},
-                    {_L("Colour (#RRGGBB)"), wxEmptyString, {}, 0},
+                    {_L("Color (#RRGGBB)"), wxEmptyString, {}, 0},
                     {_L("Filament on it (g)"), "1000", {}, 0}},
                    _L("Add"));
     // The form is the main frame's; this panel may be gone by the time it closes.
@@ -410,7 +410,7 @@ void SpoolsPanel::add_by_hand()
     if (!colour.empty() && colour.front() != '#')
         colour = "#" + colour;
     if (form.text(2).empty() || !initial || (!colour.empty() && !wxColour(from_u8(colour)).IsOk())) {
-        MessageDialog(this, _L("A spool needs a material and an amount in grams; a colour, when given, is written like #D93B90. Nothing was added."), _L("Spools"),
+        MessageDialog(this, _L("A spool needs a material and an amount in grams; a color, when given, is written like #D93B90. Nothing was added."), _L("Spools"),
                       wxOK | wxICON_WARNING).ShowModal();
         return;
     }

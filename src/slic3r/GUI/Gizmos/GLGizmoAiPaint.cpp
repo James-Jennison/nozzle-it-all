@@ -816,7 +816,7 @@ void GLGizmoAiPaint::apply()
             colors += (colors.empty() ? "" : ", ") + c + " (" + SP::color_name(c) + ")";
         // TRN %1% is a list of colours, each as "#RRGGBB (name)"
         WarningDialog(wxGetApp().mainframe,
-                      format_wxstr(_L_PLURAL("This colour could not be added as a mixed filament, and the parts given it were left as they were: %1%",
+                      format_wxstr(_L_PLURAL("This color could not be added as a mixed filament, and the parts given it were left as they were: %1%",
                                              "These colours could not be added as mixed filaments, and the parts given them were left as they were: %1%",
                                              not_mixed.size()),
                                    from_u8(colors)))
@@ -917,7 +917,7 @@ void GLGizmoAiPaint::render_ask(float wrap)
                      "check and correct before applying."));
     const std::vector<ModelVolume *> volumes = selected_parts();
     if (std::any_of(volumes.begin(), volumes.end(), [](const ModelVolume *v) { return !v->mmu_segmentation_facets.empty(); }))
-        m_imgui->text_colored(k_warning, _L("This object already has colour painting. In the draft, a part given a filament loses the "
+        m_imgui->text_colored(k_warning, _L("This object already has color painting. In the draft, a part given a filament loses the "
                                             "painting it has, and a part kept as it is keeps it."));
     m_imgui->text(goes_to());
     ImGui::PopTextWrapPos();
@@ -1010,7 +1010,7 @@ void GLGizmoAiPaint::render_closeups(float wrap)
     if (m_settings.provider == "command")
         m_imgui->text(_L("The pictures are written to a temporary folder and their file names are added to this text."));
     if (m_busy)
-        m_imgui->text(_L("Waiting for the answer... this can take up to a few minutes."));
+        m_imgui->text(_L("Waiting for the answer… this can take up to a few minutes."));
     else if (!m_status.empty())
         m_imgui->text_colored(k_warning, m_status);
     ImGui::PopTextWrapPos();
@@ -1072,7 +1072,7 @@ void GLGizmoAiPaint::render_review(float wrap)
     if (m_settings.provider == "command")
         m_imgui->text(_L("The pictures are written to a temporary folder and their file names are added to this text."));
     if (m_busy)
-        m_imgui->text(_L("Waiting for the answer... this can take up to a few minutes."));
+        m_imgui->text(_L("Waiting for the answer… this can take up to a few minutes."));
     else if (!m_status.empty())
         m_imgui->text_colored(k_warning, m_status);
     ImGui::PopTextWrapPos();
@@ -1131,7 +1131,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
     }
     if (!m_draft->mixes.empty()) {
         ImGui::PushTextWrapPos(wrap);
-        m_imgui->text(format_wxstr(_L_PLURAL("%1% new mixed filament is proposed for a colour no loaded filament has. It is added to the project "
+        m_imgui->text(format_wxstr(_L_PLURAL("%1% new mixed filament is proposed for a color no loaded filament has. It is added to the project "
                                              "only when you apply, and only if a part still uses it.",
                                              "%1% new mixed filaments are proposed for colours no loaded filament has. They are added to the "
                                              "project only when you apply, and only if a part still uses them.", m_draft->mixes.size()),

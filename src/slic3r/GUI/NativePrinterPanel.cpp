@@ -1539,7 +1539,7 @@ public:
         auto *buttons = new wxBoxSizer(wxHORIZONTAL);
         if (t.from_tag) {
             auto *reread = new wxButton(this, wxID_ANY, _L("Re-read tag"));
-            m_override   = new wxButton(this, wxID_ANY, _L("Override…"));
+            m_override   = new wxButton(this, wxID_ANY, _L("Override"));
             reread->Enable(!busy);
             m_override->Enable(!busy);
             buttons->Add(reread, 0, wxRIGHT, em / 2);

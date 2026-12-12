@@ -80,11 +80,11 @@ wxString rules_of(const MS::Source &s)
     if (s.id() == "myminifactory")
         return _L("Searching needs your MyMiniFactory API key; downloading needs you signed in to your MyMiniFactory account.");
     if (s.id() == "commons")
-        return _L("STL files, each under its own licence; its creator is credited where the licence asks for it.");
+        return _L("STL files, each under its own license; its creator is credited where the license asks for it.");
     if (s.id() == "nasa")
         return _L("NASA's printable models, from its official GitHub copy. Generally not copyrighted in the US; NASA is credited, and no NASA endorsement is implied.");
     if (s.id() == "smithsonian")
-        return _L("3D scans and models from the Smithsonian, CC0. Only the files marked watertight or print-ready are made for printing; many are in metres.");
+        return _L("3D scans and models from the Smithsonian, CC0. Only the files marked watertight or print-ready are made for printing; many are in meters.");
     return from_u8(s.rules());
 }
 
@@ -109,7 +109,7 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
         m_sources.push_back(std::shared_ptr<MS::Source>(std::move(s)));
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
-    auto *intro = new Label(this, _L("A model's creator, page and licence stay with it in your project, and its licence stays as its creator set it. "
+    auto *intro = new Label(this, _L("A model's creator, page and license stay with it in your project, and its license stays as its creator set it. "
                                      "An imported model is checked like any other; nothing is sliced or sent."),
                             LB_AUTO_WRAP);
     intro->SetMinSize(wxSize(FromDIP(820), -1));
@@ -146,7 +146,7 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
     m_list       = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(470), FromDIP(330)), wxLC_REPORT | wxLC_SINGLE_SEL);
     m_list->AppendColumn(_L("Model"), wxLIST_FORMAT_LEFT, FromDIP(220));
     m_list->AppendColumn(_L("Creator"), wxLIST_FORMAT_LEFT, FromDIP(130));
-    m_list->AppendColumn(_L("Licence"), wxLIST_FORMAT_LEFT, FromDIP(110));
+    m_list->AppendColumn(_L("License"), wxLIST_FORMAT_LEFT, FromDIP(110));
     middle->Add(m_list, 1, wxEXPAND | wxRIGHT, FromDIP(10));
     auto *side = new wxBoxSizer(wxVERTICAL);
     m_picture  = new wxStaticBitmap(this, wxID_ANY, blank(FromDIP(180), FromDIP(180)));
@@ -315,12 +315,12 @@ void ModelDiscoveryDialog::show_selected()
         return;
     }
     const MS::Item &it   = m_items[size_t(i)];
-    wxString        text = format_wxstr(_L("%1%\nby %2%\nLicence: %3%"), from_u8(it.name), it.creator.empty() ? _L("not given") : from_u8(it.creator),
+    wxString        text = format_wxstr(_L("%1%\nby %2%\nLicense: %3%"), from_u8(it.name), it.creator.empty() ? _L("not given") : from_u8(it.creator),
                                         it.licence.empty() ? _L("not given") : from_u8(it.licence));
     if (it.remix == 0)
         text += "\n" + _L("The creator does not allow remixes of this model.");
     if (!it.attribution_required)
-        text += "\n" + _L("Its licence asks for no credit; it is kept with the model all the same.");
+        text += "\n" + _L("Its license asks for no credit; it is kept with the model all the same.");
     m_details->SetLabel(text);
     m_picture->SetBitmap(blank(FromDIP(180), FromDIP(180)));
     auto              alive = m_alive;

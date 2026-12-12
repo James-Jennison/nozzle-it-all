@@ -154,10 +154,10 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
                               wxVERTICAL);
     d->Add(m_detail, 0, wxBOTTOM, FromDIP(10));
 
-    d->Add(new ::Label(describe, Label::Head_14, _L("Colours")), 0, wxBOTTOM, FromDIP(4));
+    d->Add(new ::Label(describe, Label::Head_14, _L("Colors")), 0, wxBOTTOM, FromDIP(4));
     // TRN Two choices: the shape alone, or the shape with Meshy's colours, which NIA paints with the loaded filaments.
     m_colours = new RadioGroup(describe, std::vector<wxString>{_L("Shape only"),
-                                          _L("With the model's colours (10 credits more): painted with your loaded filaments when it is imported")},
+                                          _L("With the model's colors (10 credits more): painted with your loaded filaments when it is imported")},
                                wxVERTICAL);
     d->Add(m_colours, 0, wxBOTTOM, FromDIP(10));
 
@@ -167,7 +167,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     size_row->Add(m_size, 0, wxALIGN_CENTER_VERTICAL);
     d->Add(size_row, 0, wxBOTTOM, FromDIP(12));
 
-    m_key_note = text(describe, _L("Looking for a Meshy key..."));
+    m_key_note = text(describe, _L("Looking for a Meshy key…"));
     m_setup    = make_button(describe, _L("Set up Meshy"), ButtonStyle::Regular);
     d->Add(m_key_note, 0, wxBOTTOM, FromDIP(4));
     d->Add(m_setup, 0, wxBOTTOM, FromDIP(8));
@@ -463,7 +463,7 @@ void MeshyDialog::look_for_task()
         relayout();
         return;
     }
-    say(m_describe_error, _L("Looking in your Meshy account..."));
+    say(m_describe_error, _L("Looking in your Meshy account…"));
     relayout();
     auto              alive = m_alive;
     const std::string own   = Meshy::own_key();
@@ -559,7 +559,7 @@ void MeshyDialog::update_count()
 
 void MeshyDialog::update_key_note()
 {
-    say(m_key_note, _L("Looking for a Meshy key..."));
+    say(m_key_note, _L("Looking for a Meshy key…"));
     auto       alive = m_alive;
     const bool own   = !Meshy::own_key().empty(); // the keychain is read on the main thread; only secret-tool runs below
     std::thread([this, alive, own]() {
@@ -634,7 +634,7 @@ void MeshyDialog::show_review()
     // TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
     if (m_request.colours)
         // TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
-        say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, with its colours (Meshy 7 texture), as a GLB file. When it is "
+        say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, with its colors (Meshy 7 texture), as a GLB file. When it is "
                                        "imported you choose how many colours and which loaded filament prints each.\n"
                                        "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
                                     from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
@@ -644,7 +644,7 @@ void MeshyDialog::show_review()
                                     from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
     m_body->ChangeValue(from_u8(Meshy::request_body(m_request, true)));
     show_thumbnails();
-    say(m_balance, _L("Your balance: asking Meshy..."));
+    say(m_balance, _L("Your balance: asking Meshy…"));
     m_generate->Enable(true);
     show_page(Review);
     relayout();
@@ -676,7 +676,7 @@ void MeshyDialog::generate()
     m_stop = std::make_shared<std::atomic<bool>>(false);
     m_task = Meshy::Task{};
     show_page(Wait);
-    say(m_phase, _L("Sending the description to Meshy..."));
+    say(m_phase, _L("Sending the description to Meshy…"));
     say(m_wait_note, wxEmptyString);
     m_bar->SetProgress(0);
     m_bar->Show(true);
@@ -725,7 +725,7 @@ void MeshyDialog::follow(const std::string &id)
     m_stop = std::make_shared<std::atomic<bool>>(false);
     m_stop_button->Show(true);
     m_again->Show(false);
-    say(m_phase, _L("Asking Meshy how far it is..."));
+    say(m_phase, _L("Asking Meshy how far it is…"));
     m_bar->Show(true);
     relayout();
     auto              alive = m_alive, stop = m_stop;
@@ -801,7 +801,7 @@ void MeshyDialog::on_task(const Meshy::Task &task)
         say(m_wait_note, _L("Meshy cannot stop a model it has started. It usually takes one to three minutes."));
         break;
     case Meshy::Status::Succeeded:
-        say(m_phase, _L("Meshy has made the model. Downloading it..."));
+        say(m_phase, _L("Meshy has made the model. Downloading it…"));
         say(m_wait_note, task.credits >= 0 ? format_wxstr(_L("Meshy charged %1% credits."), task.credits) : wxString());
         break;
     case Meshy::Status::Failed: {
@@ -880,7 +880,7 @@ void MeshyDialog::on_stop()
     m_stop->store(true);
     m_running = false;
     m_stop_button->Show(false);
-    say(m_phase, _L("Stopping..."));
+    say(m_phase, _L("Stopping…"));
     relayout();
     if (id.empty()) {
         on_failed(_L("Stopped before Meshy took the task."));
@@ -959,7 +959,7 @@ void MeshyDialog::show_imported(int object_idx, bool coloured, const std::string
     m_imported_hint = hint;
     const std::string name = plater != nullptr && size_t(object_idx) < plater->model().objects.size() ? plater->model().objects[object_idx]->name : std::string();
     // TRN %1% is the new object's name.
-    say(m_imported_note, format_wxstr(_L("The model is on the plate as \"%1%\". AI auto-paint can colour it with your loaded filaments: it "
+    say(m_imported_note, format_wxstr(_L("The model is on the plate as \"%1%\". AI auto-paint can color it with your loaded filaments: it "
                                          "opens with the description filled in, and you choose what is sent before anything goes to "
                                          "your AI service. No Meshy credits are used."),
                                       from_u8(name)));
@@ -1039,7 +1039,7 @@ void MeshyDialog::show_history()
         if (e.fetched > 0)
             // TRN %1% is a date and time. "File saved" for a model without a record: the file's own time, not the fetch.
             about += format_wxstr(e.recorded ? _L("Fetched %1%.") : _L("File saved %1%."), wxDateTime(time_t(e.fetched)).Format("%Y-%m-%d %H:%M")) + " ";
-        about += e.colours ? _L("With the model's colours.") : _L("Shape only.");
+        about += e.colours ? _L("With the model's colors.") : _L("Shape only.");
         if (e.credits >= 0)
             about += " " + format_wxstr(_L_PLURAL("Meshy charged %1% credit.", "Meshy charged %1% credits.", e.credits), e.credits);
         if (e.size_mm > 0)

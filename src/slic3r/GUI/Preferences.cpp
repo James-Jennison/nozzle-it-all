@@ -1322,7 +1322,7 @@ wxBoxSizer *PreferencesDialog::create_item_meshy()
 
     // The earlier Nozzle It All app's key is looked for off the main thread: reading it runs secret-tool.
     auto show = [this, state]() {
-        state->SetLabel(_L("Looking for a Meshy key..."));
+        state->SetLabel(_L("Looking for a Meshy key…"));
         const bool own = !Meshy::own_key().empty(); // the keychain on the main thread; only secret-tool runs below
         std::thread([alive = m_ai_alive, state, own]() {
             const bool earlier = !own && !Meshy::earlier_app_key().empty();
@@ -1457,7 +1457,7 @@ wxBoxSizer *PreferencesDialog::create_item_myminifactory()
         // The desktop is asked off the main thread: each question runs xdg-mime, about 0.2 s, which held the dialog
         // up as it opened (Phase 8A, A1).
         auto show = [state, p, alive = m_ai_alive] {
-            state->SetLabel(_L("Checking which app opens these links..."));
+            state->SetLabel(_L("Checking which app opens these links…"));
             // Not waited for by anyone: closing the dialog or the app never waits on the desktop. The answer is posted only
             // while the app is not exiting (link_checks_life()), and dropped if the dialog has gone (alive).
             std::thread([state, p, alive, life = link_checks_life()]() {
@@ -1672,7 +1672,7 @@ wxBoxSizer *PreferencesDialog::create_item_ai_services()
     test->Bind(wxEVT_BUTTON, [this, gather, say, result, test, model](wxCommandEvent &) {
         const SemanticPaintSettings s = gather();
         test->Disable();
-        say(result, _L("Checking..."));
+        say(result, _L("Checking…"));
         std::thread([alive = m_ai_alive, s, say, result, test, model] {
             const SemanticPaintCheck check = semantic_paint_check(s);
             wxGetApp().CallAfter([alive, check, say, result, test, model, command = s.provider == "command"] {

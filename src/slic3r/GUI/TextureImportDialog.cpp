@@ -2204,7 +2204,7 @@ void TextureImportDialog::build_mapping_panel(wxWindow* parent, wxSizer* sizer)
     merge_sizer->Add(m_auto_merge_cb, 0, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM, FromDIP(5));
     m_loaded_only_cb = new wxCheckBox(parent, wxID_ANY, _L("Use only the loaded filaments and mixes"));
     m_loaded_only_cb->SetFont(Label::Body_14);
-    m_loaded_only_cb->SetToolTip(_L("Give each colour the nearest filament or mix already in the project, instead of adding a new filament for it"));
+    m_loaded_only_cb->SetToolTip(_L("Give each color the nearest filament or mix already in the project, instead of adding a new filament for it"));
     m_loaded_only_cb->SetForegroundColour(secondary_fg);
     m_loaded_only_cb->SetValue(m_loaded_only);
     m_loaded_only_cb->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {

@@ -34,7 +34,7 @@ const std::vector<Task> &tasks()
         {"finer_detail", L("Print finer detail"), L("Thinner layers show finer detail and take longer."), {{"layer_height", 'p'}}, nullptr},
         {"elephant_foot", L("Stop the first layer spreading out"), L("Shrinks the first layer a little so the bottom edge is not wider than the rest."),
          {{"elefant_foot_compensation", 'p'}}, nullptr},
-        {"clean_colour_change", L("Clean colour changes"), L("A prime tower takes the purged filament at each colour change, away from the model."),
+        {"clean_colour_change", L("Clean color changes"), L("A prime tower takes the purged filament at each color change, away from the model."),
          {{"enable_prime_tower", 'p'}}, nullptr},
     };
     return list;

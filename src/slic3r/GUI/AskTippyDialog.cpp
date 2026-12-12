@@ -277,7 +277,7 @@ void AskTippyDialog::prepare()
     m_stop->store(true);
     m_stop = std::make_shared<std::atomic<bool>>(false);
     m_prompt.clear(); // built afresh for this question
-    m_wait_text->SetLabel(_L("Reading your printers and records..."));
+    m_wait_text->SetLabel(_L("Reading your printers and records…"));
     show_page(Wait);
     // On the main thread: the printers' names and addresses, and each printer's care line, as the send dialog says it.
     AskTippy::Records records;

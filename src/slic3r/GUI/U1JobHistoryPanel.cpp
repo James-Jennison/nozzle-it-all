@@ -466,7 +466,7 @@ void U1JobHistoryPanel::rebuild(bool force)
                 U1Jobs::queue_remove(id);
             reload_all();
         });
-        add_button(_L("Review and Start"), _L("Opens the print window for this file: the printer is checked, and nothing is sent until you confirm."), true, [id, reload_all] {
+        add_button(_L("Review and start"), _L("Opens the print window for this file: the printer is checked, and nothing is sent until you confirm."), true, [id, reload_all] {
             if (wxGetApp().plater() != nullptr)
                 wxGetApp().plater()->start_queued_u1_job(id);
             reload_all();

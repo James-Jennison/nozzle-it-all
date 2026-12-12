@@ -3,7 +3,9 @@
 How every string Nozzle It All (NIA) adds to the app is written: notices, errors, dialogs, buttons, Tippy and the
 answers framed around Ask Tippy. Orca's own strings keep Orca's wording, so their translations stay valid; this guide
 is for the strings NIA writes. A string is Orca's when it is in the source of an upstream OrcaSlicer tree merged into
-this line (the release tag and any later upstream fixes merged with it), even where it breaks a rule below. The
+this line (the release tag and any later upstream fixes merged with it), even where it breaks a rule below. To check
+one, search for it in each upstream commit merged into the line, the upstream parent of every upstream merge:
+`git grep -F '<string>' <upstream commit> -- src`. A new upstream merge adds its commit to that set. The
 translation catalogs do not decide it: NIA's own strings are msgids there too once the template is regenerated. A
 sentence of Orca's that NIA has reworded is NIA's string. The voice is plain, warm, a little dry and never chatty.
 
@@ -49,7 +51,8 @@ sentence of Orca's that NIA has reworded is NIA's string. The voice is plain, wa
 - A menu item or button that opens a window ends with "..." (Orca's `dots`); text that says something is under way
   ends with "…" ("Checking the printer…").
 - American spelling throughout, as most of Orca's English: color, center, gray, license, meter, millimeter, catalog.
-  One exception: "cancelled", the word Klipper printers report and NIA's notices already use.
+  One exception: "cancel" doubles its l ("cancelled", "cancelling"), the word Klipper printers report and NIA's notices
+  already use. Other words keep the American single l: modeling, leveling, traveled.
 - "NIA" in running text; "Nozzle It All" (or "Nozzle It All Desktop") in window titles and where the product is
   introduced.
 

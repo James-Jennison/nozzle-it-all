@@ -49,7 +49,10 @@ TEST_CASE("Settings advice lists only scalar process settings, each with its val
     CHECK(has(text, "- layer_height: 0.2; Layer height;"));
     CHECK(has(text, "- sparse_infill_density: 15%;"));
     CHECK(has(text, "- brim_type: no_brim;"));
-    CHECK(has(text, "one of:"));
+    CHECK(has(text, "one of \"auto_brim\", "));
+    CHECK(has(text, "\"no ironing\""));
+    CHECK(has(text, "a whole number from 0 to 1000"));
+    CHECK(has(text, "a percentage from 0 to 100%"));
     CHECK(has(text, "- enable_support: 0;"));
     CHECK(has(text, "1 (on) or 0 (off)"));
     CHECK_FALSE(has(text, "outer_wall_speed")); // a per-extruder list: not offered

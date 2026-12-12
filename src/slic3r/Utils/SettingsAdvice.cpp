@@ -85,25 +85,23 @@ std::string allowed_of(const ConfigOptionDef &def)
     switch (def.type) {
     case coBool: return "1 (on) or 0 (off)";
     case coEnum: {
-        std::string s = "one of:";
-        for (const std::string &v : def.enum_values)
-            s += " " + v;
+        // Quoted, since a value can hold a space ("no ironing").
+        std::string s = "one of";
+        for (size_t i = 0; i < def.enum_values.size(); ++i)
+            s += (i == 0 ? " \"" : ", \"") + def.enum_values[i] + "\"";
         return s;
     }
     default: {
-        std::string s;
+        const std::string unit = def.type == coPercent ? "%" : def.sidetext.empty() ? "" : " " + def.sidetext;
+        std::string       s    = def.type == coInt ? "a whole number" : def.type == coPercent ? "a percentage" : "a number";
         if (def.min > -FLT_MAX && def.max < FLT_MAX)
-            s = "from " + number(def.min) + " to " + number(def.max);
+            s += " from " + number(def.min) + " to " + number(def.max) + unit;
         else if (def.min > -FLT_MAX)
-            s = "at least " + number(def.min);
+            s += " of at least " + number(def.min) + unit;
         else if (def.max < FLT_MAX)
-            s = "at most " + number(def.max);
-        if (def.type == coInt)
-            s += s.empty() ? "a whole number" : ", a whole number";
-        if (def.type == coPercent)
-            s += s.empty() ? "a percentage" : ", a percentage";
-        else if (!def.sidetext.empty())
-            s += (s.empty() ? "in " : " ") + def.sidetext;
+            s += " of at most " + number(def.max) + unit;
+        else if (!unit.empty())
+            s += ", in" + unit;
         return s;
     }
     }

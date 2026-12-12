@@ -15,6 +15,7 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
+#include "slic3r/GUI/PrintGoalDialog.hpp"
 #include "slic3r/GUI/Preferences.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
@@ -219,7 +220,7 @@ void SettingsAdviceDialog::send()
                 shown = from_u8(m_advice.summary);
                 for (const SettingsAdvice::Change &c : m_advice.changes)
                     // TRN A proposed setting change: %1% the setting's name, %2% its value now, %3% the proposed value, %4% the reason given.
-                    shown += "\n\n" + format_wxstr(_L("%1%: %2% → %3%\n%4%"), _(c.label), from_u8(c.now), from_u8(c.proposed), from_u8(c.reason));
+                    shown += "\n\n" + format_wxstr(_L("%1%: %2% → %3%\n%4%"), _(c.label), shown_value(c.key, c.now), shown_value(c.key, c.proposed), from_u8(c.reason));
                 if (m_advice.changes.empty())
                     shown += "\n\n" + _L("No change proposed.");
                 if (m_advice.dropped > 0)

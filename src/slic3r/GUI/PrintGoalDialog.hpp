@@ -11,6 +11,7 @@
 
 class Button;
 class Label;
+class wxString;
 class wxTextCtrl;
 class wxWindow;
 
@@ -38,6 +39,7 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
+    void on_sys_color_changed() override { apply_theme(); }
 
 private:
     std::vector<int>                   m_objects; // indices of the objects on the plate
@@ -59,10 +61,14 @@ private:
     void choose(const std::string &goal);
     void ask();
     void show_changes();
+    void apply_theme();
     void preview();
     void apply();
     void refit();
 };
+
+// A setting's value as its field shows it: a choice by its name, on or off, a number with its unit.
+wxString shown_value(const std::string &key, const std::string &value);
 
 // The setting changes a goal proposes from the current values: only those that differ.
 std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config);

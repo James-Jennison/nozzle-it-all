@@ -21,6 +21,7 @@
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/SettingsAdviceDialog.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -69,6 +70,24 @@ wxString explain(const Printability::Finding &f, const std::string &name)
 }
 
 } // namespace
+
+wxString shown_value(const std::string &key, const std::string &value)
+{
+    const ConfigOptionDef *def = print_config_def.get(key);
+    if (def == nullptr)
+        return from_u8(value);
+    if (def->type == coBool)
+        return value == "1" ? _L("on") : _L("off");
+    if (def->type == coEnum) {
+        for (size_t i = 0; i < def->enum_values.size() && i < def->enum_labels.size(); ++i)
+            if (def->enum_values[i] == value)
+                return _(def->enum_labels[i]);
+        return from_u8(value);
+    }
+    if (def->type != coPercent && !def->sidetext.empty())
+        return from_u8(value) + " " + _(def->sidetext);
+    return from_u8(value);
+}
 
 std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config)
 {
@@ -129,7 +148,7 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
                 objects.push_back({object->name, mesh.its});
                 m_objects.push_back(int(o));
                 const Vec3d size = object->instance_bounding_box(i).size();
-                m_plate.objects.push_back(object->name + ": " + number(std::round(size.x())) + " x " + number(std::round(size.y())) + " x " +
+                m_plate.objects.push_back("Object " + std::to_string(objects.size()) + " (" + object->name + "): " + number(std::round(size.x())) + " x " + number(std::round(size.y())) + " x " +
                                           number(std::round(size.z())) + " mm");
                 break; // one placement an object; its other instances are copies
             }
@@ -155,7 +174,7 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
         m_plate.filaments.push_back("Filament " + std::to_string(i + 1) + ": " + bundle.filament_presets[i] + (type.empty() ? "" : " (" + type + ")"));
     }
     for (const auto &f : findings)
-        m_plate.findings.push_back(SettingsAdvice::finding_text(f, f.object < objects.size() ? objects[f.object].name : std::string()));
+        m_plate.findings.push_back(SettingsAdvice::finding_text(f, "Object " + std::to_string(f.object + 1)));
 
     auto *intro = new Label(this, _L("Read from the model's shape before slicing. These are estimates, not a prediction of how the print turns out."), LB_AUTO_WRAP);
     intro->SetMinSize(wxSize(FromDIP(720), -1));
@@ -212,6 +231,18 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     SetSizerAndFit(sizer);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    apply_theme();
+}
+
+void PrintGoalDialog::apply_theme()
+{
+    // Read-only boxes keep the text's own colour: their words are the point (GTK draws them pale in the dark theme).
+    const bool dark = wxGetApp().dark_mode();
+    for (wxTextCtrl *box : {m_findings, m_change_text}) {
+        box->SetBackgroundColour(NIATheme::surface_raised(dark));
+        box->SetForegroundColour(NIATheme::text(dark));
+    }
+    Refresh();
 }
 
 PrintGoalDialog::~PrintGoalDialog() { m_alive->store(false); }
@@ -249,12 +280,12 @@ void PrintGoalDialog::ask()
 
 void PrintGoalDialog::show_changes()
 {
-    wxString text = from_u8(m_summary);
+    wxString text = m_summary.empty() ? wxString() : from_u8(m_summary) + "\n";
     for (size_t i = 0; i < m_changes.size(); ++i) {
         const Change &c = m_changes[i];
-        text += (text.empty() ? "" : "\n") + format_wxstr("%1%: %2% → %3%", label_of(c.key), from_u8(c.now), from_u8(c.proposed));
+        text += (text.empty() ? "" : "\n") + format_wxstr("%1%: %2% → %3%", label_of(c.key), shown_value(c.key, c.now), shown_value(c.key, c.proposed));
         if (i < m_reasons.size() && !m_reasons[i].empty())
-            text += " " + from_u8(m_reasons[i]);
+            text += "\n    " + from_u8(m_reasons[i]);
     }
     m_change_text->SetValue(m_goal.empty() ? _L("Choose a goal, or ask your AI service.") : m_changes.empty() ? _L("The settings already meet this goal.") : text);
     m_preview->Enable(!m_changes.empty() && !m_running);

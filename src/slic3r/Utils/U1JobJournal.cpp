@@ -560,6 +560,8 @@ std::optional<Job> record_outcome(const std::string &id, const PrinterRecord &re
         return std::nullopt;
     if (takes_part)
         job->fed_part = std::min(1., record.fed_part);
+    if (takes_outcome && record.progress > 0.)
+        job->progress = std::min(1., record.progress);
     if (takes_start)
         job->started_ms = record.started_ms;
     if (takes_end)

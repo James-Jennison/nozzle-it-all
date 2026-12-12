@@ -98,6 +98,9 @@ struct Job
     /// job recorded before this was kept.
     std::vector<int> spools;
     long long   created_ms = 0;
+    /// For a job that ended before its end (cancelled or failed): the last progress, 0 to 1, the printer showed for
+    /// this job's own file while the watcher followed it. 0 when none was seen (and for records written before it
+    /// was kept).
     double      progress = 0.;
     /// For a job that ended: the part of the file's filament the printer's own history says was fed (its
     /// "filament_used" over the file's "filament_total"), 0 to 1. -1 while the printer has not said.
@@ -202,6 +205,7 @@ struct PrinterRecord
     long long started_ms = 0;     ///< 0 when the record gives no time
     long long ended_ms   = 0;
     double    fed_part   = -1.;   ///< as Job::fed_part; -1 when the record does not give it
+    double    progress   = -1.;   ///< the last progress seen while it printed, kept with an outcome; -1 when none
 };
 /// Reads *status* (Moonraker print_stats, as U1LanPrintHost queries it). An outcome is returned only when
 /// the printer shows this job's own file as complete, cancelled or failed. Another file, no file or a

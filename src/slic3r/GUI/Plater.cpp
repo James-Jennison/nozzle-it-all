@@ -215,6 +215,7 @@
 #include "../Utils/ProjectVersions.hpp"
 #include "ProjectHistoryDialog.hpp"
 #include "PrintEvidenceDialog.hpp"
+#include "NIANoticesGUI.hpp"
 #include "../Utils/NozzleSession.hpp"
 #include "U1FilamentSync.hpp"
 #include "U1SendDialog.hpp"
@@ -16787,6 +16788,11 @@ void Plater::load_project(wxString const& filename2,
             ctx.code = Slic3r::LifecycleEvtCode::Ok;
             Slic3r::fire_lifecycle_event(Slic3r::LifecycleEvent::ProjectOpened, ctx);
         }
+        // How the last print of the plate shown ended on the selected printer, once the project is up (NIA A5).
+        wxGetApp().CallAfter([this] {
+            if (!wxGetApp().is_closing())
+                nia_notice_project_opened(*this);
+        });
 
     } else {
         if (converted_copy && !p->m_open_copy_name.IsEmpty()) {
@@ -21932,13 +21938,19 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                      from_u8(host), read_readiness, model_name, true, other_names);
     dlg.set_care_note(care_reminder(host)); // the Care side's reminder; never blocks the send
     // A warning from the person's spool list, when a spool said to be in a slot holds less than the print takes.
+    // It is one of NIA's notices (A5): the person can say "Don't tell me this again" in the dialog, and the drying
+    // lines stay.
     dlg.set_spool_note([base_url, filament_grams, slots](const std::vector<int> &map) {
         bool              damaged   = false;
         Spools::Inventory inventory = Spools::Inventory::load(Spools::inventory_path(), &damaged);
-        wxString          text;
+        U1SendDialog::SpoolNote note;
+        wxString         &text = note.text;
         if (damaged)
-            return text;
-        for (const SpoolJobs::Shortfall &low : SpoolJobs::shortfalls(inventory, base_url, filament_grams, map)) {
+            return note;
+        const bool tell_short = nia_notice_on(NIANotices::Kind::SpoolShort);
+        for (const SpoolJobs::Shortfall &low : tell_short ? SpoolJobs::shortfalls(inventory, base_url, filament_grams, map) :
+                                                            std::vector<SpoolJobs::Shortfall>()) {
+            note.short_spool = true;
             const int slot = low.filament >= 0 && size_t(low.filament) < map.size() ? map[size_t(low.filament)] + 1 : 0;
             // TRN %1% is the app's number for a spool, %2% a slot or toolhead number, %3% and %4% weights such as "30 g".
             text += (text.IsEmpty() ? wxString() : "\n") +
@@ -21980,8 +21992,8 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
             text += "\n" + _L("Drying records say when a spool was in a dryer, not that the filament is dry.");
         if (!text.IsEmpty())
             text += "\n" + _L("This comes from your spool list and does not stop the print.");
-        return text;
-    });
+        return note;
+    }, [] { nia_notice_mute(NIANotices::Kind::SpoolShort); });
     // Mixed filaments on a printer with a toolhead for each filament: which toolheads each mixed color is printed
     // from under the map chosen here, and a combination that cannot be mixed. Read from the plate's own settings.
     if (!slots && print != nullptr) {

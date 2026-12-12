@@ -82,8 +82,14 @@ public:
     bool                    start_print() const { return m_start_print; }
     /// A note from the person's spool list for a filament -> toolhead map (a spool recorded as holding less than
     /// the print takes from it). It is shown with the mapping's other notes and never disables a button. Set
-    /// before the dialog is shown.
-    void set_spool_note(std::function<wxString(const std::vector<int> &)> note) { m_spool_note = std::move(note); }
+    /// before the dialog is shown. *short_spool* says the text warns of a spool short for the print (NIA's notice):
+    /// the dialog then offers "Don't tell me this again", which calls *mute* and asks for the note again.
+    struct SpoolNote { wxString text; bool short_spool = false; };
+    void set_spool_note(std::function<SpoolNote(const std::vector<int> &)> note, std::function<void()> mute = {})
+    {
+        m_spool_note = std::move(note);
+        m_spool_mute = std::move(mute);
+    }
     /// What the plate's mixed filaments ask of the toolheads under a filament -> toolhead map. *said* is which
     /// toolheads each mixed color is printed from, shown as plain text under the filaments; *wrong* is a
     /// combination the printer cannot mix, shown with the mapping's other notes. Neither disables a button.
@@ -151,7 +157,10 @@ private:
     ::CheckBox                        *m_shaper_calibrate  = nullptr;
     bool                               m_start_print       = true;
     bool                               m_queue_only        = false;
-    std::function<wxString(const std::vector<int> &)> m_spool_note;
+    std::function<SpoolNote(const std::vector<int> &)> m_spool_note;
+    std::function<void()>                              m_spool_mute;
+    ::Label                                           *m_spool_mute_link = nullptr; ///< "Don't tell me this again"
+    bool                                               m_spool_short     = false;   ///< the note shown warns of a short spool
     std::function<MixNote(const std::vector<int> &)> m_mix_note;
     wxString                                          m_mix_logged;
     std::vector<::CheckBox *>          m_also;

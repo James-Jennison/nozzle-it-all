@@ -83,7 +83,7 @@ void U1JobWatcher::run()
         }
         wait = INTERVAL;
         try {
-            look_once(m_on_change, m_on_active, &m_unanswered, &m_stopping, m_on_fed, &m_fed_passes);
+            look_once(m_on_change, m_on_active, &m_unanswered, &m_stopping, m_on_fed, &m_fed_passes, &m_last_progress);
         } catch (const std::exception &error) {
             BOOST_LOG_TRIVIAL(warning) << "U1 job watcher: " << error.what();
         }
@@ -108,7 +108,8 @@ bool U1JobWatcher::asks_fed(int pass)
 }
 
 void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_active, std::map<std::string, int> *unanswered,
-                             const std::atomic<bool> *stop, const FedFn &on_fed, std::map<std::string, int> *fed_passes)
+                             const std::atomic<bool> *stop, const FedFn &on_fed, std::map<std::string, int> *fed_passes,
+                             std::map<std::string, double> *last_progress)
 {
     // Jobs that stopped before their end and do not yet say how much filament they fed: the printer's history
     // has that figure, though not always at the moment the end is first read (and the Printer tab reads an end
@@ -146,6 +147,10 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
         for (auto it = unanswered->begin(); it != unanswered->end();)
             it = std::any_of(printing.begin(), printing.end(), [&](const U1Jobs::Job &job) { return job.id == it->first; }) ? std::next(it) :
                                                                                                                            unanswered->erase(it);
+    if (last_progress != nullptr)
+        for (auto it = last_progress->begin(); it != last_progress->end();)
+            it = std::any_of(printing.begin(), printing.end(), [&](const U1Jobs::Job &job) { return job.id == it->first; }) ? std::next(it) :
+                                                                                                                           last_progress->erase(it);
     for (const U1Jobs::Job &job : printing) {
         // A send to this printer is settling its own record right now.
         if (U1Jobs::sending_now(job.printer))
@@ -175,6 +180,10 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
         const nlohmann::json status = answer.value("status", nlohmann::json());
         U1Jobs::PrinterRecord record;
         record.outcome = U1Jobs::outcome_from_status(job, status);
+        // Where it stopped: the last progress seen for this job's file, kept with its outcome.
+        if (last_progress != nullptr)
+            if (const auto seen = last_progress->find(job.id); seen != last_progress->end())
+                record.progress = seen->second;
         // The history gives the times, and the outcome of a job the printer no longer shows.
         if (const auto listed = U1Jobs::record_from_history(job, get_result(base + "/server/history/list?limit=50&order=desc", stop))) {
             record.started_ms = listed->started_ms;
@@ -204,6 +213,8 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
                         entry.progress = std::min(1., std::max(0., status[object]["progress"].get<double>()));
             }
         }
+        if (last_progress != nullptr && entry.progress >= 0.)
+            (*last_progress)[job.id] = entry.progress;
         active.push_back(std::move(entry));
     }
     if (on_active && !(stop != nullptr && stop->load()))

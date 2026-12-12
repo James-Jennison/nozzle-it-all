@@ -82,6 +82,7 @@
 #include "Shortcuts.hpp"
 #include "slic3r/Utils/bambu_networking.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
+#include "slic3r/Utils/NIANotices.hpp"
 #include "NetworkPluginDialog.hpp"
 #include "DownloadProgressDialog.hpp"
 
@@ -2181,6 +2182,25 @@ void PreferencesDialog::create_items()
                                               "Tippy works without AI."),
                                            "nia_tippy");
     g_sizer->Add(item_tippy);
+
+    // NIA's notices (A5): one line when it matters, each from a record. "Don't tell me this again" on a notice turns
+    // its own switch off; these turn them on again.
+    g_sizer->Add(create_item_title(_L("Notices")), 1, wxEXPAND);
+    g_sizer->Add(create_item_checkbox(_L("Tell me what NIA notices"),
+                                      _L("One line when it matters, each from a record that it names. Off turns all of the notices below off."),
+                                      NIANotices::kAllKey));
+    g_sizer->Add(create_item_checkbox(_L("How a plate's last print ended"),
+                                      _L("On opening a project: how the last print of the plate shown ended on the selected printer, from Print history."),
+                                      NIANotices::config_key(NIANotices::Kind::LastResult)));
+    g_sizer->Add(create_item_checkbox(_L("A spool short for the print"),
+                                      _L("When sending: a spool your spool list says holds less than the print takes from it."),
+                                      NIANotices::config_key(NIANotices::Kind::SpoolShort)));
+    g_sizer->Add(create_item_checkbox(_L("A print's time against the estimate"),
+                                      _L("After a print: how long it took by the printer's own history, against the slicer's estimate."),
+                                      NIANotices::config_key(NIANotices::Kind::PrintTime)));
+    g_sizer->Add(create_item_checkbox(_L("Desktop notices while NIA is not in front"),
+                                      _L("When a print NIA sent ends or pauses while NIA is not the window in front, the desktop is told too."),
+                                      NIANotices::config_key(NIANotices::Kind::Background)));
 
     std::vector<wxString> DefaultPage = {_L("Home"), _L("Prepare")};
     auto item_default_page     = create_item_combobox(_L("Default page"), _L("Set the page opened on startup."), "default_page", DefaultPage);

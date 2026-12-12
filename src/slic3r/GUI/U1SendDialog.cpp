@@ -558,6 +558,20 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     mapping_section->content()->Add(cards, 0, wxEXPAND);
     mapping_section->content()->Add(m_mix_said, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
     mapping_section->content()->Add(m_mapping_note, 0, wxEXPAND);
+    // NIA's notice of a short spool can be turned off from here; the note is then read again without it.
+    m_spool_mute_link = new Label(mapping_section, _L("Don't tell me this again"));
+    m_spool_mute_link->SetWindowStyleFlag(m_spool_mute_link->GetWindowStyleFlag() | LB_HYPERLINK);
+    m_spool_mute_link->SetToolTip(_L("Stops the warning about a spool short for the print. Preferences > General > Notices turns it on again."));
+    m_spool_mute_link->Hide();
+    m_spool_mute_link->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &e) {
+        e.Skip();
+        if (!m_spool_mute)
+            return;
+        m_spool_mute();
+        // Not on the stack of the click: the link is hidden and the dialog laid out again.
+        CallAfter([this] { update_state(); });
+    });
+    mapping_section->content()->Add(m_spool_mute_link, 0, wxTOP, FromDIP(2));
     sections->Add(mapping_section, 0, wxEXPAND | wxBOTTOM, m_slots ? 0 : gap);
 
     // Print preparation: one row; what each option does is in its tooltip. These are the Snapmaker firmware's
@@ -723,11 +737,14 @@ void U1SendDialog::update_state()
 
     const std::vector<int> filament_to_toolhead = mapping();
     // What the spool list has to say about this mapping: a warning among the notes, and nothing more.
+    m_spool_short = false;
     if (m_spool_note)
-        if (const wxString spools = m_spool_note(filament_to_toolhead); !spools.IsEmpty()) {
-            note += (note.IsEmpty() ? wxString() : "\n") + spools;
-            BOOST_LOG_TRIVIAL(info) << "u1 send: spool note: " << into_u8(spools);
+        if (const SpoolNote spools = m_spool_note(filament_to_toolhead); !spools.text.IsEmpty()) {
+            note += (note.IsEmpty() ? wxString() : "\n") + spools.text;
+            m_spool_short = spools.short_spool;
+            BOOST_LOG_TRIVIAL(info) << "u1 send: spool note: " << into_u8(spools.text);
         }
+    const bool offer_mute = m_spool_short && m_spool_mute && m_spool_mute_link != nullptr;
     wxString mix_said;
     if (m_mix_note) {
         const MixNote mixes = m_mix_note(filament_to_toolhead);
@@ -759,7 +776,8 @@ void U1SendDialog::update_state()
     m_status->SetForegroundColour(m_checking ? colours.muted : no_start.IsEmpty() ? colours.ready : colours.danger);
 
     const bool events_changed = m_events != m_events_shown;
-    if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel() && mix_said == m_mix_said->GetLabel())
+    if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel() && mix_said == m_mix_said->GetLabel() &&
+        (m_spool_mute_link == nullptr || offer_mute == m_spool_mute_link->IsShown()))
         return;
     if (events_changed) {
         m_events_sizer->Clear(true);
@@ -775,6 +793,8 @@ void U1SendDialog::update_state()
     }
     m_mapping_note->SetLabel(note);
     m_mapping_note->Show(!note.IsEmpty());
+    if (m_spool_mute_link != nullptr)
+        m_spool_mute_link->Show(offer_mute);
     m_mix_said->SetLabel(mix_said);
     m_mix_said->Show(!mix_said.IsEmpty());
     m_status->SetLabel(status);

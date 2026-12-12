@@ -60,9 +60,12 @@ public:
     /// asked less often. *stop*, when set, ends the pass and cancels its request.
     /// *fed_passes* counts, per stopped job that lacks it, the passes since the watcher first looked for how much
     /// filament it fed; with it the printer's history is asked in the passes asks_fed() names, without it in
-    /// every pass. *on_fed* is told each such job that was given the figure.
+    /// every pass. *on_fed* is told each such job that was given the figure. *last_progress* keeps, per printing
+    /// job, the last progress its printer showed for its file; with it, a job that ends is recorded with where it
+    /// stopped.
     static void look_once(const ChangeFn &on_change, const ActiveFn &on_active = {}, std::map<std::string, int> *unanswered = nullptr,
-                          const std::atomic<bool> *stop = nullptr, const FedFn &on_fed = {}, std::map<std::string, int> *fed_passes = nullptr);
+                          const std::atomic<bool> *stop = nullptr, const FedFn &on_fed = {}, std::map<std::string, int> *fed_passes = nullptr,
+                          std::map<std::string, double> *last_progress = nullptr);
 
     /// A job that stopped before its end and whose record does not say how much filament it fed is looked up in
     /// its printer's history while it is no older than this (by the time it was sent), ...
@@ -96,6 +99,7 @@ private:
     bool                    m_look{false};
     std::map<std::string, int> m_unanswered; ///< only touched by the watcher's thread
     std::map<std::string, int> m_fed_passes; ///< likewise
+    std::map<std::string, double> m_last_progress; ///< likewise
     std::thread             m_thread;
 };
 

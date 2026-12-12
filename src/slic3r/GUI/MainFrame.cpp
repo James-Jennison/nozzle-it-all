@@ -171,6 +171,7 @@
 #include "slic3r/Utils/U1JobWatcher.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
 #include "DesktopNotice.hpp"
+#include "NIANoticesGUI.hpp"
 #include "slic3r/Utils/SpoolJobs.hpp"
 #include "libslic3r/SpoolInventory.hpp"
 #include "format.hpp"
@@ -1819,18 +1820,14 @@ void MainFrame::notify_u1_job(const U1Jobs::Job& job, bool paused)
     // What the job took goes into the record of the spools the person said were in that printer. Done each time
     // the watcher writes the ended job (its outcome, then its times): the job is counted once per spool.
     record_u1_job_use(job);
+    // A completed job with both its times is told against its estimate (once, whichever write brings the times).
+    if (!paused)
+        nia_notice_job_written(job);
     // The watcher writes a job's record more than once (its outcome, then its times): its end is told once.
     if (!paused && (!ended || !m_u1_notified.insert(job.id).second))
         return;
     // The printer by the name of its preset, where one has this address.
-    std::string printer = job.printer;
-    if (const PresetBundle* bundle = wxGetApp().preset_bundle)
-        for (const Preset& preset : bundle->printers)
-            if (preset.is_visible && preset.config.has("print_host") && !preset.config.opt_string("print_host").empty() &&
-                U1Jobs::same_printer(U1Jobs::printer_key(preset.config.opt_string("print_host")), job.printer)) {
-                printer = preset.name;
-                break;
-            }
+    const std::string printer = nia_printer_name(job.printer);
     const wxString file = from_u8(job.origin.file_name.empty() ? job.remote_path : job.origin.file_name);
     // TRN %1% is a file name, %2% a printer's name or address.
     wxString text = format_wxstr(paused                                   ? _L("%1% is paused on %2%.") :
@@ -1843,16 +1840,26 @@ void MainFrame::notify_u1_job(const U1Jobs::Job& job, bool paused)
             // TRN %1% is a file name. Follows a sentence saying a print ended.
             text += " " + format_wxstr(_L("Next in this printer's queue: %1%. Nothing is sent until you review and start it in Print history."),
                                        from_u8(waiting.front().origin.file_name));
+    // While the app is not in front the desktop is told too, unless the person turned that off; the line in the 3D
+    // view then says so, with "Don't tell me this again" for the desktop notices.
+    const bool desktop = !IsActive() && nia_notice_on(NIANotices::Kind::Background);
     if (m_plater != nullptr && m_plater->get_notification_manager() != nullptr) {
         using Level = NotificationManager::NotificationLevel;
-        m_plater->get_notification_manager()->push_notification(NotificationType::CustomNotification,
-                                                                paused || job.state == U1Jobs::State::Failed ? Level::WarningNotificationLevel :
-                                                                                                               Level::ImportantNotificationLevel,
-                                                                into_u8(text));
+        const Level level = paused || job.state == U1Jobs::State::Failed ? Level::WarningNotificationLevel : Level::ImportantNotificationLevel;
+        if (desktop)
+            m_plater->get_notification_manager()->push_notification(
+                NotificationType::CustomNotification, level,
+                into_u8(text + " " + _L("NIA told your desktop too, because it was not in front.")),
+                _u8L("Don't tell me this again"), [](wxEvtHandler*) {
+                    nia_notice_mute(NIANotices::Kind::Background);
+                    return true;
+                });
+        else
+            m_plater->get_notification_manager()->push_notification(NotificationType::CustomNotification, level, into_u8(text));
     }
     BOOST_LOG_TRIVIAL(warning) << "U1 jobs: told the person about job " << job.id << " (" << (paused ? "paused" : U1Jobs::state_name(job.state))
-                               << "), window in front: " << IsActive();
-    if (!IsActive())
+                               << "), window in front: " << IsActive() << ", desktop told: " << desktop;
+    if (desktop)
         desktop_notice(wxTheApp->GetAppDisplayName(), text);
 }
 

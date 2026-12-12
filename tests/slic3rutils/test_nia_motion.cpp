@@ -13,6 +13,10 @@ TEST_CASE("NIA motion: the setting is on unless it says off", "[NIAMotion]")
     CHECK(NIAMotion::setting_on("1"));
     CHECK_FALSE(NIAMotion::setting_on("false"));
     CHECK_FALSE(NIAMotion::setting_on("0"));
+    CHECK_FALSE(NIAMotion::setting_on(" False "));
+    CHECK_FALSE(NIAMotion::setting_on("off"));
+    CHECK_FALSE(NIAMotion::setting_on("NO"));
+    CHECK(NIAMotion::setting_on("TRUE"));
 }
 
 TEST_CASE("NIA motion: ease-out runs from 0 to 1 and stays there", "[NIAMotion]")
@@ -83,28 +87,37 @@ TEST_CASE("NIA motion: a follower moves to its target over the time limit", "[NI
 TEST_CASE("NIA motion: a fader rises while on and falls while off", "[NIAMotion]")
 {
     NIAMotion::Fader fader(100);
+    // At rest at 0 from the start: the first update while off does not move it.
     CHECK(fader.update(false, 0) == 0.);
     CHECK_FALSE(fader.moving());
-    // After a pause (no frames drawn) the first frame starts the motion: at most kMaxStepMs of it.
-    CHECK_THAT(fader.update(true, 5000), WithinAbs(0.4, 1e-12));
+    // After a pause (no frames drawn) the first frame that sees the cursor starts the clock; the lift then runs on wall
+    // time, so it ends within the span however few frames are drawn.
+    CHECK(fader.update(true, 5000) == 0.);
     CHECK(fader.moving());
-    CHECK_THAT(fader.update(true, 5020), WithinAbs(0.6, 1e-12));
-    for (int64_t t = 5040; t <= 5200; t += 20)
-        fader.update(true, t);
-    CHECK(fader.amount() == 1.);
+    CHECK_THAT(fader.update(true, 5050), WithinAbs(0.5, 1e-12));
+    CHECK(fader.update(true, 5100) == 1.);
     CHECK_FALSE(fader.moving());
-    CHECK_THAT(fader.update(false, 5225), WithinAbs(0.75, 1e-12));
+    // One slow frame (300 ms) finishes it, it does not stretch it.
+    fader.update(false, 9000);
     CHECK(fader.moving());
-    for (int64_t t = 5245; t <= 5400; t += 20)
-        fader.update(false, t);
-    CHECK(fader.amount() == 0.);
+    CHECK(fader.update(false, 9300) == 0.);
     CHECK_FALSE(fader.moving());
+    // A change halfway turns back from where it is.
+    fader.update(true, 10000);
+    CHECK_THAT(fader.update(true, 10040), WithinAbs(0.4, 1e-12));
+    CHECK_THAT(fader.update(false, 10040), WithinAbs(0.4, 1e-12));
+    CHECK_THAT(fader.update(false, 10060), WithinAbs(0.2, 1e-12));
+    CHECK(fader.update(false, 10100) == 0.);
+    // The first update of a new fader while the cursor is already on it starts a lift, not a jump.
+    NIAMotion::Fader fresh(100);
+    CHECK(fresh.update(true, 20000) == 0.);
+    CHECK(fresh.moving());
     // A clock that goes back does not move it.
-    fader.update(true, 2050);
-    const double at = fader.amount();
-    CHECK(fader.update(true, 1000) == at);
+    CHECK(fresh.update(true, 19000) == 0.);
     fader.jump(true, 3000);
     CHECK(fader.amount() == 1.);
+    CHECK_FALSE(fader.moving());
     fader.jump(false, 3000);
     CHECK(fader.amount() == 0.);
+    CHECK_FALSE(fader.moving());
 }

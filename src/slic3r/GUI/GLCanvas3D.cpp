@@ -3936,8 +3936,7 @@ void GLCanvas3D::apply_settling()
 {
     if (m_model == nullptr)
         return;
-    if (m_settling.empty() && std::none_of(m_volumes.volumes.begin(), m_volumes.volumes.end(),
-                                           [](const GLVolume *v) { return v->settle_dz != 0.; }))
+    if (m_settling.empty() && !m_settle_offsets)
         return;
     const int64_t now = timestamp_now();
     if (!NIAMotion::allowed())
@@ -3956,6 +3955,8 @@ void GLCanvas3D::apply_settling()
     }
     for (auto it = m_settling.begin(); it != m_settling.end();)
         it = now - it->second.start >= Slic3r::NIAMotion::kDurationMs ? m_settling.erase(it) : std::next(it);
+    // Offsets were set in this frame only while something settled; when nothing does, they were all set to 0 above.
+    m_settle_offsets = !m_settling.empty();
     // Called while drawing: the next frame is drawn too (a scheduled timer alone draws nothing unless the scene is dirty).
     if (!m_settling.empty())
         request_extra_frame();

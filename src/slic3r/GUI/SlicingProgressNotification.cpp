@@ -10,7 +10,6 @@
 #include <cstdint>
 #include "slic3r/GUI/ImGuiWrapper.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
-#include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/NIAMotionGUI.hpp"
 #include <sstream>
 #include <ios>
@@ -342,6 +341,11 @@ void NotificationManager::SlicingProgressNotification::render(GLCanvas3D& canvas
 	restore_default_theme();
 	if (fading_pop)
 		ImGui::PopStyleColor(3);
+
+	// While the bar is still moving, the canvas drawing it draws the next frame too. Asked here, while drawing, as the
+	// settle and the tool lift do (the rig showed the bar standing still between reports when only update_state asked).
+	if (m_sp_state == SlicingProgressState::SP_PROGRESS && NIAMotion::allowed() && m_shown.moving(GLCanvas3D::timestamp_now()))
+		canvas.request_extra_frame();
 }
 
 void Slic3r::GUI::NotificationManager::SlicingProgressNotification::render_progress_text(const ImVec2& pos)
@@ -400,14 +404,9 @@ void Slic3r::GUI::NotificationManager::SlicingProgressNotification::render_bar(c
 
 	ImVec2 lineStart = pos;
 	ImVec2 lineEnd = lineStart + size;
+	// The value the bar follows; the reported one at once when motion is off (also for a motion already running).
 	const int64_t now   = GLCanvas3D::timestamp_now();
-	const float   shown = std::clamp(float(m_shown.value(now)), 0.f, 1.f);
-	// While the bar is still moving, the next frame is drawn too. Asked here, while drawing, as the settle and the tool
-	// lift do (the rig showed the bar standing still between reports when only update_state asked).
-	if (m_shown.moving(now))
-		if (Plater *plater = wxGetApp().plater())
-			if (GLCanvas3D *canvas = plater->get_current_canvas3D())
-				canvas->request_extra_frame();
+	const float   shown = std::clamp(float(NIAMotion::allowed() ? m_shown.value(now) : m_shown.target()), 0.f, 1.f);
 	ImVec2 midPoint = ImVec2(lineStart.x + (lineEnd.x - lineStart.x) * shown, lineEnd.y);
 	ImGui::GetWindowDrawList()->AddRectFilled(lineStart, lineEnd, bg_color);
 	ImGui::GetWindowDrawList()->AddRectFilled(lineStart, midPoint, progress_color);

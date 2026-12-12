@@ -14,7 +14,8 @@ constexpr int64_t kDurationMs = 200;
 /// How long a tool takes to lift under the cursor or settle back, in milliseconds.
 constexpr int64_t kHoverMs = 120;
 
-/// True unless the "nia_motion" setting reads "false" or "0": motion is on by default.
+/// True unless the "nia_motion" setting reads false, 0, no or off (any case, spaces ignored): motion is on by default,
+/// also when the setting is missing.
 bool setting_on(const std::string &value);
 
 /// Ease-out (cubic): 0 at t <= 0, 1 at t >= 1, fast at first and gentle at the end.
@@ -47,12 +48,12 @@ private:
 };
 
 /// A 0..1 amount that rises toward 1 while *on* and falls toward 0 while off, covering the whole range in *span_ms*;
-/// a tool's lift under the cursor. It is updated as it is drawn, and nothing is drawn while the app is idle, so one
-/// update moves it by at most kMaxStepMs: the first frame after a pause starts the motion instead of finishing it.
+/// a tool's lift under the cursor. It is updated as it is drawn. Nothing is drawn while the app is idle, so a change
+/// of direction starts its clock at the first update that sees it: the motion then runs on wall time and ends at most
+/// *span_ms* after that frame, however few frames are drawn. It starts at rest at 0.
 class Fader
 {
 public:
-    static constexpr int64_t kMaxStepMs = 40;
     explicit Fader(int64_t span_ms = kHoverMs) : m_span(span_ms) {}
     /// Moves the amount on to *now_ms* toward *on* and returns it.
     double update(bool on, int64_t now_ms);
@@ -67,7 +68,8 @@ private:
     int64_t m_span;
     double  m_amount = 0.;
     bool    m_on     = false;
-    int64_t m_last   = -1;
+    double  m_from   = 0.; // the amount when the current direction began
+    int64_t m_start  = 0;  // when it began (the first update that saw it)
 };
 
 }} // namespace Slic3r::NIAMotion

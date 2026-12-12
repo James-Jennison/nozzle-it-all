@@ -229,11 +229,6 @@ void GLToolbarItem::render(unsigned int tex_id, float left, float right, float b
         bottom -= dy;
         top += dy;
     }
-    if (m_lift.moving())
-        if (Plater *plater = wxGetApp().plater())
-            if (GLCanvas3D *canvas = plater->get_current_canvas3D())
-                canvas->request_extra_frame();
-
     GLTexture::render_sub_texture(tex_id, left, right, bottom, top, uvs(tex_width, tex_height, icon_size));
 }
 
@@ -579,6 +574,14 @@ void GLToolbar::render(const GLCanvas3D& parent,GLToolbarItem::EType type)
     case Layout::Horizontal: { render_horizontal(parent, type, true); break; }
     case Layout::Vertical:   { render_vertical(parent, true); break; }
     }
+
+    // NIA small motion: while an icon is lifting or settling back, the canvas drawing this toolbar draws the next frame
+    // too (asked while drawing: a timer alone draws nothing unless the scene is dirty).
+    for (const GLToolbarItem *item : m_items)
+        if (item->lift_moving()) {
+            const_cast<GLCanvas3D &>(parent).request_extra_frame();
+            break;
+        }
 }
 
 void GLToolbar::render_item_windows(const GLCanvas3D& parent)

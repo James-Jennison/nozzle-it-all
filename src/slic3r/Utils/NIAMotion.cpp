@@ -1,10 +1,18 @@
 #include "NIAMotion.hpp"
 
 #include <algorithm>
+#include <cctype>
 
 namespace Slic3r { namespace NIAMotion {
 
-bool setting_on(const std::string &value) { return value != "0" && value != "false"; }
+bool setting_on(const std::string &value)
+{
+    std::string v;
+    for (const char c : value)
+        if (!std::isspace(static_cast<unsigned char>(c)))
+            v += char(std::tolower(static_cast<unsigned char>(c)));
+    return !(v == "0" || v == "false" || v == "no" || v == "off");
+}
 
 double ease_out(double t)
 {
@@ -47,13 +55,17 @@ bool Follower::moving(int64_t now_ms) const { return m_from != m_to && now_ms - 
 
 double Fader::update(bool on, int64_t now_ms)
 {
-    if (m_last >= 0 && m_span > 0) {
-        const double step = double(std::clamp<int64_t>(now_ms - m_last, 0, kMaxStepMs)) / double(m_span);
-        m_amount          = std::clamp(m_amount + (on ? step : -step), 0., 1.);
-    } else
+    if (on != m_on) {
+        m_on    = on;
+        m_from  = m_amount;
+        m_start = now_ms;
+    }
+    if (m_span <= 0) {
         m_amount = on ? 1. : 0.;
-    m_on   = on;
-    m_last = now_ms;
+        return m_amount;
+    }
+    const double step = double(std::max<int64_t>(now_ms - m_start, 0)) / double(m_span);
+    m_amount          = std::clamp(on ? m_from + step : m_from - step, 0., 1.);
     return m_amount;
 }
 
@@ -61,7 +73,8 @@ void Fader::jump(bool on, int64_t now_ms)
 {
     m_amount = on ? 1. : 0.;
     m_on     = on;
-    m_last   = now_ms;
+    m_from   = m_amount;
+    m_start  = now_ms;
 }
 
 }} // namespace Slic3r::NIAMotion

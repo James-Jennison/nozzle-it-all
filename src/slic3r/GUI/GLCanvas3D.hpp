@@ -713,6 +713,8 @@ private:
     struct Settling { int64_t start; double drop; };
     std::map<size_t, Settling> m_settling;
     std::set<size_t>           m_instances_seen;
+    // True while some volume may still carry a settle offset (so a frame at rest scans nothing).
+    bool                       m_settle_offsets{ false };
 
     //BBS: add canvas type for assemble view usage
     ECanvasType m_canvas_type;

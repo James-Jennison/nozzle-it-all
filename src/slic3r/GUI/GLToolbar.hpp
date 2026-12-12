@@ -182,6 +182,8 @@ private:
 public:
     // remember left position for rendering menu
     mutable float render_left_pos;
+    // True while the icon is lifting under the cursor or settling back (NIA small motion).
+    bool lift_moving() const { return m_lift.moving(); }
 
     GLToolbarItem(EType type, const Data& data);
 

@@ -635,7 +635,7 @@ void MeshyDialog::show_review()
     if (m_request.colours)
         // TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
         say(m_summary, format_wxstr(_L("Goes to: Meshy (%1%)\nModel: %2%, with its colors (Meshy 7 texture), as a GLB file. When it is "
-                                       "imported you choose how many colours and which loaded filament prints each.\n"
+                                       "imported you choose how many colors and which loaded filament prints each.\n"
                                        "Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."),
                                     from_u8(Meshy::api_base()), Meshy::kModelName, Meshy::estimated_credits(m_request), Meshy::kPriceRead));
     else

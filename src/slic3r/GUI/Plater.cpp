@@ -9712,7 +9712,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                              " -> " + std::to_string(to + 1);
                                 BOOST_LOG_TRIVIAL(info) << "load_3mf_file: painted filaments of " << path.string() << " given to the nearest loaded filament or mix: " << pairs;
                                 wxString text = format_wxstr(_L_PLURAL("%1%: its %2% painted color was given to the nearest of your loaded filaments, or a mix of them.",
-                                                                       "%1%: its %2% painted colours were given to the nearest of your loaded filaments, or a mix of them.",
+                                                                       "%1%: its %2% painted colors were given to the nearest of your loaded filaments, or a mix of them.",
                                                                        slots.size()),
                                                              from_path(path.filename()), slots.size());
                                 if (!far_colours.empty()) {

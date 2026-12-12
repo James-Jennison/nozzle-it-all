@@ -817,7 +817,7 @@ void GLGizmoAiPaint::apply()
         // TRN %1% is a list of colours, each as "#RRGGBB (name)"
         WarningDialog(wxGetApp().mainframe,
                       format_wxstr(_L_PLURAL("This color could not be added as a mixed filament, and the parts given it were left as they were: %1%",
-                                             "These colours could not be added as mixed filaments, and the parts given them were left as they were: %1%",
+                                             "These colors could not be added as mixed filaments, and the parts given them were left as they were: %1%",
                                              not_mixed.size()),
                                    from_u8(colors)))
             .ShowModal();
@@ -1133,7 +1133,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
         ImGui::PushTextWrapPos(wrap);
         m_imgui->text(format_wxstr(_L_PLURAL("%1% new mixed filament is proposed for a color no loaded filament has. It is added to the project "
                                              "only when you apply, and only if a part still uses it.",
-                                             "%1% new mixed filaments are proposed for colours no loaded filament has. They are added to the "
+                                             "%1% new mixed filaments are proposed for colors no loaded filament has. They are added to the "
                                              "project only when you apply, and only if a part still uses them.", m_draft->mixes.size()),
                                    m_draft->mixes.size()));
         ImGui::PopTextWrapPos();
@@ -1148,7 +1148,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
         ImGui::PushTextWrapPos(wrap);
         // TRN %1% is a list such as "light purple #C8A2E0 (comes out brown #8B6A2E)".
         m_imgui->text_colored(k_warning, format_wxstr(_L_PLURAL("No loaded filament or mix of them comes near %1%. Load a filament close to it for a true match.",
-                                                                "No loaded filament or mix of them comes near these colours: %1%. Load filaments close to them for a true match.",
+                                                                "No loaded filament or mix of them comes near these colors: %1%. Load filaments close to them for a true match.",
                                                                 m_draft->far_colours.size()),
                                                       list));
         ImGui::PopTextWrapPos();
@@ -1182,7 +1182,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
                                                                 m_draft->not_placed), m_draft->not_placed));
     if (m_draft->left_out > 0)
         m_imgui->text_colored(k_warning, _L("The service gave a filament to the surface around a feature in a close-up. It was not taken, because it "
-                                            "would end in a ragged line where the close-up stops. That surface has the colour of its part in the list."));
+                                            "would end in a ragged line where the close-up stops. That surface has the color of its part in the list."));
     ImGui::PopTextWrapPos();
     // The numbers in the list are the numbers in the pictures that were sent.
     if (m_imgui->bbl_checkbox(_L("Show the numbered pictures"), m_show_views))

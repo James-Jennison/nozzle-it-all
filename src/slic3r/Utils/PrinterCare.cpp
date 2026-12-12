@@ -97,7 +97,7 @@ std::vector<std::string> maker_calibration_notes(const std::string &printer_mode
 {
     if (is_u1(printer_model))
         return {_u8L("Snapmaker: run the XYZ offset calibration after a hotend or toolhead is replaced or swapped, after a hotend is "
-                     "bumped or a filament lump is cleared from it, and when colours print out of line.")};
+                     "bumped or a filament lump is cleared from it, and when colors print out of line.")};
     return {};
 }
 

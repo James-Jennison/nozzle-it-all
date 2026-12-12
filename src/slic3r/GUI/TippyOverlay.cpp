@@ -312,6 +312,8 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.f, 0.f), ImVec2(420.f * scale, display.y));
     const ImGuiWindowFlags box_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav;
+    // Orca's own window look, light or dark with the app.
+    imgui.push_common_window_style(scale);
     if (ImGui::Begin("##nia_tippy_box", nullptr, box_flags)) {
         ImGui::PushTextWrapPos(400.f * scale);
         ImGui::TextUnformatted(_u8L("What Tippy is reacting to").c_str());
@@ -320,6 +322,7 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
             ImGui::BulletText("%s", line(cause).c_str());
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
+        imgui.push_cancel_button_style();
         if (ImGui::Button(_u8L("Close").c_str()))
             m_open = false;
         ImGui::SameLine();
@@ -328,10 +331,13 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
             if (AppConfig *config = wxGetApp().app_config)
                 config->set_bool("nia_tippy", false);
         }
-        if (ImGui::IsItemHovered())
+        const bool hide_hovered = ImGui::IsItemHovered();
+        imgui.pop_cancel_button_style();
+        if (hide_hovered)
             ImGui::SetTooltip("%s", _u8L("Preferences > General > Show Tippy brings it back.").c_str());
     }
     ImGui::End();
+    imgui.pop_common_window_style();
 }
 
 }} // namespace Slic3r::GUI

@@ -708,7 +708,8 @@ private:
 #endif
 
     // NIA small motion: instances that settle onto the plate after being added, by ModelInstance id: when it started
-    // (GLCanvas3D::timestamp_now()) and from how high (mm). m_instances_seen holds the instances already shown.
+    // (GLCanvas3D::timestamp_now() of the first frame drawing it; -1 before) and from how high (mm). m_instances_seen
+    // holds the instances already shown.
     struct Settling { int64_t start; double drop; };
     std::map<size_t, Settling> m_settling;
     std::set<size_t>           m_instances_seen;

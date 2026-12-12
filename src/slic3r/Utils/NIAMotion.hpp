@@ -47,23 +47,26 @@ private:
 };
 
 /// A 0..1 amount that rises toward 1 while *on* and falls toward 0 while off, covering the whole range in *span_ms*;
-/// a tool's lift under the cursor.
+/// a tool's lift under the cursor. It is updated as it is drawn, and nothing is drawn while the app is idle, so one
+/// update moves it by at most kMaxStepMs: the first frame after a pause starts the motion instead of finishing it.
 class Fader
 {
 public:
+    static constexpr int64_t kMaxStepMs = 40;
     explicit Fader(int64_t span_ms = kHoverMs) : m_span(span_ms) {}
     /// Moves the amount on to *now_ms* toward *on* and returns it.
     double update(bool on, int64_t now_ms);
     /// The amount as last updated.
     double amount() const { return m_amount; }
-    /// True while the amount is between 0 and 1 (still moving).
-    bool moving() const { return m_amount > 0. && m_amount < 1.; }
+    /// True while the amount has not reached the end it is moving to (more frames are wanted).
+    bool moving() const { return m_amount != (m_on ? 1. : 0.); }
     /// Sets the amount at once (no motion): 1 when *on*, 0 when not.
     void jump(bool on, int64_t now_ms);
 
 private:
     int64_t m_span;
     double  m_amount = 0.;
+    bool    m_on     = false;
     int64_t m_last   = -1;
 };
 

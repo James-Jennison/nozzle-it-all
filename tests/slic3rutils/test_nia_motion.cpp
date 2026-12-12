@@ -85,12 +85,20 @@ TEST_CASE("NIA motion: a fader rises while on and falls while off", "[NIAMotion]
     NIAMotion::Fader fader(100);
     CHECK(fader.update(false, 0) == 0.);
     CHECK_FALSE(fader.moving());
-    CHECK_THAT(fader.update(true, 50), WithinAbs(0.5, 1e-12));
+    // After a pause (no frames drawn) the first frame starts the motion: at most kMaxStepMs of it.
+    CHECK_THAT(fader.update(true, 5000), WithinAbs(0.4, 1e-12));
     CHECK(fader.moving());
-    CHECK(fader.update(true, 500) == 1.);
+    CHECK_THAT(fader.update(true, 5020), WithinAbs(0.6, 1e-12));
+    for (int64_t t = 5040; t <= 5200; t += 20)
+        fader.update(true, t);
+    CHECK(fader.amount() == 1.);
     CHECK_FALSE(fader.moving());
-    CHECK_THAT(fader.update(false, 525), WithinAbs(0.75, 1e-12));
-    CHECK(fader.update(false, 2000) == 0.);
+    CHECK_THAT(fader.update(false, 5225), WithinAbs(0.75, 1e-12));
+    CHECK(fader.moving());
+    for (int64_t t = 5245; t <= 5400; t += 20)
+        fader.update(false, t);
+    CHECK(fader.amount() == 0.);
+    CHECK_FALSE(fader.moving());
     // A clock that goes back does not move it.
     fader.update(true, 2050);
     const double at = fader.amount();

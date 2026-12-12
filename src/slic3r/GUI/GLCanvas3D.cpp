@@ -3916,15 +3916,15 @@ void GLCanvas3D::start_settling()
 {
     if (m_canvas_type != ECanvasType::CanvasView3D || m_model == nullptr)
         return;
-    const bool    motion = NIAMotion::allowed();
-    const int64_t now    = timestamp_now();
+    const bool       motion = NIAMotion::allowed();
     std::set<size_t> shown;
     for (const ModelObject *object : m_model->objects)
         for (size_t i = 0; i < object->instances.size(); ++i) {
             const size_t id = object->instances[i]->id().id;
             shown.insert(id);
             if (motion && m_instances_seen.count(id) == 0)
-                m_settling[id] = Settling{now, Slic3r::NIAMotion::settle_drop(object->instance_bounding_box(i).size().z())};
+                // The clock starts at the first frame that draws it (apply_settling), so a slow load does not use it up.
+                m_settling[id] = Settling{-1, Slic3r::NIAMotion::settle_drop(object->instance_bounding_box(i).size().z())};
         }
     // Forget the instances no longer shown, so one put back (undo of a delete) settles again.
     m_instances_seen = std::move(shown);
@@ -3942,6 +3942,9 @@ void GLCanvas3D::apply_settling()
     const int64_t now = timestamp_now();
     if (!NIAMotion::allowed())
         m_settling.clear();
+    for (auto &[id, settling] : m_settling)
+        if (settling.start < 0)
+            settling.start = now;
     for (GLVolume *volume : m_volumes.volumes) {
         volume->settle_dz = 0.;
         const int o = volume->object_idx(), i = volume->instance_idx();

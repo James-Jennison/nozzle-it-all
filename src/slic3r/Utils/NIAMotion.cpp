@@ -48,10 +48,11 @@ bool Follower::moving(int64_t now_ms) const { return m_from != m_to && now_ms - 
 double Fader::update(bool on, int64_t now_ms)
 {
     if (m_last >= 0 && m_span > 0) {
-        const double step = double(std::max<int64_t>(now_ms - m_last, 0)) / double(m_span);
+        const double step = double(std::clamp<int64_t>(now_ms - m_last, 0, kMaxStepMs)) / double(m_span);
         m_amount          = std::clamp(m_amount + (on ? step : -step), 0., 1.);
     } else
         m_amount = on ? 1. : 0.;
+    m_on   = on;
     m_last = now_ms;
     return m_amount;
 }
@@ -59,6 +60,7 @@ double Fader::update(bool on, int64_t now_ms)
 void Fader::jump(bool on, int64_t now_ms)
 {
     m_amount = on ? 1. : 0.;
+    m_on     = on;
     m_last   = now_ms;
 }
 

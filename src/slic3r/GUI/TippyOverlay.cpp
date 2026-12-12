@@ -14,6 +14,7 @@
 #include "slic3r/GUI/FleetPanel.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GLTexture.hpp"
+#include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
@@ -233,7 +234,7 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
     if (Plater *plater = wxGetApp().plater()) {
         in.slicing = plater->is_background_process_slicing();
         if (NotificationManager *notices = plater->get_notification_manager())
-            in.slice_error = notices->has_slicing_error_notification();
+            in.slice_error = notices->has_slicing_error();
     }
     in.printers = m_printers;
     const int64_t now = now_ms();
@@ -262,7 +263,7 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
     const float   scale = imgui.get_font_size() / 15.f;
     const float   pad   = 6.f * scale;
     const float   img_h = 84.f * scale;
-    const float   img_w = img_h * float(current->get_width()) / float(std::max(1u, current->get_height()));
+    const float   img_w = img_h * float(current->get_width()) / float(std::max(1, int(current->get_height())));
     const float   bar_h = verdict.progress >= 0. ? 6.f * scale : 0.f;
     const ImVec2  tile(img_w + 2.f * pad, img_h + 2.f * pad + (bar_h > 0.f ? bar_h + pad : 0.f));
     const ImVec2  display = ImGui::GetIO().DisplaySize;

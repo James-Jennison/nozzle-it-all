@@ -338,6 +338,8 @@ public:
 	void set_slicing_progress_began();
 	// percentage negative = canceled, <0-1) = progress, 1 = completed
 	void set_slicing_progress_percentage(const std::string& text, float percentage);
+	// True while a slicing error notification is up (Tippy, NIA Phase 8A A4, shows something wrong then).
+	bool has_slicing_error() { return has_slicing_error_notification(); }
 	void set_slicing_progress_canceled(const std::string& text);
 	// hides slicing progress notification imidietly
 	void set_slicing_progress_hidden();

@@ -22,6 +22,7 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
+#include "slic3r/GUI/SettingsAdviceDialog.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/ProcessRunner.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
@@ -127,6 +128,9 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
                 mesh.transform(object->instances[i]->get_matrix());
                 objects.push_back({object->name, mesh.its});
                 m_objects.push_back(int(o));
+                const Vec3d size = object->instance_bounding_box(i).size();
+                m_plate.objects.push_back(object->name + ": " + number(std::round(size.x())) + " x " + number(std::round(size.y())) + " x " +
+                                          number(std::round(size.z())) + " mm");
                 break; // one placement an object; its other instances are copies
             }
     }
@@ -139,6 +143,19 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     if (const auto *n = config.option<ConfigOptionFloats>("nozzle_diameter"); n && !n->values.empty())
         limits.nozzle = n->values.front();
     const std::vector<Printability::Finding> findings = Printability::check(objects, limits);
+
+    // What settings advice is asked about, in English for the AI service.
+    PresetBundle &bundle = *wxGetApp().preset_bundle;
+    m_plate.printer = bundle.printers.get_edited_preset().name;
+    m_plate.nozzle  = limits.nozzle;
+    m_plate.process = bundle.prints.get_edited_preset().name;
+    for (size_t i = 0; i < bundle.filament_presets.size(); ++i) {
+        const Preset     *f    = bundle.filaments.find_preset(bundle.filament_presets[i], false, true);
+        const std::string type = f != nullptr && f->config.has("filament_type") ? f->config.opt_string("filament_type", 0u) : std::string();
+        m_plate.filaments.push_back("Filament " + std::to_string(i + 1) + ": " + bundle.filament_presets[i] + (type.empty() ? "" : " (" + type + ")"));
+    }
+    for (const auto &f : findings)
+        m_plate.findings.push_back(SettingsAdvice::finding_text(f, f.object < objects.size() ? objects[f.object].name : std::string()));
 
     auto *intro = new Label(this, _L("Read from the model's shape before slicing. These are estimates, not a prediction of how the print turns out."), LB_AUTO_WRAP);
     intro->SetMinSize(wxSize(FromDIP(720), -1));
@@ -164,8 +181,14 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
         goals->Add(b, 0, wxRIGHT, FromDIP(8));
         m_goal_buttons.push_back(b);
     }
+    // Advice from the person's AI service: the same kind of changes, each with a reason, previewed and applied below.
+    m_ask = new ::Button(this, _L("Ask your AI service") + dots);
+    m_ask->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_ask->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { ask(); });
+    m_ask->Enable(!m_objects.empty());
+    goals->Add(m_ask, 0, wxLEFT, FromDIP(8));
     sizer->Add(goals, 0, wxALL, FromDIP(12));
-    m_change_text = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, FromDIP(100)), wxTE_MULTILINE | wxTE_READONLY);
+    m_change_text = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, FromDIP(130)), wxTE_MULTILINE | wxTE_READONLY);
     sizer->Add(m_change_text, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
 
     auto *actions = new wxBoxSizer(wxHORIZONTAL);
@@ -197,15 +220,46 @@ void PrintGoalDialog::choose(const std::string &goal)
 {
     m_goal    = goal;
     m_changes = goal.empty() ? std::vector<Change>() : goal_changes(goal, wxGetApp().preset_bundle->full_config());
-    wxString text;
-    for (const Change &c : m_changes)
+    m_reasons.clear();
+    m_summary.clear();
+    show_changes();
+    if (!goal.empty())
+        BOOST_LOG_TRIVIAL(info) << "print goal: " << goal << " proposes " << m_changes.size() << " changes";
+}
+
+void PrintGoalDialog::ask()
+{
+    if (m_running)
+        return;
+    m_plate.settings = SettingsAdvice::settings_of(wxGetApp().preset_bundle->full_config()); // the values as they are now
+    SettingsAdviceDialog dlg(this, m_plate);
+    if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
+        return;
+    m_goal = "advice";
+    m_changes.clear();
+    m_reasons.clear();
+    for (const SettingsAdvice::Change &c : dlg.changes()) {
+        m_changes.push_back({c.key, c.now, c.proposed});
+        m_reasons.push_back(c.reason);
+    }
+    m_summary = dlg.summary();
+    show_changes();
+    BOOST_LOG_TRIVIAL(info) << "print goal: settings advice proposes " << m_changes.size() << " changes";
+}
+
+void PrintGoalDialog::show_changes()
+{
+    wxString text = from_u8(m_summary);
+    for (size_t i = 0; i < m_changes.size(); ++i) {
+        const Change &c = m_changes[i];
         text += (text.empty() ? "" : "\n") + format_wxstr("%1%: %2% → %3%", label_of(c.key), from_u8(c.now), from_u8(c.proposed));
-    m_change_text->SetValue(goal.empty() ? _L("Choose a goal.") : text.empty() ? _L("The settings already meet this goal.") : text);
+        if (i < m_reasons.size() && !m_reasons[i].empty())
+            text += " " + from_u8(m_reasons[i]);
+    }
+    m_change_text->SetValue(m_goal.empty() ? _L("Choose a goal, or ask your AI service.") : m_changes.empty() ? _L("The settings already meet this goal.") : text);
     m_preview->Enable(!m_changes.empty() && !m_running);
     m_apply->Enable(!m_changes.empty() && !m_objects.empty());
     m_estimate->SetLabel(wxEmptyString);
-    if (!goal.empty())
-        BOOST_LOG_TRIVIAL(info) << "print goal: " << goal << " proposes " << m_changes.size() << " changes";
 }
 
 void PrintGoalDialog::preview()
@@ -273,8 +327,10 @@ void PrintGoalDialog::preview()
             m_preview->Enable(!m_changes.empty());
             if (now.ok && with.ok)
                 // TRN Estimates: %1% and %2% print times, %3% and %4% grams.
-                m_estimate->SetLabel(format_wxstr(_L("Estimates: now %1%, %3% g; with the goal %2%, %4% g."), from_u8(now.time), from_u8(with.time),
-                                                  number(std::round(now.total_g * 100.) / 100.), number(std::round(with.total_g * 100.) / 100.)));
+                m_estimate->SetLabel(format_wxstr(goal == "advice" ? _L("Estimates: now %1%, %3% g; with the changes %2%, %4% g.") :
+                                                                     _L("Estimates: now %1%, %3% g; with the goal %2%, %4% g."),
+                                                  from_u8(now.time), from_u8(with.time), number(std::round(now.total_g * 100.) / 100.),
+                                                  number(std::round(with.total_g * 100.) / 100.)));
             else
                 m_estimate->SetLabel(_L("The slicer gave no estimate for one of the two."));
             BOOST_LOG_TRIVIAL(info) << "print goal: preview " << goal << ": now " << now.time << " " << now.total_g << " g, with the goal " << with.time << " "
@@ -291,7 +347,7 @@ void PrintGoalDialog::apply()
         return;
     Plater *plater = wxGetApp().plater();
     {
-        Plater::TakeSnapshot snapshot(plater, "Print goal: " + m_goal);
+        Plater::TakeSnapshot snapshot(plater, m_goal == "advice" ? std::string("Settings advice") : "Print goal: " + m_goal);
         ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
         for (const int o : m_objects) {
             ModelObject *object = plater->model().objects[size_t(o)];
@@ -323,6 +379,7 @@ void PrintGoalDialog::on_dpi_changed(const wxRect &)
         b->Rescale();
     m_preview->Rescale();
     m_apply->Rescale();
+    m_ask->Rescale();
     GetSizer()->SetSizeHints(this);
     Refresh();
 }

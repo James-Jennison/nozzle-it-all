@@ -221,9 +221,8 @@ void AskTippyDialog::on_dpi_changed(const wxRect &)
     Refresh();
 }
 
-wxString AskTippyDialog::goes_to() const
+wxString ai_service_goes_to(const SemanticPaintSettings &s)
 {
-    const SemanticPaintSettings &s         = m_settings;
     const wxString               recipient = from_u8(semantic_paint_recipient(s));
     if (s.provider == "command" && !recipient.empty())
         return s.model.empty() ?
@@ -247,7 +246,7 @@ void AskTippyDialog::update_ask()
                                      "notices work without one."));
     m_not_ready->Wrap(FromDIP(560));
     m_not_ready->Show(!ready);
-    m_ask_goes_to->SetLabel(goes_to());
+    m_ask_goes_to->SetLabel(ai_service_goes_to(m_settings));
     m_ask_goes_to->Wrap(FromDIP(560));
     const bool asked = !m_question->GetValue().Trim().Trim(false).IsEmpty();
     m_review_button->Enable(ready && asked);
@@ -325,7 +324,7 @@ void AskTippyDialog::prepare()
                 return;
             m_prompt = prompt;
             m_sent->SetValue(from_u8(m_prompt));
-            m_review_goes_to->SetLabel(goes_to());
+            m_review_goes_to->SetLabel(ai_service_goes_to(m_settings));
             m_review_goes_to->Wrap(FromDIP(560));
             show_page(Review);
         });

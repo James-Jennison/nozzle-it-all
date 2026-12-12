@@ -16,6 +16,10 @@ class Label;
 
 namespace Slic3r { namespace GUI {
 
+/// Where text sent with these AI service settings goes, as one "Goes to: ..." line shown before anything is sent
+/// (Ask Tippy, settings advice).
+wxString ai_service_goes_to(const SemanticPaintSettings &settings);
+
 /// Ask Tippy (NIA Phase 8A A6): a typed question about the workshop. Four steps, as Auto-paint and Meshy do it: ask;
 /// see exactly what will be sent and where to (the records as text, read just now; nothing is sent before Send); wait,
 /// with a stop, while Tippy shows it is working; the answer, worded by the AI service chosen in Preferences > AI
@@ -41,7 +45,6 @@ private:
     void send();
     void stop();
     void done_waiting();
-    wxString goes_to() const;
     /// NIA's light or dark colours, as the app is: the window, its pages, its text and the text boxes.
     void apply_theme();
 

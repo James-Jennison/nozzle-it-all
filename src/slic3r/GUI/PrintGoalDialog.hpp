@@ -7,6 +7,7 @@
 
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/Utils/Printability.hpp"
+#include "slic3r/Utils/SettingsAdvice.hpp"
 
 class Button;
 class Label;
@@ -20,7 +21,8 @@ namespace GUI {
 
 // Before slicing: the plate's likely problems read from the model's shape, each explained, and print goals
 // (stronger, faster, cleaner surface, less waste) as setting changes that can be previewed as estimates and then
-// applied to the plate's objects as one change Undo takes back.
+// applied to the plate's objects as one change Undo takes back. The same changes can come from the person's AI service
+// instead of a goal (settings advice, SettingsAdviceDialog), each with its reason.
 class PrintGoalDialog : public DPIDialog
 {
 public:
@@ -39,18 +41,24 @@ protected:
 
 private:
     std::vector<int>                   m_objects; // indices of the objects on the plate
-    std::string                        m_goal;    // "stronger", "faster", "cleaner", "less_waste", or empty
+    std::string                        m_goal;    // "stronger", "faster", "cleaner", "less_waste", "advice", or empty
     std::vector<Change>                m_changes;
+    std::vector<std::string>           m_reasons; // advice: one per change
+    std::string                        m_summary; // advice: the AI service's summary
+    SettingsAdvice::Plate              m_plate;   // what advice is asked about: the plate, its printer and likely problems
     std::vector<::Button *>            m_goal_buttons;
     wxTextCtrl                        *m_findings{nullptr};
     wxTextCtrl                        *m_change_text{nullptr};
     ::Label                           *m_estimate{nullptr};
     ::Button                          *m_preview{nullptr};
     ::Button                          *m_apply{nullptr};
+    ::Button                          *m_ask{nullptr};
     std::shared_ptr<std::atomic<bool>> m_alive;
     bool                               m_running{false};
 
     void choose(const std::string &goal);
+    void ask();
+    void show_changes();
     void preview();
     void apply();
     void refit();

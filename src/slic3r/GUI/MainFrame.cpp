@@ -4014,7 +4014,7 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
-        top_menu, wxID_ANY, _L("Printability and print goals") + dots, _L("Likely problems read from the model before slicing, and setting changes for a goal"),
+        top_menu, wxID_ANY, _L("Printability and print goals") + dots, _L("Likely problems read from the model before slicing, and setting changes for a goal or from your AI service"),
         [this](wxCommandEvent &) { PrintGoalDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(
@@ -4155,7 +4155,7 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
-        fileMenu, wxID_ANY, _L("Printability and print goals") + dots, _L("Likely problems read from the model before slicing, and setting changes for a goal"),
+        fileMenu, wxID_ANY, _L("Printability and print goals") + dots, _L("Likely problems read from the model before slicing, and setting changes for a goal or from your AI service"),
         [this](wxCommandEvent &) { PrintGoalDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(

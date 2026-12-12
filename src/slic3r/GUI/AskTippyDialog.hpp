@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/Utils/SemanticPaintClient.hpp"
@@ -29,6 +30,7 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
+    void on_sys_color_changed() override { apply_theme(); }
 
 private:
     explicit AskTippyDialog(wxWindow *parent);
@@ -40,12 +42,16 @@ private:
     void stop();
     void done_waiting();
     wxString goes_to() const;
+    /// NIA's light or dark colours, as the app is: the window, its pages, its text and the text boxes.
+    void apply_theme();
 
     std::shared_ptr<std::atomic<bool>> m_alive;
     std::shared_ptr<std::atomic<bool>> m_stop;
     unsigned                           m_asked = 0; ///< a newer step drops an older answer
     SemanticPaintSettings              m_settings;
     std::string                        m_prompt;
+    std::vector<wxWindow *>            m_pages;
+    std::vector<::Label *>             m_texts;
 
     wxSimplebook *m_book{nullptr};
     wxTextCtrl   *m_question{nullptr};

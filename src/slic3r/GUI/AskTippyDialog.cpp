@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <boost/log/trivial.hpp>
+#include <wx/panel.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
@@ -19,6 +20,7 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/NIANoticesGUI.hpp"
 #include "slic3r/GUI/Preferences.hpp"
 #include "slic3r/GUI/TippyOverlay.hpp"
@@ -59,12 +61,12 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
     , m_stop(std::make_shared<std::atomic<bool>>(false))
 {
-    SetBackgroundColour(*wxWHITE);
     SetFont(Label::Body_14);
     const int width = FromDIP(560);
-    auto      text  = [width](wxWindow *parent, const wxString &s) {
+    auto      text  = [this, width](wxWindow *parent, const wxString &s) {
         auto *l = new ::Label(parent, s, 0, wxSize(width, -1));
         l->Wrap(width);
+        m_texts.push_back(l);
         return l;
     };
 
@@ -73,7 +75,7 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
 
     // --- Ask -----------------------------------------------------------------------------------------------------------
     auto *ask = new wxPanel(m_book);
-    ask->SetBackgroundColour(*wxWHITE);
+    m_pages.push_back(ask);
     auto *a = new wxBoxSizer(wxVERTICAL);
     a->Add(text(ask, _L("Ask about your workshop: your printers, the prints sent from NIA, your spools and their care. Tippy answers from "
                         "NIA's own records, worded by the AI service you chose. It can only answer; it does nothing for you.")),
@@ -83,7 +85,6 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
     m_question->SetMaxLength(long(AskTippy::kMaxQuestion));
     a->Add(m_question, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
     m_not_ready = text(ask, wxEmptyString);
-    m_not_ready->SetForegroundColour(wxColour("#B3261E"));
     a->Add(m_not_ready, 0, wxBOTTOM, FromDIP(6));
     m_ask_goes_to = text(ask, wxEmptyString);
     a->Add(m_ask_goes_to, 0, wxBOTTOM, FromDIP(6));
@@ -93,7 +94,7 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
 
     // --- Review --------------------------------------------------------------------------------------------------------
     auto *review = new wxPanel(m_book);
-    review->SetBackgroundColour(*wxWHITE);
+    m_pages.push_back(review);
     auto *r = new wxBoxSizer(wxVERTICAL);
     r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer, your records as NIA has them now, and your "
                            "question. Nothing is sent until you press Send.")),
@@ -106,7 +107,7 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
 
     // --- Wait ----------------------------------------------------------------------------------------------------------
     auto *wait = new wxPanel(m_book);
-    wait->SetBackgroundColour(*wxWHITE);
+    m_pages.push_back(wait);
     auto *w = new wxBoxSizer(wxVERTICAL);
     m_wait_text = text(wait, wxEmptyString);
     w->Add(m_wait_text, 0, wxBOTTOM, FromDIP(8));
@@ -114,7 +115,7 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
 
     // --- Answer --------------------------------------------------------------------------------------------------------
     auto *answer = new wxPanel(m_book);
-    answer->SetBackgroundColour(*wxWHITE);
+    m_pages.push_back(answer);
     auto *n = new wxBoxSizer(wxVERTICAL);
     m_answer = new wxTextCtrl(answer, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(200)), wxTE_MULTILINE | wxTE_READONLY);
     n->Add(m_answer, 1, wxEXPAND | wxBOTTOM, FromDIP(8));
@@ -181,6 +182,26 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
     show_page(Ask);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    apply_theme();
+}
+
+void AskTippyDialog::apply_theme()
+{
+    const bool dark = wxGetApp().dark_mode();
+    SetBackgroundColour(NIATheme::surface(dark));
+    for (wxWindow *page : m_pages)
+        page->SetBackgroundColour(NIATheme::surface(dark));
+    for (::Label *l : m_texts) {
+        l->SetBackgroundColour(NIATheme::surface(dark));
+        l->SetForegroundColour(NIATheme::text(dark));
+    }
+    m_not_ready->SetForegroundColour(NIATheme::danger(dark));
+    // Read-only boxes keep the text's own colour: their words are the point (GTK would draw them pale).
+    for (wxTextCtrl *box : {m_question, m_sent, m_answer}) {
+        box->SetBackgroundColour(NIATheme::surface_raised(dark));
+        box->SetForegroundColour(NIATheme::text(dark));
+    }
+    Refresh();
 }
 
 AskTippyDialog::~AskTippyDialog()

@@ -111,6 +111,9 @@ TEST_CASE("Ask Tippy's prompt holds the rules, the records and the trimmed quest
     const std::string longer = AskTippy::prompt(std::string(AskTippy::kMaxQuestion + 100, 'x'), "R");
     CHECK(longer.find(std::string(AskTippy::kMaxQuestion, 'x')) != std::string::npos);
     CHECK(longer.find(std::string(AskTippy::kMaxQuestion + 1, 'x')) == std::string::npos);
+    // A cut never splits a UTF-8 character: 1999 bytes of x and then two-byte letters keep only the x's.
+    const std::string wide = AskTippy::prompt(std::string(AskTippy::kMaxQuestion - 1, 'x') + "\xC3\xA9\xC3\xA9", "R");
+    CHECK(wide.find("Question: " + std::string(AskTippy::kMaxQuestion - 1, 'x') + "\n") != std::string::npos);
 }
 
 TEST_CASE("Ask Tippy shows answers as plain text", "[AskTippy]")

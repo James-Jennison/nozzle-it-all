@@ -942,7 +942,10 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
     case Shortcut::PrintHostQueue: m_printhost_queue_dlg->Show(); break;
     case Shortcut::AskTippy:
         // Deferred out of the native key-event stack, as the Speed Dial.
-        CallAfter([this] { AskTippyDialog::open(this); });
+        CallAfter([this] {
+            if (!wxGetApp().is_closing())
+                AskTippyDialog::open(this);
+        });
         break;
     case Shortcut::SpeedDial:
         if (!wxGetApp().app_config->get_bool("enable_speed_dial") || (chord == KeyChord{ WXK_SPACE } && focus_keeps_space(wxWindow::FindFocus())))

@@ -167,8 +167,13 @@ std::string prompt(const std::string &question, const std::string &records)
     const auto  not_space = [](unsigned char c) { return !std::isspace(c); };
     q.erase(q.begin(), std::find_if(q.begin(), q.end(), not_space));
     q.erase(std::find_if(q.rbegin(), q.rend(), not_space).base(), q.end());
-    if (q.size() > kMaxQuestion)
-        q.resize(kMaxQuestion);
+    if (q.size() > kMaxQuestion) {
+        // At most kMaxQuestion bytes, never cutting a UTF-8 character: back to the start of the one that would be cut.
+        size_t end = kMaxQuestion;
+        while (end > 0 && (static_cast<unsigned char>(q[end]) & 0xC0) == 0x80)
+            --end;
+        q.resize(end);
+    }
     std::ostringstream o;
     o << "You are Tippy, the helper in the 3D printing app Nozzle It All. Answer the person's question about their "
          "workshop from the records below only. If the records do not say, say so plainly; never guess or make up a "

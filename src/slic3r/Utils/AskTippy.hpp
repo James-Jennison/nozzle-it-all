@@ -34,14 +34,15 @@ struct Records
 
 /// At most this many prints are listed, newest first.
 constexpr size_t kMaxJobs = 40;
-/// A question is at most this long.
+/// A question is at most this long, in bytes of UTF-8.
 constexpr size_t kMaxQuestion = 2000;
 
 /// The records as plain text, in English (what the AI reads); *printer_name* gives a printer's name for its
 /// host[:port], or an empty string for an address no printer here has. Times are local, "YYYY-MM-DD HH:MM".
 std::string records_text(const Records &records, const std::function<std::string(const std::string &host)> &printer_name);
 
-/// The whole prompt: how to answer, the records, and the question (trimmed, at most kMaxQuestion characters).
+/// The whole prompt: how to answer, the records, and the question (trimmed, at most kMaxQuestion bytes, never cutting a
+/// UTF-8 character).
 std::string prompt(const std::string &question, const std::string &records);
 
 /// The answer as plain text: Markdown bold marks ("**") taken out.

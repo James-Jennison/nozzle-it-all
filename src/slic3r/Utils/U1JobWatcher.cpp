@@ -189,12 +189,27 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
             *misses = 0;
         entry.reachable             = true;
         const nlohmann::json status = answer.value("status", nlohmann::json());
+        // The progress the printer shows for this job's own file in this answer; negative when none.
+        double shown = -1.;
+        bool   own   = false;
+        if (status.is_object() && status.contains("print_stats") && status["print_stats"].is_object()) {
+            const nlohmann::json &stats = status["print_stats"];
+            own = stats.contains("filename") && stats["filename"].is_string() && U1Jobs::is_job_file(job, stats["filename"].get<std::string>());
+            if (own)
+                for (const char *object : {"display_status", "virtual_sdcard"})
+                    if (shown < 0. && status.contains(object) && status[object].is_object() && status[object].contains("progress") &&
+                        status[object]["progress"].is_number())
+                        shown = std::min(1., std::max(0., status[object]["progress"].get<double>()));
+        }
         U1Jobs::PrinterRecord record;
         record.outcome = U1Jobs::outcome_from_status(job, status);
-        // Where it stopped: the last progress seen for this job's file, kept with its outcome.
+        // Where it stopped: the furthest of the last progress seen while it printed and what the printer still shows
+        // for its file, kept with its outcome (a print only moves forward; a printer may reset its figure on a cancel).
         if (last_progress != nullptr)
             if (const auto seen = last_progress->find(job.id); seen != last_progress->end())
                 record.progress = seen->second;
+        if (record.outcome && shown > record.progress)
+            record.progress = shown;
         // The history gives the times, and the outcome of a job the printer no longer shows.
         if (const auto listed = U1Jobs::record_from_history(job, get_result(base + "/server/history/list?limit=50&order=desc", stop))) {
             record.started_ms = listed->started_ms;
@@ -214,15 +229,9 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
         if (written)
             entry.job = *written;
         // Progress only when the printer is showing this job's own file.
-        if (status.is_object() && status.contains("print_stats") && status["print_stats"].is_object()) {
-            const nlohmann::json &stats = status["print_stats"];
-            if (stats.contains("filename") && stats["filename"].is_string() && U1Jobs::is_job_file(job, stats["filename"].get<std::string>())) {
-                entry.paused = stats.value("state", std::string()) == "paused";
-                for (const char *object : {"display_status", "virtual_sdcard"})
-                    if (entry.progress < 0. && status.contains(object) && status[object].is_object() && status[object].contains("progress") &&
-                        status[object]["progress"].is_number())
-                        entry.progress = std::min(1., std::max(0., status[object]["progress"].get<double>()));
-            }
+        if (own) {
+            entry.paused   = status["print_stats"].value("state", std::string()) == "paused";
+            entry.progress = shown;
         }
         if (last_progress != nullptr && entry.progress >= 0.)
             (*last_progress)[job.id] = entry.progress;

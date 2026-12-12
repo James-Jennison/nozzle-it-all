@@ -7,6 +7,7 @@
 #include "I18N.hpp"
 #include "NIAMotionGUI.hpp"
 #include "NIATheme.hpp"
+#include "NIANoticesGUI.hpp"
 #include "NativePrinterPanel.hpp"
 #include "PrintEvidenceDialog.hpp"
 #include "slic3r/Utils/NIATextSize.hpp"
@@ -276,7 +277,8 @@ wxString detail(const Fleet::Reading &reading, const Fleet::Verdict &verdict, co
         // A job this app sent: its time left by the slicer's estimate, scaled by this printer's finished prints when
         // the person kept that scale ("Estimates and finished prints"), the same scale the send dialog shows.
         const double factor = time_factor(host);
-        if (const long long left = NIANotices::remaining_s(reading.job_estimate_s, factor, reading.progress); left >= 0)
+        if (const long long left = NIANotices::remaining_s(reading.job_estimate_s, factor, reading.progress);
+            left >= 0 && nia_notice_on(NIANotices::Kind::TimeLeft))
             // TRN %1% is a time such as "1h 20m".
             text += "\n" + format_wxstr(factor > 0. ? _L("About %1% left by your finished prints on this printer.") :
                                                        _L("About %1% left by the slicer's estimate."),

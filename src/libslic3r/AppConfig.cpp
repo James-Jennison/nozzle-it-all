@@ -516,7 +516,8 @@ void AppConfig::set_defaults()
     if (get("nia_tippy").empty())
         set_bool("nia_tippy", true);
     // NIA's notices (A5), each on until the person says "Don't tell me this again".
-    for (const char *key : {"nia_notices", "nia_notice_last_result", "nia_notice_spool_short", "nia_notice_print_time", "nia_notice_background"})
+    for (const char *key : {"nia_notices", "nia_notice_last_result", "nia_notice_spool_short", "nia_notice_print_time", "nia_notice_background",
+                            "nia_notice_time_left", "nia_notice_spool_forecast"})
         if (get(key).empty())
             set_bool(key, true);
 

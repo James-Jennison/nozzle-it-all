@@ -88,7 +88,8 @@ TEST_CASE("Each kind of notice has its own switch", "[NIANotices]")
 {
     using K = NIANotices::Kind;
     const std::vector<std::string> keys = {NIANotices::config_key(K::LastResult), NIANotices::config_key(K::SpoolShort),
-                                           NIANotices::config_key(K::PrintTime), NIANotices::config_key(K::Background)};
+                                           NIANotices::config_key(K::PrintTime),  NIANotices::config_key(K::Background),
+                                           NIANotices::config_key(K::TimeLeft),   NIANotices::config_key(K::SpoolForecast)};
     for (size_t i = 0; i < keys.size(); ++i) {
         CHECK(keys[i].rfind("nia_notice_", 0) == 0);
         for (size_t j = i + 1; j < keys.size(); ++j)
@@ -212,6 +213,7 @@ TEST_CASE("A spool's forecast comes from at least three job uses over the last t
     CHECK(forecast->prints == 3);
     CHECK_THAT(forecast->grams, Catch::Matchers::WithinAbs(300., 1e-9));
     CHECK_THAT(forecast->days, Catch::Matchers::WithinAbs(30., 1e-9));
+    CHECK_FALSE(forecast->since_added);
     // Left: 1000 - (100 * 3 + 400 + 50) = 250 g, at 10 g a day: 25 days.
     CHECK_THAT(forecast->days_left, Catch::Matchers::WithinAbs(25., 1e-6));
     // A spool added ten days ago: the window is those ten days.
@@ -221,6 +223,7 @@ TEST_CASE("A spool's forecast comes from at least three job uses over the last t
     const auto short_window = NIANotices::spool_forecast(recent, now);
     REQUIRE(short_window);
     CHECK_THAT(short_window->days, Catch::Matchers::WithinAbs(10., 1e-9));
+    CHECK(short_window->since_added);
     CHECK_THAT(short_window->days_left, Catch::Matchers::WithinAbs(850. / 15., 1e-6));
     // Nothing left: no forecast.
     Spools::Spool empty = spool;

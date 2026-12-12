@@ -13,6 +13,8 @@ const char *config_key(Kind kind)
     case Kind::SpoolShort: return "nia_notice_spool_short";
     case Kind::PrintTime: return "nia_notice_print_time";
     case Kind::Background: return "nia_notice_background";
+    case Kind::TimeLeft: return "nia_notice_time_left";
+    case Kind::SpoolForecast: return "nia_notice_spool_forecast";
     case Kind::LastResult: break;
     }
     return "nia_notice_last_result";
@@ -63,9 +65,11 @@ std::optional<SpoolForecast> spool_forecast(const Spools::Spool &spool, long lon
 {
     const long long day_ms = 24LL * 3600 * 1000;
     long long       from   = now_ms - kForecastDays * day_ms;
-    if (spool.created_ms > from && spool.created_ms <= now_ms)
-        from = spool.created_ms;
     SpoolForecast out;
+    if (spool.created_ms > from && spool.created_ms <= now_ms) {
+        from            = spool.created_ms;
+        out.since_added = true;
+    }
     for (const Spools::Use &use : spool.uses)
         // Uses by jobs only: an entry without a job is a printer's count when the spool was added.
         if (!use.job_id.empty() && use.grams > 0. && use.at_ms >= from && use.at_ms <= now_ms) {

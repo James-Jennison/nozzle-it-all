@@ -2259,6 +2259,12 @@ void PreferencesDialog::create_items()
     g_sizer->Add(create_item_checkbox(_L("Desktop notices while NIA is not in front"),
                                       _L("When a print NIA sent ends or pauses while NIA is not the window in front, the desktop is told too."),
                                       NIANotices::config_key(NIANotices::Kind::Background)));
+    g_sizer->Add(create_item_checkbox(_L("Time left on a printer card"),
+                                      _L("On the Printers side: about how long a print sent from NIA has left, by the slicer's estimate scaled by that printer's finished prints when you kept that scale."),
+                                      NIANotices::config_key(NIANotices::Kind::TimeLeft)));
+    g_sizer->Add(create_item_checkbox(_L("How long a spool lasts"),
+                                      _L("In the spool list: about how long a spool lasts at the rate prints from NIA took from it lately."),
+                                      NIANotices::config_key(NIANotices::Kind::SpoolForecast)));
 
     //// GENERAL > Project
     g_sizer->Add(create_item_title(_L("Project")), 1, wxEXPAND);

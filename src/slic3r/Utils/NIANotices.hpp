@@ -17,6 +17,8 @@ enum class Kind {
     SpoolShort, ///< before sending: a spool short for the print (the spool list and the slice estimate)
     PrintTime,  ///< after a print: its time against the slicer's estimate (the printer's own history)
     Background, ///< a print ended while NIA was not in front: a desktop notification
+    TimeLeft,   ///< a printer card's time left for a job this app sent (the Printers side)
+    SpoolForecast, ///< a spool's line: how long it lasts at the recent rate (the Spools list)
 };
 /// The AppConfig switch of one kind ("nia_notice_..."), on unless it reads false or 0.
 const char *config_key(Kind kind);
@@ -51,6 +53,7 @@ struct SpoolForecast
     double grams     = 0.;  ///< what they took
     double days      = 0.;  ///< the window's length in days
     double days_left = 0.;  ///< what is left (Spools::remaining) at grams / days per day
+    bool   since_added = false; ///< the window starts when the spool was added (later than kForecastDays ago)
 };
 /// Empty when fewer than kForecastPrints jobs took from the spool in the window, or nothing is left.
 std::optional<SpoolForecast> spool_forecast(const Spools::Spool &spool, long long now_ms);

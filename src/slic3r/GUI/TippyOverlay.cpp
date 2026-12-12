@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <fstream>
+#include <set>
 #include <utility>
 
 #include <boost/log/trivial.hpp>
 #include <imgui.h>
+#include <nlohmann/json.hpp>
 #include <wx/translation.h>
 
 #include "libslic3r/AppConfig.hpp"
@@ -16,6 +19,8 @@
 #include "slic3r/GUI/GLTexture.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIANoticesGUI.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
 #include "slic3r/GUI/NIAMotionGUI.hpp"
@@ -28,6 +33,8 @@ namespace Slic3r { namespace GUI {
 
 namespace {
 constexpr int kReadEveryMs = 15000;
+constexpr int kFrameMs     = 80; // Tippy alive: about 12 frames a second
+constexpr int kMomentMs    = 8000; // a milestone's line beside Tippy
 
 // Never freed: the pictures live as long as the process. At exit there is no current GL context to free them in.
 TippyOverlay *s_tippy = nullptr;
@@ -98,6 +105,7 @@ void TippyOverlay::shutdown()
     if (s_tippy == nullptr)
         return;
     s_tippy->m_timer.Stop();
+    s_tippy->m_anim.Stop();
     s_tippy->m_alive->store(false);
     s_tippy->m_stop->store(true);
     if (s_tippy->m_reader.joinable())
@@ -116,11 +124,13 @@ bool TippyOverlay::enabled()
 TippyOverlay::TippyOverlay()
 {
     m_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent &) { tick(); });
+    m_anim.Bind(wxEVT_TIMER, [this](wxTimerEvent &) { anim_tick(); });
 }
 
 TippyOverlay::~TippyOverlay()
 {
     m_timer.Stop();
+    m_anim.Stop();
     m_stop->store(true);
     if (m_reader.joinable())
         m_reader.join();
@@ -152,6 +162,7 @@ void TippyOverlay::tick()
     if (now_ms() - m_last_drawn > 2 * kReadEveryMs)
         return;
     read_printers();
+    check_milestones();
     // Time passes for "away" too: the shown canvas draws again, which decides the mood afresh.
     if (Plater *plater = wxGetApp().plater())
         if (GLCanvas3D *canvas = plater->get_current_canvas3D())
@@ -251,6 +262,128 @@ GLTexture *TippyOverlay::texture(Tippy::Mood mood)
     return m_textures[i].get();
 }
 
+GLTexture *TippyOverlay::layer(const std::string &name)
+{
+    if (const auto it = m_layers.find(name); it != m_layers.end())
+        return it->second.get();
+    if (m_layer_failed.count(name) != 0)
+        return nullptr;
+    auto              tex  = std::make_unique<GLTexture>();
+    const std::string path = resources_dir() + "/images/tippy/" + name;
+    if (!tex->load_from_file(path, true, GLTexture::None, false)) {
+        m_layer_failed[name] = true;
+        BOOST_LOG_TRIVIAL(error) << "Tippy: cannot load " << path;
+        return nullptr;
+    }
+    return (m_layers[name] = std::move(tex)).get();
+}
+
+Tippy::Travel TippyOverlay::travel(Tippy::Mood mood)
+{
+    if (!m_travel_read) {
+        m_travel_read = true;
+        // How far each pupil may move inside its eyeball, measured from the pictures; both eyes move together, so
+        // each way the lesser of the two, and never more than 10 pixels of the picture (a glance, not a roll).
+        const std::string path = resources_dir() + "/images/tippy/tippy_alive.json";
+        try {
+            std::ifstream        in(path);
+            const nlohmann::json doc = nlohmann::json::parse(in);
+            for (int m = 0; m < 6; ++m) {
+                const char *name = Tippy::mood_name(Tippy::Mood(m));
+                if (!doc["moods"].contains(name))
+                    continue;
+                Tippy::Travel t{10.f, 10.f, 10.f, 10.f};
+                for (const auto &eye : doc["moods"][name]["eyes"]) {
+                    const auto &w = eye["travel"];
+                    t.left        = std::min(t.left, w[0].get<float>());
+                    t.right       = std::min(t.right, w[1].get<float>());
+                    t.up          = std::min(t.up, w[2].get<float>());
+                    t.down        = std::min(t.down, w[3].get<float>());
+                }
+                m_travel[m] = t;
+            }
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(error) << "Tippy: cannot read " << path << ": " << e.what();
+        }
+    }
+    const auto it = m_travel.find(int(mood));
+    return it == m_travel.end() ? Tippy::Travel{} : it->second;
+}
+
+bool TippyOverlay::moves_now()
+{
+    // A3's rules (the setting and the system's reduced motion), and only while the app's window is in front.
+    return NIAMotion::allowed() && wxGetApp().mainframe != nullptr && wxGetApp().mainframe->IsActive();
+}
+
+void TippyOverlay::anim_tick()
+{
+    if (!m_alive->load() || wxGetApp().is_closing() || !enabled() || !moves_now() || now_ms() - m_last_drawn > 1000) {
+        m_anim.Stop();
+        return;
+    }
+    if (Plater *plater = wxGetApp().plater())
+        if (GLCanvas3D *canvas = plater->get_current_canvas3D())
+            canvas->set_as_dirty();
+}
+
+void TippyOverlay::check_milestones()
+{
+    AppConfig *config = wxGetApp().app_config;
+    if (config == nullptr)
+        return;
+    // The records are read again only when the journal changed (this app's count, or the folder's time).
+    const unsigned long long generation = U1Jobs::journal_generation();
+    const long long          changed    = U1Jobs::journal_changed_ms();
+    if (generation == m_milestone_generation && changed == m_milestone_changed)
+        return;
+    m_milestone_generation = generation;
+    m_milestone_changed    = changed;
+    // What has been celebrated: "-" and then each milestone's id, "|" between. The first time, every milestone the
+    // records already reached is taken as celebrated, so an existing history brings no burst of moments.
+    const std::string     seen_text = config->get("nia_tippy_milestones");
+    const bool            first     = seen_text.empty();
+    std::set<std::string> seen;
+    for (size_t at = 0; at <= seen_text.size();) {
+        const size_t bar = seen_text.find('|', at);
+        const std::string id = seen_text.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
+        if (!id.empty() && id != "-")
+            seen.insert(id);
+        if (bar == std::string::npos)
+            break;
+        at = bar + 1;
+    }
+    std::vector<Tippy::Milestone> fresh;
+    for (const Tippy::Milestone &m : Tippy::milestones(U1Jobs::load_all()))
+        if (seen.insert(m.id).second)
+            fresh.push_back(m);
+    if (!first && fresh.empty())
+        return;
+    std::string text = "-";
+    for (const std::string &id : seen)
+        text += "|" + id;
+    config->set("nia_tippy_milestones", text);
+    config->save();
+    if (first || fresh.empty())
+        return;
+    // One moment for the newest.
+    const Tippy::Milestone &m = fresh.back();
+    if (m.printer.empty())
+        m_moment = m.count == 1 ? _u8L("The first print sent from NIA has finished.") :
+                                  // TRN %1% is a number of prints, 10 or more.
+                                  format(_u8L("%1% prints sent from NIA have finished."), m.count);
+    else
+        m_moment = m.count == 1 ? format(_u8L("%1% has finished its first print from NIA."), nia_printer_name(m.printer)) :
+                                  // TRN %1% is a printer's name, %2% a number of prints, 10 or more.
+                                  format(_u8L("%1% has finished %2% prints from NIA."), nia_printer_name(m.printer), m.count);
+    m_moment_until = now_ms() + kMomentMs;
+    m_motion.react(Tippy::Reaction::Hop, now_ms());
+    BOOST_LOG_TRIVIAL(info) << "Tippy: milestone " << m.id << ": " << m_moment;
+    if (Plater *plater = wxGetApp().plater())
+        if (GLCanvas3D *canvas = plater->get_current_canvas3D())
+            canvas->set_as_dirty();
+}
+
 void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
 {
     if (!enabled() || !m_alive->load())
@@ -275,7 +408,20 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
         m_previous = m_mood;
         m_mood     = verdict.mood;
         m_fade.jump(false, now);
+        // Tippy alive: a short reaction to what just happened (a finished print, something wrong, waking).
+        if (const Tippy::Reaction r = Tippy::reaction_to(m_previous, m_mood); r != Tippy::Reaction::None)
+            m_motion.react(r, now);
     }
+    // Tippy alive moves only under A3's rules and while the app's window is in front; it draws again about 12 times
+    // a second while it does (m_anim), and not at all otherwise.
+    const bool moving = moves_now();
+    if (moving != m_moving) {
+        m_moving = moving;
+        BOOST_LOG_TRIVIAL(info) << "Tippy: alive " << (moving ? "on" : "off") << " (small motion allowed: " << NIAMotion::allowed()
+                                << ", window in front: " << (wxGetApp().mainframe != nullptr && wxGetApp().mainframe->IsActive()) << ")";
+    }
+    if (moving && !m_anim.IsRunning())
+        m_anim.Start(kFrameMs);
     if (NIAMotion::allowed())
         m_fade.update(true, now);
     else
@@ -298,6 +444,14 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
     const ImVec2  display = ImGui::GetIO().DisplaySize;
     const ImVec2  pos(8.f * scale, display.y - bottom_px - 8.f * scale - tile.y);
 
+    // The eyes follow the cursor while it moves over the view, measured from Tippy across half the view.
+    const ImGuiIO &io = ImGui::GetIO();
+    if (moving && io.MousePos.x >= 0.f && io.MousePos.y >= 0.f && (io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f)) {
+        const ImVec2 centre(pos.x + tile.x * 0.5f, pos.y + tile.y * 0.4f);
+        m_motion.look_at((io.MousePos.x - centre.x) / std::max(1.f, display.x * 0.5f), (io.MousePos.y - centre.y) / std::max(1.f, display.y * 0.5f), now);
+    }
+    const Tippy::Pose pose = moving ? m_motion.pose(m_mood, now) : Tippy::Pose{};
+
     ImGui::SetNextWindowPos(pos, ImGuiCond_Always);
     ImGui::SetNextWindowSize(tile, ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
@@ -316,7 +470,39 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
         if (previous != nullptr && f < 1.f)
             draw->AddImage((ImTextureID)(intptr_t) previous->get_id(), ia, ib, ImVec2(0, 0), ImVec2(1, 1),
                            IM_COL32(255, 255, 255, int(255.f * (1.f - f))));
-        draw->AddImage((ImTextureID)(intptr_t) current->get_id(), ia, ib, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255.f * f)));
+        // Tippy alive: the picture posed (scaled about its bottom middle, moved), over the whole view so a hop may
+        // leave the tile; eyes, pupils and blinks as their own pictures for the moods with open eyes.
+        const float  w = img_w * pose.sx, h = img_h * pose.sy;
+        const ImVec2 bottom((ia.x + ib.x) * 0.5f + pose.dx * img_h, ib.y + pose.dy * img_h);
+        const ImVec2 pa(bottom.x - w * 0.5f, bottom.y - h), pb(bottom.x + w * 0.5f, bottom.y);
+        const ImU32  tint = IM_COL32(255, 255, 255, int(255.f * f));
+        draw->PushClipRectFullScreen();
+        const std::string name  = Tippy::mood_name(m_mood);
+        GLTexture        *eyes  = moving && Tippy::has_open_eyes(m_mood) ? layer("tippy_" + name + (pose.blink ? "_blink.png" : "_eyes.png")) : nullptr;
+        GLTexture        *left  = eyes != nullptr && !pose.blink ? layer("tippy_" + name + "_pupil0.png") : nullptr;
+        GLTexture        *right = eyes != nullptr && !pose.blink ? layer("tippy_" + name + "_pupil1.png") : nullptr;
+        if (eyes != nullptr && (pose.blink || (left != nullptr && right != nullptr))) {
+            draw->AddImage((ImTextureID)(intptr_t) eyes->get_id(), pa, pb, ImVec2(0, 0), ImVec2(1, 1), tint);
+            if (!pose.blink) {
+                // The pupils' offset, in pixels of the 256-high picture, as drawn.
+                const auto   off = Tippy::pupil_offset(pose.look_x, pose.look_y, travel(m_mood));
+                const ImVec2 d(off.first * h / 256.f, off.second * h / 256.f);
+                for (GLTexture *pupil : {left, right})
+                    draw->AddImage((ImTextureID)(intptr_t) pupil->get_id(), ImVec2(pa.x + d.x, pa.y + d.y), ImVec2(pb.x + d.x, pb.y + d.y),
+                                   ImVec2(0, 0), ImVec2(1, 1), tint);
+            }
+        } else
+            draw->AddImage((ImTextureID)(intptr_t) current->get_id(), pa, pb, ImVec2(0, 0), ImVec2(1, 1), tint);
+        if (pose.zs >= 0.f) {
+            // Asleep: three z's drifting up from the top right, each fading in and out.
+            for (int i = 0; i < 3; ++i) {
+                const float t = std::fmod(pose.zs + float(i) / 3.f, 1.f);
+                const float size = ImGui::GetFontSize() * (0.8f + 0.6f * t);
+                draw->AddText(ImGui::GetFont(), size, ImVec2(pb.x - w * 0.22f + t * w * 0.12f, pa.y + h * 0.18f - t * h * 0.38f),
+                              IM_COL32(91, 33, 182, int(230.f * std::sin(3.14159265f * t))), "z");
+            }
+        }
+        draw->PopClipRect();
         if (bar_h > 0.f) {
             // Following the furthest print.
             const ImVec2 ba(a.x + pad, ib.y + pad), bb(a.x + tile.x - pad, ib.y + pad + bar_h);
@@ -326,13 +512,31 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
                 draw->AddRectFilled(ba, ImVec2(x, bb.y), IM_COL32(124, 58, 237, 255), bar_h * 0.5f);
         }
         ImGui::SetCursorPos(ImVec2(0.f, 0.f));
-        if (ImGui::InvisibleButton("##nia_tippy_button", tile))
+        if (ImGui::InvisibleButton("##nia_tippy_button", tile)) {
             m_open = !m_open;
+            m_motion.react(Tippy::Reaction::Nod, now); // a nod when clicked
+        }
         if (ImGui::IsItemHovered() && !m_open)
             ImGui::SetTooltip("%s", _u8L("Tippy: click to see what it is reacting to").c_str());
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
+
+    if (now < m_moment_until && !m_moment.empty() && !m_open) {
+        // A milestone from the job records, beside Tippy for a few seconds.
+        ImGui::SetNextWindowPos(ImVec2(pos.x + tile.x + 8.f * scale, pos.y + tile.y), ImGuiCond_Always, ImVec2(0.f, 1.f));
+        imgui.push_common_window_style(scale);
+        if (ImGui::Begin("##nia_tippy_moment", nullptr,
+                         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoInputs)) {
+            ImGui::PushTextWrapPos(360.f * scale);
+            ImGui::TextUnformatted(m_moment.c_str());
+            ImGui::TextUnformatted(_u8L("From Print history.").c_str());
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::End();
+        imgui.pop_common_window_style();
+    }
 
     if (!m_open)
         return;

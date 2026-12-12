@@ -929,6 +929,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/NIANotices.cpp
     Utils/NIANotices.hpp
     Utils/TippyMood.hpp
+    Utils/TippyMotion.cpp
+    Utils/TippyMotion.hpp
     Utils/NIATextSize.hpp
     Utils/ModelSources.cpp
     Utils/ModelSources.hpp

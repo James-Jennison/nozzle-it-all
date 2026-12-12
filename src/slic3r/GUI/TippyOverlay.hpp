@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -13,6 +14,7 @@
 
 #include "slic3r/Utils/NIAMotion.hpp"
 #include "slic3r/Utils/TippyMood.hpp"
+#include "slic3r/Utils/TippyMotion.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -49,6 +51,15 @@ private:
     void tick();
     void read_printers();
     GLTexture *texture(Tippy::Mood mood);
+    /// A picture of Tippy alive by file name under images/tippy ("tippy_idle_eyes.png"); loaded on first use.
+    GLTexture *layer(const std::string &name);
+    /// How far the pupils of *mood* may move (tippy_alive.json), the same for both eyes; none when unknown.
+    Tippy::Travel travel(Tippy::Mood mood);
+    /// Whether Tippy moves now: NIA small motion allowed (the setting and the system) and the window in front.
+    bool moves_now();
+    void anim_tick();
+    /// Milestones from the job records: a new one is celebrated once (a hop and a line beside Tippy).
+    void check_milestones();
 
     bool                                    m_started = false;
     wxTimer                                 m_timer;
@@ -67,6 +78,18 @@ private:
     Tippy::Mood                             m_previous = Tippy::Mood::Idle;
     Slic3r::NIAMotion::Fader                m_fade{Slic3r::NIAMotion::kDurationMs}; ///< the new mood over the previous
     bool                                    m_open = false;              ///< the "what Tippy sees" box shows
+    // Tippy alive
+    Tippy::Motion                           m_motion{uint32_t(std::chrono::steady_clock::now().time_since_epoch().count())};
+    wxTimer                                 m_anim;                      ///< draws again about 12 times a second while Tippy moves
+    bool                                    m_moving = false;            ///< as last decided, for the log
+    std::map<std::string, std::unique_ptr<GLTexture>> m_layers;
+    std::map<std::string, bool>             m_layer_failed;
+    std::map<int, Tippy::Travel>            m_travel;                    ///< by mood, read once
+    bool                                    m_travel_read = false;
+    unsigned long long                      m_milestone_generation = ~0ull; ///< the journal generation last checked
+    long long                               m_milestone_changed = -1;
+    std::string                             m_moment;                    ///< a milestone's line, shown beside Tippy
+    int64_t                                 m_moment_until = 0;
 };
 
 }} // namespace Slic3r::GUI

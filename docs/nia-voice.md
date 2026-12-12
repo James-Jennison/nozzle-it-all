@@ -2,7 +2,10 @@
 
 How every string Nozzle It All (NIA) adds to the app is written: notices, errors, dialogs, buttons, Tippy and the
 answers framed around Ask Tippy. Orca's own strings keep Orca's wording, so their translations stay valid; this guide
-is for the strings NIA writes. The voice is plain, warm, a little dry and never chatty.
+is for the strings NIA writes. A string is Orca's when it is in the source of an upstream OrcaSlicer tree merged into
+this line (the release tag and any later upstream fixes merged with it), even where it breaks a rule below. The
+translation catalogs do not decide it: NIA's own strings are msgids there too once the template is regenerated. A
+sentence of Orca's that NIA has reworded is NIA's string. The voice is plain, warm, a little dry and never chatty.
 
 ## Say only what is known
 
@@ -37,12 +40,16 @@ is for the strings NIA writes. The voice is plain, warm, a little dry and never 
 
 ## Form
 
-- Sentences end with a period. Labels, headings and buttons have none and use sentence case ("Show what will be sent").
+- Sentences end with a period. Labels, headings, dialog and window titles, and buttons have none and use sentence case
+  ("Show what will be sent", "Review and start"). Where NIA's text sits among Orca's, it takes their case: an item
+  added to an Orca menu written in title case, and the windows named after it ("Import Preset Bundle from Link"); a
+  button label Orca's DialogButtons already knows ("Start Print"). Names keep their own case (Snapmaker U1,
+  MyMiniFactory, 3D Filament Profiles, Tippy).
 - Buttons name the action ("Send", "Print again", "Close"), not "OK" or "Yes" where a verb fits.
 - A menu item or button that opens a window ends with "..." (Orca's `dots`); text that says something is under way
   ends with "…" ("Checking the printer…").
-- American spelling, as most of Orca's English: color, center, gray. One exception: "cancelled", the word Klipper
-  printers report and NIA's notices already use.
+- American spelling throughout, as most of Orca's English: color, center, gray, license, meter, millimeter, catalog.
+  One exception: "cancelled", the word Klipper printers report and NIA's notices already use.
 - "NIA" in running text; "Nozzle It All" (or "Nozzle It All Desktop") in window titles and where the product is
   introduced.
 

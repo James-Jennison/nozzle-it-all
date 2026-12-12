@@ -2296,7 +2296,7 @@ void PreferencesDialog::create_items()
     );
     auto item_import_limits = create_item_checkbox(
         _L("Say what a file cannot carry before importing it"),
-        _L("If enabled, a window before an import says what the kind of file leaves out, such as colours, units or settings.\nSwitching this on also brings the window back for the kinds of file it was switched off for."),
+        _L("If enabled, a window before an import says what the kind of file leaves out, such as colors, units or settings.\nSwitching this on also brings the window back for the kinds of file it was switched off for."),
         "show_import_limits");
     g_sizer->Add(item_import_limits);
 

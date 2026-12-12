@@ -123,7 +123,7 @@ std::string build_prompt(const Segmentation &seg, const std::vector<FilamentInfo
 
 // Command provider: any program that reads the prompt on stdin and prints the answer on stdout (Claude Code's
 // `claude -p`, `ollama run`, `llm`, a script...). Command-line tools cannot take inline images, so the views are
-// written to files and the prompt lists their paths.
+// written to files and the prompt lists their paths. Without pictures the prompt goes as it is.
 std::string command_prompt(const std::string &prompt, const std::vector<std::string> &image_paths);
 // Answer text from a command's stdout: unwraps `{"result": "..."}` (Claude Code's --output-format json) and
 // otherwise returns the output unchanged. Empty when the command reported an error.

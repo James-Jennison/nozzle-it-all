@@ -29,6 +29,7 @@ add_executable(${_TEST_NAME}_tests
     test_nia_motion.cpp
     test_tippy_mood.cpp
     test_tippy_motion.cpp
+    test_ask_tippy.cpp
     test_nia_notices.cpp
     test_camera_relay.cpp
     test_mjpeg_stream.cpp

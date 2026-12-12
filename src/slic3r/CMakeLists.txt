@@ -111,6 +111,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/TippyOverlay.hpp
     GUI/NIAStallWatch.cpp
     GUI/PrintGoalDialog.cpp
+    GUI/AskTippyDialog.cpp
+    GUI/AskTippyDialog.hpp
     GUI/NIANoticesGUI.cpp
     GUI/NIANoticesGUI.hpp
     GUI/PrintEvidenceDialog.cpp
@@ -930,6 +932,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/NIANotices.hpp
     Utils/TippyMood.hpp
     Utils/TippyMotion.cpp
+    Utils/AskTippy.cpp
+    Utils/AskTippy.hpp
     Utils/TippyMotion.hpp
     Utils/NIATextSize.hpp
     Utils/ModelSources.cpp

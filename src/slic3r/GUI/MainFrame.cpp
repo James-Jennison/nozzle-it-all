@@ -170,6 +170,7 @@
 #include "slic3r/Utils/NetworkAgent.hpp"
 #include "slic3r/Utils/U1JobWatcher.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
+#include "AskTippyDialog.hpp"
 #include "DesktopNotice.hpp"
 #include "NIANoticesGUI.hpp"
 #include "slic3r/Utils/SpoolJobs.hpp"
@@ -939,6 +940,10 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
             wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_EXPORT_SLICED_FILE));
         return false;
     case Shortcut::PrintHostQueue: m_printhost_queue_dlg->Show(); break;
+    case Shortcut::AskTippy:
+        // Deferred out of the native key-event stack, as the Speed Dial.
+        CallAfter([this] { AskTippyDialog::open(this); });
+        break;
     case Shortcut::SpeedDial:
         if (!wxGetApp().app_config->get_bool("enable_speed_dial") || (chord == KeyChord{ WXK_SPACE } && focus_keeps_space(wxWindow::FindFocus())))
             return false;
@@ -3994,6 +3999,9 @@ void MainFrame::init_menubar_as_editor()
         top_menu, Shortcut::SpeedDial, false, _L("Open Speed Dial"), "",
         [](wxCommandEvent &) { wxGetApp().open_speed_dial(); },
         "", nullptr, []() { return true; }, this);
+    append_shortcut_item(
+        top_menu, Shortcut::AskTippy, false, _L("Ask Tippy") + dots, _L("Ask about your printers, prints, spools and their care; answered from NIA's records by your AI service"),
+        [this](wxCommandEvent &) { AskTippyDialog::open(this); }, "", nullptr, []() { return true; }, this);
     append_menu_item(
         top_menu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
         [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
@@ -4132,6 +4140,9 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, Shortcut::SpeedDial, false, _L("Open Speed Dial"), "",
         [](wxCommandEvent&) { wxGetApp().open_speed_dial(); },
         "", nullptr, []() { return true; }, this);
+    append_shortcut_item(
+        fileMenu, Shortcut::AskTippy, false, _L("Ask Tippy") + dots, _L("Ask about your printers, prints, spools and their care; answered from NIA's records by your AI service"),
+        [this](wxCommandEvent &) { AskTippyDialog::open(this); }, "", nullptr, []() { return true; }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
         [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,

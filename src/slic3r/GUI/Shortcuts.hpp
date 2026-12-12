@@ -52,7 +52,7 @@ enum class Shortcut : uint8_t {
 #ifdef SLIC3R_CAD
     GoToDesign,
 #endif
-    GoToPrepare, GoToPreview, GoToDevice, GoToMultiDevice, GoToProject, GoToCalibration, TabNext, TabPrevious, ReloadDevicePage, KeyboardShortcuts, Quit,
+    GoToPrepare, GoToPreview, GoToDevice, GoToMultiDevice, GoToProject, GoToCalibration, TabNext, TabPrevious, ReloadDevicePage, KeyboardShortcuts, Quit, AskTippy,
     // Speed Dial
     SpeedDial,
     Count

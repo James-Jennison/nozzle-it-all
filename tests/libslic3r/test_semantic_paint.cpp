@@ -180,6 +180,8 @@ TEST_CASE("SemanticPaint: command provider helpers", "[SemanticPaint]")
     CHECK(SP::command_reply_text(R"({"is_error":true,"result":"boom"})").empty());
     CHECK(SP::command_reply_text("plain text answer") == "plain text answer");
     CHECK(SP::command_reply_text(R"({"assignments":[]})") == R"({"assignments":[]})");
+    // A question without pictures goes as it is (Ask Tippy).
+    CHECK(SP::command_prompt("just text", {}) == "just text");
 }
 
 TEST_CASE("SemanticPaint: OpenAI-compatible provider helpers", "[SemanticPaint]")
@@ -193,6 +195,9 @@ TEST_CASE("SemanticPaint: OpenAI-compatible provider helpers", "[SemanticPaint]"
     CHECK(SP::openai_reply_text(R"({"choices":[{"message":{"role":"assistant","content":"hi"}}]})") == "hi");
     CHECK(SP::openai_reply_text(R"({"choices":[]})").empty());
     CHECK(SP::openai_reply_text("nope").empty());
+    // Text alone is a plain string.
+    const auto text_only = nlohmann::json::parse(SP::openai_request_json("m", "just text", {}));
+    CHECK(text_only["messages"][0]["content"] == "just text");
 }
 
 namespace {

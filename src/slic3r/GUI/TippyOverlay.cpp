@@ -14,6 +14,7 @@
 
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Utils.hpp"
+#include "slic3r/GUI/AskTippyDialog.hpp"
 #include "slic3r/GUI/FleetPanel.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GLTexture.hpp"
@@ -38,6 +39,7 @@ constexpr int kMomentMs    = 8000; // a milestone's line beside Tippy
 
 // Never freed: the pictures live as long as the process. At exit there is no current GL context to free them in.
 TippyOverlay *s_tippy = nullptr;
+bool          s_thinking = false; // Ask Tippy is waiting for an answer (main thread)
 
 int64_t now_ms() { return GLCanvas3D::timestamp_now(); }
 
@@ -110,6 +112,16 @@ void TippyOverlay::shutdown()
     s_tippy->m_stop->store(true);
     if (s_tippy->m_reader.joinable())
         s_tippy->m_reader.join();
+}
+
+void TippyOverlay::set_thinking(bool thinking)
+{
+    if (s_thinking == thinking)
+        return;
+    s_thinking = thinking;
+    if (Plater *plater = wxGetApp().plater())
+        if (GLCanvas3D *canvas = plater->get_current_canvas3D())
+            canvas->set_as_dirty();
 }
 
 bool TippyOverlay::enabled()
@@ -401,7 +413,10 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
     const int64_t now = now_ms();
     // Away: no mouse or key event anywhere in the app (GUI_App::FilterEvent keeps the time).
     in.away_ms = std::max(wxGetApp().input_idle_ms(), 0);
-    const Tippy::Verdict verdict = Tippy::decide(in);
+    Tippy::Verdict verdict = Tippy::decide(in);
+    // Ask Tippy is waiting for an answer: the busy face, unless something is wrong.
+    if (s_thinking && verdict.mood != Tippy::Mood::Error)
+        verdict.mood = Tippy::Mood::Slicing;
 
     // A new mood fades in over the previous one (NIA small motion); at once when motion is off.
     if (verdict.mood != m_mood) {
@@ -557,6 +572,15 @@ void TippyOverlay::render(GLCanvas3D &canvas, float bottom_px)
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         imgui.push_cancel_button_style();
+        if (ImGui::Button(_u8L("Ask Tippy...").c_str())) {
+            m_open = false;
+            // Not on the stack of the overlay's drawing: the window is made and shown afterwards.
+            wxGetApp().CallAfter([] {
+                if (!wxGetApp().is_closing())
+                    AskTippyDialog::open(wxGetApp().mainframe);
+            });
+        }
+        ImGui::SameLine();
         if (ImGui::Button(_u8L("Close").c_str()))
             m_open = false;
         ImGui::SameLine();

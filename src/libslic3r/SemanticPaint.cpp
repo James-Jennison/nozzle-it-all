@@ -1970,6 +1970,9 @@ std::string build_prompt(const Segmentation &seg, const std::vector<FilamentInfo
 
 std::string command_prompt(const std::string &prompt, const std::vector<std::string> &image_paths)
 {
+    // A question without pictures (Ask Tippy) goes as it is.
+    if (image_paths.empty())
+        return prompt;
     std::ostringstream o;
     o << "Open each of these image files (rendered views of the model, in order) and look at them before answering:\n";
     for (const std::string &p : image_paths)
@@ -1991,10 +1994,14 @@ std::string command_reply_text(const std::string &stdout_text)
 
 std::string openai_request_json(const std::string &model, const std::string &prompt, const std::vector<std::string> &png_b64)
 {
-    nlohmann::json content = nlohmann::json::array();
-    content.push_back({{"type", "text"}, {"text", prompt}});
-    for (const std::string &b : png_b64)
-        content.push_back({{"type", "image_url"}, {"image_url", {{"url", "data:image/png;base64," + b}}}});
+    // Text alone goes as a plain string, which every OpenAI-compatible server takes; parts only with pictures.
+    nlohmann::json content = prompt;
+    if (!png_b64.empty()) {
+        content = nlohmann::json::array();
+        content.push_back({{"type", "text"}, {"text", prompt}});
+        for (const std::string &b : png_b64)
+            content.push_back({{"type", "image_url"}, {"image_url", {{"url", "data:image/png;base64," + b}}}});
+    }
     nlohmann::json body = {{"model", model}, {"messages", nlohmann::json::array({{{"role", "user"}, {"content", content}}})}};
     return body.dump();
 }

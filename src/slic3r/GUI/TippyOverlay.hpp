@@ -36,6 +36,8 @@ public:
     static void shutdown();
     /// The "nia_tippy" setting (on unless it reads false or 0).
     static bool enabled();
+    /// Ask Tippy (A6) is waiting for an answer: Tippy shows its busy face (unless something is wrong).
+    static void set_thinking(bool thinking);
 
     /// Draws Tippy into *canvas*'s ImGui frame, *bottom_px* above the canvas's bottom edge.
     void render(GLCanvas3D &canvas, float bottom_px);

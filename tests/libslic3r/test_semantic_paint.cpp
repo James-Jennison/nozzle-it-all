@@ -176,6 +176,7 @@ TEST_CASE("SemanticPaint: command provider helpers", "[SemanticPaint]")
     CHECK(p.find("/tmp/a.png") != std::string::npos);
     CHECK(p.find("/tmp/b.png") != std::string::npos);
     CHECK(p.find("question") != std::string::npos);
+    CHECK(p.find("rendered") == std::string::npos); // the prompt says what its pictures are, not this line
     CHECK(SP::command_reply_text(R"({"type":"result","is_error":false,"result":"answer"})") == "answer");
     CHECK(SP::command_reply_text(R"({"is_error":true,"result":"boom"})").empty());
     CHECK(SP::command_reply_text("plain text answer") == "plain text answer");

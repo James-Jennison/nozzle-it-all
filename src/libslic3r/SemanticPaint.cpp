@@ -1974,7 +1974,8 @@ std::string command_prompt(const std::string &prompt, const std::vector<std::str
     if (image_paths.empty())
         return prompt;
     std::ostringstream o;
-    o << "Open each of these image files (rendered views of the model, in order) and look at them before answering:\n";
+    // Neutral about what the pictures are: each prompt says that itself (Auto-paint's rendered views, a diagnosis photo).
+    o << "Open each of these image files, in order, and look at them before answering:\n";
     for (const std::string &p : image_paths)
         o << "  " << p << "\n";
     o << "\n" << prompt;

@@ -98,6 +98,10 @@ PrintTradeoffDialog::PrintTradeoffDialog(wxWindow *parent, std::vector<Variant> 
     m_grid->EnableEditing(false);
     m_grid->EnableDragGridSize(false);
     m_grid->SetRowLabelSize(FromDIP(170));
+    // A table to read: no current-cell box, and no highlighted labels (wx 3.3's overlay selection marks them).
+    m_grid->DisableOverlaySelection();
+    m_grid->SetCellHighlightPenWidth(0);
+    m_grid->SetCellHighlightROPenWidth(0);
     const wxString labels[rCount] = {_L("Changes"), _L("Print time"), _L("Against as it is"), _L("Material"), _L("Filament cost"),
                                      _L("Electricity"), _L("Printer time cost"), _L("Total cost")};
     for (int r = 0; r < rCount; ++r)
@@ -253,14 +257,23 @@ void PrintTradeoffDialog::show_costs()
 void PrintTradeoffDialog::fit_table()
 {
     m_grid->AutoSize();
-    const wxSize best   = m_grid->GetBestSize();
+    // The table's own height: its column labels and rows (the grid's best size can include room it does not use).
+    wxSize best = m_grid->GetBestSize();
+    best.y      = m_grid->GetColLabelSize();
+    for (int r = 0; r < m_grid->GetNumberRows(); ++r)
+        best.y += m_grid->GetRowSize(r);
     const wxSize screen = wxGetDisplaySize();
-    m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)), std::max(FromDIP(160), std::min(best.y + FromDIP(24), screen.y * 9 / 10 - FromDIP(420)))));
-    if (GetSizer() != nullptr) {
-        GetSizer()->SetSizeHints(this);
-        Fit();
-        Layout();
+    if (GetSizer() == nullptr) { // first fit, before the window has a size
+        m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)), best.y + FromDIP(8)));
+        return;
     }
+    // The room the rest of the window leaves on the screen; the table scrolls past that.
+    const int rest = GetSize().y - m_grid->GetSize().y;
+    m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)),
+                              std::max(FromDIP(160), std::min(best.y + FromDIP(8), screen.y * 9 / 10 - rest))));
+    GetSizer()->SetSizeHints(this);
+    Fit();
+    Layout();
 }
 
 void PrintTradeoffDialog::on_dpi_changed(const wxRect &)

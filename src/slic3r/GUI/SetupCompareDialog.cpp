@@ -41,6 +41,7 @@
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/Utils/SettingsAdvice.hpp"
 #include "slic3r/Utils/SetupCompare.hpp"
 
 namespace fs = boost::filesystem;
@@ -90,6 +91,16 @@ wxString printer_text(const DynamicPrintConfig &config)
     return format_wxstr(_L_PLURAL("%1% × %2% × %3% mm, %4% toolhead, %5% mm nozzle", "%1% × %2% × %3% mm, %4% toolheads, %5% mm nozzle", heads),
                         bed.defined ? int(bed.size().x() + 0.5) : 0, bed.defined ? int(bed.size().y() + 0.5) : 0, height ? int(height->value + 0.5) : 0,
                         heads, nozzles && heads > 0 ? nozzles->values.front() : 0.);
+}
+// A setting's value as written, a list of equal values (one per extruder) as that one value.
+std::string one_value(const DynamicPrintConfig &config, const std::string &key)
+{
+    if (const auto *list = dynamic_cast<const ConfigOptionVectorBase *>(config.option(key)); list != nullptr && list->size() > 1) {
+        const std::vector<std::string> values = list->vserialize();
+        if (std::all_of(values.begin(), values.end(), [&values](const std::string &v) { return v == values.front(); }))
+            return values.front();
+    }
+    return config.opt_serialize(key);
 }
 } // namespace
 
@@ -173,6 +184,10 @@ SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
     m_grid->EnableEditing(false);
     m_grid->EnableDragGridSize(false);
     m_grid->SetRowLabelSize(FromDIP(190));
+    // A table to read: no current-cell box, and no highlighted labels (wx 3.3's overlay selection marks them).
+    m_grid->DisableOverlaySelection();
+    m_grid->SetCellHighlightPenWidth(0);
+    m_grid->SetCellHighlightROPenWidth(0);
     const wxString labels[rCount] = {_L("Process"), _L("Differs from the first"), _L("Filaments"), _L("Printer"), _L("Print time"), _L("Material, total"), _L("Material per filament"),
                                      _L("Filament changes"), _L("Purged material"), _L("Warnings"), _L("Result")};
     for (int r = 0; r < rCount; ++r)
@@ -333,13 +348,19 @@ void SetupCompareDialog::start()
             m_grid->SetCellValue(rDiffers, 0, processes.size() > 1 ? _L("The others are compared with this one") : wxString());
             continue;
         }
-        const std::vector<std::string> keys = SetupCompare::differing_settings(processes[0], processes[c]);
+        std::vector<std::string> keys = SetupCompare::differing_settings(processes[0], processes[c]);
+        // The settings people change most (those settings advice works with) first, the rest by name.
+        const auto rank = [](const std::string &key) {
+            const auto &main = SettingsAdvice::keys();
+            return size_t(std::find(main.begin(), main.end(), key) - main.begin());
+        };
+        std::stable_sort(keys.begin(), keys.end(), [&rank](const std::string &a, const std::string &b) { return rank(a) < rank(b); });
         wxString                       text;
         for (size_t i = 0; i < keys.size() && i < kDiffersShown; ++i) {
             const ConfigOptionDef *def = print_config_def.get(keys[i]);
             // TRN A setting and its value in this column, e.g. "Layer height: 0.28 mm".
             text += (text.empty() ? "" : "\n") + format_wxstr(_L("%1%: %2%"), _(def->full_label.empty() ? def->label : def->full_label),
-                                                               processes[c].has(keys[i]) ? shown_value(keys[i], processes[c].opt_serialize(keys[i])) : _L("not set"));
+                                                               processes[c].has(keys[i]) ? shown_value(keys[i], one_value(processes[c], keys[i])) : _L("not set"));
         }
         if (keys.size() > kDiffersShown)
             text += "\n" + format_wxstr(_L_PLURAL("and %1% more", "and %1% more", keys.size() - kDiffersShown), keys.size() - kDiffersShown);
@@ -437,9 +458,16 @@ void SetupCompareDialog::fit_table()
 {
     // The window grows with the table, to the size of the screen; past that the table scrolls.
     m_grid->AutoSize();
-    const wxSize best   = m_grid->GetBestSize();
+    // The table's own height: its column labels and rows (the grid's best size can include room it does not use).
+    wxSize best = m_grid->GetBestSize();
+    best.y      = m_grid->GetColLabelSize();
+    for (int r = 0; r < m_grid->GetNumberRows(); ++r)
+        best.y += m_grid->GetRowSize(r);
     const wxSize screen = wxGetDisplaySize();
-    m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)), std::min(best.y + FromDIP(24), screen.y * 9 / 10 - FromDIP(360))));
+    // The room the rest of the window leaves on the screen; the table scrolls past that.
+    const int rest = GetSize().y - m_grid->GetSize().y;
+    m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)),
+                              std::max(FromDIP(160), std::min(best.y + FromDIP(24), screen.y * 9 / 10 - rest))));
     GetSizer()->SetSizeHints(this);
     Fit();
     Layout();

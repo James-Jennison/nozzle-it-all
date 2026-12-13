@@ -57,6 +57,8 @@ std::vector<Setting> settings_of(const DynamicPrintConfig &config);
 
 /// The whole prompt: how to answer, the plate and the settings.
 std::string prompt(const Plate &plate);
+/// The prompt's list of settings, with their values and what each may be set to (also used by failure diagnosis).
+std::string settings_section(const Plate &plate);
 
 /// At most *limit* bytes of *s*, never cutting a UTF-8 character.
 std::string clipped(std::string s, size_t limit);

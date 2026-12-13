@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "libslic3r/PrintConfig.hpp"
 #include "slic3r/Utils/SetupCompare.hpp"
 
 using namespace Slic3r;
@@ -70,4 +71,53 @@ TEST_CASE("The slicer's own failure and warnings are taken as it reports them", 
     CHECK_FALSE(none.result_file);
     CHECK(none.warnings == std::vector<std::string>{"a"});
     CHECK_FALSE(SetupCompare::read_outcome("{not json", "").result_file);
+}
+
+TEST_CASE("A time as the slicer writes it is read in seconds", "[SetupCompare]")
+{
+    CHECK_THAT(SetupCompare::seconds_of("1h 55m 56s"), WithinAbs(6956., 1e-9));
+    CHECK_THAT(SetupCompare::seconds_of("1d 2h"), WithinAbs(93600., 1e-9));
+    CHECK_THAT(SetupCompare::seconds_of("12s"), WithinAbs(12., 1e-9));
+    CHECK(SetupCompare::seconds_of("") < 0.);
+    CHECK(SetupCompare::seconds_of("about an hour") < 0.);
+    CHECK(SetupCompare::seconds_of("1h x") < 0.);
+}
+
+TEST_CASE("A print's cost counts filament, electricity and the printer's time cost", "[SetupCompare]")
+{
+    SetupCompare::Estimate e;
+    e.ok         = true;
+    e.time       = "2h";
+    e.filament_g = {100., 50.};
+    e.total_g    = 150.;
+    // 100 g at 20 a kg, 50 g at 30 a kg (the last price repeated for a third filament would apply too).
+    const auto c = SetupCompare::cost_of(e, {20., 30.}, 150., 0.30, 1.5);
+    CHECK_THAT(c.filament, WithinAbs(2.0 + 1.5, 1e-9));
+    CHECK_THAT(c.electricity, WithinAbs(0.150 * 2. * 0.30, 1e-9)); // 150 W for 2 h at 0.30 a kWh
+    CHECK_THAT(c.machine, WithinAbs(3.0, 1e-9));                     // 2 h at 1.5 an hour
+    CHECK_THAT(c.total(), WithinAbs(3.5 + 0.09 + 3.0, 1e-9));
+
+    // No power or price: electricity is not counted; one price for every filament.
+    const auto d = SetupCompare::cost_of(e, {20.}, 0., 0.30, 0.);
+    CHECK_THAT(d.electricity, WithinAbs(0., 1e-12));
+    CHECK_THAT(d.filament, WithinAbs(3.0, 1e-9));
+    CHECK_THAT(d.machine, WithinAbs(0., 1e-12));
+
+    // Only a total weight: priced at the first filament's price.
+    SetupCompare::Estimate t;
+    t.time    = "1h";
+    t.total_g = 200.;
+    CHECK_THAT(SetupCompare::cost_of(t, {25.}, 0., 0., 0.).filament, WithinAbs(5.0, 1e-9));
+}
+
+TEST_CASE("Two process settings are compared by the settings that differ", "[SetupCompare]")
+{
+    DynamicPrintConfig a = DynamicPrintConfig::full_print_config();
+    DynamicPrintConfig b = a;
+    a.set_deserialize_strict({{"layer_height", "0.2"}, {"wall_loops", "2"}, {"print_settings_id", "A"}, {"inherits", "x"}});
+    b.set_deserialize_strict({{"layer_height", "0.28"}, {"wall_loops", "2"}, {"print_settings_id", "B"}, {"inherits", "y"}});
+    const auto keys = SetupCompare::differing_settings(a, b);
+    REQUIRE(keys.size() == 1); // names and inheritance are not settings that differ
+    CHECK(keys[0] == "layer_height");
+    CHECK(SetupCompare::differing_settings(a, a).empty());
 }

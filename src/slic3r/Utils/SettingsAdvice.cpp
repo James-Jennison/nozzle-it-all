@@ -226,6 +226,13 @@ std::string prompt(const Plate &plate)
         o << "- none found\n";
     for (const std::string &line : plate.findings)
         o << "- " << line << "\n";
+    o << settings_section(plate);
+    return o.str();
+}
+
+std::string settings_section(const Plate &plate)
+{
+    std::ostringstream o;
     o << "Settings (key: current value; name; what it may be set to):\n";
     for (const Setting &s : plate.settings)
     {

@@ -34,6 +34,7 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/PrintGoalDialog.hpp"
 #include "slic3r/GUI/ProcessRunner.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/CheckBox.hpp"
@@ -47,7 +48,9 @@ namespace fs = boost::filesystem;
 namespace Slic3r { namespace GUI {
 
 namespace {
-enum GridRow { rProcess, rFilaments, rPrinter, rTime, rTotal, rEach, rChanges, rPurge, rWarnings, rResult, rCount };
+enum GridRow { rProcess, rDiffers, rFilaments, rPrinter, rTime, rTotal, rEach, rChanges, rPurge, rWarnings, rResult, rCount };
+
+constexpr size_t kDiffersShown = 8; // settings listed per column; the rest are counted
 
 // One column: what is sliced, prepared on the GUI thread, then run on a worker.
 struct CompareJob
@@ -99,9 +102,10 @@ SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
     SetFont(Label::Body_14);
     auto *sizer = new wxBoxSizer(wxVERTICAL);
 
-    auto *intro = new Label(this, _L("Slices a copy of this plate once for each printer you tick, with the process and filaments kept for that printer, "
-                                     "and shows the slicer's estimates side by side. Saved presets are used; unsaved changes and post-processing "
-                                     "scripts are not. Nothing in this project changes."),
+    auto *intro = new Label(this, _L("Slices a copy of this plate once for each setup you tick and shows the slicer's estimates side by side: "
+                                     "other printers, each with the process and filaments kept for it, or other process presets on the printer "
+                                     "selected now, with its filaments. Saved presets are used, and the settings now where you tick them; "
+                                     "post-processing scripts are not. Nothing in this project changes."),
                             LB_AUTO_WRAP);
     intro->SetMinSize(wxSize(FromDIP(640), -1));
     sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
@@ -125,7 +129,35 @@ SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
     }
     m_list->SetSizer(list_sizer);
     m_list->FitInside();
+    sizer->Add(new Label(this, _L("Printers")), 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
     sizer->Add(m_list, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+
+    // Process presets on the printer selected now (slice comparison): the same printer and filaments, other settings.
+    m_processes = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxSize(-1, FromDIP(120)), wxVSCROLL);
+    m_processes->SetBackgroundColour(*wxWHITE);
+    m_processes->SetScrollRate(0, FromDIP(10));
+    auto *process_sizer = new wxBoxSizer(wxVERTICAL);
+    auto  add_process   = [this, process_sizer](const std::string &name, bool edited, const wxString &label) {
+        auto *row   = new wxBoxSizer(wxHORIZONTAL);
+        auto *check = new ::CheckBox(m_processes);
+        check->SetValue(false);
+        row->Add(check, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
+        row->Add(new Label(m_processes, label), 1, wxALIGN_CENTER_VERTICAL);
+        process_sizer->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
+        m_process_rows.push_back({name, edited, check});
+    };
+    const Preset &edited = bundle.prints.get_edited_preset();
+    if (edited.is_dirty)
+        // TRN %1% is a process preset's name.
+        add_process(edited.name, true, format_wxstr(_L("%1%, with the changes not saved"), from_u8(edited.name)));
+    for (const Preset &preset : bundle.prints.get_presets())
+        if (preset.is_visible && preset.is_compatible && !preset.is_default)
+            add_process(preset.name, false, from_u8(preset.name));
+    m_processes->SetSizer(process_sizer);
+    m_processes->FitInside();
+    // TRN %1% is a printer preset's name.
+    sizer->Add(new Label(this, format_wxstr(_L("Process presets on %1%"), from_u8(selected))), 0, wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(12));
+    sizer->Add(m_processes, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
 
     auto *action = new wxBoxSizer(wxHORIZONTAL);
     m_compare    = new ::Button(this, _L("Compare"));
@@ -141,7 +173,7 @@ SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
     m_grid->EnableEditing(false);
     m_grid->EnableDragGridSize(false);
     m_grid->SetRowLabelSize(FromDIP(190));
-    const wxString labels[rCount] = {_L("Process"), _L("Filaments"), _L("Printer"), _L("Print time"), _L("Material, total"), _L("Material per filament"),
+    const wxString labels[rCount] = {_L("Process"), _L("Differs from the first"), _L("Filaments"), _L("Printer"), _L("Print time"), _L("Material, total"), _L("Material per filament"),
                                      _L("Filament changes"), _L("Purged material"), _L("Warnings"), _L("Result")};
     for (int r = 0; r < rCount; ++r)
         m_grid->SetRowLabelValue(r, labels[r]);
@@ -168,12 +200,21 @@ void SetupCompareDialog::start()
 {
     if (m_running)
         return;
-    std::vector<std::string> printers;
+    struct Setup
+    {
+        std::string printer;
+        std::string process; ///< empty: the one the app keeps for the printer
+        bool        edited = false;
+    };
+    std::vector<Setup> setups;
     for (const Row &row : m_rows)
         if (row.check->GetValue())
-            printers.push_back(row.printer);
-    if (printers.empty()) {
-        m_status->SetLabel(_L("Tick at least one printer."));
+            setups.push_back({row.printer, std::string(), false});
+    for (const ProcessRow &row : m_process_rows)
+        if (row.check->GetValue())
+            setups.push_back({wxGetApp().preset_bundle->printers.get_selected_preset_name(), row.process, row.edited});
+    if (setups.empty()) {
+        m_status->SetLabel(_L("Tick at least one printer or process preset."));
         return;
     }
 
@@ -197,12 +238,16 @@ void SetupCompareDialog::start()
     std::vector<CompareJob>  jobs;
     if (m_grid->GetNumberCols() > 0)
         m_grid->DeleteCols(0, m_grid->GetNumberCols());
-    for (const std::string &name : printers) {
+    std::vector<DynamicPrintConfig> processes; // per column, for the settings that differ
+    for (const Setup &setup : setups) {
+        const std::string &name = setup.printer;
         CompareJob job;
         job.column = int(jobs.size());
         job.printer = name;
         m_grid->AppendCols(1);
-        m_grid->SetColLabelValue(job.column, from_u8(name));
+        m_grid->SetColLabelValue(job.column, setup.process.empty() ? from_u8(name) :
+                                             setup.edited          ? format_wxstr(_L("%1% (not saved)"), from_u8(setup.process)) :
+                                                                     from_u8(setup.process));
         const fs::path dir = work / ("setup-" + std::to_string(job.column));
         fs::create_directories(dir, ec);
 
@@ -210,7 +255,10 @@ void SetupCompareDialog::start()
         // remembers for it, else the printer's own defaults. Filaments in the project's slots, the last repeated.
         std::string              process;
         std::vector<std::string> kept;
-        if (name == selected) {
+        if (!setup.process.empty()) {
+            process = setup.process;
+            kept    = bundle.filament_presets;
+        } else if (name == selected) {
             process = bundle.prints.get_selected_preset_name();
             kept    = bundle.filament_presets;
         } else {
@@ -239,6 +287,9 @@ void SetupCompareDialog::start()
         }
         const Preset *print = process.empty() ? nullptr : bundle.prints.find_preset(process, false, true);
         m_grid->SetCellValue(rProcess, job.column, from_u8(process));
+        // The settings now, changes not saved included, where that is what was ticked.
+        const DynamicPrintConfig *print_config = setup.edited ? &bundle.prints.get_edited_preset().config : print ? &print->config : nullptr;
+        processes.push_back(print_config ? *print_config : DynamicPrintConfig());
 
         std::vector<const Preset *> used;
         wxString                    names;
@@ -260,7 +311,8 @@ void SetupCompareDialog::start()
         if (job.missing.empty()) {
             job.printer_file = (dir / "machine.json").string();
             job.process_file = (dir / "process.json").string();
-            bool written     = SetupCompare::write_config(printer->config, printer->name, "machine", job.printer_file) && SetupCompare::write_config(print->config, print->name, "process", job.process_file);
+            bool written     = SetupCompare::write_config(printer->config, printer->name, "machine", job.printer_file) &&
+                           SetupCompare::write_config(*print_config, print->name, "process", job.process_file);
             for (size_t i = 0; i < used.size() && written; ++i) {
                 job.filament_files.push_back((dir / ("filament-" + std::to_string(i + 1) + ".json")).string());
                 written = SetupCompare::write_config(used[i]->config, used[i]->name, "filament", job.filament_files.back());
@@ -274,6 +326,25 @@ void SetupCompareDialog::start()
         } else
             m_grid->SetCellValue(rResult, job.column, _L("Waiting"));
         jobs.push_back(std::move(job));
+    }
+    // The process settings each column differs in from the first, with its own values.
+    for (size_t c = 0; c < processes.size(); ++c) {
+        if (c == 0) {
+            m_grid->SetCellValue(rDiffers, 0, processes.size() > 1 ? _L("The others are compared with this one") : wxString());
+            continue;
+        }
+        const std::vector<std::string> keys = SetupCompare::differing_settings(processes[0], processes[c]);
+        wxString                       text;
+        for (size_t i = 0; i < keys.size() && i < kDiffersShown; ++i) {
+            const ConfigOptionDef *def = print_config_def.get(keys[i]);
+            // TRN A setting and its value in this column, e.g. "Layer height: 0.28 mm".
+            text += (text.empty() ? "" : "\n") + format_wxstr(_L("%1%: %2%"), _(def->full_label.empty() ? def->label : def->full_label),
+                                                               processes[c].has(keys[i]) ? shown_value(keys[i], processes[c].opt_serialize(keys[i])) : _L("not set"));
+        }
+        if (keys.size() > kDiffersShown)
+            text += "\n" + format_wxstr(_L_PLURAL("and %1% more", "and %1% more", keys.size() - kDiffersShown), keys.size() - kDiffersShown);
+        m_grid->SetCellValue(rDiffers, int(c), keys.empty() ? _L("No process setting differs") : text);
+        BOOST_LOG_TRIVIAL(info) << "setup compare: column " << c << " differs from the first in " << keys.size() << " process settings";
     }
     fit_table();
 

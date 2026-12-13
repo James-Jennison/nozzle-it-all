@@ -1,7 +1,9 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,6 +14,7 @@
 class Button;
 class Label;
 class wxSimplebook;
+class wxStaticBitmap;
 class wxTextCtrl;
 class wxWindow;
 
@@ -21,10 +24,20 @@ namespace Slic3r { namespace GUI {
 // that will be sent is shown first, with where it goes; nothing is sent before Send. The answer's changes, checked by
 // SettingsAdvice::parse, are handed back to the print goals window on "Use these changes", where they are previewed and
 // applied like a goal's. This window changes nothing itself.
+//
+// Failure diagnosis (NIA Phase 9 item 2) uses the same window with a Diagnosis request: the person may add their own
+// words and a photo of the print, both shown with the text before anything is sent; the photo is sent as a PNG of at
+// most 1568 pixels a side, made from the chosen file. The answer's changes are handed back the same way.
 class SettingsAdviceDialog : public DPIDialog
 {
 public:
+    struct Diagnosis
+    {
+        /// The prompt for the person's words and whether a photo goes with it.
+        std::function<std::string(const std::string &words, bool photo)> prompt;
+    };
     SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Plate plate);
+    SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Plate plate, Diagnosis diagnosis);
     ~SettingsAdviceDialog() override;
 
     /// After ShowModal() returned wxID_OK: the changes taken from the answer, and its summary.
@@ -39,6 +52,13 @@ private:
     enum Page { Review, Wait, Answer };
 
     SettingsAdvice::Plate              m_plate;
+    std::optional<Diagnosis>           m_diagnosis;
+    std::string                        m_photo_png;  ///< the PNG made from the chosen photo; empty when none
+    wxTextCtrl                        *m_words{nullptr};
+    ::Label                           *m_photo_text{nullptr};
+    wxStaticBitmap                    *m_photo_view{nullptr};
+    ::Button                          *m_photo_button{nullptr};
+    ::Button                          *m_photo_remove{nullptr};
     SettingsAdvice::Advice             m_advice;
     SemanticPaintSettings              m_settings;
     std::string                        m_prompt;
@@ -61,6 +81,10 @@ private:
     ::Button              *m_use{nullptr};
     ::Button              *m_close{nullptr};
 
+    void     build();
+    void     update_prompt();
+    void     choose_photo();
+    void     remove_photo();
     void     update_review();
     void     show_page(Page page);
     void     send();

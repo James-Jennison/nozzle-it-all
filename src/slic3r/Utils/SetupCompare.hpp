@@ -27,6 +27,26 @@ Estimate read_gcode(const std::string &path);
 /// The same from text, for the head and the tail of a file.
 Estimate read_gcode_text(const std::string &text);
 
+/// Seconds in a time as the slicer writes it ("1d 2h 3m 4s", "55m 56s", "12s"); -1 when it is not of that form.
+double seconds_of(const std::string &time);
+
+/// What one print costs, from the slicer's estimate: the filament by weight, the electricity the printer draws for the
+/// print time, and the printer's own cost per hour (its "Time cost" setting). Each is 0 where its figure is 0.
+struct Cost
+{
+    double filament    = 0.;
+    double electricity = 0.;
+    double machine     = 0.;
+    double total() const { return filament + electricity + machine; }
+};
+/// *cost_per_kg* per filament in the estimate's order (the last repeated where there are fewer); *watts* the printer's
+/// average draw while printing, *price_kwh* the price of a kilowatt-hour, *per_hour* the printer's time cost.
+Cost cost_of(const Estimate &estimate, const std::vector<double> &cost_per_kg, double watts, double price_kwh, double per_hour);
+
+/// The settings whose values differ between two process configurations, sorted by key, including
+/// settings only one of them has; names, inheritance and other bookkeeping left out.
+std::vector<std::string> differing_settings(const DynamicPrintConfig &a, const DynamicPrintConfig &b);
+
 /// What the slicer said about the run besides the file: its failure, and its warnings. It writes them to
 /// result.json in the output folder on Linux only; elsewhere only the warning lines it printed are known.
 struct Outcome

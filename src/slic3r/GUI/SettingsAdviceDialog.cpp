@@ -1,12 +1,20 @@
 #include "SettingsAdviceDialog.hpp"
 
+#include <algorithm>
+#include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
+#include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
+#include <wx/bitmap.h>
+#include <wx/filedlg.h>
+#include <wx/image.h>
 #include <wx/panel.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
+#include <wx/statbmp.h>
 #include <wx/textctrl.h>
 
 #include "libslic3r/AppConfig.hpp"
@@ -24,6 +32,14 @@
 namespace Slic3r { namespace GUI {
 
 namespace {
+void remove_photo_file(const std::string &path)
+{
+    if (path.empty())
+        return;
+    boost::system::error_code ec;
+    boost::filesystem::remove(path, ec);
+}
+
 ::Button *make_button(wxWindow *parent, const wxString &text, ButtonStyle style)
 {
     auto *b = new ::Button(parent, text);
@@ -38,6 +54,21 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
     , m_alive(std::make_shared<std::atomic<bool>>(true))
     , m_stop(std::make_shared<std::atomic<bool>>(false))
 {
+    build();
+}
+
+SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Plate plate, Diagnosis diagnosis)
+    : DPIDialog(parent, wxID_ANY, _L("Failure diagnosis"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
+    , m_plate(std::move(plate))
+    , m_diagnosis(std::move(diagnosis))
+    , m_alive(std::make_shared<std::atomic<bool>>(true))
+    , m_stop(std::make_shared<std::atomic<bool>>(false))
+{
+    build();
+}
+
+void SettingsAdviceDialog::build()
+{
     SetFont(Label::Body_14);
     const int width = FromDIP(600);
     auto      text  = [this, width](wxWindow *parent, const wxString &s) {
@@ -46,7 +77,7 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
         m_texts.push_back(l);
         return l;
     };
-    m_prompt = SettingsAdvice::prompt(m_plate);
+    m_prompt = m_diagnosis ? m_diagnosis->prompt(std::string(), false) : SettingsAdvice::prompt(m_plate);
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_book      = new wxSimplebook(this);
@@ -55,17 +86,52 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
     auto *review = new wxPanel(m_book);
     m_pages.push_back(review);
     auto *r = new wxBoxSizer(wxVERTICAL);
-    r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer; the names of the printer, process and "
-                           "filament presets; each object's name and size, with its own values of the settings listed; the plate's "
-                           "likely problems; and some of its settings. "
-                           "No model file is sent. Nothing is sent until you press Send, and nothing changes until you "
-                           "apply a change yourself.")),
-           0, wxBOTTOM, FromDIP(8));
+    if (!m_diagnosis)
+        r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer; the names of the printer, process and "
+                               "filament presets; each object's name and size, with its own values of the settings listed; the plate's "
+                               "likely problems; and some of its settings. "
+                               "No model file is sent. Nothing is sent until you press Send, and nothing changes until you "
+                               "apply a change yourself.")),
+               0, wxBOTTOM, FromDIP(8));
+    else {
+        r->Add(text(review, _L("This text is what will be sent: how to answer; what the printer reported and how far the print got; your "
+                               "result and your words; the names of the printer, process and filament presets; and the settings the "
+                               "print's file was sliced with. With a photo added, the photo shown here is sent too, and nothing else. "
+                               "No model or print file is sent. Nothing is sent until you press Send, and nothing changes until you "
+                               "apply a change yourself.")),
+               0, wxBOTTOM, FromDIP(8));
+        r->Add(text(review, _L("What went wrong, in your words (optional):")), 0, wxBOTTOM, FromDIP(4));
+        m_words = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(54)), wxTE_MULTILINE);
+        m_words->Bind(wxEVT_TEXT, [this](wxCommandEvent &e) {
+            update_prompt();
+            e.Skip();
+        });
+        r->Add(m_words, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+        auto *photo = new wxBoxSizer(wxHORIZONTAL);
+        m_photo_view = new wxStaticBitmap(review, wxID_ANY, wxNullBitmap);
+        m_photo_view->Hide();
+        photo->Add(m_photo_view, 0, wxRIGHT, FromDIP(8));
+        auto *photo_side = new wxBoxSizer(wxVERTICAL);
+        m_photo_text = text(review, _L("No photo added."));
+        photo_side->Add(m_photo_text, 0, wxBOTTOM, FromDIP(6));
+        auto *photo_buttons = new wxBoxSizer(wxHORIZONTAL);
+        m_photo_button = make_button(review, _L("Add a photo") + dots, ButtonStyle::Regular);
+        m_photo_remove = make_button(review, _L("Remove photo"), ButtonStyle::Regular);
+        m_photo_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { choose_photo(); }); });
+        m_photo_remove->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { remove_photo(); });
+        m_photo_remove->Hide();
+        photo_buttons->Add(m_photo_button, 0, wxRIGHT, FromDIP(8));
+        photo_buttons->Add(m_photo_remove, 0);
+        photo_side->Add(photo_buttons);
+        photo->Add(photo_side, 1);
+        r->Add(photo, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+    }
     m_not_ready = text(review, wxEmptyString);
     r->Add(m_not_ready, 0, wxBOTTOM, FromDIP(6));
     m_goes_to = text(review, wxEmptyString);
     r->Add(m_goes_to, 0, wxBOTTOM, FromDIP(8));
-    m_sent = new wxTextCtrl(review, wxID_ANY, from_u8(m_prompt), wxDefaultPosition, wxSize(width, FromDIP(240)), wxTE_MULTILINE | wxTE_READONLY);
+    m_sent = new wxTextCtrl(review, wxID_ANY, from_u8(m_prompt), wxDefaultPosition, wxSize(width, FromDIP(m_diagnosis ? 150 : 240)),
+                            wxTE_MULTILINE | wxTE_READONLY);
     r->Add(m_sent, 1, wxEXPAND);
     review->SetSizer(r);
 
@@ -97,7 +163,7 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
     m_stop_button     = make_button(this, _L("Stop"), ButtonStyle::Regular);
     m_close           = make_button(this, _L("Close"), ButtonStyle::Regular);
     m_send            = make_button(this, _L("Send"), ButtonStyle::Confirm);
-    m_use             = make_button(this, _L("Use these changes"), ButtonStyle::Confirm);
+    m_use             = make_button(this, m_diagnosis ? _L("Try these on the open plate") : _L("Use these changes"), ButtonStyle::Confirm);
     for (::Button *b : {m_settings_button, m_stop_button})
         buttons->Add(b, 0, wxRIGHT, FromDIP(8));
     buttons->AddStretchSpacer();
@@ -134,6 +200,68 @@ SettingsAdviceDialog::~SettingsAdviceDialog()
 {
     m_alive->store(false);
     m_stop->store(true);
+    remove_photo_file(m_photo_png);
+}
+
+void SettingsAdviceDialog::update_prompt()
+{
+    if (!m_diagnosis)
+        return;
+    const std::string words = m_words ? SettingsAdvice::clipped(into_u8(m_words->GetValue()), 1000) : std::string();
+    m_prompt                = m_diagnosis->prompt(words, !m_photo_png.empty());
+    m_sent->ChangeValue(from_u8(m_prompt));
+}
+
+void SettingsAdviceDialog::choose_photo()
+{
+    wxFileDialog dlg(this, _L("Choose a photo of the print"), wxEmptyString, wxEmptyString,
+                     _L("Images") + " (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.PNG;*.jpg;*.JPG;*.jpeg;*.JPEG;*.webp;*.WEBP;*.bmp;*.BMP",
+                     wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    if (dlg.ShowModal() != wxID_OK)
+        return;
+    wxImage image;
+    if (!image.LoadFile(dlg.GetPath()) || !image.IsOk()) {
+        show_error(this, _L("This file could not be read as a picture."));
+        return;
+    }
+    // What is sent: the picture at most 1568 pixels a side, as PNG; what is shown is the same picture, smaller.
+    const int longest = std::max(image.GetWidth(), image.GetHeight());
+    if (longest > 1568)
+        image.Rescale(image.GetWidth() * 1568 / longest, image.GetHeight() * 1568 / longest, wxIMAGE_QUALITY_HIGH);
+    const std::string png = (boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("nia-diagnosis-%%%%-%%%%.png")).string();
+    if (!image.SaveFile(from_u8(png), wxBITMAP_TYPE_PNG)) {
+        show_error(this, _L("The photo could not be prepared for sending."));
+        return;
+    }
+    remove_photo_file(m_photo_png);
+    m_photo_png = png;
+    const int view  = FromDIP(140);
+    const int large = std::max(image.GetWidth(), image.GetHeight());
+    wxImage   thumb = image.Scale(std::max(1, image.GetWidth() * view / large), std::max(1, image.GetHeight() * view / large), wxIMAGE_QUALITY_HIGH);
+    m_photo_view->SetBitmap(wxBitmap(thumb));
+    m_photo_view->Show();
+    // TRN %1% is a file name, %2% and %3% the width and height in pixels of the picture that will be sent.
+    m_photo_text->SetLabel(format_wxstr(_L("Photo: %1%, sent as %2% × %3% pixels."), dlg.GetFilename(), image.GetWidth(), image.GetHeight()));
+    m_photo_text->Wrap(FromDIP(440));
+    m_photo_remove->Show();
+    BOOST_LOG_TRIVIAL(info) << "Failure diagnosis: photo added, " << image.GetWidth() << " x " << image.GetHeight();
+    update_prompt();
+    Layout();
+    GetSizer()->SetSizeHints(this);
+}
+
+void SettingsAdviceDialog::remove_photo()
+{
+    if (m_photo_png.empty())
+        return;
+    remove_photo_file(m_photo_png);
+    m_photo_png.clear();
+    m_photo_view->Hide();
+    m_photo_text->SetLabel(_L("No photo added."));
+    m_photo_remove->Hide();
+    update_prompt();
+    Layout();
+    GetSizer()->SetSizeHints(this);
 }
 
 void SettingsAdviceDialog::apply_theme()
@@ -147,7 +275,9 @@ void SettingsAdviceDialog::apply_theme()
         l->SetForegroundColour(NIATheme::text(dark));
     }
     m_not_ready->SetForegroundColour(NIATheme::danger(dark));
-    for (wxTextCtrl *box : {m_sent, m_answer}) {
+    for (wxTextCtrl *box : {m_sent, m_answer, m_words}) {
+        if (box == nullptr)
+            continue;
         box->SetBackgroundColour(NIATheme::surface_raised(dark));
         box->SetForegroundColour(NIATheme::text(dark));
     }
@@ -156,8 +286,9 @@ void SettingsAdviceDialog::apply_theme()
 
 void SettingsAdviceDialog::on_dpi_changed(const wxRect &)
 {
-    for (::Button *b : {m_settings_button, m_send, m_stop_button, m_use, m_close})
-        b->Rescale();
+    for (::Button *b : {m_settings_button, m_send, m_stop_button, m_use, m_close, m_photo_button, m_photo_remove})
+        if (b != nullptr)
+            b->Rescale();
     GetSizer()->SetSizeHints(this);
     Refresh();
 }
@@ -166,8 +297,11 @@ void SettingsAdviceDialog::update_review()
 {
     m_settings       = semantic_paint_load_settings(*wxGetApp().app_config); // they may have just changed
     const bool ready = semantic_paint_not_ready(m_settings).empty();
-    m_not_ready->SetLabel(ready ? wxString() : _L("Advice needs an AI service, and none is set up yet. Choose one under AI settings. The "
-                                                  "likely problems and the print goals work without one."));
+    m_not_ready->SetLabel(ready         ? wxString() :
+                          m_diagnosis ? _L("Diagnosis needs an AI service, and none is set up yet. Choose one under AI settings. Your "
+                                           "result and the print's record work without one.") :
+                                        _L("Advice needs an AI service, and none is set up yet. Choose one under AI settings. The "
+                                           "likely problems and the print goals work without one."));
     m_not_ready->Wrap(FromDIP(600));
     m_not_ready->Show(!ready);
     m_goes_to->SetLabel(ai_service_goes_to(m_settings));
@@ -197,16 +331,21 @@ void SettingsAdviceDialog::send()
     m_stop = std::make_shared<std::atomic<bool>>(false);
     show_page(Wait);
     const std::string sent_to = semantic_paint_recipient(m_settings);
-    BOOST_LOG_TRIVIAL(info) << "Settings advice: sent " << m_prompt.size() << " characters to " << ai_service_kind(m_settings);
-    std::thread([this, asked, sent_to, settings = m_settings, prompt = m_prompt, alive = m_alive, stop = m_stop]() {
-        SemanticPaintReply reply = semantic_paint_query(settings, prompt, {}, stop.get());
+    const char *const name = m_diagnosis ? "Failure diagnosis" : "Settings advice";
+    BOOST_LOG_TRIVIAL(info) << name << ": sent " << m_prompt.size() << " characters" << (m_photo_png.empty() ? "" : " and a photo") << " to "
+                            << ai_service_kind(m_settings);
+    std::vector<std::string> pictures;
+    if (!m_photo_png.empty())
+        pictures.push_back(m_photo_png);
+    std::thread([this, asked, sent_to, name, pictures, settings = m_settings, prompt = m_prompt, alive = m_alive, stop = m_stop]() {
+        SemanticPaintReply reply = semantic_paint_query(settings, prompt, pictures, stop.get());
         if (!alive->load())
             return;
-        wxGetApp().CallAfter([this, asked, alive, stop, sent_to, reply = std::move(reply)]() {
+        wxGetApp().CallAfter([this, asked, alive, stop, sent_to, name, reply = std::move(reply)]() {
             if (!alive->load() || wxGetApp().is_closing() || asked != m_asked || stop->load())
                 return;
             m_advice = reply.ok ? SettingsAdvice::parse(reply.text, m_plate) : SettingsAdvice::Advice();
-            BOOST_LOG_TRIVIAL(info) << "Settings advice: " << (!reply.ok ? "failed: " + reply.error :
+            BOOST_LOG_TRIVIAL(info) << name << ": " << (!reply.ok ? "failed: " + reply.error :
                                                                m_advice.ok ? std::to_string(m_advice.changes.size()) + " changes, " +
                                                                                  std::to_string(m_advice.dropped) + " dropped" :
                                                                              "an answer of another form, " + std::to_string(reply.text.size()) + " characters");
@@ -234,6 +373,11 @@ void SettingsAdviceDialog::send()
                                                    m_advice.dropped);
                 note = m_advice.changes.empty() ?
                            format_wxstr(_L("Worded by %1% from the text shown before sending. It can be wrong. Nothing was changed."), from_u8(sent_to)) :
+                       m_diagnosis ?
+                           format_wxstr(_L("Worded by %1% from what was shown before sending. It can be wrong. \"Try these on the open plate\" "
+                                           "takes the changes to the print goals window for the plate open now, where you can preview the "
+                                           "estimates and apply them; nothing changes before that."),
+                                        from_u8(sent_to)) :
                            format_wxstr(_L("Worded by %1% from the text shown before sending. It can be wrong. \"Use these changes\" takes them to "
                                            "the print goals window, where you can preview the estimates and apply them; nothing changes before that."),
                                         from_u8(sent_to));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/Utils/Printability.hpp"
 #include "slic3r/Utils/SettingsAdvice.hpp"
+#include "slic3r/Utils/SetupCompare.hpp"
 
 class Button;
 class Label;
@@ -37,6 +39,10 @@ public:
         std::string proposed;
     };
 
+    /// Changes proposed by failure diagnosis for an earlier print, shown here against the open plate's own values; a
+    /// change that would change nothing on this plate is left out. Nothing is applied before "Apply".
+    void take_advice(const std::vector<SettingsAdvice::Change> &changes, const std::string &summary);
+
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
     void on_sys_color_changed() override { apply_theme(); }
@@ -44,7 +50,7 @@ protected:
 private:
     std::vector<int>                   m_objects; // indices of the objects on the plate
     std::vector<std::string>           m_object_lines; // per object in m_objects: its number, name and size, for advice
-    std::string                        m_goal;    // "stronger", "faster", "cleaner", "less_waste", "advice", or empty
+    std::string                        m_goal;    // "stronger", "faster", "cleaner", "less_waste", "advice", "diagnosis", or empty
     std::vector<Change>                m_changes;
     std::vector<std::string>           m_reasons; // advice: one per change
     std::string                        m_summary; // advice: the AI service's summary
@@ -54,6 +60,7 @@ private:
     wxTextCtrl                        *m_change_text{nullptr};
     ::Label                           *m_estimate{nullptr};
     ::Button                          *m_preview{nullptr};
+    ::Button                          *m_tradeoffs{nullptr};
     ::Button                          *m_apply{nullptr};
     ::Button                          *m_ask{nullptr};
     std::shared_ptr<std::atomic<bool>> m_alive;
@@ -61,12 +68,22 @@ private:
 
     void choose(const std::string &goal);
     void ask();
+    void refresh_plate();
+    void take(const std::string &goal, const std::vector<SettingsAdvice::Change> &changes, const std::string &summary);
     void show_changes();
     void apply_theme();
     void preview();
+    void tradeoffs();
     void apply();
     void refit();
 };
+
+/// The open plate sliced on a copy of the project by the app's own slicer, once per entry of *variants*: the process as
+/// edited now with that entry's changes set on it (an empty entry: as it is). *each* is called on the GUI thread as each
+/// finishes, with ok == false where the slicer gave no estimate, and *done* at the end; neither once *alive* is false.
+/// False, with nothing started, when the copy or the settings files could not be written.
+bool slice_variants(const std::vector<std::vector<PrintGoalDialog::Change>> &variants, std::shared_ptr<std::atomic<bool>> alive,
+                    std::function<void(size_t, const SetupCompare::Estimate &)> each, std::function<void()> done);
 
 // A setting's value as its field shows it: a choice by its name, on or off, a number with its unit.
 wxString shown_value(const std::string &key, const std::string &value);

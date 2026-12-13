@@ -8,15 +8,21 @@
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
 #include "Plater.hpp"
+#include "PrintGoalDialog.hpp"
+#include "SettingsAdviceDialog.hpp"
 #include "Widgets/Button.hpp"
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/Label.hpp"
 #include "format.hpp"
+#include "libslic3r/LocalesUtils.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "slic3r/Utils/FailureDiagnosis.hpp"
 #include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/log/trivial.hpp>
 #include <nlohmann/json.hpp>
 
 #include <wx/datetime.h>
@@ -27,6 +33,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <optional>
+#include <string>
 #include <functional>
 #include <thread>
 #include <utility>
@@ -73,6 +82,56 @@ bool can_print_again(const U1Jobs::Job &job)
 }
 
 wxString leaf(const std::string &path) { return from_u8(boost::filesystem::path(path).filename().string()); }
+
+// A print that has ended, well or not, can be diagnosed.
+bool can_diagnose(const U1Jobs::Job &job)
+{
+    return job.state == U1Jobs::State::Completed || job.state == U1Jobs::State::Cancelled || job.state == U1Jobs::State::Failed;
+}
+
+// Failure diagnosis: what is known about the job, with the settings read from its kept file, shown and sent from the
+// advice window; changes it proposes go to the print goals window for the plate open now.
+void diagnose(wxWindow *parent, const std::string &id)
+{
+    const std::optional<U1Jobs::Job> found = U1Jobs::get(id);
+    if (!found)
+        return;
+    const U1Jobs::Job &job = *found;
+    FailureDiagnosis::Case c;
+    c.file_name = job.origin.file_name.empty() ? boost::filesystem::path(job.remote_path).filename().string() : job.origin.file_name;
+    c.reported  = job.state == U1Jobs::State::Completed ? "finished" : job.state == U1Jobs::State::Cancelled ? "cancelled" : "failed";
+    c.message   = job.message;
+    c.verdict   = job.assessment;
+    c.progress  = job.state == U1Jobs::State::Completed ? 1. : job.progress > 0. ? job.progress : -1.;
+    c.fed_part  = job.fed_part;
+    if (job.started_ms > 0 && job.ended_ms > job.started_ms)
+        c.minutes = (job.ended_ms - job.started_ms) / 60000;
+    c.estimated_time = job.origin.estimated_time;
+    DynamicPrintConfig config;
+    boost::system::error_code ec;
+    const boost::filesystem::path kept = U1Jobs::kept_file(job);
+    c.settings_known = boost::filesystem::exists(kept, ec) && FailureDiagnosis::config_of_file(kept.string(), config);
+    if (c.settings_known)
+        c.plate = FailureDiagnosis::plate_of(config);
+    for (size_t i = 0; i < job.origin.filaments.size(); ++i) {
+        const auto &f = job.origin.filaments[i];
+        if (f.used)
+            c.plate.filaments.push_back("Filament " + std::to_string(i + 1) + ": " + f.name + (f.type.empty() ? "" : " (" + f.type + ")") +
+                                        (f.grams > 0. ? ", " + float_to_string_decimal_point(std::round(f.grams * 10.) / 10.) + " g planned" : ""));
+    }
+    BOOST_LOG_TRIVIAL(info) << "Failure diagnosis: job " << job.id.substr(0, 8) << ", settings " << (c.settings_known ? "read from its file" : "not known");
+    SettingsAdviceDialog dlg(parent, c.plate, {[c](const std::string &words, bool photo) {
+                                 FailureDiagnosis::Case k = c;
+                                 k.words                  = words;
+                                 k.photo                  = photo;
+                                 return FailureDiagnosis::prompt(k);
+                             }});
+    if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
+        return;
+    PrintGoalDialog goals(wxGetApp().mainframe);
+    goals.take_advice(dlg.changes(), dlg.summary());
+    goals.ShowModal();
+}
 
 } // namespace
 
@@ -332,6 +391,18 @@ void U1JobHistoryPanel::rebuild(bool force)
                 });
             });
             line->Add(again, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+        }
+        if (can_diagnose(job)) {
+            auto *diagnose_button = new ::Button(row, _L("Diagnose") + dots);
+            diagnose_button->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+            diagnose_button->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent &) {
+                // Not on the stack of the click: the window is modal and the list may be rebuilt under it.
+                wxGetApp().CallAfter([weak = wxWeakRef<wxWindow>(this), id] {
+                    if (!wxGetApp().is_closing() && weak)
+                        diagnose(weak.get(), id);
+                });
+            });
+            line->Add(diagnose_button, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
         }
 
         row->SetSizer(line);

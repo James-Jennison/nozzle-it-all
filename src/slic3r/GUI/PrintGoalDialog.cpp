@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <memory>
 #include <set>
 #include <string>
 #include <thread>
@@ -24,6 +26,7 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
+#include "slic3r/GUI/PrintTradeoffDialog.hpp"
 #include "slic3r/GUI/SettingsAdviceDialog.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/ProcessRunner.hpp"
@@ -224,6 +227,12 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     m_apply = new ::Button(this, _L("Apply to this plate's objects"));
     m_apply->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
     m_apply->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { apply(); });
+    // Every goal side by side, with time and cost (print-time trade-offs).
+    m_tradeoffs = new ::Button(this, _L("Time and cost") + dots);
+    m_tradeoffs->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_tradeoffs->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { tradeoffs(); }); });
+    m_tradeoffs->Enable(!m_objects.empty());
+    actions->Add(m_tradeoffs, 0, wxRIGHT, FromDIP(8));
     actions->Add(m_preview, 0, wxRIGHT, FromDIP(8));
     actions->Add(m_apply, 0, wxRIGHT, FromDIP(12));
     m_estimate = new Label(this, wxEmptyString, LB_AUTO_WRAP);
@@ -265,10 +274,8 @@ void PrintGoalDialog::choose(const std::string &goal)
         BOOST_LOG_TRIVIAL(info) << "print goal: " << goal << " proposes " << m_changes.size() << " changes";
 }
 
-void PrintGoalDialog::ask()
+void PrintGoalDialog::refresh_plate()
 {
-    if (m_running)
-        return;
     // The values as they are now, read again on each ask: an Apply in this window gives objects their own values.
     m_plate.settings = SettingsAdvice::settings_of(wxGetApp().preset_bundle->full_config());
     m_plate.objects.clear();
@@ -301,19 +308,64 @@ void PrintGoalDialog::ask()
         else if (setting.varies && !falls_back)
             setting.value.clear();
     }
+}
+
+void PrintGoalDialog::ask()
+{
+    if (m_running)
+        return;
+    refresh_plate();
     SettingsAdviceDialog dlg(this, m_plate);
     if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
         return;
-    m_goal = "advice";
+    take("advice", dlg.changes(), dlg.summary());
+}
+
+void PrintGoalDialog::take_advice(const std::vector<SettingsAdvice::Change> &changes, const std::string &summary)
+{
+    // Proposed for another print's settings: each is set against what this plate prints with now, and one that would
+    // change nothing here is left out.
+    refresh_plate();
+    std::vector<SettingsAdvice::Change> kept;
+    for (SettingsAdvice::Change c : changes) {
+        const auto s = std::find_if(m_plate.settings.begin(), m_plate.settings.end(), [&c](const SettingsAdvice::Setting &s) { return s.key == c.key; });
+        if (s == m_plate.settings.end() || (!s->varies && s->value == c.proposed))
+            continue;
+        c.now = s->varies ? std::string() : s->value;
+        kept.push_back(std::move(c));
+    }
+    take("diagnosis", kept, summary);
+}
+
+void PrintGoalDialog::take(const std::string &goal, const std::vector<SettingsAdvice::Change> &changes, const std::string &summary)
+{
+    m_goal = goal;
     m_changes.clear();
     m_reasons.clear();
-    for (const SettingsAdvice::Change &c : dlg.changes()) {
+    for (const SettingsAdvice::Change &c : changes) {
         m_changes.push_back({c.key, c.now, c.proposed});
         m_reasons.push_back(c.reason);
     }
-    m_summary = dlg.summary();
+    m_summary = summary;
     show_changes();
-    BOOST_LOG_TRIVIAL(info) << "print goal: settings advice proposes " << m_changes.size() << " changes";
+    BOOST_LOG_TRIVIAL(info) << "print goal: " << (goal == "advice" ? "settings advice" : "failure diagnosis") << " proposes " << m_changes.size() << " changes";
+}
+
+void PrintGoalDialog::tradeoffs()
+{
+    if (m_running)
+        return;
+    const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
+    std::vector<PrintTradeoffDialog::Variant> variants{{std::string(), _L("As it is"), {}}};
+    const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}};
+    for (const auto &[id, name] : list)
+        variants.push_back({id, name, goal_changes(id, config)});
+    if ((m_goal == "advice" || m_goal == "diagnosis") && !m_changes.empty())
+        variants.push_back({m_goal, m_goal == "advice" ? _L("Settings advice") : _L("Failure diagnosis"), m_changes});
+    PrintTradeoffDialog dlg(this, std::move(variants));
+    if (dlg.ShowModal() != wxID_OK || dlg.chosen() == m_goal)
+        return;
+    choose(dlg.chosen());
 }
 
 void PrintGoalDialog::show_changes()
@@ -327,88 +379,111 @@ void PrintGoalDialog::show_changes()
         if (i < m_reasons.size() && !m_reasons[i].empty())
             text += "\n    " + from_u8(m_reasons[i]);
     }
-    m_change_text->SetValue(m_goal.empty() ? _L("Choose a goal, or ask your AI service.") : m_changes.empty() ? _L("The settings already meet this goal.") : text);
+    m_change_text->SetValue(m_goal.empty()                               ? _L("Choose a goal, or ask your AI service.") :
+                            m_changes.empty() && m_goal == "diagnosis" ? text + (text.empty() ? "" : "\n") +
+                                                                               _L("None of the proposed changes would change what this plate prints with.") :
+                            m_changes.empty()                          ? _L("The settings already meet this goal.") :
+                                                                         text);
     m_preview->Enable(!m_changes.empty() && !m_running);
     m_apply->Enable(!m_changes.empty() && !m_objects.empty());
     m_estimate->SetLabel(wxEmptyString);
 }
 
-void PrintGoalDialog::preview()
+bool slice_variants(const std::vector<std::vector<PrintGoalDialog::Change>> &variants, std::shared_ptr<std::atomic<bool>> alive,
+                    std::function<void(size_t, const SetupCompare::Estimate &)> each, std::function<void()> done)
 {
-    // The app's own slicer on a copy of the project twice, with the settings as they are and with the goal's
-    // changes; the figures are its estimates. Nothing in the project changes.
-    if (m_running || m_changes.empty())
-        return;
-    Plater                  *plater = wxGetApp().plater();
-    PresetBundle            &bundle = *wxGetApp().preset_bundle;
-    const fs::path           work   = fs::temp_directory_path() / fs::unique_path("nia-goal-%%%%-%%%%-%%%%");
+    // The app's own slicer on a copy of the project, with the printer and filaments as they are and one process file per
+    // variant. Nothing in the project changes; the copy is removed at the end.
+    Plater                   *plater = wxGetApp().plater();
+    PresetBundle             &bundle = *wxGetApp().preset_bundle;
+    const fs::path            work   = fs::temp_directory_path() / fs::unique_path("nia-goal-%%%%-%%%%-%%%%");
     boost::system::error_code ec;
-    fs::create_directories(work / "now", ec);
-    fs::create_directories(work / "goal", ec);
     fs::create_directories(work / "data", ec);
     const fs::path project = work / "project.3mf";
-    DynamicPrintConfig proposed = bundle.prints.get_edited_preset().config;
-    ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
-    for (const Change &c : m_changes)
-        proposed.set_deserialize(c.key, c.proposed, ctx);
-    std::vector<std::string> filaments;
+    const Preset  &process = bundle.prints.get_edited_preset();
     bool ok = !ec && plater->export_3mf_copy(project) &&
-              SetupCompare::write_config(bundle.printers.get_edited_preset().config, bundle.printers.get_edited_preset().name, "machine", (work / "machine.json").string()) &&
-              SetupCompare::write_config(bundle.prints.get_edited_preset().config, bundle.prints.get_edited_preset().name, "process", (work / "now.json").string()) &&
-              SetupCompare::write_config(proposed, bundle.prints.get_edited_preset().name, "process", (work / "goal.json").string());
+              SetupCompare::write_config(bundle.printers.get_edited_preset().config, bundle.printers.get_edited_preset().name, "machine", (work / "machine.json").string());
+    ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
+    for (size_t v = 0; ok && v < variants.size(); ++v) {
+        DynamicPrintConfig config = process.config;
+        for (const PrintGoalDialog::Change &c : variants[v])
+            config.set_deserialize(c.key, c.proposed, ctx);
+        fs::create_directories(work / ("v" + std::to_string(v)), ec);
+        ok = !ec && SetupCompare::write_config(config, process.name, "process", (work / ("v" + std::to_string(v) + ".json")).string());
+    }
+    std::vector<std::string> filaments;
     for (size_t i = 0; ok && i < bundle.filament_presets.size(); ++i) {
         const Preset *f = bundle.filaments.find_preset(bundle.filament_presets[i], false, true);
         filaments.push_back((work / ("filament-" + std::to_string(i + 1) + ".json")).string());
         ok = f != nullptr && SetupCompare::write_config(f->config, f->name, "filament", filaments.back());
     }
     if (!ok) {
-        m_estimate->SetLabel(_L("The preview could not be prepared."));
         fs::remove_all(work, ec);
+        return false;
+    }
+    const int         plate = plater->get_partplate_list().get_curr_plate_index() + 1;
+    const std::string exe   = SetupCompare::self_executable();
+    const size_t      count = variants.size();
+    std::thread([alive, work, project, plate, exe, filaments, count, each = std::move(each), done = std::move(done)]() {
+        for (size_t v = 0; v < count && alive->load(); ++v) {
+            const fs::path out  = work / ("v" + std::to_string(v));
+            auto           args = SetupCompare::slicer_arguments(project.string(), out.string(), (work / "data").string(), (work / "machine.json").string(),
+                                                                 (work / ("v" + std::to_string(v) + ".json")).string(), filaments);
+            args[3] = std::to_string(plate); // --slice <plate>
+            ProcessRunner::run_sync(exe, args, alive.get()); // stopped when the window closes
+            SetupCompare::Estimate    e;
+            boost::system::error_code ec;
+            for (fs::directory_iterator it(out, ec), end; !ec && it != end; it.increment(ec))
+                if (it->path().extension() == ".gcode") {
+                    e = SetupCompare::read_gcode(it->path().string());
+                    break;
+                }
+            wxGetApp().CallAfter([alive, v, e, each]() {
+                if (alive->load())
+                    each(v, e);
+            });
+        }
+        boost::system::error_code ec;
+        fs::remove_all(work, ec);
+        wxGetApp().CallAfter([alive, done]() {
+            if (alive->load())
+                done();
+        });
+    }).detach();
+    return true;
+}
+
+void PrintGoalDialog::preview()
+{
+    // Sliced twice, with the settings as they are and with the changes; the figures are the slicer's estimates.
+    if (m_running || m_changes.empty())
+        return;
+    auto estimates = std::make_shared<std::vector<SetupCompare::Estimate>>(2);
+    const std::string goal = m_goal;
+    const bool started = slice_variants({{}, m_changes}, m_alive, [estimates](size_t v, const SetupCompare::Estimate &e) { (*estimates)[v] = e; },
+                                        [this, estimates, goal]() {
+        m_running = false;
+        m_preview->Enable(!m_changes.empty());
+        const SetupCompare::Estimate &now = (*estimates)[0], &with = (*estimates)[1];
+        if (now.ok && with.ok)
+            // TRN Estimates: %1% and %2% print times, %3% and %4% grams.
+            m_estimate->SetLabel(format_wxstr(goal == "advice" || goal == "diagnosis" ? _L("Estimates: now %1%, %3% g; with the changes %2%, %4% g.") :
+                                                                                        _L("Estimates: now %1%, %3% g; with the goal %2%, %4% g."),
+                                              from_u8(now.time), from_u8(with.time), number(std::round(now.total_g * 100.) / 100.),
+                                              number(std::round(with.total_g * 100.) / 100.)));
+        else
+            m_estimate->SetLabel(_L("The slicer gave no estimate for one of the two."));
+        BOOST_LOG_TRIVIAL(info) << "print goal: preview " << goal << ": now " << now.time << " " << now.total_g << " g, with the goal " << with.time << " "
+                                << with.total_g << " g";
+        refit();
+    });
+    if (!started) {
+        m_estimate->SetLabel(_L("The preview could not be prepared."));
         return;
     }
     m_running = true;
     m_preview->Enable(false);
     m_estimate->SetLabel(_L("Slicing a copy twice…"));
-    const int         plate = plater->get_partplate_list().get_curr_plate_index() + 1;
-    const std::string exe   = SetupCompare::self_executable();
-    const std::string goal  = m_goal;
-    auto              alive = m_alive;
-    std::thread([this, alive, work, project, plate, exe, filaments, goal]() {
-        SetupCompare::Estimate e[2];
-        const char            *names[2] = {"now", "goal"};
-        for (int k = 0; k < 2 && alive->load(); ++k) {
-            auto args = SetupCompare::slicer_arguments(project.string(), (work / names[k]).string(), (work / "data").string(), (work / "machine.json").string(),
-                                                       (work / (std::string(names[k]) + ".json")).string(), filaments);
-            args[3] = std::to_string(plate);
-            ProcessRunner::run_sync(exe, args, alive.get()); // stopped when the window closes
-            boost::system::error_code ec;
-            for (fs::directory_iterator it(work / names[k], ec), end; !ec && it != end; it.increment(ec))
-                if (it->path().extension() == ".gcode") {
-                    e[k] = SetupCompare::read_gcode(it->path().string());
-                    break;
-                }
-        }
-        boost::system::error_code ec;
-        fs::remove_all(work, ec);
-        const SetupCompare::Estimate now = e[0], with = e[1];
-        wxGetApp().CallAfter([this, alive, now, with, goal]() {
-            if (!alive->load())
-                return;
-            m_running = false;
-            m_preview->Enable(!m_changes.empty());
-            if (now.ok && with.ok)
-                // TRN Estimates: %1% and %2% print times, %3% and %4% grams.
-                m_estimate->SetLabel(format_wxstr(goal == "advice" ? _L("Estimates: now %1%, %3% g; with the changes %2%, %4% g.") :
-                                                                     _L("Estimates: now %1%, %3% g; with the goal %2%, %4% g."),
-                                                  from_u8(now.time), from_u8(with.time), number(std::round(now.total_g * 100.) / 100.),
-                                                  number(std::round(with.total_g * 100.) / 100.)));
-            else
-                m_estimate->SetLabel(_L("The slicer gave no estimate for one of the two."));
-            BOOST_LOG_TRIVIAL(info) << "print goal: preview " << goal << ": now " << now.time << " " << now.total_g << " g, with the goal " << with.time << " "
-                                    << with.total_g << " g";
-            refit();
-        });
-    }).detach();
 }
 
 void PrintGoalDialog::apply()
@@ -418,7 +493,9 @@ void PrintGoalDialog::apply()
         return;
     Plater *plater = wxGetApp().plater();
     {
-        Plater::TakeSnapshot snapshot(plater, m_goal == "advice" ? _u8L("Settings advice") : "Print goal: " + m_goal);
+        Plater::TakeSnapshot snapshot(plater, m_goal == "advice"    ? _u8L("Settings advice") :
+                                              m_goal == "diagnosis" ? _u8L("Failure diagnosis") :
+                                                                      "Print goal: " + m_goal);
         ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
         for (const int o : m_objects) {
             if (size_t(o) >= plater->model().objects.size())
@@ -451,6 +528,7 @@ void PrintGoalDialog::on_dpi_changed(const wxRect &)
     for (::Button *b : m_goal_buttons)
         b->Rescale();
     m_preview->Rescale();
+    m_tradeoffs->Rescale();
     m_apply->Rescale();
     m_ask->Rescale();
     GetSizer()->SetSizeHints(this);

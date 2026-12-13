@@ -5,8 +5,10 @@
 #include <exception>
 #include <fstream>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/nowide/fstream.hpp>
@@ -80,6 +82,60 @@ Estimate read_gcode(const std::string &path)
     in.read(&tail[0], std::streamsize(tail.size()));
     tail.resize(size_t(in.gcount()));
     return read_gcode_text(head + "\n" + tail);
+}
+
+double seconds_of(const std::string &time)
+{
+    static const std::regex part(R"(\s*([0-9]+)([dhms]))");
+    double      seconds = 0.;
+    std::smatch m;
+    auto        from = time.cbegin();
+    bool        any  = false;
+    while (std::regex_search(from, time.cend(), m, part, std::regex_constants::match_continuous)) {
+        const double n = std::stod(m[1].str());
+        const char   u = m[2].str()[0];
+        seconds += u == 'd' ? n * 86400. : u == 'h' ? n * 3600. : u == 'm' ? n * 60. : n;
+        from += m.length(0);
+        any = true;
+    }
+    const bool rest_blank = std::all_of(from, time.cend(), [](char c) { return c == ' ' || c == '\t'; });
+    return any && rest_blank ? seconds : -1.;
+}
+
+Cost cost_of(const Estimate &estimate, const std::vector<double> &cost_per_kg, double watts, double price_kwh, double per_hour)
+{
+    Cost       c;
+    const auto per_kg = [&cost_per_kg](size_t i) { return cost_per_kg.empty() ? 0. : cost_per_kg[std::min(i, cost_per_kg.size() - 1)]; };
+    if (!estimate.filament_g.empty())
+        for (size_t i = 0; i < estimate.filament_g.size(); ++i)
+            c.filament += estimate.filament_g[i] / 1000. * per_kg(i);
+    else
+        c.filament = estimate.total_g / 1000. * per_kg(0);
+    const double hours = std::max(0., seconds_of(estimate.time)) / 3600.;
+    c.electricity      = std::max(0., watts) / 1000. * hours * std::max(0., price_kwh);
+    c.machine          = hours * std::max(0., per_hour);
+    return c;
+}
+
+std::vector<std::string> differing_settings(const DynamicPrintConfig &a, const DynamicPrintConfig &b)
+{
+    static const std::set<std::string> bookkeeping = {"inherits", "name", "from", "version", "print_settings_id", "printer_settings_id",
+                                                      "filament_settings_id", "compatible_printers", "compatible_printers_condition",
+                                                      "setting_id", "post_process", "print_compatible_printers", "notes"};
+    std::vector<std::string> out;
+    for (const std::string &key : a.diff(b)) {
+        const ConfigOptionDef *def = print_config_def.get(key);
+        if (def != nullptr && !def->label.empty() && bookkeeping.count(key) == 0)
+            out.push_back(key);
+    }
+    for (const auto &pair : {std::make_pair(&a, &b), std::make_pair(&b, &a)}) // a setting only one of them has
+        for (const std::string &key : pair.first->keys())
+            if (!pair.second->has(key) && bookkeeping.count(key) == 0 && print_config_def.get(key) != nullptr &&
+                !print_config_def.get(key)->label.empty())
+                out.push_back(key);
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 Outcome read_outcome(const std::string &json, const std::string &printed)

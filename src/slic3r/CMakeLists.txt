@@ -114,6 +114,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/AskTippyDialog.cpp
     GUI/AskTippyDialog.hpp
     GUI/SettingsAdviceDialog.cpp
+    GUI/PrintTradeoffDialog.cpp
+    GUI/PrintTradeoffDialog.hpp
     GUI/SettingsAdviceDialog.hpp
     GUI/NIANoticesGUI.cpp
     GUI/NIANoticesGUI.hpp
@@ -936,6 +938,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/TippyMotion.cpp
     Utils/AskTippy.cpp
     Utils/AskTippy.hpp
+    Utils/FailureDiagnosis.cpp
+    Utils/FailureDiagnosis.hpp
     Utils/SettingsAdvice.cpp
     Utils/SettingsAdvice.hpp
     Utils/TippyMotion.hpp

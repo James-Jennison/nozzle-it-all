@@ -148,14 +148,8 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
                 objects.push_back({object->name, mesh.its});
                 m_objects.push_back(int(o));
                 const Vec3d size = object->instance_bounding_box(i).size();
-                std::string line = "Object " + std::to_string(objects.size()) + " (" + object->name + "): " + number(std::round(size.x())) + " x " +
-                                   number(std::round(size.y())) + " x " + number(std::round(size.z())) + " mm";
-                // The object's own values of the listed settings, which it prints with instead of the process's.
-                std::string own;
-                for (const std::string &key : SettingsAdvice::keys())
-                    if (object->config.has(key))
-                        own += (own.empty() ? "" : ", ") + key + " " + object->config.opt_serialize(key);
-                m_plate.objects.push_back(own.empty() ? line : line + "; its own settings: " + own);
+                m_object_lines.push_back("Object " + std::to_string(objects.size()) + " (" + object->name + "): " + number(std::round(size.x())) +
+                                         " x " + number(std::round(size.y())) + " x " + number(std::round(size.z())) + " mm");
                 break; // one placement an object; its other instances are copies
             }
     }
@@ -268,7 +262,19 @@ void PrintGoalDialog::ask()
 {
     if (m_running)
         return;
-    m_plate.settings = SettingsAdvice::settings_of(wxGetApp().preset_bundle->full_config()); // the values as they are now
+    // The values as they are now, read again on each ask: an Apply in this window gives objects their own values.
+    m_plate.settings = SettingsAdvice::settings_of(wxGetApp().preset_bundle->full_config());
+    m_plate.objects.clear();
+    const Model &model = wxGetApp().plater()->model();
+    for (size_t i = 0; i < m_objects.size() && i < m_object_lines.size(); ++i) {
+        const ModelObject *object = model.objects[size_t(m_objects[i])];
+        // The object's own values of the listed settings, which it prints with instead of the process's.
+        std::string own;
+        for (const std::string &key : SettingsAdvice::keys())
+            if (object->config.has(key))
+                own += (own.empty() ? "" : ", ") + key + " " + object->config.opt_serialize(key);
+        m_plate.objects.push_back(own.empty() ? m_object_lines[i] : m_object_lines[i] + "; its own settings: " + own);
+    }
     SettingsAdviceDialog dlg(this, m_plate);
     if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
         return;

@@ -43,6 +43,7 @@ protected:
 
 private:
     std::vector<int>                   m_objects; // indices of the objects on the plate
+    std::vector<std::string>           m_object_lines; // per object in m_objects: its number, name and size, for advice
     std::string                        m_goal;    // "stronger", "faster", "cleaner", "less_waste", "advice", or empty
     std::vector<Change>                m_changes;
     std::vector<std::string>           m_reasons; // advice: one per change

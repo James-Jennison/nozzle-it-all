@@ -40,6 +40,7 @@ private:
     wxBoxSizer   *m_rows{nullptr};
     ::Label      *m_empty{nullptr};
     int           m_built_room{0}; ///< text_room() when the list was last built
+    bool          m_rebuild_queued{false};
 };
 
 } // namespace Slic3r::GUI

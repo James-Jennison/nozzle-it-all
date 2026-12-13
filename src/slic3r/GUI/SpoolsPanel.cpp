@@ -269,8 +269,16 @@ SpoolsPanel::SpoolsPanel(wxWindow *parent) : wxScrolledWindow(parent, wxID_ANY)
     // The cards' text wraps to the room the panel has: built again when that room changes by more than a little.
     Bind(wxEVT_SIZE, [this](wxSizeEvent &e) {
         e.Skip();
-        if (std::abs(text_room() - m_built_room) >= 24)
-            CallAfter([this] { rebuild(); });
+        // One rebuild queued at a time, and only if the room still differs when it runs (several size events come
+        // while the tab is shown and laid out).
+        if (m_rebuild_queued || std::abs(text_room() - m_built_room) < 24)
+            return;
+        m_rebuild_queued = true;
+        CallAfter([this] {
+            m_rebuild_queued = false;
+            if (std::abs(text_room() - m_built_room) >= 24)
+                rebuild();
+        });
     });
 }
 

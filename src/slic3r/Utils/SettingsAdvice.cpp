@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <string_view>
 #include <cstdio>
 #include <memory>
 #include <set>
@@ -33,17 +34,6 @@ std::string trimmed(std::string s)
     return s;
 }
 
-// At most *limit* bytes, never cutting a UTF-8 character.
-std::string clipped(std::string s, size_t limit)
-{
-    if (s.size() <= limit)
-        return s;
-    size_t end = limit;
-    while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80)
-        --end;
-    s.resize(end);
-    return s;
-}
 
 bool scalar(ConfigOptionType type)
 {
@@ -107,26 +97,36 @@ std::string allowed_of(const ConfigOptionDef &def)
     }
 }
 
-// The JSON objects in *text*, in order: an answer may come in a code block or after a sentence.
-std::vector<nlohmann::json> objects_in(const std::string &text)
+// The JSON objects in *text*, in order: an answer may come in a code block or after a sentence. The work is bounded
+// whatever comes back: only the first kMaxReplyBytes are read, a candidate nested deeper than kMaxDepth is passed over
+// without being parsed, at most kMaxCandidates candidates are parsed and at most kMaxScans starts are examined.
+std::vector<nlohmann::json> objects_in(const std::string &reply)
 {
+    const std::string_view text(reply.data(), std::min(reply.size(), kMaxReplyBytes));
     std::vector<nlohmann::json> out;
-    for (size_t pos = text.find('{'); pos != std::string::npos; pos = text.find('{', pos + 1)) {
-        int    depth  = 0;
+    size_t                      candidates = 0, scans = 0;
+    for (size_t pos = text.find('{'); pos != std::string_view::npos && candidates < kMaxCandidates && scans++ < kMaxScans;
+         pos = text.find('{', pos + 1)) {
+        int    depth = 0, deepest = 0;
         bool   in_str = false, esc = false;
-        size_t end    = std::string::npos;
-        for (size_t i = pos; i < text.size() && end == std::string::npos; ++i) {
+        size_t end    = std::string_view::npos;
+        for (size_t i = pos; i < text.size() && end == std::string_view::npos; ++i) {
             const char c = text[i];
             if (in_str) {
                 if (esc) esc = false;
                 else if (c == '\\') esc = true;
                 else if (c == '"') in_str = false;
             } else if (c == '"') in_str = true;
-            else if (c == '{') ++depth;
-            else if (c == '}' && --depth == 0) end = i;
+            else if (c == '{' || c == '[') deepest = std::max(deepest, ++depth);
+            else if ((c == '}' || c == ']') && --depth == 0) end = i;
         }
-        if (end == std::string::npos)
-            break;
+        if (end == std::string_view::npos)
+            continue; // not closed from here; a later '{' may still start one
+        if (text[end] != '}' || deepest > kMaxDepth) {
+            pos = end; // not an object, or too deep to read: skip all of it
+            continue;
+        }
+        ++candidates;
         nlohmann::json j = nlohmann::json::parse(text.substr(pos, end - pos + 1), nullptr, false);
         if (!j.is_discarded() && j.is_object()) {
             out.push_back(std::move(j));
@@ -185,6 +185,17 @@ std::vector<Setting> settings_of(const DynamicPrintConfig &config)
         out.push_back({key, def->full_label.empty() ? def->label : def->full_label, config.opt_serialize(key), allowed_of(*def)});
     }
     return out;
+}
+
+std::string clipped(std::string s, size_t limit)
+{
+    if (s.size() <= limit)
+        return s;
+    size_t end = limit;
+    while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80)
+        --end;
+    s.resize(end);
+    return s;
 }
 
 std::string prompt(const Plate &plate)

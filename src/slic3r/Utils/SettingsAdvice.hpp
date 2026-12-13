@@ -20,6 +20,12 @@ const std::vector<std::string> &keys();
 
 /// At most this many changes are taken from an answer; any further ones are dropped.
 constexpr size_t kMaxChanges = 5;
+/// Bounds on reading an answer, whatever comes back: the bytes read, how deep an object may nest, how many candidate
+/// objects are parsed and how many places where one may start are examined.
+constexpr size_t kMaxReplyBytes = 64 * 1024;
+constexpr int    kMaxDepth      = 16;
+constexpr size_t kMaxCandidates = 32;
+constexpr size_t kMaxScans      = 256;
 
 struct Setting
 {
@@ -48,6 +54,9 @@ std::vector<Setting> settings_of(const DynamicPrintConfig &config);
 
 /// The whole prompt: how to answer, the plate and the settings.
 std::string prompt(const Plate &plate);
+
+/// At most *limit* bytes of *s*, never cutting a UTF-8 character.
+std::string clipped(std::string s, size_t limit);
 
 struct Change
 {

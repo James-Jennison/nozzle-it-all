@@ -20,6 +20,10 @@ namespace Slic3r { namespace GUI {
 /// (Ask Tippy, settings advice).
 wxString ai_service_goes_to(const SemanticPaintSettings &settings);
 
+/// The kind of AI service, for the log: never the program's path or the server's address, which may name a person,
+/// a folder or a key.
+std::string ai_service_kind(const SemanticPaintSettings &settings);
+
 /// Ask Tippy (NIA Phase 8A A6): a typed question about the workshop. Four steps, as Auto-paint and Meshy do it: ask;
 /// see exactly what will be sent and where to (the records as text, read just now; nothing is sent before Send); wait,
 /// with a stop, while Tippy shows it is working; the answer, worded by the AI service chosen in Preferences > AI

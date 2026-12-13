@@ -221,6 +221,11 @@ void AskTippyDialog::on_dpi_changed(const wxRect &)
     Refresh();
 }
 
+std::string ai_service_kind(const SemanticPaintSettings &s)
+{
+    return s.provider == "command" ? "a program on this computer" : s.provider == "openai" ? "a server" : "nothing";
+}
+
 wxString ai_service_goes_to(const SemanticPaintSettings &s)
 {
     const wxString               recipient = from_u8(semantic_paint_recipient(s));
@@ -341,7 +346,7 @@ void AskTippyDialog::send()
     m_wait_text->SetLabel(_L("Tippy is working on your question. Answers can take a minute."));
     show_page(Wait);
     TippyOverlay::set_thinking(true);
-    BOOST_LOG_TRIVIAL(info) << "Ask Tippy: sent " << m_prompt.size() << " characters to " << semantic_paint_recipient(m_settings);
+    BOOST_LOG_TRIVIAL(info) << "Ask Tippy: sent " << m_prompt.size() << " characters to " << ai_service_kind(m_settings);
     const std::string sent_to = semantic_paint_recipient(m_settings); // named in the answer, whatever changes meanwhile
     std::thread([this, asked, sent_to, settings = m_settings, prompt = m_prompt, alive = m_alive, stop = m_stop]() {
         SemanticPaintReply reply = semantic_paint_query(settings, prompt, {}, stop.get());

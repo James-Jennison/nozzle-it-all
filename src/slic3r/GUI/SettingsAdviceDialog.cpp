@@ -55,8 +55,9 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
     auto *review = new wxPanel(m_book);
     m_pages.push_back(review);
     auto *r = new wxBoxSizer(wxVERTICAL);
-    r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer, the plate, its likely problems and some of "
-                           "its settings. No model file is sent. Nothing is sent until you press Send, and nothing changes until you "
+    r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer; the names of the printer, process and "
+                           "filament presets; each object's name and size; the plate's likely problems; and some of its settings. "
+                           "No model file is sent. Nothing is sent until you press Send, and nothing changes until you "
                            "apply a change yourself.")),
            0, wxBOTTOM, FromDIP(8));
     m_not_ready = text(review, wxEmptyString);
@@ -195,7 +196,7 @@ void SettingsAdviceDialog::send()
     m_stop = std::make_shared<std::atomic<bool>>(false);
     show_page(Wait);
     const std::string sent_to = semantic_paint_recipient(m_settings);
-    BOOST_LOG_TRIVIAL(info) << "Settings advice: sent " << m_prompt.size() << " characters to " << sent_to;
+    BOOST_LOG_TRIVIAL(info) << "Settings advice: sent " << m_prompt.size() << " characters to " << ai_service_kind(m_settings);
     std::thread([this, asked, sent_to, settings = m_settings, prompt = m_prompt, alive = m_alive, stop = m_stop]() {
         SemanticPaintReply reply = semantic_paint_query(settings, prompt, {}, stop.get());
         if (!alive->load())
@@ -214,7 +215,7 @@ void SettingsAdviceDialog::send()
                 note  = _L("Nothing was changed. You can send it again, or check the AI settings.");
             } else if (!m_advice.ok) {
                 shown = _L("The answer was not of the form asked for, so no change can be taken from it. This is what came back:") + "\n\n" +
-                        from_u8(reply.text);
+                        from_u8(SettingsAdvice::clipped(reply.text, 4000));
                 note  = _L("Nothing was changed.");
             } else {
                 shown = from_u8(m_advice.summary);

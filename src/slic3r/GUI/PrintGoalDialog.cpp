@@ -148,8 +148,14 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
                 objects.push_back({object->name, mesh.its});
                 m_objects.push_back(int(o));
                 const Vec3d size = object->instance_bounding_box(i).size();
-                m_plate.objects.push_back("Object " + std::to_string(objects.size()) + " (" + object->name + "): " + number(std::round(size.x())) + " x " + number(std::round(size.y())) + " x " +
-                                          number(std::round(size.z())) + " mm");
+                std::string line = "Object " + std::to_string(objects.size()) + " (" + object->name + "): " + number(std::round(size.x())) + " x " +
+                                   number(std::round(size.y())) + " x " + number(std::round(size.z())) + " mm";
+                // The object's own values of the listed settings, which it prints with instead of the process's.
+                std::string own;
+                for (const std::string &key : SettingsAdvice::keys())
+                    if (object->config.has(key))
+                        own += (own.empty() ? "" : ", ") + key + " " + object->config.opt_serialize(key);
+                m_plate.objects.push_back(own.empty() ? line : line + "; its own settings: " + own);
                 break; // one placement an object; its other instances are copies
             }
     }
@@ -283,7 +289,9 @@ void PrintGoalDialog::show_changes()
     wxString text = m_summary.empty() ? wxString() : from_u8(m_summary) + "\n";
     for (size_t i = 0; i < m_changes.size(); ++i) {
         const Change &c = m_changes[i];
-        text += (text.empty() ? "" : "\n") + format_wxstr("%1%: %2% → %3%", label_of(c.key), shown_value(c.key, c.now), shown_value(c.key, c.proposed));
+        text += (text.empty() ? "" : "\n") + format_wxstr(
+                    // TRN A setting change: %1% the setting's name, %2% its value now, %3% the value it would take.
+                    _L("%1%: %2% → %3%"), label_of(c.key), shown_value(c.key, c.now), shown_value(c.key, c.proposed));
         if (i < m_reasons.size() && !m_reasons[i].empty())
             text += "\n    " + from_u8(m_reasons[i]);
     }

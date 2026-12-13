@@ -138,3 +138,43 @@ TEST_CASE("Settings advice says when the answer is not of the expected form", "[
     CHECK(none.changes.empty());
     CHECK(none.dropped == 0);
 }
+
+TEST_CASE("Settings advice reads any reply in bounded work", "[SettingsAdvice]")
+{
+    const SettingsAdvice::Plate p = plate();
+    const std::string answer = "{\"summary\": \"S\", \"suggestions\": [{\"key\": \"wall_loops\", \"value\": \"3\", \"reason\": \"R\"}]}";
+
+    // Deep nesting is passed over without being parsed; an answer after it is still found.
+    const std::string deep = std::string(30000, '{') + "\"x\"" + std::string(30000, '}');
+    CHECK_FALSE(SettingsAdvice::parse(deep, p).ok);
+    CHECK(SettingsAdvice::parse(std::string(20, '[') + std::string(20, ']') + answer, p).changes.size() == 1);
+
+    // Braces that never close: a later answer is still found while the starts examined stay under the bound.
+    CHECK(SettingsAdvice::parse(std::string(100, '{') + " " + answer, p).changes.size() == 1);
+    CHECK_FALSE(SettingsAdvice::parse(std::string(60000, '{'), p).ok);
+
+    // Only the first kMaxReplyBytes are read.
+    const std::string padding(SettingsAdvice::kMaxReplyBytes, 'x');
+    CHECK(SettingsAdvice::parse(answer + padding, p).ok);
+    CHECK_FALSE(SettingsAdvice::parse(padding + answer, p).ok);
+
+    // Values of other types are dropped, never thrown on.
+    CHECK_FALSE(SettingsAdvice::parse("{\"summary\": 5, \"suggestions\": []}", p).ok);
+    const SettingsAdvice::Advice odd = SettingsAdvice::parse(
+        "{\"summary\": \"S\", \"suggestions\": [null, 3, [1], {\"key\": null, \"value\": \"3\", \"reason\": \"R\"},"
+        " {\"key\": \"wall_loops\", \"value\": {\"a\": 1}, \"reason\": \"R\"}, {\"key\": \"wall_loops\", \"value\": 3, \"reason\": [\"R\"]}]}",
+        p);
+    CHECK(odd.ok);
+    CHECK(odd.changes.empty());
+    CHECK(odd.dropped == 6);
+
+    // Text that is not UTF-8 is not an answer.
+    CHECK_FALSE(SettingsAdvice::parse("{\"summary\": \"\xff\xfe\", \"suggestions\": []}", p).ok);
+}
+
+TEST_CASE("Settings advice clips text without cutting a character", "[SettingsAdvice]")
+{
+    CHECK(SettingsAdvice::clipped("abc", 10) == "abc");
+    CHECK(SettingsAdvice::clipped("ab\xc3\xa9", 3) == "ab");
+    CHECK(SettingsAdvice::clipped("ab\xc3\xa9", 4) == "ab\xc3\xa9");
+}

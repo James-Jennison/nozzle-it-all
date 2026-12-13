@@ -11,6 +11,7 @@
 
 class wxWindow;
 class CheckBox;
+class wxScrolledWindow;
 
 namespace Slic3r { namespace GUI {
 
@@ -25,9 +26,11 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect& suggested_rect) override;
+    void on_sys_color_changed() override;
 
 private:
-    ::CheckBox* m_hide{ nullptr };
+    ::CheckBox*       m_hide{ nullptr };
+    wxScrolledWindow* m_body{ nullptr };
 };
 
 // Shows the dialog for those of `paths` whose kind has something to say and has not been switched off,

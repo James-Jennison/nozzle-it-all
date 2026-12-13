@@ -5,7 +5,6 @@
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/Utils/MeshRepairSummary.hpp"
 
-class Label;
 class wxScrolledWindow;
 class wxWindow;
 
@@ -21,12 +20,11 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect& suggested_rect) override;
+    void on_sys_color_changed() override;
 
 private:
-    // The texts that are wrapped at a width, and the list of models, to be sized again when the DPI changes.
-    std::vector<Label*> m_wrapped;
-    wxScrolledWindow*   m_list{ nullptr };
-    void wrap_and_size_list();
+    // The window's content, which scrolls when there are many models, so that the two buttons stay in view.
+    wxScrolledWindow* m_body{ nullptr };
 };
 
 }} // namespace Slic3r::GUI

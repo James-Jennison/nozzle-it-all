@@ -13,6 +13,7 @@ class ComboBox;
 class Label;
 class TextInput;
 class wxListCtrl;
+class wxScrolledWindow;
 class wxStaticBitmap;
 class wxWindow;
 
@@ -30,6 +31,7 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
+    void on_sys_color_changed() override;
 
 private:
     std::shared_ptr<std::atomic<bool>>                     m_alive;
@@ -41,6 +43,7 @@ private:
     int                                                    m_page{1};
     std::string                                            m_files_of;
     bool                                                   m_downloading{false};
+    wxScrolledWindow                                      *m_body{nullptr};
     ::ComboBox                                            *m_source_choice{nullptr};
     ::Label                                               *m_rules{nullptr};
     ::TextInput                       *m_search{nullptr};

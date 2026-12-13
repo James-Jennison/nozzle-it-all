@@ -32,6 +32,7 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
+    void on_sys_color_changed() override { apply_theme(); }
 
 private:
     enum Page { Describe = 0, Review = 1, Wait = 2, History = 3, Imported = 4 };
@@ -49,6 +50,10 @@ private:
     wxString                           m_held_failure;    // a failure that came while the question was open
 
     wxSimplebook *m_book{nullptr};
+    // The cards that are shown or hidden as a whole, and the one the review page's pictures sit on.
+    wxWindow     *m_pending_card{nullptr};
+    wxWindow     *m_prompt_card{nullptr};
+    wxWindow     *m_review_card{nullptr};
     // Describe
     ::Label      *m_pending{nullptr};
     ::Button     *m_fetch{nullptr};
@@ -116,6 +121,7 @@ private:
     void update_count();
     void update_key_note();
     void relayout();
+    void apply_theme(); // the window's colours, and those of the Orca widgets the look does not reach
     void say(::Label *label, const wxString &text);
     void fit_lines(::Label *label); // minimum height of its wrapped lines // set and wrap at the dialog's text width
     void show_page(Page p);

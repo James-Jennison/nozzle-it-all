@@ -15,82 +15,67 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIALook.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 
 namespace Slic3r { namespace GUI {
 
 RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<MeshRepairSummary>& repaired)
     : DPIDialog(parent ? parent : static_cast<wxWindow*>(wxGetApp().mainframe), wxID_ANY, _L("Keep the repair?"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
     SetFont(Label::Body_14);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
 
-    auto* sizer   = new wxBoxSizer(wxVERTICAL);
-    auto* content = new wxBoxSizer(wxVERTICAL);
+    auto* sizer = new wxBoxSizer(wxVERTICAL);
+    m_body      = scroll_body(this);
+    auto* b     = new wxBoxSizer(wxVERTICAL);
 
-    // With several models the list below scrolls, and a scroll bar may not show until the pointer is on it: say so.
-    auto* intro = new Label(this, Label::Body_14,
-                            repaired.size() == 1 ? _L("The repaired model is on the plate behind this window. This is what the repair changed.") :
-                                                   format_wxstr(_L_PLURAL("%1% repaired model is on the plate behind this window. This is what the repair changed.",
-                                                                          "%1% repaired models are on the plate behind this window. This is what the repair changed for each of them; scroll to see them all.",
-                                                                          repaired.size()), repaired.size()));
-    m_wrapped.push_back(intro);
-    content->Add(intro, 0, wxTOP, FromDIP(10));
+    // With several models the content scrolls, and a scroll bar may not show until the pointer is on it: say so.
+    b->Add(text(m_body,
+                repaired.size() == 1 ? _L("The repaired model is on the plate behind this window. This is what the repair changed.") :
+                                       format_wxstr(_L_PLURAL("%1% repaired model is on the plate behind this window. This is what the repair changed.",
+                                                              "%1% repaired models are on the plate behind this window. This is what the repair changed for each of them; scroll to see them all.",
+                                                              repaired.size()), repaired.size()),
+                Role::Body, 440),
+           0, wxBOTTOM, FromDIP(kPad));
 
-    // The models, one under the other. With many of them the list scrolls, so that the window and its two
-    // buttons stay on the screen.
-    auto* list = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
-    list->SetBackgroundColour(*wxWHITE);
-    list->SetScrollRate(0, FromDIP(12));
-    auto* models = new wxBoxSizer(wxVERTICAL);
-
+    // The models, a card each, one under the other.
     for (const MeshRepairSummary& model : repaired) {
+        StaticBox*  mcard   = card(m_body);
+        wxBoxSizer* content = body(mcard);
         // A long name is wrapped like the other texts, so that it does not make the window wider.
-        auto* name = new Label(list, Label::Head_14, from_u8(model.name));
-        m_wrapped.push_back(name);
-        models->Add(name, 0, wxTOP, FromDIP(12));
-        if (model.parts > 1) {
+        content->Add(text(mcard, from_u8(model.name), Role::Heading, 408), 0);
+        if (model.parts > 1)
             // The figures of a model of several parts are those of all its parts together.
-            auto* together = new Label(list, Label::Body_13, format_wxstr(_L_PLURAL("%1% part, counted together", "%1% parts, counted together", model.parts), model.parts));
-            together->SetForegroundColour(wxColour("#6B6B6B"));
-            models->Add(together, 0, wxTOP, FromDIP(2));
-        }
-        auto* grid = new wxFlexGridSizer(3, FromDIP(4), FromDIP(18));
-        const auto cell = [list, grid](const wxString& text, bool strong, const wxColour* colour = nullptr) {
-            auto* label = new Label(list, strong ? Label::Head_13 : Label::Body_13, text);
-            if (colour != nullptr)
-                label->SetForegroundColour(*colour);
-            grid->Add(label, 0, wxALIGN_CENTER_VERTICAL);
-        };
-        const wxColour grey("#6B6B6B");
-        cell(wxEmptyString, false);
-        cell(_L("Before"), false, &grey);
-        cell(_L("Repaired"), false, &grey);
+            content->Add(text(mcard, format_wxstr(_L_PLURAL("%1% part, counted together", "%1% parts, counted together", model.parts), model.parts), Role::Note), 0, wxTOP, FromDIP(kSmall));
+        auto* grid = new wxFlexGridSizer(3, FromDIP(kSmall), FromDIP(kPad + 2));
+        const auto cell = [mcard, grid](const wxString& label, Role role) { grid->Add(text(mcard, label, role), 0, wxALIGN_CENTER_VERTICAL); };
+        cell(wxEmptyString, Role::Note);
+        cell(_L("Before"), Role::Note);
+        cell(_L("Repaired"), Role::Note);
         for (const MeshRepairRow& row : model.rows) {
-            cell(_L(row.what), false);
-            cell(from_u8(row.before), false);
+            cell(_L(row.what), Role::Body);
+            cell(from_u8(row.before), Role::Body);
             // What differs is set in heavier type; what the repair left alone is not.
-            cell(from_u8(row.after), row.changed);
+            cell(from_u8(row.after), row.changed ? Role::Heading : Role::Body);
         }
-        models->Add(grid, 0, wxTOP, FromDIP(4));
-        if (model.painting_removed) {
-            auto* note = new Label(list, Label::Body_13, _L("The paint on this model did not fit the repaired surface and is removed with the repair."));
-            m_wrapped.push_back(note);
-            models->Add(note, 0, wxTOP, FromDIP(6));
-        }
+        content->Add(grid, 0, wxTOP, FromDIP(kGap));
+        if (model.painting_removed)
+            content->Add(text(mcard, _L("The paint on this model did not fit the repaired surface and is removed with the repair."), Role::Warn, 408), 0, wxTOP, FromDIP(kGap));
+        b->Add(mcard, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
     }
-    list->SetSizer(models);
-    m_list = list;
-    content->Add(list, 1, wxEXPAND);
 
-    auto* outro = new Label(this, Label::Body_13, _L_PLURAL("Discarding puts the model back exactly as it was.", "Discarding puts the models back exactly as they were.", repaired.size()));
-    m_wrapped.push_back(outro);
-    content->Add(outro, 0, wxTOP, FromDIP(14));
-    wrap_and_size_list();
+    b->Add(text(m_body, _L_PLURAL("Discarding puts the model back exactly as it was.", "Discarding puts the models back exactly as they were.", repaired.size()), Role::Note, 440), 0, wxTOP, FromDIP(kSmall));
 
-    sizer->Add(content, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(20));
+    auto* pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
     auto* btns = new DialogButtons(this, {"OK", "Cancel"});
     btns->GetOK()->SetLabel(_L("Keep the repair"));
@@ -101,6 +86,7 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
     sizer->Add(btns, 0, wxEXPAND);
 
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     // Not in the middle, where the repaired model stands on the plate: at the left of the main window, over
     // the sidebar, so that the model can be seen while the choice is made. (Under Wayland a window cannot be
     // placed by the app and it comes up where the desktop puts it.)
@@ -119,27 +105,15 @@ RepairPreviewDialog::RepairPreviewDialog(wxWindow* parent, const std::vector<Mes
         Move(at);
     }
     wxGetApp().UpdateDlgDarkUI(this);
-}
-
-void RepairPreviewDialog::wrap_and_size_list()
-{
-    for (Label* label : m_wrapped)
-        label->Wrap(FromDIP(440));
-    // As tall as its models up to a limit, then scrolling; wide enough for its rows and a scroll bar.
-    m_list->SetScrollRate(0, FromDIP(12));
-    const wxSize all_models = m_list->GetSizer()->GetMinSize();
-    const int    tallest    = FromDIP(300);
-    m_list->SetMinSize(wxSize(all_models.x + (all_models.y > tallest ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, this) + FromDIP(4) : 0), std::min(all_models.y, tallest)));
-    // The scroll bar stands there whenever there is more than is shown, not only under the pointer.
-    m_list->ShowScrollbars(wxSHOW_SB_NEVER, all_models.y > tallest ? wxSHOW_SB_ALWAYS : wxSHOW_SB_NEVER);
-    m_list->FitInside();
+    retheme(this);
 }
 
 void RepairPreviewDialog::on_dpi_changed(const wxRect&)
 {
-    wrap_and_size_list();
-    GetSizer()->SetSizeHints(this);
+    NIALook::fit_window(this, m_body);
     Refresh();
 }
+
+void RepairPreviewDialog::on_sys_color_changed() { NIALook::retheme(this); }
 
 }} // namespace Slic3r::GUI

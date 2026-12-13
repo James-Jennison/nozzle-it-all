@@ -7,6 +7,7 @@
 
 #include <wx/display.h>
 #include <wx/gdicmn.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/string.h>
@@ -17,11 +18,14 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIALook.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/CheckBox.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -33,12 +37,15 @@ const char* const HIDDEN_KEY = "import_limits_hidden";
 ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<ImportLimits::Kind>& kinds, const std::vector<boost::filesystem::path>& paths, bool step_precision_asked)
     : DPIDialog(parent ? parent : static_cast<wxWindow*>(wxGetApp().mainframe), wxID_ANY, _L("Before importing"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
     SetFont(Label::Body_14);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
 
-    const int wrap = FromDIP(460);
-    auto* sizer   = new wxBoxSizer(wxVERTICAL);
-    auto* content = new wxBoxSizer(wxVERTICAL);
+    auto* sizer = new wxBoxSizer(wxVERTICAL);
+    m_body      = scroll_body(this);
+    auto* b     = new wxBoxSizer(wxVERTICAL);
+
+    b->Add(text(m_body, _L("Files of these kinds do not carry everything a project holds."), Role::Body, 460), 0, wxBOTTOM, FromDIP(kPad));
 
     for (ImportLimits::Kind kind : kinds) {
         // The files of this kind, by name; more than three are counted, not listed.
@@ -53,30 +60,30 @@ ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<Impor
             // TRN %1% is a list of file names, %2% a count of further files
             files = format_wxstr(_L_PLURAL("%1% and %2% more file", "%1% and %2% more files", names.size() - 3), files, names.size() - 3);
 
-        auto* head = new Label(this, Label::Head_14, _L(ImportLimits::heading(kind)));
-        content->Add(head, 0, wxTOP, FromDIP(10));
+        // One card for each kind of file: what it is, which files, then what it cannot carry.
+        wxBoxSizer* content = nullptr;
+        StaticBox*  kcard   = card(m_body, _L(ImportLimits::heading(kind)), content);
         // Wrapped here and now, not by the label as it is laid out: the dialog's size is then known before it
         // is shown, which placing it on the screen needs.
-        auto* which = new Label(this, Label::Body_12, files);
-        which->SetForegroundColour(wxColour("#6B6B6B"));
-        which->Wrap(wrap);
-        content->Add(which, 0, wxTOP, FromDIP(2));
-        for (const std::string& line : ImportLimits::statements(kind, step_precision_asked)) {
-            auto* text = new Label(this, Label::Body_14, _L(line));
-            text->Wrap(wrap);
-            content->Add(text, 0, wxTOP, FromDIP(6));
-        }
+        content->Add(text(kcard, files, Role::Note, 428), 0, wxBOTTOM, FromDIP(kGap));
+        const std::vector<std::string> lines = ImportLimits::statements(kind, step_precision_asked);
+        for (size_t i = 0; i < lines.size(); ++i)
+            content->Add(text(kcard, _L(lines[i]), Role::Body, 428), 0, i + 1 < lines.size() ? wxBOTTOM : 0, FromDIP(kGap));
+        b->Add(kcard, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
     }
 
     auto* hide_row = new wxBoxSizer(wxHORIZONTAL);
-    m_hide = new ::CheckBox(this);
+    m_hide = new ::CheckBox(m_body);
     hide_row->Add(m_hide, 0, wxALIGN_CENTER_VERTICAL);
-    auto* hide_label = new Label(this, Label::Body_13, kinds.size() == 1 ? _L("Do not show this again for this kind of file") : _L("Do not show this again for these kinds of file"));
+    auto* hide_label = text(m_body, kinds.size() == 1 ? _L("Do not show this again for this kind of file") : _L("Do not show this again for these kinds of file"), Role::Note);
     hide_label->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& e) { m_hide->SetValue(!m_hide->GetValue()); e.Skip(); });
-    hide_row->Add(hide_label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
-    content->Add(hide_row, 0, wxTOP, FromDIP(16));
+    hide_row->Add(hide_label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(kGap));
+    b->Add(hide_row, 0, wxTOP, FromDIP(kGap));
 
-    sizer->Add(content, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(20));
+    auto* pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
     auto* btns = new DialogButtons(this, {"OK", "Cancel"});
     btns->GetOK()->SetLabel(_L("Import"));
@@ -85,6 +92,7 @@ ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<Impor
     sizer->Add(btns, 0, wxEXPAND);
 
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     CenterOnParent();
     // The main window can be larger than the screen it is on; the dialog is then moved back onto the screen.
     {
@@ -99,15 +107,19 @@ ImportLimitsDialog::ImportLimitsDialog(wxWindow* parent, const std::vector<Impor
             Move(rect.GetPosition());
     }
     wxGetApp().UpdateDlgDarkUI(this);
+    retheme(this);
 }
 
 bool ImportLimitsDialog::hide_from_now_on() const { return m_hide != nullptr && m_hide->GetValue(); }
 
 void ImportLimitsDialog::on_dpi_changed(const wxRect&)
 {
-    GetSizer()->SetSizeHints(this);
+    m_hide->Rescale();
+    NIALook::fit_window(this, m_body);
     Refresh();
 }
+
+void ImportLimitsDialog::on_sys_color_changed() { NIALook::retheme(this); }
 
 bool confirm_import_limits(wxWindow* parent, const std::vector<boost::filesystem::path>& paths, std::set<std::string>* said_prusa)
 {

@@ -30,10 +30,12 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect& suggested_rect) override;
+    void on_sys_color_changed() override;
 
 private:
     std::vector<::ComboBox*> m_choices;
     std::vector<Label*>      m_wrapped;
+    wxScrolledWindow*        m_body{ nullptr };
     wxScrolledWindow*        m_list{ nullptr };
     // The headings stand above the list and stay there when it scrolls; each column of the list is as wide as its
     // heading. m_headings[0] is the gap above the swatches.

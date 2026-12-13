@@ -34,6 +34,8 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/NIALook.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Preferences.hpp"
@@ -43,6 +45,8 @@
 #include "slic3r/GUI/Widgets/ProgressBar.hpp"
 #include "slic3r/GUI/Widgets/RadioGroup.hpp"
 #include "slic3r/GUI/Widgets/SpinInput.hpp"
+#include "slic3r/GUI/Widgets/StateColor.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 
 namespace fs = boost::filesystem;
 
@@ -51,11 +55,29 @@ namespace Slic3r { namespace GUI {
 namespace {
 constexpr const char *kSection = "meshy";
 
+// A button of the shared look: Confirm is the primary one, any other style a regular one that shows on a card.
 ::Button *make_button(wxWindow *parent, const wxString &text, ButtonStyle style)
 {
-    auto *b = new ::Button(parent, text);
-    b->SetStyle(style, ButtonType::Choice);
-    return b;
+    return NIALook::button(parent, text, style == ButtonStyle::Confirm);
+}
+
+// Orca's RadioGroup paints its text in a fixed dark colour on the colour its parent had when it was made; here it is
+// given the card's colours, for either theme.
+void colour_radio(wxWindow *group, bool dark)
+{
+    const wxColour behind = NIATheme::surface_raised(dark);
+    group->SetBackgroundColour(behind);
+    for (wxWindow *w : group->GetChildren()) {
+        w->SetBackgroundColour(behind);
+        if (auto *b = dynamic_cast<::Button *>(w)) {
+            b->SetBackgroundColor(StateColor(behind));
+            b->SetBorderColor(StateColor(std::make_pair(NIATheme::focus(dark), (int) StateColor::Focused),
+                                         std::make_pair(behind, (int) StateColor::NotFocused)));
+            b->SetTextColor(StateColor(std::make_pair(NIATheme::text_muted(dark), (int) StateColor::Disabled),
+                                       std::make_pair(NIATheme::text(dark), (int) StateColor::Enabled)));
+        }
+        w->Refresh();
+    }
 }
 
 // Sleeps in short steps so a stop is seen at once. False when stopped.
@@ -76,142 +98,170 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
     , m_stop(std::make_shared<std::atomic<bool>>(false))
 {
-    SetBackgroundColour(*wxWHITE);
+    using NIALook::Role;
     SetFont(Label::Body_14);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    // Text of a role. Its width is kept in its minimum size, and say() wraps again at it: the cards' text is narrower than
+    // the page's.
+    // Measured: with Orca's auto-wrap a label re-wrapped at a near-zero width while the dialog was built (the intro asked
+    // for 560x2298); a plain wxStaticText::Wrap kept a line GTK then drew wider than 560 (the key note was cut).
     const int width = FromDIP(560);
     m_text_width    = width;
-    auto      text  = [this, width](wxWindow *parent, const wxString &s) {
-        // Orca's Label without its auto-wrap, made with its width and wrapped here and by say() with Label's own wrapper.
-        // Measured: with auto-wrap it re-wrapped at a near-zero width while the dialog was built (the intro asked for
-        // 560x2298); a plain wxStaticText::Wrap kept a line GTK then drew wider than 560 (the key note was cut).
-        auto *l = new ::Label(parent, s, 0, wxSize(width, -1));
-        l->Wrap(width);
+    const int inner = 528; // DIP: the width of a page less a card's padding
+    auto      text  = [this](wxWindow *parent, const wxString &s, Role role = Role::Body, int wrap = 560) {
+        auto *l = NIALook::text(parent, s, role, wrap);
         fit_lines(l);
         return l;
     };
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_book      = new wxSimplebook(this);
-    m_book->SetBackgroundColour(*wxWHITE);
+    m_book->SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
 
     // --- Describe ---------------------------------------------------------------------------------------------------
     // Each page scrolls when it does not fit (rule 12: a 960x640 screen at 150%); the buttons stay below, outside the pages.
-    auto page = [this](wxWindow *book) {
-        auto *p = new wxScrolledWindow(book, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
-        p->SetScrollRate(0, FromDIP(10));
-        p->SetBackgroundColour(*wxWHITE);
-        return p;
-    };
+    auto page = [](wxWindow *book) { return NIALook::scroll_body(book); };
     auto *describe = page(m_book);
     auto *d = new wxBoxSizer(wxVERTICAL);
-    m_pending = text(describe, wxEmptyString);
-    m_fetch   = make_button(describe, _L("Fetch it"), ButtonStyle::Confirm);
-    m_forget  = make_button(describe, _L("Forget it"), ButtonStyle::Regular);
-    auto *pending_row = new wxBoxSizer(wxHORIZONTAL);
-    pending_row->Add(m_fetch, 0, wxRIGHT, FromDIP(8));
-    pending_row->Add(m_forget, 0);
-    d->Add(m_pending, 0, wxBOTTOM, FromDIP(6));
-    d->Add(pending_row, 0, wxBOTTOM, FromDIP(14));
-    m_history_button = make_button(describe, _L("Earlier models"), ButtonStyle::Regular);
-    d->Add(m_history_button, 0, wxBOTTOM, FromDIP(12));
-    d->Add(text(describe, _L("Meshy makes a 3D shape from a description or from pictures. It is a generated shape: its sizes and fit are not measured, "
-                             "so check it before you print anything that must fit.")),
-           0, wxBOTTOM, FromDIP(12));
-    d->Add(new ::Label(describe, Label::Head_14, _L("Make it from")), 0, wxBOTTOM, FromDIP(4));
-    m_source = new RadioGroup(describe, std::vector<wxString>{_L("A description"), _L("Pictures of the object (1 to 4)")}, wxVERTICAL);
-    d->Add(m_source, 0, wxBOTTOM, FromDIP(10));
+    d->Add(text(describe, _L("Make a 3D model from a description or from pictures, with Meshy.")), 0, wxBOTTOM, FromDIP(NIALook::kSmall));
+    d->Add(text(describe, _L("It is a generated shape: its sizes and fit are not measured, so check it before you print anything that must "
+                             "fit.")),
+           0, wxBOTTOM, FromDIP(NIALook::kPad));
 
-    // Pictures: chosen files, listed with their size; nothing is read beyond the chosen files, nothing sent before Generate.
-    m_pictures_panel = new wxPanel(describe);
-    m_pictures_panel->SetBackgroundColour(*wxWHITE);
+    // A model asked for earlier and not fetched yet; shown only then.
+    wxBoxSizer *pc    = nullptr;
+    auto       *pcard = NIALook::card(describe, _L("Asked for earlier"), pc);
+    m_pending_card    = pcard;
+    m_pending         = text(pcard, wxEmptyString, Role::Body, inner);
+    m_fetch           = make_button(pcard, _L("Fetch it"), ButtonStyle::Confirm);
+    m_forget          = make_button(pcard, _L("Forget it"), ButtonStyle::Regular);
+    auto *pending_row = new wxBoxSizer(wxHORIZONTAL);
+    pending_row->Add(m_fetch, 0, wxRIGHT, FromDIP(NIALook::kGap));
+    pending_row->Add(m_forget, 0);
+    pc->Add(m_pending, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    pc->Add(pending_row, 0);
+    d->Add(pcard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
+    m_history_button = make_button(describe, _L("Earlier models"), ButtonStyle::Regular);
+    d->Add(m_history_button, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+
+    // Where the model comes from. Pictures: chosen files, listed with their size; nothing is read beyond the chosen
+    // files, nothing sent before Generate.
+    wxBoxSizer *sc    = nullptr;
+    auto       *scard = NIALook::card(describe, _L("Make it from"), sc);
+    m_source = new RadioGroup(scard, std::vector<wxString>{_L("A description"), _L("Pictures of the object (1 to 4)")}, wxVERTICAL);
+    sc->Add(m_source, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    m_pictures_panel = new wxPanel(scard);
+    m_pictures_panel->SetBackgroundColour(NIATheme::surface_raised(wxGetApp().dark_mode()));
     auto *pp = new wxBoxSizer(wxVERTICAL);
-    pp->Add(text(m_pictures_panel, _L("Pictures of one object, the front view first. Meshy works best with a plain background and the whole object in view.")),
-            0, wxBOTTOM, FromDIP(6));
+    pp->Add(text(m_pictures_panel, _L("Pictures of one object, the front view first. Meshy works best with a plain background and the whole object in view."),
+                 Role::Note, inner),
+            0, wxBOTTOM, FromDIP(NIALook::kGap));
     auto *pic_buttons = new wxBoxSizer(wxHORIZONTAL);
     m_add_pictures    = make_button(m_pictures_panel, _L("Add pictures"), ButtonStyle::Regular);
     m_clear_pictures  = make_button(m_pictures_panel, _L("Clear"), ButtonStyle::Regular);
-    pic_buttons->Add(m_add_pictures, 0, wxRIGHT, FromDIP(8));
+    pic_buttons->Add(m_add_pictures, 0, wxRIGHT, FromDIP(NIALook::kGap));
     pic_buttons->Add(m_clear_pictures, 0);
-    pp->Add(pic_buttons, 0, wxBOTTOM, FromDIP(6));
-    m_pictures_list = text(m_pictures_panel, wxEmptyString);
-    pp->Add(m_pictures_list, 0, wxBOTTOM, FromDIP(6));
+    pp->Add(pic_buttons, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    m_pictures_list = text(m_pictures_panel, wxEmptyString, Role::Body, inner);
+    pp->Add(m_pictures_list, 0);
     m_pictures_panel->SetSizer(pp);
-    d->Add(m_pictures_panel, 0, wxBOTTOM, FromDIP(6));
+    sc->Add(m_pictures_panel, 0, wxEXPAND);
+    d->Add(scard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
 
-    m_prompt_title = new ::Label(describe, Label::Head_14, _L("Describe the model"));
-    d->Add(m_prompt_title, 0, wxBOTTOM, FromDIP(4));
-    m_prompt = new wxTextCtrl(describe, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(72)), wxTE_MULTILINE);
+    // The description; shown for a description, not for pictures.
+    auto *dcard    = NIALook::card(describe);
+    auto *dc       = NIALook::body(dcard);
+    m_prompt_card  = dcard;
+    m_prompt_title = text(dcard, _L("Describe the model"), Role::Heading, inner);
+    dc->Add(m_prompt_title, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    m_prompt = new wxTextCtrl(dcard, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(inner), FromDIP(72)), wxTE_MULTILINE);
+    NIALook::text_box(m_prompt);
     m_prompt->SetHint(_L("For example: a small owl figurine sitting on a book, simple shapes, flat base"));
-    d->Add(m_prompt, 0, wxBOTTOM, FromDIP(2));
-    m_count = new ::Label(describe, wxEmptyString);
-    m_count->SetForegroundColour(wxColour("#6B6B6B"));
-    d->Add(m_count, 0, wxALIGN_RIGHT | wxBOTTOM, FromDIP(10));
+    dc->Add(m_prompt, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kSmall));
+    m_count = NIALook::text(dcard, wxEmptyString, Role::Note);
+    dc->Add(m_count, 0, wxALIGN_RIGHT);
+    d->Add(dcard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
 
-    d->Add(new ::Label(describe, Label::Head_14, _L("Detail")), 0, wxBOTTOM, FromDIP(4));
+    // What it is made like: detail, colors and size.
+    wxBoxSizer *oc    = nullptr;
+    auto       *ocard = NIALook::card(describe, _L("Detail"), oc);
     // TRN Two choices of how much detail Meshy keeps; the number is a count of triangles.
-    m_detail = new RadioGroup(describe, std::vector<wxString>{_L("Full: the mesh as Meshy makes it"),
+    m_detail = new RadioGroup(ocard, std::vector<wxString>{_L("Full: the mesh as Meshy makes it"),
                                          format_wxstr(_L("Reduced: about %1% triangles, a smaller file"), "300,000")},
                               wxVERTICAL);
-    d->Add(m_detail, 0, wxBOTTOM, FromDIP(10));
-
-    d->Add(new ::Label(describe, Label::Head_14, _L("Colors")), 0, wxBOTTOM, FromDIP(4));
+    oc->Add(m_detail, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    oc->Add(text(ocard, _L("Colors"), Role::Heading, inner), 0, wxTOP | wxBOTTOM, FromDIP(NIALook::kGap));
     // TRN Two choices: the shape alone, or the shape with Meshy's colours, which NIA paints with the loaded filaments.
-    m_colours = new RadioGroup(describe, std::vector<wxString>{_L("Shape only"),
+    m_colours = new RadioGroup(ocard, std::vector<wxString>{_L("Shape only"),
                                           _L("With the model's colors (10 credits more): painted with your loaded filaments when it is imported")},
                                wxVERTICAL);
-    d->Add(m_colours, 0, wxBOTTOM, FromDIP(10));
-
+    oc->Add(m_colours, 0, wxBOTTOM, FromDIP(NIALook::kGap));
     auto *size_row = new wxBoxSizer(wxHORIZONTAL);
-    size_row->Add(new ::Label(describe, _L("Longest side on the plate (mm)")), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
-    m_size = new SpinInput(describe, "80", "", wxDefaultPosition, wxSize(FromDIP(90), -1), 0, 1, 500, 80);
+    size_row->Add(text(ocard, _L("Longest side on the plate (mm)"), Role::Body, 360), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kGap));
+    m_size = new SpinInput(ocard, "80", "", wxDefaultPosition, wxSize(FromDIP(90), -1), 0, 1, 500, 80);
     size_row->Add(m_size, 0, wxALIGN_CENTER_VERTICAL);
-    d->Add(size_row, 0, wxBOTTOM, FromDIP(12));
+    oc->Add(size_row, 0);
+    d->Add(ocard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
 
-    m_key_note = text(describe, _L("Looking for a Meshy key…"));
-    m_setup    = make_button(describe, _L("Set up Meshy"), ButtonStyle::Regular);
-    d->Add(m_key_note, 0, wxBOTTOM, FromDIP(4));
-    d->Add(m_setup, 0, wxBOTTOM, FromDIP(8));
-    m_describe_error = text(describe, wxEmptyString);
-    m_describe_error->SetForegroundColour(wxColour("#D01B1B"));
-    d->Add(m_describe_error, 0, wxBOTTOM, FromDIP(6));
+    // The key, and what is wrong with the request.
+    wxBoxSizer *kc    = nullptr;
+    auto       *kcard = NIALook::card(describe, _L("Your Meshy key"), kc);
+    m_key_note = text(kcard, _L("Looking for a Meshy key…"), Role::Body, inner);
+    m_setup    = make_button(kcard, _L("Set up Meshy"), ButtonStyle::Regular);
+    kc->Add(m_key_note, 0, wxBOTTOM, FromDIP(NIALook::kSmall));
+    kc->Add(m_setup, 0);
+    d->Add(kcard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
+    m_describe_error = text(describe, wxEmptyString, Role::Danger);
+    d->Add(m_describe_error, 0, wxBOTTOM, FromDIP(NIALook::kSmall));
     describe->SetSizer(d);
 
     // --- Review -----------------------------------------------------------------------------------------------------
     auto *review = page(m_book);
     auto *r = new wxBoxSizer(wxVERTICAL);
-    r->Add(new ::Label(review, Label::Head_14, _L("Before anything is sent")), 0, wxBOTTOM, FromDIP(6));
-    m_summary = text(review, wxEmptyString);
-    r->Add(m_summary, 0, wxBOTTOM, FromDIP(6));
-    m_balance = text(review, wxEmptyString);
-    r->Add(m_balance, 0, wxBOTTOM, FromDIP(10));
+    wxBoxSizer *rc    = nullptr;
+    auto       *rcard = NIALook::card(review, _L("Before anything is sent"), rc);
+    m_review_card     = rcard;
+    m_summary = text(rcard, wxEmptyString, Role::Body, inner);
+    rc->Add(m_summary, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    m_balance = text(rcard, wxEmptyString, Role::Body, inner);
+    rc->Add(m_balance, 0);
     m_thumbs = new wxBoxSizer(wxHORIZONTAL);
-    r->Add(m_thumbs, 0, wxBOTTOM, FromDIP(8));
-    r->Add(new ::Label(review, _L("Exactly what is sent, with your key:")), 0, wxBOTTOM, FromDIP(4));
-    m_body = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(120)), wxTE_MULTILINE | wxTE_READONLY);
-    r->Add(m_body, 0, wxBOTTOM, FromDIP(10));
-    r->Add(text(review, _L("Nothing has been sent yet. Meshy keeps the task and its file for 3 days; NIA downloads the file as soon as it is ready.")),
-           0, wxBOTTOM, FromDIP(4));
+    rc->Add(m_thumbs, 0, wxTOP, FromDIP(NIALook::kGap));
+    r->Add(rcard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
+    wxBoxSizer *ec    = nullptr;
+    auto       *ecard = NIALook::card(review, _L("Exactly what is sent, with your key:"), ec);
+    m_body = new wxTextCtrl(ecard, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(inner), FromDIP(120)), wxTE_MULTILINE | wxTE_READONLY);
+    NIALook::text_box(m_body);
+    ec->Add(m_body, 0, wxEXPAND);
+    r->Add(ecard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
+    r->Add(text(review, _L("Nothing has been sent yet. Meshy keeps the task and its file for 3 days; NIA downloads the file as soon as it is ready."),
+                Role::Note),
+           0, wxBOTTOM, FromDIP(NIALook::kSmall));
     review->SetSizer(r);
 
     // --- Wait -------------------------------------------------------------------------------------------------------
     auto *wait = page(m_book);
     auto *w = new wxBoxSizer(wxVERTICAL);
-    m_phase = text(wait, wxEmptyString);
-    w->Add(m_phase, 0, wxBOTTOM, FromDIP(8));
-    m_bar = new ProgressBar(wait, wxID_ANY, 100, wxDefaultPosition, wxSize(width, FromDIP(8)), true);
-    w->Add(m_bar, 0, wxBOTTOM, FromDIP(8));
-    m_wait_note = text(wait, wxEmptyString);
-    w->Add(m_wait_note, 0, wxBOTTOM, FromDIP(4));
+    wxBoxSizer *wc    = nullptr;
+    auto       *wcard = NIALook::card(wait, _L("Progress"), wc);
+    m_phase = text(wcard, wxEmptyString, Role::Body, inner);
+    wc->Add(m_phase, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    m_bar = new ProgressBar(wcard, wxID_ANY, 100, wxDefaultPosition, wxSize(FromDIP(inner), FromDIP(8)), true);
+    wc->Add(m_bar, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    m_wait_note = text(wcard, wxEmptyString, Role::Note, inner);
+    wc->Add(m_wait_note, 0);
+    w->Add(wcard, 0, wxEXPAND);
     wait->SetSizer(w);
 
     // --- History ----------------------------------------------------------------------------------------------------
     auto *hist = page(m_book);
     auto *h    = new wxBoxSizer(wxVERTICAL);
     m_history_note = text(hist, _L("Models Meshy made for you, kept on this computer. Loading one again reads its file here: nothing is sent "
-                                   "to Meshy and nothing is paid."));
-    h->Add(m_history_note, 0, wxBOTTOM, FromDIP(10));
+                                   "to Meshy and nothing is paid."),
+                          Role::Note);
+    h->Add(m_history_note, 0, wxBOTTOM, FromDIP(NIALook::kPad));
     m_history_rows = new wxPanel(hist);
-    m_history_rows->SetBackgroundColour(*wxWHITE);
+    m_history_rows->SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     m_history_rows->SetSizer(new wxBoxSizer(wxVERTICAL));
     h->Add(m_history_rows, 0, wxEXPAND);
     hist->SetSizer(h);
@@ -225,7 +275,7 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
     auto *imported = page(m_book);
     auto *im       = new wxBoxSizer(wxVERTICAL);
     m_imported_note = text(imported, wxEmptyString);
-    im->Add(m_imported_note, 0, wxBOTTOM, FromDIP(4));
+    im->Add(m_imported_note, 0, wxBOTTOM, FromDIP(NIALook::kSmall));
     imported->SetSizer(im);
     m_book->AddPage(imported, wxEmptyString);
     sizer->Add(m_book, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
@@ -342,6 +392,22 @@ MeshyDialog::MeshyDialog(wxWindow *parent)
         e.Skip();
     });
     wxGetApp().UpdateDlgDarkUI(this);
+    apply_theme();
+}
+
+void MeshyDialog::apply_theme()
+{
+    const bool dark = wxGetApp().dark_mode();
+    // The book is not one of the look's containers: its colour is set here, for the pages to take.
+    m_book->SetBackgroundColour(NIATheme::surface(dark));
+    NIALook::retheme(this);
+    const wxColour raised = NIATheme::surface_raised(dark);
+    for (RadioGroup *group : {m_source, m_detail, m_colours})
+        colour_radio(group, dark);
+    m_size->SetBackgroundColour(raised);
+    m_bar->SetProgressBackgroundColour(NIATheme::surface_sunken(dark));
+    m_bar->SetProgressForedColour(NIATheme::accent(dark));
+    m_bar->Refresh();
 }
 
 void MeshyDialog::size_book()
@@ -527,13 +593,15 @@ void MeshyDialog::fit_lines(::Label *label)
     wxClientDC dc(label);
     dc.SetFont(label->GetFont());
     const wxSize text = dc.GetMultiLineTextExtent(label->GetLabel());
-    label->SetMinSize(wxSize(FromDIP(560), text.GetHeight() + FromDIP(2)));
+    // At the width it was made for: the text on a card is narrower than the page.
+    const int width = label->GetMinSize().GetWidth() > 0 ? label->GetMinSize().GetWidth() : FromDIP(560);
+    label->SetMinSize(wxSize(width, text.GetHeight() + FromDIP(2)));
 }
 
 void MeshyDialog::say(::Label *label, const wxString &text)
 {
     label->SetLabel(text);
-    label->Wrap(FromDIP(560));
+    label->Wrap(label->GetMinSize().GetWidth() > 0 ? label->GetMinSize().GetWidth() : FromDIP(560));
     fit_lines(label);
 }
 
@@ -553,7 +621,7 @@ void MeshyDialog::update_count()
     const size_t      chars = size_t(std::count_if(p.begin(), p.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; }));
     // TRN %1% characters typed of the %2% that Meshy takes.
     m_count->SetLabel(format_wxstr(_L("%1% of %2% characters"), chars, Meshy::kPromptMax));
-    m_count->SetForegroundColour(chars > size_t(Meshy::kPromptMax) ? wxColour("#D01B1B") : wxColour("#6B6B6B"));
+    NIALook::set_role(m_count, chars > size_t(Meshy::kPromptMax) ? NIALook::Role::Danger : NIALook::Role::Note);
     m_count->GetParent()->Layout();
 }
 
@@ -595,6 +663,7 @@ void MeshyDialog::show_describe()
     if (any) {
         m_fetch->SetLabel(id.empty() ? _L("Look for it") : _L("Fetch it"));
     }
+    m_pending_card->Show(any);
     m_pending->Show(any);
     m_fetch->Show(any);
     m_forget->Show(any);
@@ -1024,7 +1093,8 @@ void MeshyDialog::show_history()
     m_history_rows->DestroyChildren();
     wxSizer *rows = m_history_rows->GetSizer();
     rows->Clear(false);
-    const int text_width = m_text_width - FromDIP(190);
+    // The width of the words of a model: the page's, less the card's padding and the two buttons.
+    const int wrap_dip = 560 - 222;
     for (const Meshy::HistoryEntry &e : entries) {
         wxString what;
         if (!e.recorded)
@@ -1045,24 +1115,33 @@ void MeshyDialog::show_history()
         if (e.size_mm > 0)
             // TRN %1% is the size asked for, in millimetres.
             about += " " + format_wxstr(_L("Asked for %1% mm."), e.size_mm);
-        auto *label = new ::Label(m_history_rows, what + "\n" + about, 0, wxSize(text_width, -1));
-        label->Wrap(text_width);
+        // A card for each model: what it was asked for, what is known of it, and what can be done with it.
+        auto *mcard = NIALook::card(m_history_rows);
+        auto *mc    = NIALook::body(mcard);
+        auto *label = NIALook::text(mcard, what, NIALook::Role::Body, wrap_dip);
         fit_lines(label);
-        auto *load = make_button(m_history_rows, _L("Load"), ButtonStyle::Confirm);
-        auto *del  = make_button(m_history_rows, _L("Delete"), ButtonStyle::Regular);
+        auto *detail = NIALook::text(mcard, about, NIALook::Role::Note, wrap_dip);
+        fit_lines(detail);
+        auto *load = make_button(mcard, _L("Load"), ButtonStyle::Regular);
+        auto *del  = make_button(mcard, _L("Delete"), ButtonStyle::Regular);
         load->Bind(wxEVT_BUTTON, [this, e](wxCommandEvent &) { load_entry(e); });
         del->Bind(wxEVT_BUTTON, [this, e](wxCommandEvent &) { delete_entry(e); });
+        auto *words = new wxBoxSizer(wxVERTICAL);
+        words->Add(label, 0, wxBOTTOM, FromDIP(NIALook::kSmall));
+        words->Add(detail, 0);
         auto *row = new wxBoxSizer(wxHORIZONTAL);
-        row->Add(label, 1, wxRIGHT, FromDIP(8));
-        row->Add(load, 0, wxRIGHT | wxALIGN_TOP, FromDIP(8));
+        row->Add(words, 1, wxRIGHT, FromDIP(NIALook::kGap));
+        row->Add(load, 0, wxRIGHT | wxALIGN_TOP, FromDIP(NIALook::kGap));
         row->Add(del, 0, wxALIGN_TOP);
-        rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(12));
+        mc->Add(row, 0, wxEXPAND);
+        rows->Add(mcard, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
     }
     if (entries.empty()) {
-        auto *none = new ::Label(m_history_rows, _L("No models are kept here yet."), 0, wxSize(text_width, -1));
-        rows->Add(none, 0, wxBOTTOM, FromDIP(12));
+        auto *none = NIALook::text(m_history_rows, _L("No models are kept here yet."), NIALook::Role::Note, wrap_dip);
+        rows->Add(none, 0, wxBOTTOM, FromDIP(NIALook::kGap));
     }
     wxGetApp().UpdateDlgDarkUI(this);
+    apply_theme();
     m_history_rows->Layout();
     show_page(History);
 }
@@ -1109,6 +1188,7 @@ void MeshyDialog::show_source()
 {
     const bool pictures = m_source->GetSelection() == 1;
     m_pictures_panel->Show(pictures);
+    m_prompt_card->Show(!pictures);
     m_prompt_title->Show(!pictures);
     m_prompt->Show(!pictures);
     m_count->Show(!pictures);
@@ -1199,7 +1279,7 @@ void MeshyDialog::show_thumbnails()
             continue;
         const double scale = double(side) / double(std::max(image.GetWidth(), image.GetHeight()));
         image.Rescale(std::max(1, int(image.GetWidth() * scale)), std::max(1, int(image.GetHeight() * scale)), wxIMAGE_QUALITY_HIGH);
-        m_thumbs->Add(new wxStaticBitmap(m_book->GetPage(Review), wxID_ANY, wxBitmap(image)), 0, wxRIGHT, FromDIP(8));
+        m_thumbs->Add(new wxStaticBitmap(m_review_card, wxID_ANY, wxBitmap(image)), 0, wxRIGHT, FromDIP(8));
     }
 }
 

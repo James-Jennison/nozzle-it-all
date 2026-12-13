@@ -12,6 +12,7 @@
 #include <wx/image.h>
 #include <wx/listctrl.h>
 #include <wx/mstream.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
 #include <wx/utils.h>
@@ -24,12 +25,15 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/NIALook.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/OAuthDialog.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/ComboBox.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/Widgets/TextInput.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/Http.hpp"
@@ -59,11 +63,12 @@ std::string random_state()
     return out;
 }
 
-// An empty picture frame: white, as the window is.
+// An empty picture frame: in the colour of the card it sits on.
 wxBitmap blank(int w, int h)
 {
-    wxImage image(w, h);
-    image.Clear(255);
+    const wxColour c = NIATheme::surface_raised(wxGetApp().dark_mode());
+    wxImage        image(w, h);
+    image.SetRGB(wxRect(0, 0, w, h), c.Red(), c.Green(), c.Blue());
     return wxBitmap(image);
 }
 
@@ -103,75 +108,86 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
                 wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
     SetFont(Label::Body_14);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     for (auto &s : MS::make_sources())
         m_sources.push_back(std::shared_ptr<MS::Source>(std::move(s)));
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
-    auto *intro = new Label(this, _L("A model's creator, page and license stay with it in your project, and its license stays as its creator set it. "
-                                     "An imported model is checked like any other; nothing is sliced or sent."),
-                            LB_AUTO_WRAP);
-    intro->SetMinSize(wxSize(FromDIP(820), -1));
-    sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
+    m_body      = scroll_body(this);
+    auto *b     = new wxBoxSizer(wxVERTICAL);
+    b->Add(text(m_body, _L("Search the model sources and bring a model into your project."), Role::Body, 700), 0, wxBOTTOM, FromDIP(kSmall));
+    b->Add(text(m_body,
+                _L("A model's creator, page and license stay with it in your project, and its license stays as its creator set it. "
+                   "An imported model is checked like any other; nothing is sliced or sent."),
+                Role::Note, 700),
+           0, wxBOTTOM, FromDIP(kPad));
 
-    auto *source_row = new wxBoxSizer(wxHORIZONTAL);
-    m_source_choice  = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(240), -1), 0, nullptr, wxCB_READONLY);
+    // The source and the search.
+    wxBoxSizer *sc    = nullptr;
+    StaticBox  *scard = card(m_body, _L("Search"), sc);
+    auto       *source_row = new wxBoxSizer(wxHORIZONTAL);
+    m_source_choice = new ::ComboBox(scard, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(240), -1), 0, nullptr, wxCB_READONLY);
     for (const auto &s : m_sources)
         m_source_choice->Append(from_u8(s->name()));
-    m_rules = new Label(this, wxEmptyString, LB_AUTO_WRAP);
-    m_rules->SetMinSize(wxSize(FromDIP(560), FromDIP(40)));
-    m_rules->SetMaxSize(wxSize(FromDIP(560), -1));
-    source_row->Add(m_source_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
+    m_rules = text(scard, wxEmptyString, Role::Note, 440);
+    source_row->Add(m_source_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kPad));
     source_row->Add(m_rules, 1, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(source_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    sc->Add(source_row, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
 
     auto *search_row = new wxBoxSizer(wxHORIZONTAL);
-    m_search         = new ::TextInput(this, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(360), -1), wxTE_PROCESS_ENTER);
+    m_search         = new ::TextInput(scard, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(320), -1), wxTE_PROCESS_ENTER);
     m_search->GetTextCtrl()->SetHint(_L("What are you looking for?"));
-    m_go = new ::Button(this, _L("Search"));
-    m_go->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
-    m_more = new ::Button(this, _L("More results"));
-    m_more->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
-    m_status = new Label(this, wxEmptyString, LB_AUTO_WRAP);
-    m_status->SetMinSize(wxSize(FromDIP(300), -1));
-    m_status->SetMaxSize(wxSize(FromDIP(300), -1));
-    search_row->Add(m_search, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
-    search_row->Add(m_go, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
-    search_row->Add(m_more, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
-    search_row->Add(m_status, 1, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(search_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    m_go   = button(scard, _L("Search"), true);
+    m_more = button(scard, _L("More results"));
+    search_row->Add(m_search, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
+    search_row->Add(m_go, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
+    search_row->Add(m_more, 0, wxALIGN_CENTER_VERTICAL);
+    sc->Add(search_row, 0, wxEXPAND);
+    // Said under the search, and only when there is something to say.
+    m_status = text(scard, wxEmptyString, Role::Note, 640);
+    sc->Add(m_status, 0, wxTOP, FromDIP(kGap));
+    b->Add(scard, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
 
-    auto *middle = new wxBoxSizer(wxHORIZONTAL);
-    m_list       = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(470), FromDIP(330)), wxLC_REPORT | wxLC_SINGLE_SEL);
-    m_list->AppendColumn(_L("Model"), wxLIST_FORMAT_LEFT, FromDIP(220));
-    m_list->AppendColumn(_L("Creator"), wxLIST_FORMAT_LEFT, FromDIP(130));
-    m_list->AppendColumn(_L("License"), wxLIST_FORMAT_LEFT, FromDIP(110));
-    middle->Add(m_list, 1, wxEXPAND | wxRIGHT, FromDIP(10));
-    auto *side = new wxBoxSizer(wxVERTICAL);
-    m_picture  = new wxStaticBitmap(this, wxID_ANY, blank(FromDIP(180), FromDIP(180)));
-    side->Add(m_picture, 0, wxBOTTOM, FromDIP(6));
-    m_details = new Label(this, wxEmptyString, LB_AUTO_WRAP);
-    m_details->SetMinSize(wxSize(FromDIP(320), FromDIP(105))); // room for five lines, so the buttons below never move
-    side->Add(m_details, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
-    m_page_button = new ::Button(this, _L("Open its page"));
-    m_page_button->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
-    side->Add(m_page_button, 0, wxBOTTOM, FromDIP(6));
-    m_file_list = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(320), FromDIP(110)), wxLC_REPORT | wxLC_SINGLE_SEL);
-    m_file_list->AppendColumn(_L("File"), wxLIST_FORMAT_LEFT, FromDIP(150));
+    // What was found, and the model chosen from it.
+    auto       *middle = new wxBoxSizer(wxHORIZONTAL);
+    wxBoxSizer *rc     = nullptr;
+    StaticBox  *rcard  = card(m_body, _L("Results"), rc);
+    m_list = new wxListCtrl(rcard, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(380), FromDIP(300)), wxLC_REPORT | wxLC_SINGLE_SEL);
+    m_list->AppendColumn(_L("Model"), wxLIST_FORMAT_LEFT, FromDIP(180));
+    m_list->AppendColumn(_L("Creator"), wxLIST_FORMAT_LEFT, FromDIP(110));
+    m_list->AppendColumn(_L("License"), wxLIST_FORMAT_LEFT, FromDIP(90));
+    rc->Add(m_list, 1, wxEXPAND);
+    middle->Add(rcard, 1, wxEXPAND | wxRIGHT, FromDIP(kGap));
+
+    wxBoxSizer *side  = nullptr;
+    StaticBox  *dcard = card(m_body, _L("Chosen model"), side);
+    m_picture = new wxStaticBitmap(dcard, wxID_ANY, blank(FromDIP(180), FromDIP(180)));
+    side->Add(m_picture, 0, wxBOTTOM, FromDIP(kGap));
+    m_details = text(dcard, wxEmptyString, Role::Body, 300);
+    m_details->SetMinSize(wxSize(FromDIP(300), FromDIP(105))); // room for five lines, so the buttons below never move
+    side->Add(m_details, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    m_page_button = button(dcard, _L("Open its page"));
+    side->Add(m_page_button, 0, wxBOTTOM, FromDIP(kGap));
+    m_file_list = new wxListCtrl(dcard, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(300), FromDIP(110)), wxLC_REPORT | wxLC_SINGLE_SEL);
+    m_file_list->AppendColumn(_L("File"), wxLIST_FORMAT_LEFT, FromDIP(130));
     m_file_list->AppendColumn(_L("Size"), wxLIST_FORMAT_LEFT, FromDIP(60));
-    m_file_list->AppendColumn(_L("Kind"), wxLIST_FORMAT_LEFT, FromDIP(150));
-    side->Add(m_file_list, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
+    m_file_list->AppendColumn(_L("Kind"), wxLIST_FORMAT_LEFT, FromDIP(110));
+    side->Add(m_file_list, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
     auto *actions = new wxBoxSizer(wxHORIZONTAL);
-    m_sign_in     = new ::Button(this, _L("Sign in to MyMiniFactory"));
-    m_sign_in->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
-    m_import = new ::Button(this, _L("Import"));
-    m_import->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
-    actions->Add(m_sign_in, 0, wxRIGHT, FromDIP(8));
+    m_sign_in     = button(dcard, _L("Sign in to MyMiniFactory"));
+    m_import      = button(dcard, _L("Import"), true);
+    actions->Add(m_sign_in, 0, wxRIGHT, FromDIP(kGap));
     actions->Add(m_import, 0);
     side->Add(actions, 0);
-    middle->Add(side, 0, wxEXPAND);
-    sizer->Add(middle, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+    middle->Add(dcard, 0, wxEXPAND);
+    b->Add(middle, 1, wxEXPAND);
+
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
     auto *buttons = new DialogButtons(this, {"OK"});
     buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
@@ -210,10 +226,12 @@ ModelDiscoveryDialog::ModelDiscoveryDialog(wxWindow *parent)
         if (m_sources[i]->id() == last)
             at = int(i);
     m_source_choice->SetSelection(at);
-    choose_source(at);
     SetSizerAndFit(sizer);
+    choose_source(at);
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    on_sys_color_changed(); // retheme(this), last
 }
 
 ModelDiscoveryDialog::~ModelDiscoveryDialog() { m_alive->store(false); }
@@ -221,8 +239,10 @@ ModelDiscoveryDialog::~ModelDiscoveryDialog() { m_alive->store(false); }
 void ModelDiscoveryDialog::status(const wxString &text)
 {
     m_status->SetLabel(text);
-    m_status->Wrap(FromDIP(300));
-    Layout();
+    m_status->Wrap(FromDIP(640));
+    m_status->Show(!text.IsEmpty());
+    m_body->Layout();
+    m_body->FitInside();
 }
 
 void ModelDiscoveryDialog::choose_source(int index)
@@ -237,13 +257,13 @@ void ModelDiscoveryDialog::choose_source(int index)
     m_file_list->DeleteAllItems();
     m_more->Enable(false);
     m_rules->SetLabel(rules_of(*m_source));
-    m_rules->Wrap(FromDIP(560));
+    m_rules->Wrap(FromDIP(440));
     m_sign_in->Show(m_source->sign_in_to_download());
     const std::string missing = m_source->missing();
     status(missing.empty() ? wxString() : missing_text(*m_source));
     BOOST_LOG_TRIVIAL(info) << "model sources: chose " << m_source->id() << (missing.empty() ? "" : ", " + missing);
     show_selected();
-    Layout();
+    m_body->Layout();
 }
 
 int ModelDiscoveryDialog::selected_item() const
@@ -311,7 +331,7 @@ void ModelDiscoveryDialog::show_selected()
     if (i < 0) {
         m_details->SetLabel(_L("Search, then choose a model to see it here."));
         m_picture->SetBitmap(blank(FromDIP(180), FromDIP(180)));
-        Layout();
+        m_body->Layout();
         return;
     }
     const MS::Item &it   = m_items[size_t(i)];
@@ -339,13 +359,13 @@ void ModelDiscoveryDialog::show_selected()
                 }
                 if (image.IsOk())
                     m_picture->SetBitmap(wxBitmap(image.Rescale(FromDIP(180), FromDIP(180), wxIMAGE_QUALITY_HIGH)));
-                Layout();
+                m_body->Layout();
             });
         }).detach();
     load_files_of(it);
     BOOST_LOG_TRIVIAL(info) << "model sources: shown " << it.source << " " << it.id << " by " << it.creator << ", licence " << it.licence << ", remix " << it.remix;
-    Layout();
-    GetSizer()->SetSizeHints(this);
+    m_body->Layout();
+    m_body->FitInside();
 }
 
 void ModelDiscoveryDialog::load_files_of(const MS::Item &item)
@@ -533,8 +553,20 @@ void ModelDiscoveryDialog::on_dpi_changed(const wxRect &)
 {
     for (::Button *b : {m_go, m_more, m_page_button, m_sign_in, m_import})
         b->Rescale();
-    GetSizer()->SetSizeHints(this);
+    NIALook::fit_window(this, m_body);
     Refresh();
+}
+
+void ModelDiscoveryDialog::on_sys_color_changed()
+{
+    NIALook::retheme(this);
+    // The corners of the inputs on the cards are the card's colour.
+    const wxColour raised = NIATheme::surface_raised(wxGetApp().dark_mode());
+    m_source_choice->SetBackgroundColour(raised);
+    m_search->SetBackgroundColour(raised);
+    // The empty picture frame is in the card's colour; a picture that is shown stays.
+    if (selected_item() < 0)
+        m_picture->SetBitmap(blank(FromDIP(180), FromDIP(180)));
 }
 
 }} // namespace Slic3r::GUI

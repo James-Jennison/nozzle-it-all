@@ -19,10 +19,13 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIALook.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/ComboBox.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/wxExtensions.hpp"
 
@@ -40,7 +43,7 @@ public:
         SetMinSize(size);
         Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
             wxPaintDC dc(this);
-            dc.SetPen(wxPen(wxColour("#6B6B6B")));
+            dc.SetPen(wxPen(NIATheme::line_strong(wxGetApp().dark_mode())));
             dc.SetBrush(wxBrush(m_colour));
             dc.DrawRectangle(wxRect(GetClientSize()));
         });
@@ -54,25 +57,31 @@ private:
 ImportedColoursDialog::ImportedColoursDialog(wxWindow* parent, const ImportedColours& colours, const std::vector<wxString>& filament_names, const std::vector<std::string>& filament_colours)
     : DPIDialog(parent ? parent : static_cast<wxWindow*>(wxGetApp().mainframe), wxID_ANY, _L("Colors in this file"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
     SetFont(Label::Body_14);
+    const bool dark = wxGetApp().dark_mode();
+    SetBackgroundColour(NIATheme::surface(dark));
 
-    auto* sizer   = new wxBoxSizer(wxVERTICAL);
-    auto* content = new wxBoxSizer(wxVERTICAL);
+    auto* sizer = new wxBoxSizer(wxVERTICAL);
+    m_body      = scroll_body(this);
+    auto* b     = new wxBoxSizer(wxVERTICAL);
 
-    auto* intro = new Label(this, Label::Body_14,
-                            _L("This file was written by another program and gives its models colors. No filament has been chosen for them yet. "
-                               "This is the filament each color would print from; change any of them, then assign."));
+    auto* intro = text(m_body, _L("This file gives its models colors. Choose the filament each color prints from."), Role::Body);
     m_wrapped.push_back(intro);
-    content->Add(intro, 0, wxTOP, FromDIP(10));
+    b->Add(intro, 0, wxBOTTOM, FromDIP(kSmall));
+    auto* how = text(m_body, _L("The file was written by another program, and no filament has been chosen for its colors yet."), Role::Note);
+    m_wrapped.push_back(how);
+    b->Add(how, 0, wxBOTTOM, FromDIP(kPad));
+
+    wxBoxSizer* content = nullptr;
+    StaticBox*  ccard   = card(m_body, _L("Colors"), content);
 
     // The headings, in a row of their own so that they stay when the list under them scrolls.
     auto* head = new wxBoxSizer(wxHORIZONTAL);
-    const auto heading = [&](const wxString& text) {
-        auto* label = new Label(this, Label::Body_13, text);
-        label->SetForegroundColour(wxColour("#6B6B6B"));
-        m_headings.push_back(label);
-        head->Add(label, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(16));
+    const auto heading = [&](const wxString& label) {
+        auto* l = text(ccard, label, Role::Note);
+        m_headings.push_back(l);
+        head->Add(l, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kPad));
     };
     heading(wxEmptyString);
     heading(_L("Color"));
@@ -81,21 +90,21 @@ ImportedColoursDialog::ImportedColoursDialog(wxWindow* parent, const ImportedCol
     // TRN Column heading: how many single triangles of the file have the color of this row.
     heading(_L("Triangles"));
     heading(_L("Filament"));
-    content->Add(head, 0, wxTOP, FromDIP(12));
+    content->Add(head, 0);
 
     // The colours, one under the other. With many of them the list scrolls, so that the buttons stay on the screen.
-    m_list = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
-    m_list->SetBackgroundColour(*wxWHITE);
-    auto* grid = new wxFlexGridSizer(5, FromDIP(8), FromDIP(16));
+    m_list = new wxScrolledWindow(ccard, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+    m_list->SetBackgroundColour(NIATheme::surface_raised(dark));
+    auto* grid = new wxFlexGridSizer(5, FromDIP(kGap), FromDIP(kPad));
 
     const std::vector<wxBitmap*>             icons = get_extruder_color_icons();
     const std::vector<ImportedColours::Use> uses  = colours.uses();
     for (size_t i = 0; i < colours.colours.size(); ++i) {
         std::vector<wxWindow*> row;
         row.push_back(new ColourSwatch(m_list, wxColour(from_u8(colours.colours[i])), wxSize(FromDIP(22), FromDIP(22))));
-        row.push_back(new Label(m_list, Label::Body_14, from_u8(colours.colours[i])));
-        row.push_back(new Label(m_list, Label::Body_14, wxString::Format("%d", uses[i].parts)));
-        row.push_back(new Label(m_list, Label::Body_14, wxString::Format("%zu", uses[i].faces)));
+        row.push_back(text(m_list, from_u8(colours.colours[i]), Role::Body));
+        row.push_back(text(m_list, wxString::Format("%d", uses[i].parts), Role::Body));
+        row.push_back(text(m_list, wxString::Format("%zu", uses[i].faces), Role::Body));
         auto* choice = new ::ComboBox(m_list, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(260), -1), 0, nullptr, wxCB_READONLY);
         for (size_t f = 0; f < filament_names.size(); ++f)
             // TRN A filament of the project in a list: its number, then its name.
@@ -109,17 +118,21 @@ ImportedColoursDialog::ImportedColoursDialog(wxWindow* parent, const ImportedCol
         m_rows.push_back(std::move(row));
     }
     m_list->SetSizer(grid);
-    content->Add(m_list, 1, wxEXPAND | wxTOP, FromDIP(6));
+    content->Add(m_list, 1, wxEXPAND | wxTOP, FromDIP(kGap));
+    b->Add(ccard, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
 
-    auto* paint = new Label(this, Label::Body_13,
-                            _L("Triangles of one part that get different filaments become color painting on that part, which the color painting tool can change. "
-                               "Colors that get the same filament are not told apart afterwards."));
-    paint->SetForegroundColour(wxColour("#6B6B6B"));
+    auto* paint = text(m_body,
+                       _L("Triangles of one part that get different filaments become color painting on that part, which the color painting tool can change. "
+                          "Colors that get the same filament are not told apart afterwards."),
+                       Role::Note);
     m_wrapped.push_back(paint);
-    content->Add(paint, 0, wxTOP, FromDIP(12));
+    b->Add(paint, 0, wxTOP, FromDIP(kSmall));
 
     wrap_and_size_list();
-    sizer->Add(content, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(20));
+    auto* pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
     auto* btns = new DialogButtons(this, {"OK", "No", "Cancel"});
     btns->GetOK()->SetLabel(_L("Assign filaments"));
@@ -131,8 +144,10 @@ ImportedColoursDialog::ImportedColoursDialog(wxWindow* parent, const ImportedCol
     sizer->Add(btns, 0, wxEXPAND);
 
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    retheme(this);
 }
 
 std::vector<int> ImportedColoursDialog::filament_of_colour() const
@@ -185,8 +200,10 @@ void ImportedColoursDialog::on_dpi_changed(const wxRect&)
     for (::ComboBox* choice : m_choices)
         choice->Rescale();
     wrap_and_size_list();
-    GetSizer()->SetSizeHints(this);
+    NIALook::fit_window(this, m_body);
     Refresh();
 }
+
+void ImportedColoursDialog::on_sys_color_changed() { NIALook::retheme(this); }
 
 }} // namespace Slic3r::GUI

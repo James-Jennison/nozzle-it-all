@@ -86,6 +86,9 @@ std::string shown(const DynamicPrintConfig &config, const std::string &key)
         if (std::all_of(values.begin(), values.end(), [&values](const std::string &v) { return v == values.front(); }))
             value = values.front();
     }
+    // An on/off setting: On or Off, as its checkbox says.
+    if (const ConfigOptionDef *def = print_config_def.get(key); def != nullptr && (def->type == coBool || def->type == coBools) && (value == "1" || value == "0"))
+        return value == "1" ? _u8L("On") : _u8L("Off");
     // A choice: its name as the field lists it.
     if (const ConfigOptionDef *def = print_config_def.get(key); def != nullptr && !def->enum_values.empty()) {
         const std::vector<std::string> &values = def->enum_values;

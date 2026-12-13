@@ -845,7 +845,7 @@ void GLGizmoAiPaint::on_render_input_window(float x, float y, float bottom_limit
             canvas_h = std::min(canvas_h, seen_h);
     }
     // On a small screen the panel is narrower, and it is always wholly on the plate: its button can be far to the right.
-    const float wrap = std::min(m_imgui->scaled(29.f), canvas_w * 0.55f);
+    const float wrap = std::min(m_imgui->scaled(34.f), canvas_w * 0.55f);
     y = std::max(std::min(y, bottom_limit - ImGui::GetFrameHeight() * 22.f), 0.f);
     x = std::max(std::min(x, canvas_w - std::max(last_input_window_width, wrap + 4.f * ImGui::GetStyle().WindowPadding.x)), 0.f);
     m_panel_left = x;
@@ -1095,48 +1095,30 @@ void GLGizmoAiPaint::render_draft(float wrap)
     bool        changed  = false;
     const auto &segments = m_draft->seg.segments;
 
+    // The parts list is what this panel is for: everything else is a short header, one row of "to check" chips whose
+    // text opens on pointing or clicking (so opening one never pushes the list down), one row of options, and the list
+    // takes the rest. The panel itself never scrolls; only the list does, and only where the screen is too small.
     ImGui::PushTextWrapPos(wrap);
     if (!m_draft->subject.empty())
         m_imgui->text(format_wxstr(_L("The service took the object to be: %1%"), from_u8(m_draft->subject)));
     // The count has a line of its own: it changes with every choice, and nothing below it may move when it does.
     m_imgui->text(format_wxstr(_L("%1% of %2% faces get a filament."), m_assigned, m_draft->seg.face_segment.size()));
-    m_imgui->text(_L("A draft: nothing changes until you apply. Turn the view to see every side; click a part to find it in the list."));
-    if (const size_t unsure = size_t(std::count(m_draft->unsure.begin(), m_draft->unsure.end(), 1)); unsure > 0)
-        m_imgui->text(format_wxstr(_L_PLURAL("The service was unsure about %1% part. It is marked with a question mark: look at it first.",
-                                             "The service was unsure about %1% parts. They are marked with a question mark: look at them first.", unsure),
-                                   unsure));
     ImGui::PopTextWrapPos();
 
-    if (m_draft->used_stored) {
-        ImGui::PushTextWrapPos(wrap);
-        m_imgui->text(_L("Made from the answer given before to the same question, so it is the same as last time."));
-        ImGui::PopTextWrapPos();
-    }
+    struct Check
+    {
+        wxString title;  // short, with its count
+        wxString detail; // the whole text, shown on pointing or in its popup
+        bool     warn;
+    };
+    std::vector<Check> checks;
     if (!m_draft->not_done.empty()) {
         // What was asked for and not painted, as the service gave it: said plainly, not only in its note.
         wxString list;
         for (const std::string &item : m_draft->not_done)
             list += (list.empty() ? "" : "; ") + from_u8(item);
-        ImGui::PushTextWrapPos(wrap);
         // TRN %1% is a list of features with the reason each was not painted, as the AI service gave them.
-        m_imgui->text_colored(k_warning, format_wxstr(_L("Not painted: %1%."), list));
-        ImGui::PopTextWrapPos();
-    }
-    if (m_draft->not_kept) {
-        ImGui::PushTextWrapPos(wrap);
-        // TRN %1% is the app's own folder for kept answers; the answer could not be written there.
-        m_imgui->text_colored(k_warning, format_wxstr(_L("This answer could not be kept in %1%, so asking the same question again may give a different one."),
-                                                      from_u8(answers_dir())));
-        ImGui::PopTextWrapPos();
-    }
-    if (!m_draft->mixes.empty()) {
-        ImGui::PushTextWrapPos(wrap);
-        m_imgui->text(format_wxstr(_L_PLURAL("%1% new mixed filament is proposed for a color no loaded filament has. It is added to the project "
-                                             "only when you apply, and only if a part still uses it.",
-                                             "%1% new mixed filaments are proposed for colors no loaded filament has. They are added to the "
-                                             "project only when you apply, and only if a part still uses them.", m_draft->mixes.size()),
-                                   m_draft->mixes.size()));
-        ImGui::PopTextWrapPos();
+        checks.push_back({format_wxstr(_L("Not painted (%1%)"), m_draft->not_done.size()), format_wxstr(_L("Not painted: %1%."), list), true});
     }
     if (!m_draft->far_colours.empty()) {
         // Named as the draft's list names colours: the service's note may say a colour the print will not have.
@@ -1145,59 +1127,120 @@ void GLGizmoAiPaint::render_draft(float wrap)
             // TRN %1% is the colour asked for, %2% the closest the loaded filaments make, each a name and "#RRGGBB".
             list += (list.empty() ? "" : ", ") + format_wxstr(_L("%1% (comes out %2%)"), from_u8(SP::color_name(asked) + " " + asked),
                                                                from_u8(SP::color_name(made) + " " + made));
-        ImGui::PushTextWrapPos(wrap);
         // TRN %1% is a list such as "light purple #C8A2E0 (comes out brown #8B6A2E)".
-        m_imgui->text_colored(k_warning, format_wxstr(_L_PLURAL("No loaded filament or mix of them comes near %1%. Load a filament close to it for a true match.",
-                                                                "No loaded filament or mix of them comes near these colors: %1%. Load filaments close to them for a true match.",
-                                                                m_draft->far_colours.size()),
-                                                      list));
-        ImGui::PopTextWrapPos();
+        checks.push_back({format_wxstr(_L("Colors not reached (%1%)"), m_draft->far_colours.size()),
+                          format_wxstr(_L_PLURAL("No loaded filament or mix of them comes near %1%. Load a filament close to it for a true match.",
+                                                 "No loaded filament or mix of them comes near these colors: %1%. Load filaments close to them for a true match.",
+                                                 m_draft->far_colours.size()),
+                                       list),
+                          true});
     }
-    const size_t spots = segments.size() - std::min(m_draft->first_spot, segments.size());
-    ImGui::PushTextWrapPos(wrap);
-    if (spots > 0)
-        m_imgui->text(format_wxstr(_L_PLURAL("The service marked %1% feature in the pictures that is no part of its own (the row with a star). It is filled "
-                                             "from where the service pointed, up to the model's own edges, or as a round patch where there are none: "
-                                             "adjust it with the painting tools after applying.",
-                                             "The service marked %1% features in the pictures that are no parts of their own (the rows with a star). Each "
-                                             "is filled from where the service pointed, up to the model's own edges, or as a round patch where there are "
-                                             "none: adjust them with the painting tools after applying.", spots), spots));
-    if (!m_draft->notes.empty()) {
-        // In a box of three lines of its own: a long note must not push the list off the screen.
-        m_imgui->text_colored(k_warning, _L("The service's note:"));
-        ImGui::PopTextWrapPos();
-        // Wrapped text in a three-line area that scrolls inside (a text box would not wrap).
-        const float box_w = wrap - ImGui::GetStyle().WindowPadding.x;
-        ImGui::BeginChild("##notes", ImVec2(box_w, ImGui::GetTextLineHeightWithSpacing() * 3.f + 2.f * ImGui::GetStyle().WindowPadding.y), true);
-        ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
-        m_imgui->text_colored(k_warning, from_u8(m_draft->notes));
-        ImGui::PopTextWrapPos();
-        ImGui::EndChild();
-        ImGui::PushTextWrapPos(wrap);
-    }
+    if (const size_t unsure = size_t(std::count(m_draft->unsure.begin(), m_draft->unsure.end(), 1)); unsure > 0)
+        checks.push_back({format_wxstr(_L("Unsure (%1%)"), unsure),
+                          format_wxstr(_L_PLURAL("The service was unsure about %1% part. It is marked with a question mark: look at it first.",
+                                                 "The service was unsure about %1% parts. They are marked with a question mark: look at them first.", unsure),
+                                       unsure),
+                          true});
+    if (!m_draft->mixes.empty())
+        checks.push_back({format_wxstr(_L("New mixes (%1%)"), m_draft->mixes.size()),
+                          format_wxstr(_L_PLURAL("%1% new mixed filament is proposed for a color no loaded filament has. It is added to the project "
+                                                 "only when you apply, and only if a part still uses it.",
+                                                 "%1% new mixed filaments are proposed for colors no loaded filament has. They are added to the "
+                                                 "project only when you apply, and only if a part still uses them.", m_draft->mixes.size()),
+                                       m_draft->mixes.size()),
+                          false});
+    if (const size_t spots = segments.size() - std::min(m_draft->first_spot, segments.size()); spots > 0)
+        checks.push_back({format_wxstr(_L("Marked features (%1%)"), spots),
+                          format_wxstr(_L_PLURAL("The service marked %1% feature in the pictures that is no part of its own (the row with a star). It is filled "
+                                                 "from where the service pointed, up to the model's own edges, or as a round patch where there are none: "
+                                                 "adjust it with the painting tools after applying.",
+                                                 "The service marked %1% features in the pictures that are no parts of their own (the rows with a star). Each "
+                                                 "is filled from where the service pointed, up to the model's own edges, or as a round patch where there are "
+                                                 "none: adjust them with the painting tools after applying.", spots), spots),
+                          false});
     // What of the answer was not used, so that nothing asked for goes missing without a word.
     if (m_draft->not_placed > 0)
-        m_imgui->text_colored(k_warning, format_wxstr(_L_PLURAL("%1% mark of the service lies on nothing in its picture and was left out.",
-                                                                "%1% marks of the service lie on nothing in their pictures and were left out.",
-                                                                m_draft->not_placed), m_draft->not_placed));
+        checks.push_back({format_wxstr(_L("Marks left out (%1%)"), m_draft->not_placed),
+                          format_wxstr(_L_PLURAL("%1% mark of the service lies on nothing in its picture and was left out.",
+                                                 "%1% marks of the service lie on nothing in their pictures and were left out.", m_draft->not_placed),
+                                       m_draft->not_placed),
+                          true});
     if (m_draft->left_out > 0)
-        m_imgui->text_colored(k_warning, _L("The service gave a filament to the surface around a feature in a close-up. It was not taken, because it "
-                                            "would end in a ragged line where the close-up stops. That surface has the color of its part in the list."));
-    ImGui::PopTextWrapPos();
-    // The numbers in the list are the numbers in the pictures that were sent.
+        checks.push_back({_L("Close-up surface left out"),
+                          _L("The service gave a filament to the surface around a feature in a close-up. It was not taken, because it "
+                             "would end in a ragged line where the close-up stops. That surface has the color of its part in the list."),
+                          true});
+    if (m_draft->not_kept)
+        // TRN %1% is the app's own folder for kept answers; the answer could not be written there.
+        checks.push_back({_L("Answer not kept"),
+                          format_wxstr(_L("This answer could not be kept in %1%, so asking the same question again may give a different one."), from_u8(answers_dir())),
+                          true});
+    if (!m_draft->notes.empty())
+        checks.push_back({_L("The service's note"), from_u8(m_draft->notes), false});
+    checks.push_back({_L("About this draft"),
+                      _L("A draft: nothing changes until you apply. Turn the view to see every side; click a part to find it in the list.") +
+                          (m_draft->used_stored ? "\n\n" + _L("Made from the answer given before to the same question, so it is the same as last time.") : wxString()),
+                      false});
+
+    // The chips: they wrap to a second line when the panel is narrow; pointing shows the text, a click keeps it open.
+    {
+        const float  right = ImGui::GetWindowContentRegionMin().x + wrap;
+        const ImVec4 info{0.62f, 0.66f, 0.70f, 1.f};
+        for (size_t c = 0; c < checks.size(); ++c) {
+            const std::string title = into_u8(checks[c].title);
+            const float       w     = ImGui::CalcTextSize(title.c_str()).x + 2.f * ImGui::GetStyle().FramePadding.x;
+            if (c > 0) {
+                ImGui::SameLine();
+                if (ImGui::GetCursorPosX() + w > right)
+                    ImGui::NewLine();
+            }
+            ImGui::PushID(int(c) + 1000);
+            ImGui::PushStyleColor(ImGuiCol_Text, checks[c].warn ? k_warning : info);
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+            ImGui::PushStyleColor(ImGuiCol_Border, checks[c].warn ? k_warning : info);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
+            if (ImGui::Button(title.c_str()))
+                ImGui::OpenPopup("##check");
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(3);
+            if (ImGui::IsItemHovered() && !ImGui::IsPopupOpen("##check"))
+                m_imgui->tooltip(checks[c].detail, wrap);
+            if (ImGui::BeginPopup("##check")) {
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+                if (checks[c].warn)
+                    m_imgui->text_colored(k_warning, checks[c].detail);
+                else
+                    m_imgui->text(checks[c].detail);
+                ImGui::PopTextWrapPos();
+                ImGui::EndPopup();
+            }
+            ImGui::PopID();
+        }
+    }
+
+    // The numbers in the list are the numbers in the pictures that were sent. The options share a row where they fit.
     if (m_imgui->bbl_checkbox(_L("Show the numbered pictures"), m_show_views))
         m_settle = 3;
-    if (m_show_views)
-        render_views(wrap);
+    const auto same_row = [&wrap](const wxString &next) {
+        ImGui::SameLine(0.f, ImGui::GetStyle().ItemSpacing.x * 3.f);
+        const float w = ImGui::CalcTextSize(into_u8(next).c_str()).x + ImGui::GetFrameHeight() * 2.f;
+        if (ImGui::GetCursorPosX() + w > ImGui::GetWindowContentRegionMin().x + wrap)
+            ImGui::NewLine();
+    };
+    same_row(_L("Compare with original"));
     if (m_imgui->bbl_checkbox(_L("Compare with original"), m_show_original))
         changed = true;
+    same_row(_L("Boundary cleanup"));
     if (m_imgui->bbl_checkbox(_L("Boundary cleanup"), m_tidy))
         changed = true;
-    ImGui::PushTextWrapPos(wrap);
-    m_imgui->text(m_tidy ? format_wxstr(_L_PLURAL("%1% face adjusted (stray single triangles taken back).",
-                                                  "%1% faces adjusted (stray single triangles taken back).", m_tidied), m_tidied) :
-                           _L("Off."));
-    ImGui::PopTextWrapPos();
+    if (ImGui::IsItemHovered())
+        m_imgui->tooltip(m_tidy ? format_wxstr(_L_PLURAL("%1% face adjusted (stray single triangles taken back).",
+                                                         "%1% faces adjusted (stray single triangles taken back).", m_tidied), m_tidied) :
+                                  _L("Off."),
+                         wrap);
+    if (m_show_views)
+        render_views(wrap);
 
     if (m_imgui->button(_L("Keep all as it is"))) {
         std::fill(m_choice.begin(), m_choice.end(), 0);
@@ -1251,7 +1294,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
                                    "#" + std::to_string(segments[i].id) + (unsure ? " ?  " : "  ") + (name.empty() ? share : name);
         // A long name ends where its column ends and does not run under the colour and the list; pointing at it shows all of it.
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        ImGui::PushClipRect(at, ImVec2(ImGui::GetWindowPos().x + wrap * 0.41f - ImGui::GetStyle().ItemSpacing.x, at.y + ImGui::GetFrameHeight()), true);
+        ImGui::PushClipRect(at, ImVec2(ImGui::GetWindowPos().x + wrap * 0.46f - ImGui::GetStyle().ItemSpacing.x, at.y + ImGui::GetFrameHeight()), true);
         if (selected)
             ImGui::TextColored(ImVec4(k_highlight.r(), k_highlight.g(), k_highlight.b(), 1.f), "%s", label.c_str());
         else if (unsure)
@@ -1261,7 +1304,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
         ImGui::PopClipRect();
         if (ImGui::IsItemHovered() && !name.empty())
             m_imgui->tooltip(from_u8(name + "  " + share), wrap);
-        ImGui::SameLine(wrap * 0.41f); // the columns follow the panel, which is narrower on a small screen
+        ImGui::SameLine(wrap * 0.46f); // the columns follow the panel, which is narrower on a small screen
         const int   slot = m_choice[i];
         ImVec4 swatch = slot > 0 && size_t(slot) <= extruders.size() ?
             ImVec4(extruders[size_t(slot - 1)].r(), extruders[size_t(slot - 1)].g(), extruders[size_t(slot - 1)].b(), 1.f) : ImVec4(0.5f, 0.5f, 0.5f, 0.35f);
@@ -1273,7 +1316,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
         ImGui::ColorButton("##swatch", swatch, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoDragDrop,
                            ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(wrap * 0.41f);
+        ImGui::SetNextItemWidth(wrap * 0.46f - ImGui::GetFrameHeight() - 2.f * ImGui::GetStyle().ItemSpacing.x);
         if (ImGui::BeginCombo("##filament", slot_name(slot).c_str())) {
             const int options = int(m_draft->filaments.size() + m_draft->mixes.size());
             for (int option = 0; option <= options; ++option) {

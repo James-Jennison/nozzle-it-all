@@ -187,11 +187,7 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent, const std::string &
     content->Add(m_picture, 0, wxBOTTOM, FromDIP(kGap));
     // Wraps again whenever its text changes, and carries the Body role's tag so retheme() recolours it.
     m_details = new ::Label(preview, Label::Body_14, wxEmptyString, LB_AUTO_WRAP);
-    {
-        ::Label *tag = text(preview, wxEmptyString, Role::Body);
-        m_details->SetName(tag->GetName());
-        delete tag;
-    }
+    set_role(m_details, Role::Body);
     m_details->SetMinSize(wxSize(FromDIP(240), -1));
     content->Add(m_details, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
     m_open = button(preview, _L("Open this version"), true);

@@ -97,11 +97,7 @@ PrintEvidenceDialog::PrintEvidenceDialog(wxWindow *parent)
     StaticBox *said = card(m_body, _L("What they say"), content);
     // Wraps again whenever its text changes.
     m_said = new ::Label(said, Label::Body_14, wxEmptyString, LB_AUTO_WRAP);
-    {
-        ::Label *tag = text(said, wxEmptyString, Role::Body); // only to take the role's tag, so retheme() recolours m_said
-        m_said->SetName(tag->GetName());
-        delete tag;
-    }
+    set_role(m_said, Role::Body); // the role's tag, so retheme() recolours m_said
     m_said->SetMinSize(wxSize(FromDIP(620), -1));
     content->Add(m_said, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
     m_use = button(said, _L("Show scaled time estimates for this printer"), true);

@@ -107,12 +107,8 @@ void SettingOverridesPanel::fill_rows()
     for (const Row& row : m_rows) {
         auto cell = [this, &row](const wxString& text, NIALook::Role role, int max_width) {
             // A label in the role's font that is cut with an ellipsis; it carries the role's tag, so retheme() recolours it.
-            ::Label* tag = NIALook::text(m_list, text, role);
-            auto*    st  = new ::Label(m_list, tag->GetFont(), text, wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
-            st->SetName(tag->GetName());
-            st->SetForegroundColour(tag->GetForegroundColour());
-            st->SetBackgroundColour(tag->GetBackgroundColour());
-            delete tag;
+            auto* st = new ::Label(m_list, text, wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
+            NIALook::set_role(st, role);
             wxSize best = st->GetTextExtent(text);
             if (max_width > 0)
                 best.x = std::min(best.x, max_width);

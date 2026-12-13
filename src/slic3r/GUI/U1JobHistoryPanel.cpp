@@ -57,12 +57,8 @@ const std::array<const char *, 4> VERDICTS = {"", "success", "partial", "failed"
 // carries the role's tag, so NIALook::retheme() recolours it.
 ::Label *clipped(wxWindow *parent, const wxString &s, NIALook::Role role, long ellipsize)
 {
-    ::Label *tag = NIALook::text(parent, s, role);
-    auto    *l   = new ::Label(parent, tag->GetFont(), s, ellipsize);
-    l->SetName(tag->GetName());
-    l->SetForegroundColour(tag->GetForegroundColour());
-    l->SetBackgroundColour(tag->GetBackgroundColour());
-    delete tag;
+    auto *l = new ::Label(parent, s, ellipsize);
+    NIALook::set_role(l, role);
     return l;
 }
 

@@ -40,9 +40,11 @@
 #include <wx/textctrl.h>
 #include <wx/utils.h>
 #include <wx/weakref.h>
+#include <wx/wrapsizer.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -238,9 +240,11 @@ SpoolsPanel::SpoolsPanel(wxWindow *parent) : wxScrolledWindow(parent, wxID_ANY)
 {
     SetScrollRate(0, FromDIP(12));
     auto *outer = new wxBoxSizer(wxVERTICAL);
-    auto *head  = new wxBoxSizer(wxHORIZONTAL);
+    // What the list is, then its two buttons on a row that wraps on a narrow window.
+    auto *head  = new wxBoxSizer(wxVERTICAL);
     m_empty     = NIALook::text(this, wxEmptyString, NIALook::Role::Note);
-    head->Add(m_empty, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kGap));
+    head->Add(m_empty, 0, wxBOTTOM, FromDIP(NIALook::kGap));
+    auto *head_buttons = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
     const auto button = [&](const wxString &label, const wxString &help, void (SpoolsPanel::*act)()) {
         auto *made = NIALook::button(this, label);
         made->SetToolTip(help);
@@ -251,16 +255,30 @@ SpoolsPanel::SpoolsPanel(wxWindow *parent) : wxScrolledWindow(parent, wxID_ANY)
                     (self.get()->*act)();
             });
         });
-        head->Add(made, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(NIALook::kGap));
+        head_buttons->Add(made, 0, wxRIGHT | wxBOTTOM, FromDIP(NIALook::kGap));
     };
     button(_L("Add from the printer"), _L("Reads what is loaded in the printer shown on this tab (read requests only) and offers a spool for each loaded slot that has none recorded."),
            &SpoolsPanel::add_from_printer);
     button(_L("Add spool"), _L("Adds a spool you describe yourself."), &SpoolsPanel::add_by_hand);
+    head->Add(head_buttons, 0, wxEXPAND);
     outer->Add(head, 0, wxEXPAND | wxALL, FromDIP(NIALook::kPad));
     m_rows = new wxBoxSizer(wxVERTICAL);
     outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(NIALook::kPad));
     SetSizer(outer);
     on_sys_color_changed();
+    // The cards' text wraps to the room the panel has: built again when that room changes by more than a little.
+    Bind(wxEVT_SIZE, [this](wxSizeEvent &e) {
+        e.Skip();
+        if (std::abs(text_room() - m_built_room) >= 24)
+            CallAfter([this] { rebuild(); });
+    });
+}
+
+int SpoolsPanel::text_room() const
+{
+    // The panel less its padding, the card's padding, the colour chip and the amount column.
+    const int width = ToDIP(GetClientSize().GetWidth());
+    return std::clamp(width - 2 * NIALook::kPad - 2 * NIALook::kPad - (22 + NIALook::kPad) - (150 + NIALook::kPad), 240, 640);
 }
 
 void SpoolsPanel::set_active(bool active)
@@ -281,6 +299,8 @@ void SpoolsPanel::rebuild()
     const Spools::Inventory inventory = Spools::Inventory::load(Spools::inventory_path(), &damaged);
     Freeze();
     m_rows->Clear(true);
+    m_built_room   = text_room();
+    const int room = m_built_room;
     size_t listed = 0;
     for (const Spools::Spool &spool : inventory.spools()) {
         if (spool.archived)
@@ -293,7 +313,7 @@ void SpoolsPanel::rebuild()
         auto *text = new wxBoxSizer(wxVERTICAL);
         // Wrapped at a fixed width, so a long line does not widen the card.
         const auto add_text = [&](const wxString &label, NIALook::Role role) {
-            text->Add(NIALook::text(row, label, role, 640), 0, wxTOP, FromDIP(NIALook::kSmall));
+            text->Add(NIALook::text(row, label, role, room), 0, wxTOP, FromDIP(NIALook::kSmall));
         };
         // TRN %1% is the app's number for a spool, %2% the spool's name.
         add_text(format_wxstr(_L("Spool %1% · %2%"), spool.number, from_u8(spool.name.empty() ? spool.material : spool.name)), NIALook::Role::Heading);
@@ -358,6 +378,8 @@ void SpoolsPanel::rebuild()
         line->Add(left_col, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kPad));
 
         const int  number     = spool.number;
+        // The actions under the text, on a row that wraps on a narrow window.
+        auto      *actions    = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
         const auto add_button = [&](const wxString &label, const wxString &help, void (SpoolsPanel::*act)(int)) {
             auto *made = NIALook::button(row, label);
             made->SetToolTip(help);
@@ -367,7 +389,7 @@ void SpoolsPanel::rebuild()
                         (self.get()->*act)(number);
                 });
             });
-            line->Add(made, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(NIALook::kGap));
+            actions->Add(made, 0, wxRIGHT | wxTOP, FromDIP(NIALook::kGap));
         };
         add_button(_L("Weigh"), _L("Records what is left on the spool by your own weighing. It replaces the estimate."), &SpoolsPanel::weigh);
         add_button(_L("Move"), _L("Records where the spool is now: storage, a dryer, or a printer's slot."), &SpoolsPanel::move);
@@ -375,13 +397,14 @@ void SpoolsPanel::rebuild()
                    _L("Records a drying session. It is a note of when and where; the app does not control a dryer and does not say the filament is dry."),
                    &SpoolsPanel::dry);
         add_button(_L("Archive"), _L("Takes the spool off this list (used up, given away). Its record is kept."), &SpoolsPanel::archive);
-        NIALook::body(row)->Add(line, 1, wxEXPAND);
+        NIALook::body(row)->Add(line, 0, wxEXPAND);
+        NIALook::body(row)->Add(actions, 0, wxEXPAND | wxLEFT, FromDIP(22 + NIALook::kPad)); // under the text
         m_rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
     }
     m_empty->SetLabel(damaged      ? _L("The spool list could not be read. Nothing is changed until that file is moved away.") :
                       listed == 0  ? _L("No spools yet. Add one yourself, or from what is loaded in the printer shown on this tab.") :
                                      _L("Your spools. What is left is an estimate until you weigh a spool: from the jobs sent from this app and, for a spool added from a printer, from what that printer reported. None of this stops a print."));
-    m_empty->Wrap(FromDIP(480)); // the label is set above; this wraps it to the room beside the buttons
+    m_empty->Wrap(FromDIP(std::clamp(ToDIP(GetClientSize().GetWidth()) - 2 * NIALook::kPad, 240, 760))); // the panel's width
     BOOST_LOG_TRIVIAL(warning) << "Spools: " << listed << " listed";
     wxGetApp().UpdateDarkUIWin(this);
     NIALook::retheme(this);

@@ -26,6 +26,8 @@ public:
 
 private:
     void rebuild();
+    /// The width in DIP the spool cards' text wraps at: the room the panel has beside the colour and the amount.
+    int  text_room() const;
     void add_by_hand();
     /// Reads the printer now shown on the Printer tab (read requests only) and, once the person agrees, adds a
     /// spool for each loaded slot that has none recorded.
@@ -37,6 +39,7 @@ private:
 
     wxBoxSizer   *m_rows{nullptr};
     ::Label      *m_empty{nullptr};
+    int           m_built_room{0}; ///< text_room() when the list was last built
 };
 
 } // namespace Slic3r::GUI

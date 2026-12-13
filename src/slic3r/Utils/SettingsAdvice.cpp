@@ -228,9 +228,15 @@ std::string prompt(const Plate &plate)
         o << "- " << line << "\n";
     o << "Settings (key: current value; name; what it may be set to):\n";
     for (const Setting &s : plate.settings)
-        o << "- " << s.key << ": " << s.value << "; " << s.label << "; " << s.allowed
-          << (s.key == "layer_height" && plate.max_layer > 0. ? ", and from " + number(plate.min_layer) + " to " + number(plate.max_layer) + " mm on this printer" : "")
-          << "\n";
+    {
+        std::string range; // the printer's layer range, as far as its profile gives it
+        if (s.key == "layer_height")
+            range = plate.min_layer > 0. && plate.max_layer > 0. ? ", and from " + number(plate.min_layer) + " to " + number(plate.max_layer) + " mm on this printer" :
+                    plate.min_layer > 0.                          ? ", and at least " + number(plate.min_layer) + " mm on this printer" :
+                    plate.max_layer > 0.                          ? ", and at most " + number(plate.max_layer) + " mm on this printer" : "";
+        o << "- " << s.key << ": " << (s.varies ? "differs by object (see their own settings above), " + s.value + " where an object has none" : s.value)
+          << "; " << s.label << "; " << s.allowed << range << "\n";
+    }
     return o.str();
 }
 
@@ -253,7 +259,7 @@ Advice parse(const std::string &reply, const Plate &plate)
                 if (setting == plate.settings.end() || def == nullptr || !seen.insert(key).second)
                     return false;
                 const std::string value = accepted(*def, item.contains("value") ? text_of(item["value"]) : std::string(), plate);
-                if (value.empty() || value == setting->value)
+                if (value.empty() || (!setting->varies && value == setting->value)) // a setting that differs by object changes some
                     return false;
                 const std::string reason = item.contains("reason") ? clipped(trimmed(text_of(item["reason"])), 300) : std::string();
                 if (reason.empty())

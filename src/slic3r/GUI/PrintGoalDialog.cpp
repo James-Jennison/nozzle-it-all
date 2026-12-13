@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -163,10 +164,11 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     PresetBundle &bundle = *wxGetApp().preset_bundle;
     m_plate.printer = bundle.printers.get_edited_preset().name;
     m_plate.nozzle  = limits.nozzle;
+    // The range every extruder can print: the highest of their minimums and the lowest of their maximums.
     if (const auto *v = config.option<ConfigOptionFloats>("min_layer_height"); v && !v->values.empty())
-        m_plate.min_layer = v->values.front();
+        m_plate.min_layer = *std::max_element(v->values.begin(), v->values.end());
     if (const auto *v = config.option<ConfigOptionFloats>("max_layer_height"); v && !v->values.empty())
-        m_plate.max_layer = v->values.front();
+        m_plate.max_layer = *std::min_element(v->values.begin(), v->values.end());
     m_plate.process = bundle.prints.get_edited_preset().name;
     for (size_t i = 0; i < bundle.filament_presets.size(); ++i) {
         const Preset     *f    = bundle.filaments.find_preset(bundle.filament_presets[i], false, true);
@@ -279,19 +281,15 @@ void PrintGoalDialog::ask()
                 own += (own.empty() ? "" : ", ") + key + " " + object->config.opt_serialize(key);
         m_plate.objects.push_back(own.empty() ? m_object_lines[i] : m_object_lines[i] + "; its own settings: " + own);
     }
-    // Where every object prints a setting with the same own value, that value is the one it has now: a change to it
-    // would change nothing.
+    // The value each object prints with: its own, or the process's. When all agree, that is the value now, and a change
+    // to it would change nothing; when they differ, the setting is marked so, and a change to any value is kept.
     for (SettingsAdvice::Setting &setting : m_plate.settings) {
-        std::string common;
-        bool        same = !on_plate.empty();
-        for (const ModelObject *object : on_plate) {
-            const std::string v = object->config.has(setting.key) ? object->config.opt_serialize(setting.key) : std::string();
-            if (v.empty() || (!common.empty() && v != common))
-                same = false;
-            common = v;
-        }
-        if (same)
-            setting.value = common;
+        std::set<std::string> printed;
+        for (const ModelObject *object : on_plate)
+            printed.insert(object->config.has(setting.key) ? object->config.opt_serialize(setting.key) : setting.value);
+        if (printed.size() == 1)
+            setting.value = *printed.begin();
+        setting.varies = printed.size() > 1;
     }
     SettingsAdviceDialog dlg(this, m_plate);
     if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
@@ -413,6 +411,8 @@ void PrintGoalDialog::apply()
         Plater::TakeSnapshot snapshot(plater, m_goal == "advice" ? _u8L("Settings advice") : "Print goal: " + m_goal);
         ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
         for (const int o : m_objects) {
+            if (size_t(o) >= plater->model().objects.size())
+                continue;
             ModelObject *object = plater->model().objects[size_t(o)];
             for (const Change &c : m_changes)
                 object->config.set_deserialize(c.key, c.proposed, ctx);

@@ -194,3 +194,28 @@ TEST_CASE("Settings advice keeps a layer height inside the printer's range", "[S
     CHECK(one("0.32").changes.empty()); // thinner than the 0.4 nozzle, thicker than the printer allows
     CHECK(one("0.06").changes.empty());
 }
+
+TEST_CASE("Settings advice keeps a change to a setting the objects print differently", "[SettingsAdvice]")
+{
+    SettingsAdvice::Plate p = plate();
+    for (auto &s : p.settings)
+        if (s.key == "wall_loops")
+            s.varies = true; // one object has its own value, the others print the process's 2
+    CHECK(has(SettingsAdvice::prompt(p), "- wall_loops: differs by object (see their own settings above), 2 where an object has none;"));
+    const SettingsAdvice::Advice a =
+        SettingsAdvice::parse("{\"summary\": \"S\", \"suggestions\": [{\"key\": \"wall_loops\", \"value\": \"2\", \"reason\": \"R\"}]}", p);
+    REQUIRE(a.changes.size() == 1);
+    CHECK(a.changes.front().proposed == "2");
+}
+
+TEST_CASE("Settings advice names the printer's layer range as far as it is known", "[SettingsAdvice]")
+{
+    SettingsAdvice::Plate p = plate();
+    p.min_layer = 0.08;
+    CHECK(has(SettingsAdvice::prompt(p), "and at least 0.08 mm on this printer"));
+    p.min_layer = 0.;
+    p.max_layer = 0.28;
+    CHECK(has(SettingsAdvice::prompt(p), "and at most 0.28 mm on this printer"));
+    p.max_layer = 0.;
+    CHECK_FALSE(has(SettingsAdvice::prompt(p), "on this printer"));
+}

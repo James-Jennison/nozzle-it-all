@@ -33,6 +33,7 @@ struct Setting
     std::string label;   ///< the setting's name as the app shows it, in English
     std::string value;   ///< as the configuration writes it
     std::string allowed; ///< what it may be set to: the choices, or the range and unit
+    bool        varies = false; ///< the plate's objects print it with different values (some with their own)
 };
 
 struct Plate

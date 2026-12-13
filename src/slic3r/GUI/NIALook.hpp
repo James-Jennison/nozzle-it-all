@@ -6,6 +6,7 @@
 #include <wx/scrolwin.h>
 #include <wx/string.h>
 
+class Button;
 class CheckBox;
 class Label;
 class StaticBox;
@@ -54,6 +55,10 @@ StaticBox *card(wxWindow *parent, const wxString &heading, wxBoxSizer *&content)
 
 /// A small pill on a card: "Fastest", "Cheapest". Hidden until shown.
 StaticBox *chip(wxWindow *parent, const wxString &s);
+
+/// A button (Orca's Button). A primary one is confirm-styled; a regular one has the window's tone and a visible edge, so
+/// it shows on a card too (NIA's dark button colour is the card's).
+::Button *button(wxWindow *parent, const wxString &label, bool primary = false);
 
 /// A key figure: its name, the figure large, and an optional line under it.
 struct Figure

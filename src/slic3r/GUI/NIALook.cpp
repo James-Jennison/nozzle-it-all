@@ -11,6 +11,7 @@
 
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
+#include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/CheckBox.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/Widgets/StateColor.hpp"
@@ -24,6 +25,19 @@ namespace {
 const char *const kCard = "nia:card";
 const char *const kChip = "nia:chip";
 const char *const kBox  = "nia:box";
+const char *const kButton = "nia:button";
+
+void colour_button(::Button *b, bool dark)
+{
+    b->SetBackgroundColor(StateColor(std::make_pair(NIATheme::surface_sunken(dark), (int) StateColor::Pressed),
+                                     std::make_pair(NIATheme::accent_soft(dark), (int) StateColor::Hovered),
+                                     std::make_pair(NIATheme::surface(dark), (int) StateColor::Normal)));
+    b->SetBorderColor(StateColor(std::make_pair(NIATheme::line(dark), (int) StateColor::Disabled),
+                                 std::make_pair(NIATheme::accent(dark), (int) StateColor::Hovered),
+                                 std::make_pair(NIATheme::line_strong(dark), (int) StateColor::Normal)));
+    b->SetTextColor(StateColor(std::make_pair(NIATheme::text_muted(dark), (int) StateColor::Disabled),
+                               std::make_pair(NIATheme::text(dark), (int) StateColor::Normal)));
+}
 
 wxString role_name(Role role) { return wxString::Format("nia:role:%d", int(role)); }
 
@@ -92,7 +106,10 @@ void retheme_children(wxWindow *parent, bool dark)
         if (w->IsTopLevel())
             continue;
         Role role;
-        if (auto *box = dynamic_cast<StaticBox *>(w); box != nullptr && (w->GetName() == kCard || w->GetName() == kChip))
+        if (auto *b = dynamic_cast<::Button *>(w); b != nullptr && w->GetName() == kButton) {
+            colour_button(b, dark);
+            w->SetBackgroundColour(behind);
+        } else if (auto *box = dynamic_cast<StaticBox *>(w); box != nullptr && (w->GetName() == kCard || w->GetName() == kChip))
             colour_card(box, dark, behind);
         else if (role_of(w, role)) {
             w->SetBackgroundColour(behind);
@@ -176,6 +193,17 @@ StaticBox *chip(wxWindow *parent, const wxString &s)
     return box;
 }
 
+::Button *button(wxWindow *parent, const wxString &label, bool primary)
+{
+    auto *b = new ::Button(parent, label);
+    b->SetStyle(primary ? ButtonStyle::Confirm : ButtonStyle::Regular, ButtonType::Choice);
+    if (!primary) {
+        b->SetName(kButton);
+        colour_button(b, wxGetApp().dark_mode());
+    }
+    return b;
+}
+
 Figure figure(wxWindow *parent, wxBoxSizer *into, const wxString &name)
 {
     Figure f;
@@ -215,9 +243,10 @@ void CardRow::refit()
 {
     Layout();
     FitInside();
-    // As tall as the tallest card, plus room for the sideways scroll bar.
+    // As wide as all the cards, to 90 % of the screen (past that the row scrolls sideways), and as tall as the tallest
+    // card plus room for the sideways scroll bar.
     const wxSize need = m_row->GetMinSize();
-    SetMinSize(wxSize(-1, need.y + FromDIP(18)));
+    SetMinSize(wxSize(std::min(need.x, wxGetDisplaySize().x * 9 / 10 - FromDIP(2 * kPad + 20)), need.y + FromDIP(18)));
 }
 
 wxScrolledWindow *scroll_body(wxWindow *window)

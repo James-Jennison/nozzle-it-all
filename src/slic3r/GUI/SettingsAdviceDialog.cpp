@@ -118,8 +118,8 @@ void SettingsAdviceDialog::build()
         m_photo_text     = text(what, _L("No photo added."), Role::Note, 360);
         photo_side->Add(m_photo_text, 0, wxBOTTOM, FromDIP(kGap));
         auto *photo_buttons = new wxBoxSizer(wxHORIZONTAL);
-        m_photo_button      = make_button(what, _L("Add a photo") + dots, ButtonStyle::Regular);
-        m_photo_remove      = make_button(what, _L("Remove photo"), ButtonStyle::Regular);
+        m_photo_button      = button(what, _L("Add a photo") + dots);
+        m_photo_remove      = button(what, _L("Remove photo"));
         m_photo_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { choose_photo(); }); });
         m_photo_remove->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { remove_photo(); });
         m_photo_remove->Hide();

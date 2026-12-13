@@ -466,8 +466,15 @@ void SetupCompareDialog::build_cards()
         chips->Add(col.chip_fast, 0, wxRIGHT, FromDIP(kSmall));
         chips->Add(col.chip_light, 0);
         content->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
-        content->Add(text(box, col.title, Role::Heading, kCardWidth - 2 * kPad), 0);
-        content->Add(text(box, col.subtitle, Role::Note, kCardWidth - 2 * kPad), 0);
+        // The name in a fixed height (two lines of heading, two of note), so the figures line up across the cards.
+        auto *names = new wxBoxSizer(wxVERTICAL);
+        names->Add(text(box, col.title, Role::Heading, kCardWidth - 2 * kPad), 0);
+        names->Add(text(box, col.subtitle, Role::Note, kCardWidth - 2 * kPad), 0);
+        int w = 0, head = 0, note = 0;
+        box->GetTextExtent("Ag", &w, &head, nullptr, nullptr, &Label::Head_14);
+        box->GetTextExtent("Ag", &w, &note, nullptr, nullptr, &Label::Body_13);
+        names->SetMinSize(wxSize(-1, 2 * head + 2 * note + FromDIP(kSmall)));
+        content->Add(names, 0);
         col.time     = figure(box, content, _L("Print time"));
         col.material = figure(box, content, _L("Material"));
         col.facts    = text(box, wxEmptyString, Role::Note, kCardWidth - 2 * kPad);
@@ -512,20 +519,21 @@ void SetupCompareDialog::show(size_t c)
         }
     }
     // Facts the slicer reported for this setup; nothing is listed that it did not report.
-    wxString facts = col.printer_text;
+    // The printer's build volume and nozzle where it differs from the first setup's (or on the first).
+    wxString facts = c == 0 || col.printer_text != m_columns[0].printer_text ? col.printer_text : wxString();
     // The filaments the print uses, each with its weight; one not used is not listed.
     const wxArrayString names = wxSplit(col.filaments, '\n');
     if (col.sliced)
         for (size_t i = 0; i < e.filament_g.size(); ++i)
             if (e.filament_g[i] > 0.05)
                 // TRN %1% is a filament's slot and preset name, e.g. "1: Generic PLA", %2% its weight in grams.
-                facts += "\n" + format_wxstr(_L("%1%, %2$.1f g"), i < names.size() ? names[i] : wxString::Format("%zu", i + 1), e.filament_g[i]);
+                facts += (facts.empty() ? "" : "\n") + format_wxstr(_L("%1%, %2$.1f g"), i < names.size() ? names[i] : wxString::Format("%zu", i + 1), e.filament_g[i]);
     if (col.sliced && e.filament_changes >= 0)
-        facts += "\n" + format_wxstr(_L_PLURAL("%1% filament change", "%1% filament changes", e.filament_changes), e.filament_changes);
+        facts += (facts.empty() ? "" : "\n") + format_wxstr(_L_PLURAL("%1% filament change", "%1% filament changes", e.filament_changes), e.filament_changes);
     if (col.sliced && e.flush_g >= 0.)
-        facts += "\n" + format_wxstr(_L("%1$.1f g purged"), e.flush_g);
+        facts += (facts.empty() ? "" : "\n") + format_wxstr(_L("%1$.1f g purged"), e.flush_g);
     if (!col.sliced)
-        facts += "\n" + col.filaments;
+        facts += (facts.empty() ? "" : "\n") + col.filaments;
     col.facts->SetLabel(facts);
     col.facts->Wrap(wrap);
     wxString warnings;

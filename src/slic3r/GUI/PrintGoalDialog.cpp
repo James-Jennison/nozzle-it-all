@@ -221,16 +221,14 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     auto *goals = new wxWrapSizer(wxHORIZONTAL);
     const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}};
     for (const auto &[id, name] : list) {
-        auto *b = new ::Button(goal_card, name);
-        b->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+        auto *b = button(goal_card, name);
         const std::string goal = id;
         b->Bind(wxEVT_BUTTON, [this, goal](wxCommandEvent &) { choose(goal); });
         goals->Add(b, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
         m_goal_buttons.push_back(b);
     }
     // Advice from the person's AI service: the same kind of changes, each with a reason, previewed and applied below.
-    m_ask = new ::Button(goal_card, _L("Ask your AI service") + dots);
-    m_ask->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_ask = button(goal_card, _L("Ask your AI service") + dots);
     m_ask->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { ask(); });
     m_ask->Enable(!m_objects.empty());
     goals->Add(m_ask, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
@@ -240,15 +238,12 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     content->Add(m_change_text, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     auto *actions = new wxWrapSizer(wxHORIZONTAL);
-    m_apply       = new ::Button(goal_card, _L("Apply to this plate's objects"));
-    m_apply->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
+    m_apply       = button(goal_card, _L("Apply to this plate's objects"), true);
     m_apply->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { apply(); });
-    m_preview = new ::Button(goal_card, _L("Preview estimates"));
-    m_preview->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_preview = button(goal_card, _L("Preview estimates"));
     m_preview->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { preview(); });
     // Every goal side by side, with time and cost (print-time trade-offs).
-    m_tradeoffs = new ::Button(goal_card, _L("Time and cost of each goal") + dots);
-    m_tradeoffs->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_tradeoffs = button(goal_card, _L("Time and cost of each goal") + dots);
     m_tradeoffs->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { tradeoffs(); }); });
     m_tradeoffs->Enable(!m_objects.empty());
     actions->Add(m_apply, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));

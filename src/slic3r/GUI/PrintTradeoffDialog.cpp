@@ -111,20 +111,21 @@ PrintTradeoffDialog::PrintTradeoffDialog(wxWindow *parent, std::vector<Variant> 
             chips->Add(x, 0, wxRIGHT, FromDIP(kSmall));
         c->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
         c->Add(text(box, variant.name, Role::Heading), 0);
+        // The figures first, so they line up across the cards; then what the goal changes.
+        cardv.time     = figure(box, c, _L("Print time"));
+        cardv.material = figure(box, c, _L("Material"));
+        cardv.cost     = figure(box, c, _L("Cost"));
         wxString changes;
         for (const PrintGoalDialog::Change &ch : variant.changes)
             // TRN A setting change: %1% the setting's name, %2% the value it would take.
             changes += (changes.empty() ? "" : "\n") + format_wxstr(_L("%1%: %2%"), _(print_config_def.get(ch.key) ? print_config_def.get(ch.key)->label : ch.key),
                                                                     shown_value(ch.key, ch.proposed));
-        c->Add(text(box, variant.id.empty() ? _L("The settings as they are.") : changes.empty() ? _L("Already met: nothing changes.") : changes, Role::Note,
+        c->Add(text(box, _L("Changes"), Role::FigureLabel), 0, wxTOP, FromDIP(kPad));
+        c->Add(text(box, variant.id.empty() ? _L("None: the settings as they are.") : changes.empty() ? _L("None: already met.") : changes, Role::Body,
                     kCardWidth - 2 * kPad),
-               0, wxBOTTOM, FromDIP(kGap));
-        cardv.time     = figure(box, c, _L("Print time"));
-        cardv.material = figure(box, c, _L("Material"));
-        cardv.cost     = figure(box, c, _L("Cost"));
+               0);
         if (!variant.id.empty()) {
-            cardv.use = new ::Button(box, _L("Use this goal"));
-            cardv.use->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+            cardv.use = button(box, _L("Use this goal"));
             const std::string id = variant.id;
             cardv.use->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent &) {
                 m_chosen = id;

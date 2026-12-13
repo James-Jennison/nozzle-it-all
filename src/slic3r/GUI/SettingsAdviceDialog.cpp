@@ -37,12 +37,16 @@
 namespace Slic3r { namespace GUI {
 
 namespace {
+// The photo sent is written inside its own folder, made readable by this user only before the picture is written.
 void remove_photo_file(const std::string &path)
 {
     if (path.empty())
         return;
     boost::system::error_code ec;
     boost::filesystem::remove(path, ec);
+    const boost::filesystem::path folder = boost::filesystem::path(path).parent_path();
+    if (folder.filename().string().rfind("nia-diagnosis-", 0) == 0)
+        boost::filesystem::remove(folder, ec); // only when empty
 }
 
 ::Button *make_button(wxWindow *parent, const wxString &text, ButtonStyle style)
@@ -259,14 +263,21 @@ void SettingsAdviceDialog::choose_photo()
     if (longest > 1568)
         image.Rescale(std::max(1, int(int64_t(image.GetWidth()) * 1568 / longest)), std::max(1, int(int64_t(image.GetHeight()) * 1568 / longest)),
                       wxIMAGE_QUALITY_HIGH);
-    const std::string png = (boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("nia-diagnosis-%%%%-%%%%.png")).string();
-    if (!image.SaveFile(from_u8(png), wxBITMAP_TYPE_PNG)) {
+    // Only this user may read the copy that is sent (the temporary folder is shared on some systems): its folder is
+    // made owner-only before the picture goes in.
+    const boost::filesystem::path folder = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("nia-diagnosis-%%%%-%%%%-%%%%-%%%%");
+    const std::string             png    = (folder / "photo.png").string();
+    bool                          ready  = boost::filesystem::create_directory(folder, ec) && !ec;
+    if (ready) {
+        boost::filesystem::permissions(folder, boost::filesystem::owner_all, ec);
+        ready = !ec;
+    }
+    if (!ready || !image.SaveFile(from_u8(png), wxBITMAP_TYPE_PNG)) {
         remove_photo_file(png);
+        boost::filesystem::remove(folder, ec);
         show_error(this, _L("The photo could not be prepared for sending."));
         return;
     }
-    // Only this user may read the copy that is sent (the temporary folder is shared on some systems).
-    boost::filesystem::permissions(png, boost::filesystem::owner_read | boost::filesystem::owner_write, ec);
     remove_photo_file(m_photo_png);
     m_photo_png = png;
     const int view  = FromDIP(140);

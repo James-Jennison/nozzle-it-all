@@ -246,6 +246,10 @@ void PrintTradeoffDialog::show_costs()
         }
         if (!e.ok) {
             card.time.value->SetLabel(_L("No estimate"));
+            for (NIALook::Figure *f : {&card.time, &card.material, &card.cost})
+                f->line->SetLabel(wxEmptyString);
+            card.material.value->SetLabel(wxString::FromUTF8("—"));
+            card.cost.value->SetLabel(wxString::FromUTF8("—"));
             continue;
         }
         const SetupCompare::Cost cost = SetupCompare::cost_of(e, per_kg, watts, kwh, per_hour);
@@ -262,8 +266,11 @@ void PrintTradeoffDialog::show_costs()
         card.cost.value->SetLabel(priced || (watts > 0. && kwh > 0.) || per_hour > 0. ? money(cost.total()) : wxString::FromUTF8("—"));
         // What the cost is made of, and what it leaves out.
         wxString parts = priced ? format_wxstr(_L("Filament %1%"), money(cost.filament)) : _L("No filament price set");
-        parts += "\n" + (watts > 0. && kwh > 0. ? format_wxstr(_L("Electricity %1%"), money(cost.electricity)) : _L("Electricity not counted"));
-        if (per_hour > 0.)
+        // The time-based parts need the print time; when the slicer's time could not be read they are not counted.
+        parts += "\n" + (secs < 0. && ((watts > 0. && kwh > 0.) || per_hour > 0.) ? _L("Electricity and printer time not counted: the print time could not be read") :
+                         watts > 0. && kwh > 0.                                ? format_wxstr(_L("Electricity %1%"), money(cost.electricity)) :
+                                                                                   _L("Electricity not counted"));
+        if (per_hour > 0. && secs >= 0.)
             parts += "\n" + format_wxstr(_L("Printer time %1%"), money(cost.machine));
         card.cost.line->SetLabel(parts);
         card.cost.line->Wrap(wrap);

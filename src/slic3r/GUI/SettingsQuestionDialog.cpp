@@ -37,11 +37,13 @@ namespace Slic3r { namespace GUI {
 
 namespace SettingsQuestion {
 
-std::vector<SettingsSearch::Setting> catalog(std::vector<std::string> *ids)
+std::vector<SettingsSearch::Setting> catalog(std::vector<std::string> *ids, std::vector<std::string> *titles)
 {
     std::vector<SettingsSearch::Setting> out;
     if (ids)
         ids->clear();
+    if (titles)
+        titles->clear();
     if (wxGetApp().plater() == nullptr)
         return out;
     const ActionRegistry           &registry = wxGetApp().action_registry();
@@ -56,15 +58,47 @@ std::vector<SettingsSearch::Setting> catalog(std::vector<std::string> *ids)
         const ConfigOptionDef *def = print_config_def.get(key);
         if (def == nullptr || def->label.empty())
             continue;
-        out.push_back({key, kind, def->full_label.empty() ? def->label : def->full_label, def->tooltip});
+        // The name, with its group where the name does not already hold it ("First layer (Initial layer speed)").
+        const std::string name  = def->full_label.empty() ? def->label : def->full_label;
+        const std::string group = into_u8(wxString(opt.group));
+        const bool        alone = group.empty() || wxString(from_u8(name)).Lower().Contains(wxString(from_u8(group)).Lower());
+        out.push_back({key, kind, alone ? name : name + " (" + group + ")", def->tooltip});
         if (ids)
             ids->push_back(id);
+        if (titles) {
+            const std::string local_name  = I18N::translate_utf8(name.c_str());
+            const std::string local_group = into_u8(wxString(opt.group_local));
+            titles->push_back(alone || local_group.empty() ? local_name : local_name + " (" + local_group + ")");
+        }
     }
     return out;
 }
 
+std::string shown(const DynamicPrintConfig &config, const std::string &key)
+{
+    bool        held  = false;
+    std::string value = SettingsWithoutPage::shown_value(config, key, 40, &held);
+    if (!held)
+        return {};
+    // A list whose values are all the same (one per toolhead): that one value.
+    if (const auto *list = dynamic_cast<const ConfigOptionVectorBase *>(config.option(key)); list != nullptr && list->size() > 1) {
+        const std::vector<std::string> values = list->vserialize();
+        if (std::all_of(values.begin(), values.end(), [&values](const std::string &v) { return v == values.front(); }))
+            value = values.front();
+    }
+    // A choice: its name as the field lists it.
+    if (const ConfigOptionDef *def = print_config_def.get(key); def != nullptr && !def->enum_values.empty()) {
+        const std::vector<std::string> &values = def->enum_values;
+        const std::vector<std::string> &labels = def->enum_labels;
+        const auto                      it     = std::find(values.begin(), values.end(), value);
+        if (it != values.end() && size_t(it - values.begin()) < labels.size())
+            value = I18N::translate_utf8(labels[size_t(it - values.begin())].c_str());
+    }
+    return value;
+}
+
 std::vector<Row> rows(const std::vector<SettingsSearch::Hit> &hits, const std::vector<SettingsSearch::Setting> &list,
-                      const std::vector<std::string> &ids)
+                      const std::vector<std::string> &ids, const std::vector<std::string> &titles)
 {
     std::vector<Row>         out;
     const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
@@ -72,10 +106,9 @@ std::vector<Row> rows(const std::vector<SettingsSearch::Hit> &hits, const std::v
         const auto it = std::find_if(list.begin(), list.end(), [&h](const SettingsSearch::Setting &s) { return s.key == h.key && s.kind == h.kind; });
         if (it == list.end())
             continue;
-        bool        held  = false;
-        std::string value = SettingsWithoutPage::shown_value(config, h.key, 40, &held);
+        const size_t i = size_t(it - list.begin());
         // A reason from the problem list is translated; one from a tooltip or the AI service is shown as it is.
-        out.push_back({ids[size_t(it - list.begin())], I18N::translate_utf8(it->label.c_str()), held ? value : std::string(),
+        out.push_back({ids[i], i < titles.size() ? titles[i] : it->label, shown(config, h.key),
                        h.from_problem ? I18N::translate_utf8(h.reason.c_str()) : h.reason});
     }
     return out;
@@ -83,11 +116,11 @@ std::vector<Row> rows(const std::vector<SettingsSearch::Hit> &hits, const std::v
 
 nlohmann::json local_answers(const std::string &question)
 {
-    std::vector<std::string>                   ids;
-    const std::vector<SettingsSearch::Setting> list = catalog(&ids);
+    std::vector<std::string>                   ids, titles;
+    const std::vector<SettingsSearch::Setting> list = catalog(&ids, &titles);
     const std::vector<SettingsSearch::Hit>     hits = SettingsSearch::answer(question, list);
     nlohmann::json                             answers = nlohmann::json::array();
-    for (const Row &r : rows(hits, list, ids))
+    for (const Row &r : rows(hits, list, ids, titles))
         answers.push_back({{"id", r.id}, {"title", r.title}, {"value", r.value}, {"reason", r.reason}});
     const bool two_words = SettingsSearch::words_of(question).size() >= 2;
     return {{"answers", std::move(answers)}, {"ask_ai", two_words && !SettingsSearch::confident(hits)}};
@@ -109,7 +142,7 @@ SettingsQuestionDialog::SettingsQuestionDialog(wxWindow *parent, const std::stri
     using namespace NIALook;
     SetFont(Label::Body_14);
     SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
-    m_list   = SettingsQuestion::catalog(&m_ids);
+    m_list   = SettingsQuestion::catalog(&m_ids, &m_titles);
     m_prompt = SettingsSearch::ai_prompt(m_question, m_list);
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
@@ -275,7 +308,7 @@ void SettingsQuestionDialog::show_answer(const SemanticPaintReply &reply)
     m_answer_note->Wrap(FromDIP(kWidth));
 
     const int inner = kWidth - 2 * kPad - 20;
-    for (const SettingsQuestion::Row &row : SettingsQuestion::rows(hits, m_list, m_ids)) {
+    for (const SettingsQuestion::Row &row : SettingsQuestion::rows(hits, m_list, m_ids, m_titles)) {
         wxBoxSizer *c    = nullptr;
         StaticBox  *item = card(m_answer_cards, from_u8(row.title), c);
         if (!row.value.empty())

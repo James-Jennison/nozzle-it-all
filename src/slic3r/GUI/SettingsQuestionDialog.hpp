@@ -7,6 +7,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include "libslic3r/PrintConfig.hpp"
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/Utils/SemanticPaintClient.hpp"
@@ -25,8 +26,9 @@ namespace Slic3r { namespace GUI {
 namespace SettingsQuestion {
 
 /// The settings that can be answered with: those the Speed Dial lists (each has a setting action), once each, with
-/// their English names and tooltips. *ids* gets each one's Speed Dial action id, in the same order.
-std::vector<SettingsSearch::Setting> catalog(std::vector<std::string> *ids = nullptr);
+/// their English names (with their group where the name alone does not say it: "10% (Overhang speed)") and tooltips.
+/// *ids* gets each one's Speed Dial action id and *titles* its name as shown, in the same order.
+std::vector<SettingsSearch::Setting> catalog(std::vector<std::string> *ids = nullptr, std::vector<std::string> *titles = nullptr);
 
 /// A found setting as the Speed Dial shows it: its action id, name, current value and reason, all as shown.
 struct Row
@@ -35,7 +37,11 @@ struct Row
 };
 /// The rows for *hits*, those still in *list* (with *ids* from catalog()).
 std::vector<Row> rows(const std::vector<SettingsSearch::Hit> &hits, const std::vector<SettingsSearch::Setting> &list,
-                      const std::vector<std::string> &ids);
+                      const std::vector<std::string> &ids, const std::vector<std::string> &titles);
+
+/// A setting's value as its field shows it: a choice by its name, one value for a list whose values are all the same.
+/// Empty for a key *config* does not hold or a secret.
+std::string shown(const DynamicPrintConfig &config, const std::string &key);
 
 /// The Speed Dial's answer to *question*: {"answers": [{id, title, value, reason}], "ask_ai": bool}. ask_ai when the
 /// question has two words or more and nothing from the problem list matched it.
@@ -65,6 +71,7 @@ private:
     std::string                          m_question;
     std::vector<SettingsSearch::Setting> m_list;
     std::vector<std::string>             m_ids;
+    std::vector<std::string>             m_titles;
     std::string                          m_prompt;
     std::string                          m_chosen;
     SemanticPaintSettings                m_settings;

@@ -9,14 +9,16 @@
 #include <wx/gdicmn.h>
 #include <wx/event.h>
 #include <wx/scrolwin.h>
+#include <wx/panel.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/window.h>
 
 #include "GUI_App.hpp"
 #include "I18N.hpp"
+#include "NIALook.hpp"
 #include "Widgets/Label.hpp"
-#include "Widgets/StateColor.hpp"
+#include "Widgets/StaticBox.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -31,20 +33,35 @@ SettingOverridesPanel::SettingOverridesPanel(wxWindow* parent) : wxPanel(parent,
 {
     SetBackgroundColour(parent->GetBackgroundColour());
 
-    m_heading = new Label(this, Label::Body_13, wxEmptyString);
-    m_list    = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
-    m_list->SetBackgroundColour(GetBackgroundColour());
+    // One card holds the heading and the list.
+    m_card = NIALook::card(this);
+    wxBoxSizer* content = NIALook::body(m_card);
+    m_heading = NIALook::text(m_card, wxEmptyString, NIALook::Role::Heading);
+    m_list    = new wxScrolledWindow(m_card, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+    m_list->SetBackgroundColour(m_card->GetBackgroundColour());
     m_list->SetScrollRate(0, FromDIP(8));
+    content->Add(m_heading, 0, wxEXPAND);
+    // The list starts under the heading, on the same left edge.
+    content->AddSpacer(FromDIP(NIALook::kGap));
+    content->Add(m_list, 0, wxEXPAND);
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
-    sizer->Add(m_heading, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(k_side_margin));
-    // The list starts under the heading, on the same left edge.
-    sizer->AddSpacer(FromDIP(k_side_margin / 2));
-    sizer->Add(m_list, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(k_side_margin));
-    sizer->AddSpacer(FromDIP(k_side_margin / 2));
+    sizer->Add(m_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(k_side_margin / 2));
     SetSizer(sizer);
+    m_card->Hide(); // shown once there is something to say
+    apply_colours();
 
     Bind(wxEVT_SIZE, &SettingOverridesPanel::on_size, this);
+}
+
+// The card's own colours; the panel itself keeps the colour of the page it sits on, which shows at the card's corners.
+void SettingOverridesPanel::apply_colours()
+{
+    NIALook::retheme(this);
+    const wxColour page = GetParent() != nullptr ? GetParent()->GetBackgroundColour() : GetBackgroundColour();
+    SetBackgroundColour(page);
+    m_card->SetBackgroundColour(page);
+    Refresh();
 }
 
 void SettingOverridesPanel::set_content(const wxString& heading, const std::vector<Row>& rows, std::function<void(const std::string&)> on_choose)
@@ -64,12 +81,9 @@ void SettingOverridesPanel::set_content(const wxString& heading, const std::vect
 void SettingOverridesPanel::rebuild()
 {
     Freeze();
-    SetBackgroundColour(GetParent()->GetBackgroundColour());
-    m_list->SetBackgroundColour(GetBackgroundColour());
-    m_heading->SetFont(Label::Body_13);
-    m_heading->SetForegroundColour(wxGetApp().get_label_clr_default());
     m_wrapped_width = 0;
     fill_rows();
+    apply_colours();
     Thaw();
     // The height changed: the panels around this one are laid out again.
     if (wxWindow* top = GetParent()) {
@@ -87,17 +101,18 @@ void SettingOverridesPanel::fill_rows()
     auto* grid = new wxFlexGridSizer(3, FromDIP(4), FromDIP(8));
     grid->AddGrowableCol(0, 1);
 
-    const wxColour text_clr  = wxGetApp().get_label_clr_default();
-    const wxColour faint_clr = StateColor::darkModeColorFor(wxColour("#6B6B6B"));
     const int      value_w   = FromDIP(k_value_width);
     int            row_h     = 0;
 
     for (const Row& row : m_rows) {
-        auto cell = [this, &row](const wxString& text, const wxFont& font, const wxColour& colour, int max_width) {
-            auto* st = new wxStaticText(m_list, wxID_ANY, text, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
-            st->SetFont(font);
-            st->SetForegroundColour(colour);
-            st->SetBackgroundColour(m_list->GetBackgroundColour());
+        auto cell = [this, &row](const wxString& text, NIALook::Role role, int max_width) {
+            // A label in the role's font that is cut with an ellipsis; it carries the role's tag, so retheme() recolours it.
+            ::Label* tag = NIALook::text(m_list, text, role);
+            auto*    st  = new ::Label(m_list, tag->GetFont(), text, wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
+            st->SetName(tag->GetName());
+            st->SetForegroundColour(tag->GetForegroundColour());
+            st->SetBackgroundColour(tag->GetBackgroundColour());
+            delete tag;
             wxSize best = st->GetTextExtent(text);
             if (max_width > 0)
                 best.x = std::min(best.x, max_width);
@@ -116,10 +131,10 @@ void SettingOverridesPanel::fill_rows()
             });
             return st;
         };
-        wxStaticText* name = cell(row.label, Label::Body_13, text_clr, 0);
+        wxStaticText* name = cell(row.label, NIALook::Role::Body, 0);
         grid->Add(name, 1, wxEXPAND | wxALIGN_CENTER_VERTICAL);
-        wxStaticText* here  = cell(row.here, Label::Head_13, text_clr, value_w);
-        wxStaticText* other = cell(row.otherwise, Label::Body_13, faint_clr, FromDIP(k_other_width));
+        wxStaticText* here  = cell(row.here, NIALook::Role::Heading, value_w);
+        wxStaticText* other = cell(row.otherwise, NIALook::Role::Note, FromDIP(k_other_width));
         grid->Add(here, 0, wxALIGN_CENTER_VERTICAL);
         grid->Add(other, 0, wxALIGN_CENTER_VERTICAL);
         // A row is as high as its highest cell; the heavier type of the value may be the higher one.
@@ -136,8 +151,10 @@ void SettingOverridesPanel::fill_rows()
     m_list->SetScrollRate(0, std::max(1, row_h + gap));
     m_list->Show(rows > 0);
     m_list->FitInside();
+    // Nothing to say: no empty card.
+    m_card->Show(rows > 0 || !m_heading_text.IsEmpty());
 
-    const int width = GetClientSize().GetWidth() - 2 * FromDIP(k_side_margin);
+    const int width = GetClientSize().GetWidth() - heading_margin();
     m_heading->SetLabel(m_heading_text);
     if (width > FromDIP(40)) {
         m_heading->Wrap(width);
@@ -146,10 +163,13 @@ void SettingOverridesPanel::fill_rows()
     Layout();
 }
 
+// What the heading's width is short of the panel's: the space around the card and the card's own padding.
+int SettingOverridesPanel::heading_margin() const { return 2 * FromDIP(k_side_margin / 2) + 2 * FromDIP(NIALook::kPad); }
+
 void SettingOverridesPanel::on_size(wxSizeEvent& event)
 {
     event.Skip();
-    const int width = event.GetSize().GetWidth() - 2 * FromDIP(k_side_margin);
+    const int width = event.GetSize().GetWidth() - heading_margin();
     if (width <= FromDIP(40) || width == m_wrapped_width)
         return;
     // The heading is wrapped to the width the panel now has; its height may change with it.

@@ -14,6 +14,7 @@ class Button;
 class ComboBox;
 class Label;
 class TextInput;
+class wxScrolledWindow;
 
 namespace Slic3r::GUI {
 
@@ -32,6 +33,7 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
+    void on_sys_color_changed() override;
 
 private:
     void search();
@@ -39,7 +41,10 @@ private:
     void check_address();
     void took(const PrinterDiscovery::Found &found);
     void add();
+    /// After a text changed: lays the content out again and fits the window to it (the content scrolls past the screen).
+    void refit();
 
+    wxScrolledWindow *m_body{nullptr};
     ::Button    *m_search{nullptr};
     ::Label     *m_search_status{nullptr};
     ::ComboBox  *m_found_list{nullptr};

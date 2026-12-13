@@ -2,6 +2,7 @@
 #include "NativePrinterPanel.hpp"
 
 #include <wx/choicdlg.h>
+#include "NIALook.hpp"
 #include "NIATheme.hpp"
 
 #include "GUI_App.hpp"
@@ -13,6 +14,9 @@
 #include "Plater.hpp"
 #include "Widgets/Button.hpp"
 #include "Widgets/ComboBox.hpp"
+#include "Widgets/Label.hpp"
+#include "Widgets/StateColor.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "Widgets/SpinInput.hpp"
 #include "format.hpp"
 #include "libslic3r/AppConfig.hpp"
@@ -93,72 +97,51 @@ std::string viewed_printer_name() { return s_viewed_host.empty() ? std::string()
 // ---------------------------------------------------------------------------
 // Visual helpers
 
-struct NativePrinterPanel::Palette
-{
-    wxColour page, card, card_border, tile, text, muted, accent, danger, success, warning;
-};
-
-NativePrinterPanel::Palette NativePrinterPanel::palette() const
-{
-    // The tab uses the same NIA tokens as the rest of the app, so it changes with them.
-    const bool dark = wxGetApp().dark_mode();
-    return {NIATheme::background(dark), NIATheme::surface(dark),    NIATheme::line(dark),   NIATheme::surface_raised(dark),
-            NIATheme::text(dark),       NIATheme::text_muted(dark), NIATheme::accent(dark), NIATheme::danger(dark),
-            NIATheme::ready(dark),      NIATheme::heat(dark)};
-}
-
 namespace {
 
-// A rounded card with a title row; children go in body().
-class Card : public wxPanel
-{
-public:
-    Card(wxWindow *parent, const wxString &title, const wxString &note = {}) : wxPanel(parent)
-    {
-        SetBackgroundStyle(wxBG_STYLE_PAINT);
-        auto *outer = new wxBoxSizer(wxVERTICAL);
-        auto *head  = new wxBoxSizer(wxHORIZONTAL);
-        m_title     = new wxStaticText(this, wxID_ANY, title);
-        m_title->SetFont(m_title->GetFont().Bold());
-        m_note = new wxStaticText(this, wxID_ANY, note);
-        head->Add(m_title, 0, wxALIGN_CENTER_VERTICAL);
-        head->AddStretchSpacer();
-        head->Add(m_note, 0, wxALIGN_CENTER_VERTICAL);
-        outer->Add(head, 0, wxEXPAND | wxALL, FromDIP(10));
-        m_body = new wxBoxSizer(wxVERTICAL);
-        outer->Add(m_body, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10));
-        SetSizer(outer);
-        Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
-            wxPaintDC dc(this);
-            dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
-            dc.Clear();
-            dc.SetBrush(wxBrush(GetBackgroundColour()));
-            dc.SetPen(wxPen(m_border, FromDIP(1)));
-            dc.DrawRoundedRectangle(wxRect(GetClientSize()).Deflate(1), FromDIP(10));
-        });
-    }
-    wxBoxSizer   *body() const { return m_body; }
-    wxStaticText *note() const { return m_note; }
-    wxStaticText *title() const { return m_title; }
-    void          set_border(const wxColour &c) { m_border = c; Refresh(); }
+using NIALook::Role;
 
-private:
-    wxStaticText *m_title = nullptr;
-    wxStaticText *m_note  = nullptr;
-    wxBoxSizer   *m_body  = nullptr;
-    wxColour      m_border;
-};
-
-wxStaticText *label(wxWindow *parent, const wxString &text, double scale = 1.0, bool bold = false)
+// A text in its role (every text on this page is made by NIALook::text, so it is a ::Label).
+void tone(wxStaticText *l, Role role)
 {
-    auto  *t    = new wxStaticText(parent, wxID_ANY, text);
-    wxFont font = t->GetFont();
-    if (scale != 1.0)
-        font.SetFractionalPointSize(font.GetFractionalPointSize() * scale);
-    if (bold)
-        font.MakeBold();
-    t->SetFont(font);
-    return t;
+    if (l != nullptr)
+        NIALook::set_role(static_cast<::Label *>(l), role);
+}
+
+// A text that can be long and changes: wrapped at *width* pixels.
+void set_wrapped(wxStaticText *l, const wxString &s, int width)
+{
+    l->SetLabel(s);
+    static_cast<::Label *>(l)->Wrap(width);
+}
+
+// A card with its heading on the left and a muted note on the right of the heading row; children go in *content*.
+StaticBox *titled_card(wxWindow *parent, const wxString &heading, const wxString &note_text, wxStaticText **note, wxBoxSizer *&content)
+{
+    StaticBox *box  = NIALook::card(parent);
+    content         = NIALook::body(box);
+    auto *head      = new wxBoxSizer(wxHORIZONTAL);
+    head->Add(NIALook::text(box, heading, Role::Heading), 0, wxALIGN_CENTER_VERTICAL);
+    head->AddStretchSpacer();
+    auto *n = NIALook::text(box, note_text, Role::Note);
+    head->Add(n, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, parent->FromDIP(NIALook::kGap));
+    if (note != nullptr)
+        *note = n;
+    content->Add(head, 0, wxEXPAND | wxBOTTOM, parent->FromDIP(NIALook::kGap));
+    return box;
+}
+
+// A name above its figure, in one cell of a row. The figure is returned in *value*.
+wxBoxSizer *stat_cell(wxWindow *parent, const wxString &name, Role value_role, wxStaticText *&value, wxStaticText **name_out = nullptr)
+{
+    auto *cell = new wxBoxSizer(wxVERTICAL);
+    auto *t    = NIALook::text(parent, name, Role::FigureLabel);
+    value      = NIALook::text(parent, wxString("-"), value_role);
+    cell->Add(t, 0);
+    cell->Add(value, 0);
+    if (name_out != nullptr)
+        *name_out = t;
+    return cell;
 }
 
 wxString temp_text(const PP::Heater &h)
@@ -166,20 +149,6 @@ wxString temp_text(const PP::Heater &h)
     if (h.target > 0.)
         return wxString::Format(wxString::FromUTF8("%.0f° / %.0f°"), h.temperature, h.target);
     return wxString::Format(wxString::FromUTF8("%.0f° / off"), h.temperature);
-}
-
-// wxStaticText pins its minimum size to the text extent at creation; fonts
-// applied later (bold/larger labels, the app's dark-mode/DPI pass) would then
-// be clipped. Let sizers use the current best size instead.
-void unpin_text_sizes(wxWindow *root)
-{
-    for (wxWindow *child : root->GetChildren()) {
-        if (dynamic_cast<wxStaticText *>(child) != nullptr) {
-            child->SetMinSize(wxDefaultSize);
-            child->InvalidateBestSize();
-        }
-        unpin_text_sizes(child);
-    }
 }
 
 long now_ms() { return static_cast<long>(wxGetLocalTimeMillis().GetValue()); }
@@ -290,83 +259,91 @@ NativePrinterPanel::~NativePrinterPanel()
 
 void NativePrinterPanel::build()
 {
+    using NIALook::kGap;
+    using NIALook::kPad;
+    using NIALook::kSection;
+    using NIALook::kSmall;
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     auto *outer = new wxBoxSizer(wxVERTICAL);
 
     // Header: identity and connection on the left, health on the right.
     auto *header   = new wxBoxSizer(wxHORIZONTAL);
-    m_printer_name = label(this, _L("Printer"), 1.15, true);
-    m_link_label   = label(this, _L("Not connected"));
-    m_health_label = label(this, wxEmptyString);
-    header->Add(m_printer_name, 0, wxALIGN_CENTER_VERTICAL);
-    header->Add(m_link_label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(12));
+    auto *identity = new wxBoxSizer(wxVERTICAL);
+    m_printer_name = NIALook::text(this, _L("Printer"), Role::Title);
+    m_link_label   = NIALook::text(this, _L("Not connected"), Role::Note);
+    m_health_label = NIALook::text(this, wxEmptyString, Role::Note);
+    identity->Add(m_printer_name, 0);
+    identity->Add(m_link_label, 0, wxTOP, FromDIP(kSmall));
+    header->Add(identity, 0, wxALIGN_CENTER_VERTICAL);
     header->AddStretchSpacer();
-    header->Add(m_health_label, 0, wxALIGN_CENTER_VERTICAL);
-    m_ack_button = new ::Button(this, _L("Acknowledge"));
-    m_ack_button->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+    header->Add(m_health_label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(kGap));
+    m_ack_button = NIALook::button(this, _L("Acknowledge"));
     m_ack_button->SetToolTip(_L("Marks this fault as seen. Nothing is sent to the printer."));
     m_ack_button->Hide();
     m_ack_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { acknowledge_fault(); });
-    header->Add(m_ack_button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(10));
-    outer->Add(header, 0, wxEXPAND | wxALL, FromDIP(12));
+    header->Add(m_ack_button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(kGap));
+    outer->Add(header, 0, wxEXPAND | wxALL, FromDIP(kPad));
 
     m_columns = new wxBoxSizer(wxHORIZONTAL);
     m_left    = new wxBoxSizer(wxVERTICAL);
     m_right   = new wxBoxSizer(wxVERTICAL);
 
     // Camera
-    auto *camera  = new Card(this, _L("Live view"));
+    wxBoxSizer *camera_body = nullptr;
+    auto       *camera      = NIALook::card(this, _L("Live view"), camera_body);
     m_camera_card = camera;
     m_camera_host = new wxPanel(camera);
     m_camera_host->SetSizer(new wxBoxSizer(wxVERTICAL));
     m_camera_host->SetMinSize(FromDIP(wxSize(360, 240)));
-    camera->body()->Add(m_camera_host, 1, wxEXPAND);
-    m_left->Add(camera, 1, wxEXPAND | wxBOTTOM, FromDIP(12));
+    camera_body->Add(m_camera_host, 1, wxEXPAND);
+    m_left->Add(camera, 1, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
-    // Job
-    auto *job  = new Card(this, wxEmptyString);
+    // Job: the file's name leads, the progress is the figure, and what is left follows.
+    auto *job  = NIALook::card(this);
     m_job_card = job;
+    auto *jb   = NIALook::body(job);
     auto *top  = new wxBoxSizer(wxHORIZONTAL);
     auto *name = new wxBoxSizer(wxVERTICAL);
-    m_job_name    = label(job, _L("No active print"), 1.1, true);
-    m_job_detail  = label(job, wxEmptyString);
-    m_job_percent = label(job, wxEmptyString, 2.0);
+    m_job_name     = NIALook::text(job, _L("No active print"), Role::Heading);
+    m_job_detail   = NIALook::text(job, wxEmptyString, Role::Note);
+    m_job_identity = NIALook::text(job, wxEmptyString, Role::Note);
+    m_job_percent  = NIALook::text(job, wxEmptyString, Role::Figure);
     name->Add(m_job_name, 0, wxEXPAND);
-    name->Add(m_job_detail, 0, wxTOP, FromDIP(2));
-    m_job_identity = label(job, wxEmptyString);
-    name->Add(m_job_identity, 0, wxTOP, FromDIP(2));
+    name->Add(m_job_detail, 0, wxTOP, FromDIP(kSmall));
+    name->Add(m_job_identity, 0, wxTOP, FromDIP(kSmall));
+    m_job_detail->Hide(); // shown while it has something to say
     m_job_identity->Hide();
     top->Add(name, 1, wxALIGN_CENTER_VERTICAL);
-    top->Add(m_job_percent, 0, wxALIGN_CENTER_VERTICAL);
-    job->body()->Add(top, 0, wxEXPAND);
+    top->Add(m_job_percent, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(kGap));
+    jb->Add(top, 0, wxEXPAND);
     m_job_progress = new wxGauge(job, wxID_ANY, 1000, wxDefaultPosition, wxSize(-1, FromDIP(8)));
-    job->body()->Add(m_job_progress, 0, wxEXPAND | wxTOP | wxBOTTOM, FromDIP(10));
+    jb->Add(m_job_progress, 0, wxEXPAND | wxTOP | wxBOTTOM, FromDIP(kGap));
 
-    auto *facts = new wxFlexGridSizer(2, 3, FromDIP(2), FromDIP(24));
-    for (int i = 0; i < 3; ++i)
-        facts->AddGrowableCol(i);
-    facts->Add(label(job, _L("Remaining")));
-    facts->Add(label(job, _L("Finishes")));
-    facts->Add(label(job, _L("Current layer")));
-    m_job_remaining = label(job, "-", 1.05, true);
-    m_job_finishes  = label(job, "-", 1.05, true);
-    m_job_layer     = label(job, "-", 1.05, true);
-    facts->Add(m_job_remaining);
-    facts->Add(m_job_finishes);
-    facts->Add(m_job_layer);
-    job->body()->Add(facts, 0, wxEXPAND | wxBOTTOM, FromDIP(12));
+    // What is left of the print: each shown only while the printer says it.
+    auto *facts = new wxBoxSizer(wxHORIZONTAL);
+    const auto add_fact = [&](int index, const wxString &title, wxStaticText *&value) {
+        auto *cell = stat_cell(job, title, Role::Heading, value);
+        m_fact_cells[index] = facts->Add(cell, 1, wxEXPAND | wxRIGHT, FromDIP(kSection));
+    };
+    add_fact(0, _L("Remaining"), m_job_remaining);
+    add_fact(1, _L("Finishes"), m_job_finishes);
+    add_fact(2, _L("Current layer"), m_job_layer);
+    jb->Add(facts, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    show_facts(false, false, false);
 
     // Pause is the prominent action; Stop sits apart on the right.
-    auto *actions   = new wxBoxSizer(wxHORIZONTAL);
-    m_pause_button  = new wxButton(job, wxID_ANY, _L("Pause"));
-    m_adjust_button = new wxButton(job, wxID_ANY, _L("Adjust"));
-    m_stop_button   = new wxButton(job, wxID_ANY, _L("Stop print"));
-    m_exclude_button = new wxButton(job, wxID_ANY, _L("Exclude object") + "\u2026");
-    actions->Add(m_pause_button, 0, wxRIGHT, FromDIP(8));
+    m_pause_button   = NIALook::button(job, _L("Pause"), true);
+    m_adjust_button  = NIALook::button(job, _L("Adjust"));
+    m_stop_button    = NIALook::button(job, _L("Stop print"));
+    m_exclude_button = NIALook::button(job, _L("Exclude object") + "…");
+    style_stop_button();
+    auto *actions = new wxBoxSizer(wxHORIZONTAL);
+    actions->Add(m_pause_button, 0, wxRIGHT, FromDIP(kGap));
     actions->Add(m_adjust_button, 0);
     actions->AddStretchSpacer();
-    actions->Add(m_exclude_button, 0, wxRIGHT, FromDIP(8));
     actions->Add(m_stop_button, 0);
-    job->body()->Add(actions, 0, wxEXPAND);
+    jb->Add(actions, 0, wxEXPAND);
+    jb->Add(m_exclude_button, 0, wxTOP, FromDIP(kGap));
     m_left->Add(job, 0, wxEXPAND);
 
     m_resume_hold_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent &) { on_snapshot(PP::Snapshot(m_snapshot)); });
@@ -385,54 +362,51 @@ void NativePrinterPanel::build()
     // Not on the stack of the click: the choice and the confirmation are modal.
     m_exclude_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { post([](NativePrinterPanel *self) { self->confirm_exclude(); }); });
 
-    // Live essentials
-    auto *essentials = new Card(this, _L("Live essentials"), _L("Current / target"));
-    auto *grid       = new wxFlexGridSizer(2, FromDIP(10), FromDIP(16));
-    grid->AddGrowableCol(0);
-    grid->AddGrowableCol(1);
-    auto add_stat = [&](const wxString &title, wxStaticText *&value, wxStaticText **title_out = nullptr) {
-        auto *cell = new wxBoxSizer(wxVERTICAL);
-        auto *t    = label(essentials, title);
-        value      = label(essentials, "-", 1.35);
-        cell->Add(t);
-        cell->Add(value);
-        grid->Add(cell, 1, wxEXPAND);
-        if (title_out)
-            *title_out = t;
+    // Live essentials: the heaters side by side, then the rest; a figure the printer does not report is not shown.
+    wxBoxSizer *essentials_body = nullptr;
+    auto       *essentials      = titled_card(this, _L("Live essentials"), _L("Current / target"), nullptr, essentials_body);
+    auto       *heat_row        = new wxBoxSizer(wxHORIZONTAL);
+    auto       *rest_row        = new wxBoxSizer(wxHORIZONTAL);
+    const auto  add_stat = [&](int index, wxBoxSizer *row, const wxString &title, wxStaticText *&value, wxStaticText **title_out = nullptr) {
+        auto *cell = stat_cell(essentials, title, Role::Figure, value, title_out);
+        m_stat_cells[index] = row->Add(cell, 1, wxEXPAND | wxRIGHT, FromDIP(kGap));
     };
-    add_stat(_L("Nozzle"), m_nozzle_value, &m_nozzle_label);
-    add_stat(_L("Bed"), m_bed_value);
-    add_stat(_L("Speed"), m_speed_value);
-    add_stat(_L("Flow"), m_flow_value);
-    add_stat(_L("Chamber"), m_chamber_value);
-    essentials->body()->Add(grid, 0, wxEXPAND);
-    m_right->Add(essentials, 0, wxEXPAND | wxBOTTOM, FromDIP(12));
+    add_stat(0, heat_row, _L("Nozzle"), m_nozzle_value, &m_nozzle_label);
+    add_stat(1, heat_row, _L("Bed"), m_bed_value);
+    add_stat(2, rest_row, _L("Speed"), m_speed_value);
+    add_stat(3, rest_row, _L("Flow"), m_flow_value);
+    add_stat(4, rest_row, _L("Chamber"), m_chamber_value);
+    essentials_body->Add(heat_row, 0, wxEXPAND);
+    essentials_body->Add(rest_row, 0, wxEXPAND | wxTOP, FromDIP(kGap));
+    m_right->Add(essentials, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     // Quick controls (filled from capabilities)
-    auto *controls  = new Card(this, _L("Quick controls"));
+    wxBoxSizer *controls_body = nullptr;
+    auto       *controls      = NIALook::card(this, _L("Quick controls"), controls_body);
     m_controls_card = controls;
-    m_controls_grid = new wxFlexGridSizer(3, FromDIP(8), FromDIP(10));
+    m_controls_grid = new wxFlexGridSizer(3, FromDIP(kGap), FromDIP(kGap + kSmall));
     m_controls_grid->AddGrowableCol(1);
-    controls->body()->Add(m_controls_grid, 0, wxEXPAND);
-    m_right->Add(controls, 0, wxEXPAND | wxBOTTOM, FromDIP(12));
+    controls_body->Add(m_controls_grid, 0, wxEXPAND);
+    m_right->Add(controls, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     // Motion, Temperature, Filament
-    auto *actions_card = new Card(this, _L("Controls"));
-    m_actions_card     = actions_card;
-    build_actions(actions_card, actions_card->body());
-    m_right->Add(actions_card, 0, wxEXPAND | wxBOTTOM, FromDIP(12));
+    wxBoxSizer *actions_body = nullptr;
+    auto       *actions_card = NIALook::card(this, _L("Controls"), actions_body);
+    m_actions_card           = actions_card;
+    build_actions(actions_card, actions_body);
+    m_right->Add(actions_card, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     // Material (multi-toolhead printers)
-    auto *material  = new Card(this, _L("Material"));
+    wxBoxSizer *material_body = nullptr;
+    auto       *material      = titled_card(this, _L("Material"), wxEmptyString, &m_material_note, material_body);
     m_material_card = material;
-    m_material_note = material->note();
     m_material_row  = new wxBoxSizer(wxHORIZONTAL);
-    material->body()->Add(m_material_row, 0, wxEXPAND);
+    material_body->Add(m_material_row, 0, wxEXPAND);
     m_right->Add(material, 0, wxEXPAND);
 
-    m_columns->Add(m_left, 3, wxEXPAND | wxRIGHT, FromDIP(12));
+    m_columns->Add(m_left, 3, wxEXPAND | wxRIGHT, FromDIP(kPad));
     m_columns->Add(m_right, 2, wxEXPAND);
-    outer->Add(m_columns, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    outer->Add(m_columns, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(kPad));
     SetSizer(outer);
 
     on_snapshot(m_snapshot);
@@ -450,15 +424,54 @@ void NativePrinterPanel::set_compact(bool compact)
     m_left->Detach(m_camera_card);
     m_left->Detach(m_job_card);
     if (compact) {
-        m_left->Add(m_job_card, 0, wxEXPAND | wxBOTTOM, FromDIP(12));
+        m_left->Add(m_job_card, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
         m_left->Add(m_camera_card, 1, wxEXPAND);
     } else {
-        m_left->Add(m_camera_card, 1, wxEXPAND | wxBOTTOM, FromDIP(12));
+        m_left->Add(m_camera_card, 1, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
         m_left->Add(m_job_card, 0, wxEXPAND);
     }
     if (auto *item = m_columns->GetItem(m_left))
         item->SetFlag(compact ? (wxEXPAND | wxBOTTOM) : (wxEXPAND | wxRIGHT));
     Layout();
+}
+
+void NativePrinterPanel::show_facts(bool remaining, bool finishes, bool layer)
+{
+    const bool shown[3] = {remaining, finishes, layer};
+    for (int i = 0; i < 3; ++i)
+        if (m_fact_cells[i] != nullptr)
+            m_fact_cells[i]->Show(shown[i]);
+}
+
+void NativePrinterPanel::show_stat(int index, bool shown)
+{
+    if (m_stat_cells[index] != nullptr)
+        m_stat_cells[index]->Show(shown);
+}
+
+void NativePrinterPanel::style_stop_button()
+{
+    // The danger colour while the button can be pressed; the button greys its own text when it cannot.
+    const bool dark = wxGetApp().dark_mode();
+    m_stop_button->SetTextColor(StateColor(std::make_pair(NIATheme::text_muted(dark), (int) StateColor::Disabled),
+                                           std::make_pair(NIATheme::danger(dark), (int) StateColor::Normal)));
+}
+
+void NativePrinterPanel::paint_tiles()
+{
+    const bool dark = wxGetApp().dark_mode();
+    for (size_t i = 0; i < m_material_tiles.size(); ++i) {
+        MaterialTile &tile   = m_material_tiles[i];
+        const bool    active = i < m_snapshot.toolheads.size() && m_snapshot.toolheads[i].active;
+        const wxColour bg    = active ? NIATheme::accent_soft(dark) : NIATheme::surface_sunken(dark);
+        tile.panel->SetBackgroundColour(bg);
+        for (wxStaticText *text : {tile.name, tile.detail})
+            text->SetBackgroundColour(bg);
+        const std::string &color = i < m_snapshot.toolheads.size() ? m_snapshot.toolheads[i].color : std::string();
+        tile.swatch->SetBackgroundColour(color.empty() ? NIATheme::text_muted(dark) : wxColour(wxString::FromUTF8(color)));
+        tile.panel->Refresh();
+        tile.swatch->Refresh();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -485,14 +498,15 @@ void NativePrinterPanel::connect()
     if (const std::string other = viewed_printer_name(); !other.empty())
         // The commands on this page go to the printer named here.
         // TRN %1% is a printer's name.
-        m_printer_name->SetLabel(GUI::format_wxstr(_L("%1% (not the printer selected for slicing)"), from_u8(other)));
+        set_wrapped(m_printer_name, GUI::format_wxstr(_L("%1% (not the printer selected for slicing)"), from_u8(other)), FromDIP(520));
     else
-        m_printer_name->SetLabel(model.empty() ? _L("Printer") : wxString::FromUTF8(model));
+        set_wrapped(m_printer_name, model.empty() ? _L("Printer") : wxString::FromUTF8(model), FromDIP(520));
 
     if (m_host.empty()) {
         m_link_label->SetLabel(_L("No LAN address"));
-        m_health_label->SetLabel(_L("Enter the printer's IP address in the printer settings (Connection) to monitor it here."));
-        m_health_label->SetForegroundColour(palette().warning);
+        set_wrapped(m_health_label, _L("Enter the printer's IP address in the printer settings (Connection) to monitor it here."), FromDIP(360));
+        m_health_label->Show();
+        tone(m_health_label, Role::Warn);
         Layout();
         return;
     }
@@ -549,7 +563,7 @@ void NativePrinterPanel::refresh_job_identity(const PP::Snapshot &s)
         job = U1Jobs::find(m_host, s.filename);
     if (!job) {
         m_job_identity->Show(!s.filename.empty());
-        m_job_identity->SetLabel(_L("Not a job sent from this app."));
+        set_wrapped(m_job_identity, _L("Not a job sent from this app."), FromDIP(360));
         Layout();
         return;
     }
@@ -583,7 +597,7 @@ void NativePrinterPanel::refresh_job_identity(const PP::Snapshot &s)
                                       job->sha256.substr(0, 12), job->start_sent ? 1 : 0);
     if (job->recovered_from_lost_ack)
         text += wxString::FromUTF8("  ·  ") + _L("Start confirmed from printer state after a lost reply");
-    m_job_identity->SetLabel(text);
+    set_wrapped(m_job_identity, text, FromDIP(360));
     m_job_identity->Show();
     Layout();
 }
@@ -606,23 +620,23 @@ void NativePrinterPanel::disconnect()
 
 void NativePrinterPanel::on_link(MoonrakerLiveClient::Link link, const std::string &detail)
 {
-    const Palette p = palette();
     m_link = link;
     switch (link) {
     case MoonrakerLiveClient::Link::Connecting:
         m_link_label->SetLabel(GUI::format_wxstr(_L("Connecting to %s…"), m_host));
-        m_link_label->SetForegroundColour(p.muted);
+        tone(m_link_label, Role::Note);
         break;
     case MoonrakerLiveClient::Link::Connected:
         // Plain HTTP on the local network: say LAN, not "secure".
         m_link_label->SetLabel(GUI::format_wxstr(_L("Connected · LAN · %s"), m_host));
-        m_link_label->SetForegroundColour(p.success);
+        tone(m_link_label, Role::Good);
         break;
     case MoonrakerLiveClient::Link::Unreachable:
         m_link_label->SetLabel(GUI::format_wxstr(_L("Can't reach %s"), m_host));
-        m_link_label->SetForegroundColour(p.danger);
-        m_health_label->SetLabel(detail.empty() ? _L("Retrying…") : wxString::FromUTF8(detail) + " " + _L("Retrying…"));
-        m_health_label->SetForegroundColour(p.muted);
+        tone(m_link_label, Role::Danger);
+        set_wrapped(m_health_label, detail.empty() ? _L("Retrying…") : wxString::FromUTF8(detail) + " " + _L("Retrying…"), FromDIP(360));
+        m_health_label->Show();
+        tone(m_health_label, Role::Note);
         break;
     }
     refresh_actions();
@@ -664,7 +678,6 @@ void NativePrinterPanel::on_capabilities(const PP::Capabilities &caps)
 void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
 {
     m_snapshot    = s;
-    const Palette p = palette();
     const bool running = s.job_state == PP::JobState::Printing || s.job_state == PP::JobState::Paused;
 
     // Health lives where "printing normally" would be; no separate panel.
@@ -678,8 +691,8 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
     m_ack_button->Show(!fault.empty() && !acknowledged);
     if (!fault.empty()) {
         // TRN %1% is the fault as the printer words it.
-        m_health_label->SetLabel(acknowledged ? GUI::format_wxstr(_L("Acknowledged: %1%"), fault) : fault);
-        m_health_label->SetForegroundColour(acknowledged ? p.warning : p.danger);
+        set_wrapped(m_health_label, acknowledged ? GUI::format_wxstr(_L("Acknowledged: %1%"), fault) : fault, FromDIP(360));
+        tone(m_health_label, acknowledged ? Role::Warn : Role::Danger);
     } else if (m_client) {
         const wxString state = s.job_state == PP::JobState::Printing  ? _L("Printing normally") :
                                s.job_state == PP::JobState::Paused    ? _L("Paused") :
@@ -687,29 +700,38 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
                                s.job_state == PP::JobState::Cancelled ? _L("Print cancelled") :
                                                                         _L("Ready");
         m_health_label->SetLabel(state);
-        m_health_label->SetForegroundColour(s.job_state == PP::JobState::Paused ? p.warning : p.success);
+        tone(m_health_label, s.job_state == PP::JobState::Paused ? Role::Warn : Role::Good);
     }
+    m_health_label->Show(!m_health_label->GetLabel().empty());
 
     // Job
     if (!s.filename.empty()) {
-        m_job_name->SetLabel(wxString::FromUTF8(s.filename));
+        set_wrapped(m_job_name, wxString::FromUTF8(s.filename), FromDIP(360));
         wxString detail;
         if (s.total_layers)
             detail = wxString::Format(_L("%d layers"), *s.total_layers);
         if (!s.job_message.empty())
             detail += wxString::FromUTF8(detail.empty() ? "" : " · ") + wxString::FromUTF8(s.job_message);
-        m_job_detail->SetLabel(detail);
+        set_wrapped(m_job_detail, detail, FromDIP(360));
     } else {
         m_job_name->SetLabel(_L("No active print"));
-        m_job_detail->SetLabel(m_client ? _L("Send a job from the slicer to start printing.") : wxString());
+        set_wrapped(m_job_detail, m_client ? _L("Send a job from the slicer to start printing.") : wxString(), FromDIP(360));
     }
+    m_job_detail->Show(!m_job_detail->GetLabel().empty());
     refresh_job_identity(s);
     m_job_percent->SetLabel(s.filename.empty() ? wxString() : wxString::Format("%.0f%%", s.progress * 100.));
     m_job_progress->SetValue(static_cast<int>(s.progress * 1000.));
-    m_job_remaining->SetLabel(running && s.remaining ? wxString::FromUTF8(PP::format_duration(*s.remaining)) : wxString("-"));
-    m_job_finishes->SetLabel(running && s.remaining ? finish_clock(*s.remaining) : wxString("-"));
-    m_job_layer->SetLabel(s.current_layer && s.total_layers ? wxString::Format("%d / %d", *s.current_layer, *s.total_layers) :
-                                                              wxString("-"));
+    m_job_progress->Show(!s.filename.empty());
+    // What the printer does not say is not shown.
+    const bool has_remaining = running && s.remaining;
+    const bool has_layer     = s.current_layer && s.total_layers;
+    if (has_remaining) {
+        m_job_remaining->SetLabel(wxString::FromUTF8(PP::format_duration(*s.remaining)));
+        m_job_finishes->SetLabel(finish_clock(*s.remaining));
+    }
+    if (has_layer)
+        m_job_layer->SetLabel(wxString::Format("%d / %d", *s.current_layer, *s.total_layers));
+    show_facts(has_remaining, has_remaining, has_layer);
     // While a Resume is being checked or sent, and for a short while after the printer took one, the button
     // stays as it is: a status that still says "paused" must not offer a second Resume.
     // Once the printer has been seen out of the pause, the Resume has had its effect and holds nothing more.
@@ -749,10 +771,6 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
                                     << " objects, " << m_snapshot.excluded_objects.size() << " excluded)";
         }
     }
-    // A colour set on a button stays when it is disabled, so both say here whether they can be pressed: the
-    // warning colour only while there is a print to stop.
-    m_stop_button->SetForegroundColour(m_stop_button->IsEnabled() ? p.danger : p.muted);
-    m_pause_button->SetForegroundColour(m_pause_button->IsEnabled() ? p.text : p.muted);
 
     // Telemetry: the active toolhead's nozzle.
     const PP::Toolhead *active = nullptr;
@@ -766,8 +784,14 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
         const int index = int(active - s.toolheads.data());
         m_nozzle_label->SetLabel(s.toolheads.size() > 1 ? wxString::Format(_L("Nozzle · T%d"), index + 1) : _L("Nozzle"));
     }
-    m_bed_value->SetLabel(s.bed ? temp_text(*s.bed) : wxString("-"));
-    m_chamber_value->SetLabel(s.chamber ? wxString::Format(wxString::FromUTF8("%.0f°"), *s.chamber) : wxString("-"));
+    if (s.bed)
+        m_bed_value->SetLabel(temp_text(*s.bed));
+    if (s.chamber)
+        m_chamber_value->SetLabel(wxString::Format(wxString::FromUTF8("%.0f°"), *s.chamber));
+    // What the printer does not report is not shown: a printer without a heated bed or chamber has no such figure.
+    show_stat(0, active != nullptr);
+    show_stat(1, s.bed.has_value());
+    show_stat(4, s.chamber.has_value());
     m_speed_value->SetLabel(wxString::Format("%d%%", s.speed_percent));
     m_flow_value->SetLabel(wxString::Format("%d%%", s.flow_percent));
 
@@ -795,16 +819,10 @@ void NativePrinterPanel::on_snapshot(const PP::Snapshot &s)
     for (size_t i = 0; i < m_material_tiles.size() && i < s.toolheads.size(); ++i) {
         const PP::Toolhead &t    = s.toolheads[i];
         MaterialTile       &tile = m_material_tiles[i];
-        tile.swatch->SetBackgroundColour(t.color.empty() ? p.muted : wxColour(wxString::FromUTF8(t.color)));
         tile.detail->SetLabel(t.material.empty() ? (m_caps.toolhead_materials ? _L("Empty") : temp_text(t.heater)) :
                                                    wxString::FromUTF8(t.material));
-        tile.panel->SetBackgroundColour(t.active ? NIATheme::accent_soft(wxGetApp().dark_mode()) : p.tile);
-        for (wxStaticText *text : {tile.name, tile.detail}) {
-            text->SetBackgroundColour(tile.panel->GetBackgroundColour());
-            text->SetForegroundColour(p.text);
-        }
-        tile.panel->Refresh();
     }
+    paint_tiles();
     if (m_material_note)
         m_material_note->SetLabel(active && s.toolheads.size() > 1 ?
                                       wxString::Format(_L("Tool %d active"), int(active - s.toolheads.data()) + 1) :
@@ -852,22 +870,25 @@ wxString unavailable_text(U1Controls::Action action, U1Controls::Unavailable why
 
 void NativePrinterPanel::build_actions(wxWindow *card, wxBoxSizer *body)
 {
+    using NIALook::kGap;
+    using NIALook::kSmall;
+    // One block for each group: its name, the reason it is unavailable (only while there is one), and its controls in
+    // rows that fit the narrow column.
     const auto add_group = [&](U1Controls::Group group, const wxString &title, bool first) {
-        // The group's name leads its row, so the card stays short enough to leave the materials in view.
-        auto *heading = label(card, title, 1.0, true);
-        auto *name    = new wxBoxSizer(wxHORIZONTAL); // holds the column width; the label's own is reset with the theme
-        name->Add(heading, 0, wxALIGN_CENTER_VERTICAL);
-        name->SetMinSize(FromDIP(96), -1);
+        auto *block = new wxBoxSizer(wxVERTICAL);
+        block->Add(NIALook::text(card, title, Role::Body), 0);
+        m_group_reason[int(group)] = NIALook::text(card, wxEmptyString, Role::Note);
+        block->Add(m_group_reason[int(group)], 0, wxEXPAND | wxTOP, FromDIP(kSmall));
+        body->Add(block, 0, wxEXPAND | (first ? 0 : wxTOP), FromDIP(NIALook::kPad));
+        return block;
+    };
+    const auto add_row = [&](wxBoxSizer *block) {
         auto *row = new wxBoxSizer(wxHORIZONTAL);
-        row->Add(name, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
-        body->Add(row, 0, wxEXPAND | (first ? 0 : wxTOP), FromDIP(10));
-        m_group_reason[int(group)] = label(card, wxEmptyString);
-        body->Add(m_group_reason[int(group)], 0, wxEXPAND | wxTOP, FromDIP(4));
+        block->Add(row, 0, wxEXPAND | wxTOP, FromDIP(kGap));
         return row;
     };
-    const auto add_button = [&](wxBoxSizer *row, U1Controls::Action action, int left = 8) {
-        auto *button = new ::Button(card, action_name(action));
-        button->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+    const auto add_button = [&](wxBoxSizer *row, U1Controls::Action action, int left = kGap) {
+        auto *button = NIALook::button(card, action_name(action));
         row->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(left));
         // Not on the stack of the click: a control may ask first, and the question is modal.
         button->Bind(wxEVT_BUTTON, [this, action](wxCommandEvent &) {
@@ -884,25 +905,29 @@ void NativePrinterPanel::build_actions(wxWindow *card, wxBoxSizer *body)
         return spin;
     };
 
-    auto *motion = add_group(U1Controls::Group::Motion, _L("Motion"), true);
-    add_button(motion, U1Controls::Action::HomeAll, 0);
-    add_button(motion, U1Controls::Action::MotorsOff);
+    auto *motion     = add_group(U1Controls::Group::Motion, _L("Motion"), true);
+    auto *motion_row = add_row(motion);
+    add_button(motion_row, U1Controls::Action::HomeAll, 0);
+    add_button(motion_row, U1Controls::Action::MotorsOff);
 
     auto *temperature = add_group(U1Controls::Group::Temperature, _L("Temperature"), false);
+    auto *nozzle_row  = add_row(temperature);
     m_nozzle_choice = new ::ComboBox(card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(64), -1), 0, nullptr, wxCB_READONLY);
-    temperature->Add(m_nozzle_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
+    nozzle_row->Add(m_nozzle_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
     m_nozzle_choice->Hide();
     // The bounds only keep typing slips out; the printer enforces its own limits and its refusal is shown.
-    m_nozzle_target = add_target(temperature, 350, 0);
-    add_button(temperature, U1Controls::Action::SetNozzleTemperature);
-    m_bed_target = add_target(temperature, 120, 16);
-    add_button(temperature, U1Controls::Action::SetBedTemperature);
-    temperature->AddStretchSpacer();
-    add_button(temperature, U1Controls::Action::HeatersOff);
+    m_nozzle_target = add_target(nozzle_row, 350, 0);
+    add_button(nozzle_row, U1Controls::Action::SetNozzleTemperature);
+    auto *bed_row = add_row(temperature);
+    m_bed_target  = add_target(bed_row, 120, 0);
+    add_button(bed_row, U1Controls::Action::SetBedTemperature);
+    auto *off_row = add_row(temperature);
+    add_button(off_row, U1Controls::Action::HeatersOff, 0);
 
-    auto *filament = add_group(U1Controls::Group::Filament, _L("Filament"), false);
-    add_button(filament, U1Controls::Action::LoadFilament, 0);
-    add_button(filament, U1Controls::Action::UnloadFilament);
+    auto *filament     = add_group(U1Controls::Group::Filament, _L("Filament"), false);
+    auto *filament_row = add_row(filament);
+    add_button(filament_row, U1Controls::Action::LoadFilament, 0);
+    add_button(filament_row, U1Controls::Action::UnloadFilament);
 }
 
 U1Controls::PrinterFacts NativePrinterPanel::printer_facts() const
@@ -923,7 +948,6 @@ void NativePrinterPanel::refresh_actions()
     if (m_actions_card == nullptr)
         return;
     const U1Controls::PrinterFacts facts = printer_facts();
-    const Palette p = palette();
     std::vector<std::pair<wxString, wxString>> off[3]; // by group: control, reason
     int                                        count[3] = {0, 0, 0};
     for (const ActionButton &entry : m_action_buttons) {
@@ -960,9 +984,12 @@ void NativePrinterPanel::refresh_actions()
                 // TRN %1% is a control's name, %2% the reason it is disabled.
                 text += (text.empty() ? wxString() : wxString("\n")) + GUI::format_wxstr(_L("%1%: %2%"), entry.first, entry.second);
         wxStaticText *line = m_group_reason[group];
-        if (line->GetLabel() != text)
-            line->SetLabel(text);
-        line->SetForegroundColour(p.muted);
+        if (line->GetLabel() != text) {
+            if (text.empty())
+                line->SetLabel(text);
+            else
+                set_wrapped(line, text, FromDIP(300));
+        }
         line->Show(!text.empty());
     }
 }
@@ -1118,8 +1145,8 @@ void NativePrinterPanel::rebuild_controls()
         row.control  = control;
         row.part_fan = part_fan;
         row.slider   = new wxSlider(card, wxID_ANY, 0, 0, 100);
-        row.value    = label(card, "0%");
-        m_controls_grid->Add(label(card, title), 0, wxALIGN_CENTER_VERTICAL);
+        row.value    = NIALook::text(card, "0%", Role::Body);
+        m_controls_grid->Add(NIALook::text(card, title, Role::Body), 0, wxALIGN_CENTER_VERTICAL);
         m_controls_grid->Add(row.slider, 1, wxEXPAND | wxALIGN_CENTER_VERTICAL);
         m_controls_grid->Add(row.value, 0, wxALIGN_CENTER_VERTICAL | wxALIGN_RIGHT);
         const size_t index = m_fan_rows.size();
@@ -1155,7 +1182,7 @@ void NativePrinterPanel::rebuild_controls()
         LightRow row;
         row.control = light;
         row.toggle  = new wxToggleButton(card, wxID_ANY, _L("On"));
-        m_controls_grid->Add(label(card, wxString::FromUTF8(light.label)), 0, wxALIGN_CENTER_VERTICAL);
+        m_controls_grid->Add(NIALook::text(card, wxString::FromUTF8(light.label), Role::Body), 0, wxALIGN_CENTER_VERTICAL);
         m_controls_grid->Add(row.toggle, 0);
         m_controls_grid->AddSpacer(0);
         const size_t index = m_light_rows.size();
@@ -1169,7 +1196,6 @@ void NativePrinterPanel::rebuild_controls()
         m_light_rows.push_back(row);
     }
     m_controls_card->Show(!m_fan_rows.empty() || !m_light_rows.empty());
-    unpin_text_sizes(m_controls_card);
 }
 
 void NativePrinterPanel::rebuild_materials()
@@ -1186,11 +1212,11 @@ void NativePrinterPanel::rebuild_materials()
         tile.panel  = new wxPanel(m_material_card);
         auto *col   = new wxBoxSizer(wxVERTICAL);
         tile.swatch = new wxPanel(tile.panel, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(18, 18)));
-        tile.name   = label(tile.panel, wxString::Format("T%d", int(i + 1)), 1.0, true);
-        tile.detail = label(tile.panel, "-");
-        col->Add(tile.swatch, 0, wxALIGN_CENTER | wxTOP, FromDIP(8));
-        col->Add(tile.name, 0, wxALIGN_CENTER | wxTOP, FromDIP(4));
-        col->Add(tile.detail, 0, wxALIGN_CENTER | wxBOTTOM, FromDIP(8));
+        tile.name   = NIALook::text(tile.panel, wxString::Format("T%d", int(i + 1)), Role::Heading);
+        tile.detail = NIALook::text(tile.panel, "-", Role::Note);
+        col->Add(tile.swatch, 0, wxALIGN_CENTER | wxTOP, FromDIP(NIALook::kGap));
+        col->Add(tile.name, 0, wxALIGN_CENTER | wxTOP, FromDIP(NIALook::kSmall));
+        col->Add(tile.detail, 0, wxALIGN_CENTER | wxBOTTOM, FromDIP(NIALook::kGap));
         tile.panel->SetSizer(col);
         if (m_caps.toolhead_materials) {
             // Click a toolhead to view (tag-read) or edit (manual) its filament.
@@ -1200,47 +1226,25 @@ void NativePrinterPanel::rebuild_materials()
                                 static_cast<wxWindow *>(tile.detail)})
                 w->Bind(wxEVT_LEFT_UP, [this, i](wxMouseEvent &) { CallAfter([this, i] { show_toolhead_dialog(i); }); });
         }
-        m_material_row->Add(tile.panel, 1, wxEXPAND | (i + 1 < m_caps.extruders.size() ? wxRIGHT : 0), FromDIP(6));
+        m_material_row->Add(tile.panel, 1, wxEXPAND | (i + 1 < m_caps.extruders.size() ? wxRIGHT : 0), FromDIP(NIALook::kGap));
         m_material_tiles.push_back(tile);
     }
-    unpin_text_sizes(m_material_card);
+    paint_tiles();
 }
 
 void NativePrinterPanel::apply_colors()
 {
-    const Palette p = palette();
-    SetBackgroundColour(p.page);
-    SetForegroundColour(p.text);
-    for (wxWindow *child : GetChildren()) {
-        if (auto *card = dynamic_cast<Card *>(child)) {
-            card->SetBackgroundColour(p.card);
-            card->set_border(p.card_border);
-            for (wxWindow *w : card->GetChildren()) {
-                if (dynamic_cast<wxStaticText *>(w) != nullptr) {
-                    w->SetBackgroundColour(p.card);
-                    w->SetForegroundColour(p.text);
-                }
-            }
-            card->note()->SetForegroundColour(p.muted);
-        } else if (dynamic_cast<wxStaticText *>(child) != nullptr) {
-            child->SetBackgroundColour(p.page);
-            child->SetForegroundColour(p.text);
-        }
-    }
-    for (auto *muted : {m_job_detail, m_job_identity, m_nozzle_label})
-        if (muted)
-            muted->SetForegroundColour(p.muted);
-    m_link_label->SetForegroundColour(m_client ? m_link_label->GetForegroundColour() : p.muted);
-    m_stop_button->SetForegroundColour(m_stop_button->IsEnabled() ? p.danger : p.muted);
-    for (auto &tile : m_material_tiles) {
-        // The tiles' texts are not the card's own children, so the loop above does not reach them.
-        tile.name->SetBackgroundColour(tile.panel->GetBackgroundColour());
-        tile.detail->SetBackgroundColour(tile.panel->GetBackgroundColour());
-        tile.name->SetForegroundColour(p.text);
-        tile.detail->SetForegroundColour(p.text);
-    }
+    const bool dark = wxGetApp().dark_mode();
     wxGetApp().UpdateDarkUIWin(this);
-    unpin_text_sizes(this);
+    // The page, its cards and every NIALook text and button; then what the kit does not know.
+    NIALook::retheme(this);
+    style_stop_button();
+    paint_tiles();
+    const wxColour card = NIATheme::surface_raised(dark);
+    for (FanRow &row : m_fan_rows)
+        row.slider->SetBackgroundColour(card);
+    for (LightRow &row : m_light_rows)
+        row.toggle->SetBackgroundColour(card);
     Layout();
     Refresh();
 }
@@ -1258,25 +1262,43 @@ void NativePrinterPanel::show_adjust_dialog()
 {
     if (!m_client)
         return;
+    using NIALook::kGap;
+    using NIALook::kPad;
     wxDialog dlg(this, wxID_ANY, _L("Adjust print"));
-    auto    *sizer = new wxFlexGridSizer(3, FromDIP(10), FromDIP(10));
+    dlg.SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    auto *card  = NIALook::card(&dlg);
+    auto *sizer = new wxFlexGridSizer(3, FromDIP(kGap), FromDIP(kPad));
     sizer->AddGrowableCol(1);
     auto add = [&](const wxString &title, int value, int lo, int hi) {
-        auto *slider = new wxSlider(&dlg, wxID_ANY, value, lo, hi, wxDefaultPosition, FromDIP(wxSize(260, -1)));
-        auto *out    = new wxStaticText(&dlg, wxID_ANY, wxString::Format("%d%%", value));
+        auto *slider = new wxSlider(card, wxID_ANY, value, lo, hi, wxDefaultPosition, FromDIP(wxSize(260, -1)));
+        auto *out    = NIALook::text(card, wxString::Format("%d%%", value), Role::Figure);
         slider->Bind(wxEVT_SLIDER, [slider, out](wxCommandEvent &) { out->SetLabel(wxString::Format("%d%%", slider->GetValue())); });
-        sizer->Add(new wxStaticText(&dlg, wxID_ANY, title), 0, wxALIGN_CENTER_VERTICAL);
-        sizer->Add(slider, 1, wxEXPAND);
+        sizer->Add(NIALook::text(card, title, Role::Body), 0, wxALIGN_CENTER_VERTICAL);
+        sizer->Add(slider, 1, wxEXPAND | wxALIGN_CENTER_VERTICAL);
         sizer->Add(out, 0, wxALIGN_CENTER_VERTICAL);
         return slider;
     };
     wxSlider *speed = add(_L("Print speed"), m_snapshot.speed_percent, 10, 300);
     wxSlider *flow  = add(_L("Flow"), m_snapshot.flow_percent, 50, 150);
-    auto     *outer = new wxBoxSizer(wxVERTICAL);
-    outer->Add(sizer, 1, wxEXPAND | wxALL, FromDIP(14));
-    outer->Add(dlg.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL, FromDIP(10));
+    NIALook::body(card)->Add(sizer, 1, wxEXPAND);
+    auto *cancel = NIALook::button(&dlg, _L("Cancel"));
+    cancel->SetId(wxID_CANCEL);
+    cancel->Bind(wxEVT_BUTTON, [&dlg](wxCommandEvent &) { dlg.EndModal(wxID_CANCEL); });
+    auto *apply = NIALook::button(&dlg, _L("Apply"), true);
+    apply->Bind(wxEVT_BUTTON, [&dlg](wxCommandEvent &) { dlg.EndModal(wxID_OK); });
+    auto *buttons = new wxBoxSizer(wxHORIZONTAL);
+    buttons->AddStretchSpacer();
+    buttons->Add(cancel, 0, wxRIGHT, FromDIP(kGap));
+    buttons->Add(apply, 0);
+    auto *outer = new wxBoxSizer(wxVERTICAL);
+    outer->Add(card, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    outer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(kPad));
     dlg.SetSizerAndFit(outer);
     wxGetApp().UpdateDlgDarkUI(&dlg);
+    NIALook::retheme(&dlg);
+    const wxColour behind = NIATheme::surface_raised(wxGetApp().dark_mode());
+    speed->SetBackgroundColour(behind);
+    flow->SetBackgroundColour(behind);
     if (dlg.ShowModal() != wxID_OK || !m_client)
         return;
     auto on_error = [this](const std::string &e) { post([e](NativePrinterPanel *self) { self->report_error("adjust", e); }); };
@@ -1453,16 +1475,27 @@ public:
     enum class Action { None, Save, Reread, CreatePreset };
 
     ToolheadFilamentDialog(wxWindow *parent, size_t index, const PP::Toolhead &t, bool busy, const wxString &matching_preset)
-        : wxDialog(parent, wxID_ANY, wxString::Format(_L("Toolhead %d"), int(index + 1)))
+        : wxDialog(parent, wxID_ANY, wxString::Format(_L("Toolhead %d"), int(index + 1)), wxDefaultPosition, wxDefaultSize,
+                   wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
     {
-        const int em    = wxGetApp().em_unit();
-        auto     *top   = new wxBoxSizer(wxVERTICAL);
-        wxString  state = !t.loaded   ? _L("No filament is loaded in this toolhead.") :
-                          t.from_tag  ? _L("Read from the spool's RFID tag.") :
-                                        _L("Set manually on the printer.");
-        top->Add(new wxStaticText(this, wxID_ANY, state), 0, wxALL, em);
+        using NIALook::kGap;
+        using NIALook::kPad;
+        using NIALook::kSmall;
+        using NIALook::Role;
+        SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+        auto *frame = new wxBoxSizer(wxVERTICAL);
+        auto *scroll = NIALook::scroll_body(this);
+        m_scroll     = scroll;
+        auto *top   = new wxBoxSizer(wxVERTICAL);
+        const wxString state = !t.loaded   ? _L("No filament is loaded in this toolhead.") :
+                               t.from_tag  ? _L("Read from the spool's RFID tag.") :
+                                             _L("Set manually on the printer.");
+        top->Add(NIALook::text(scroll, state, Role::Body), 0, wxBOTTOM, FromDIP(kGap));
 
-        auto *grid = new wxFlexGridSizer(2, em / 2, em);
+        // The spool: brand, material, variant and color.
+        auto *spool  = NIALook::card(scroll);
+        auto *sbody  = NIALook::body(spool);
+        auto *grid   = new wxFlexGridSizer(2, FromDIP(kGap), FromDIP(kPad));
         grid->AddGrowableCol(1);
         auto add_combo = [&](const wxString &label, const std::string &value, std::vector<std::string> suggestions) {
             if (!value.empty() && std::find(suggestions.begin(), suggestions.end(), value) == suggestions.end())
@@ -1470,25 +1503,28 @@ public:
             wxArrayString items;
             for (const auto &s : suggestions)
                 items.Add(wxString::FromUTF8(s));
-            auto *combo = new wxComboBox(this, wxID_ANY, wxString::FromUTF8(value), wxDefaultPosition, wxSize(22 * em, -1), items);
-            grid->Add(new wxStaticText(this, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+            auto *combo = new wxComboBox(spool, wxID_ANY, wxString::FromUTF8(value), wxDefaultPosition, FromDIP(wxSize(220, -1)), items);
+            grid->Add(NIALook::text(spool, label, Role::Body), 0, wxALIGN_CENTER_VERTICAL);
             grid->Add(combo, 1, wxEXPAND);
             return combo;
         };
         m_vendor = add_combo(_L("Brand"), t.vendor, {"Generic", "Snapmaker", "Polymaker", "Bambu Lab", "eSUN", "SUNLU", "Elegoo", "Overture"});
         m_type   = add_combo(_L("Material"), t.material, U1PrintTask::known_filament_types());
         m_sub    = add_combo(_L("Variant"), t.sub_type, U1PrintTask::known_filament_sub_types());
-        m_color  = new wxColourPickerCtrl(this, wxID_ANY, t.color.empty() ? *wxWHITE : wxColour(wxString::FromUTF8(t.color)));
-        grid->Add(new wxStaticText(this, wxID_ANY, _L("Color")), 0, wxALIGN_CENTER_VERTICAL);
+        m_color  = new wxColourPickerCtrl(spool, wxID_ANY, t.color.empty() ? *wxWHITE : wxColour(wxString::FromUTF8(t.color)));
+        grid->Add(NIALook::text(spool, _L("Color"), Role::Body), 0, wxALIGN_CENTER_VERTICAL);
         grid->Add(m_color, 0);
-        top->Add(grid, 0, wxEXPAND | wxLEFT | wxRIGHT, em);
+        sbody->Add(grid, 0, wxEXPAND);
+        top->Add(spool, 0, wxEXPAND);
 
-        // Extra tag data (weight, temperatures, drying...) when the reader provided it.
+        // Extra tag data (weight, temperatures, drying...) when the reader provided it; only what it holds.
         if (t.from_tag && t.tag.is_object()) {
-            auto *tag  = new wxFlexGridSizer(2, em / 4, em);
-            auto  fact = [&](const wxString &label, const wxString &value) {
-                tag->Add(new wxStaticText(this, wxID_ANY, label));
-                tag->Add(new wxStaticText(this, wxID_ANY, value));
+            wxBoxSizer *tag_body = nullptr;
+            auto       *tag_card = NIALook::card(scroll, _L("From the tag"), tag_body);
+            auto       *tag      = new wxFlexGridSizer(2, FromDIP(kSmall), FromDIP(kPad));
+            auto        fact     = [&](const wxString &label, const wxString &value) {
+                tag->Add(NIALook::text(tag_card, label, Role::Note));
+                tag->Add(NIALook::text(tag_card, value, Role::Body));
             };
             auto num = [&](const char *key) { return t.tag.value(key, 0); };
             if (num("HOTEND_MAX_TEMP") > 0)
@@ -1506,21 +1542,24 @@ public:
             if (!card.empty())
                 fact(_L("Tag"), wxString::FromUTF8(card));
             if (!tag->IsEmpty()) {
-                top->Add(new wxStaticText(this, wxID_ANY, _L("From the tag")), 0, wxLEFT | wxRIGHT | wxTOP, em);
-                top->Add(tag, 0, wxLEFT | wxRIGHT | wxTOP, em / 2);
-            } else
+                tag_body->Add(tag, 0, wxEXPAND);
+                top->Add(tag_card, 0, wxEXPAND | wxTOP, FromDIP(kPad));
+            } else {
                 delete tag;
+                tag_card->Destroy();
+            }
         }
 
         // Which slicer preset Sync Filament will use for this spool.
         if (t.loaded) {
             auto *preset_row = new wxBoxSizer(wxHORIZONTAL);
-            preset_row->Add(new wxStaticText(this, wxID_ANY,
-                                             matching_preset.IsEmpty() ? _L("No slicer preset matches this spool; syncing uses Generic.") :
-                                                                         _L("Slicer preset: ") + matching_preset),
+            preset_row->Add(NIALook::text(scroll,
+                                          matching_preset.IsEmpty() ? _L("No slicer preset matches this spool; syncing uses Generic.") :
+                                                                      _L("Slicer preset: ") + matching_preset,
+                                          Role::Body, 360),
                             1, wxALIGN_CENTER_VERTICAL);
             if (matching_preset.IsEmpty()) {
-                auto *create = new wxButton(this, wxID_ANY, _L("Create preset"));
+                auto *create = NIALook::button(scroll, _L("Create preset"));
                 create->SetToolTip(_L("Create a user preset for this brand, based on Generic, so future syncs use it"));
                 create->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
                     if (m_type->GetValue().Strip(wxString::both).IsEmpty())
@@ -1528,35 +1567,41 @@ public:
                     m_action = Action::CreatePreset;
                     EndModal(wxID_OK);
                 });
-                preset_row->Add(create, 0, wxLEFT, em);
+                preset_row->Add(create, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(kGap));
             }
-            top->Add(preset_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, em);
+            top->Add(preset_row, 0, wxEXPAND | wxTOP, FromDIP(kPad));
         }
 
-        m_note = new wxStaticText(this, wxID_ANY, busy ? _L("Changes are available when the printer isn't printing.") : wxString());
-        top->Add(m_note, 0, wxALL, em);
+        auto *note = NIALook::text(scroll, busy ? _L("Changes are available when the printer isn't printing.") : wxString(), Role::Note, 420);
+        m_note     = note;
+        m_note->Show(busy);
+        top->Add(m_note, 0, wxTOP, FromDIP(kGap));
+        scroll->SetSizer(top);
 
         auto *buttons = new wxBoxSizer(wxHORIZONTAL);
         if (t.from_tag) {
-            auto *reread = new wxButton(this, wxID_ANY, _L("Re-read tag"));
-            m_override   = new wxButton(this, wxID_ANY, _L("Override"));
+            auto *reread = NIALook::button(this, _L("Re-read tag"));
+            m_override   = NIALook::button(this, _L("Override"));
             reread->Enable(!busy);
             m_override->Enable(!busy);
-            buttons->Add(reread, 0, wxRIGHT, em / 2);
-            buttons->Add(m_override, 0, wxRIGHT, em / 2);
+            buttons->Add(reread, 0, wxRIGHT, FromDIP(kGap));
+            buttons->Add(m_override, 0, wxRIGHT, FromDIP(kGap));
             reread->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { m_action = Action::Reread; EndModal(wxID_OK); });
             m_override->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
                 m_force = true;
                 set_editable(true);
                 m_override->Disable();
                 m_note->SetLabel(_L("Saving replaces the tag's data on the printer until the tag is read again."));
-                Layout();
-                Fit();
+                m_note->Show();
+                NIALook::fit_window(this, m_scroll);
             });
         }
         buttons->AddStretchSpacer();
-        buttons->Add(new wxButton(this, wxID_CANCEL, _L("Close")), 0, wxRIGHT, em / 2);
-        m_save = new wxButton(this, wxID_OK, _L("Save"));
+        auto *close = NIALook::button(this, _L("Close"));
+        close->SetId(wxID_CANCEL);
+        close->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CANCEL); });
+        buttons->Add(close, 0, wxRIGHT, FromDIP(kGap));
+        m_save = NIALook::button(this, _L("Save"), true);
         buttons->Add(m_save);
         m_save->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
             if (m_type->GetValue().Strip(wxString::both).IsEmpty()) {
@@ -1566,13 +1611,16 @@ public:
             m_action = Action::Save;
             EndModal(wxID_OK);
         });
-        top->Add(buttons, 0, wxEXPAND | wxALL, em);
+        frame->Add(scroll, 1, wxEXPAND | wxALL, FromDIP(kPad));
+        frame->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(kPad));
+        SetSizer(frame);
 
         set_editable(t.editable && !busy);
         m_save->Show(t.loaded && !busy);
-        SetSizerAndFit(top);
-        CenterOnParent();
         wxGetApp().UpdateDlgDarkUI(this);
+        NIALook::retheme(this);
+        NIALook::fit_window(this, scroll);
+        CenterOnParent();
     }
 
     Action      action() const { return m_action; }
@@ -1591,13 +1639,14 @@ private:
         m_save->Enable(on);
     }
 
+    wxScrolledWindow   *m_scroll   = nullptr;
     wxComboBox         *m_vendor   = nullptr;
     wxComboBox         *m_type     = nullptr;
     wxComboBox         *m_sub      = nullptr;
     wxColourPickerCtrl *m_color    = nullptr;
     wxStaticText       *m_note     = nullptr;
-    wxButton           *m_override = nullptr;
-    wxButton           *m_save     = nullptr;
+    ::Button           *m_override = nullptr;
+    ::Button           *m_save     = nullptr;
     Action              m_action   = Action::None;
     bool                m_force    = false;
 };
@@ -1707,8 +1756,9 @@ void NativePrinterPanel::show_toolhead_dialog(size_t index)
 void NativePrinterPanel::report_error(const std::string &what, const std::string &error)
 {
     BOOST_LOG_TRIVIAL(error) << "Printer panel: " << what << " failed: " << error;
-    m_health_label->SetLabel(GUI::format_wxstr(_L("The printer rejected the last command: %s"), error));
-    m_health_label->SetForegroundColour(palette().danger);
+    set_wrapped(m_health_label, GUI::format_wxstr(_L("The printer rejected the last command: %s"), error), FromDIP(360));
+    m_health_label->Show();
+    tone(m_health_label, Role::Danger);
     Layout();
 }
 

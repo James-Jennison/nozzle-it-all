@@ -8,6 +8,7 @@
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/Utils/SemanticPaintClient.hpp"
 
+class wxScrolledWindow;
 class wxSimplebook;
 class wxTextCtrl;
 class wxWindow;
@@ -49,7 +50,7 @@ private:
     void send();
     void stop();
     void done_waiting();
-    /// NIA's light or dark colours, as the app is: the window, its pages, its text and the text boxes.
+    /// NIA's light or dark colours, as the app is (NIALook::retheme): the window, its pages, its text and the text boxes.
     void apply_theme();
 
     std::shared_ptr<std::atomic<bool>> m_alive;
@@ -57,9 +58,8 @@ private:
     unsigned                           m_asked = 0; ///< a newer step drops an older answer
     SemanticPaintSettings              m_settings;
     std::string                        m_prompt;
-    std::vector<wxWindow *>            m_pages;
-    std::vector<::Label *>             m_texts;
 
+    wxScrolledWindow *m_body{nullptr};
     wxSimplebook *m_book{nullptr};
     wxTextCtrl   *m_question{nullptr};
     ::Label      *m_not_ready{nullptr};

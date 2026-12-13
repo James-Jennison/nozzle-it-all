@@ -5,6 +5,7 @@
 #include "GUI.hpp"
 #include "GUI_App.hpp"
 #include "I18N.hpp"
+#include "NIALook.hpp"
 #include "NIAMotionGUI.hpp"
 #include "NIATheme.hpp"
 #include "NIANoticesGUI.hpp"
@@ -12,6 +13,8 @@
 #include "PrintEvidenceDialog.hpp"
 #include "slic3r/Utils/NIATextSize.hpp"
 #include "Widgets/Button.hpp"
+#include "Widgets/Label.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "format.hpp"
 #include "libslic3r/DeviceWorkspaceState.hpp"
 #include "libslic3r/Preset.hpp"
@@ -363,11 +366,11 @@ FleetPanel::FleetPanel(wxWindow *parent, OpenFn open)
     SetScrollRate(0, FromDIP(12));
     auto *outer = new wxBoxSizer(wxVERTICAL);
     m_filters   = new wxBoxSizer(wxHORIZONTAL);
-    outer->Add(m_filters, 0, wxEXPAND | wxLEFT | wxTOP | wxRIGHT, FromDIP(12));
-    m_empty = new wxStaticText(this, wxID_ANY, wxEmptyString);
-    outer->Add(m_empty, 0, wxALL, FromDIP(16));
+    outer->Add(m_filters, 0, wxEXPAND | wxLEFT | wxTOP | wxRIGHT, FromDIP(NIALook::kPad));
+    m_empty = NIALook::text(this, wxEmptyString, NIALook::Role::Note);
+    outer->Add(m_empty, 0, wxALL, FromDIP(NIALook::kPad));
     m_rows = new wxBoxSizer(wxVERTICAL);
-    outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(NIALook::kPad));
     SetSizer(outer);
     m_timer.SetOwner(this);
     Bind(wxEVT_TIMER, [this](wxTimerEvent &) { read_printers(); }, m_timer.GetId());
@@ -644,7 +647,7 @@ void FleetPanel::reload()
 
 void FleetPanel::on_sys_color_changed()
 {
-    SetBackgroundColour(NIATheme::background(wxGetApp().dark_mode()));
+    // The cards are built anew for the theme; NIALook::retheme() at the end of rebuild() sets the panel's own colours.
     rebuild(true);
 }
 
@@ -726,8 +729,7 @@ void FleetPanel::rebuild(bool force)
     m_filters->Clear(true);
     m_filter_buttons.clear();
     const auto add_filter = [&](int filter, const wxString &text) {
-        auto *button = new ::Button(this, text);
-        button->SetStyle(filter == m_filter ? ButtonStyle::Confirm : ButtonStyle::Regular, ButtonType::Window);
+        auto *button = NIALook::button(this, text, filter == m_filter);
         button->Bind(wxEVT_BUTTON, [this, filter](wxCommandEvent &) {
             // Not on the stack of the click: the rebuild destroys the button.
             wxGetApp().CallAfter([alive = m_alive, this, filter] {
@@ -737,7 +739,7 @@ void FleetPanel::rebuild(bool force)
                 rebuild(true);
             });
         });
-        m_filters->Add(button, 0, wxRIGHT, FromDIP(8));
+        m_filters->Add(button, 0, wxRIGHT, FromDIP(NIALook::kGap));
         m_filter_buttons.push_back(button);
     };
     // TRN %1% is a number of printers.
@@ -748,8 +750,7 @@ void FleetPanel::rebuild(bool force)
 
     // Beside the filters: a printer is added as a printer preset with its address.
     m_filters->AddStretchSpacer(1);
-    auto *add_printer = new ::Button(this, _L("Add printer"));
-    add_printer->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+    auto *add_printer = NIALook::button(this, _L("Add printer"));
     add_printer->SetToolTip(_L("Searches the local network for printers, or takes an address you type, and makes a printer preset of your own with it."));
     add_printer->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
         // Not on the stack of the click: the dialog is modal and the rebuild destroys the button.
@@ -772,55 +773,60 @@ void FleetPanel::rebuild(bool force)
         if (m_filter >= 0 && group(row) != m_filter)
             continue;
         ++listed;
-        auto *card = new wxPanel(this);
-        card->SetBackgroundColour(NIATheme::surface(dark));
-        auto *line = new wxBoxSizer(wxHORIZONTAL);
+        // One raised card per printer (NIALook::card): its state, the camera picture, the name and what is read, Open.
+        StaticBox  *card = NIALook::card(this);
+        wxBoxSizer *body = NIALook::body(card);
+        auto       *line = new wxBoxSizer(wxHORIZONTAL);
         // A printer that needs a person, or whose print is done, is marked along the card's edge as well.
+        // (A plain window, not a panel: retheme() leaves its colour alone.)
         if (row.read && (row.look == Fleet::Look::NeedsYou || row.look == Fleet::Look::Done)) {
-            auto *edge = new wxPanel(card, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(4, -1)));
+            auto *edge = new wxWindow(card, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(4, -1)));
             edge->SetBackgroundColour(look_colour(row.look, dark));
-            line->Add(edge, 0, wxEXPAND);
+            line->Add(edge, 0, wxEXPAND | wxRIGHT, FromDIP(NIALook::kGap));
         }
-        auto *text = new wxBoxSizer(wxVERTICAL);
-        const auto add_text = [&](wxSizer *to, const wxString &label, const wxColour &colour, bool bold) {
-            auto *item = new wxStaticText(card, wxID_ANY, label);
-            if (bold)
-                item->SetFont(item->GetFont().Bold());
-            item->SetForegroundColour(colour);
-            item->SetBackgroundColour(NIATheme::surface(dark));
-            to->Add(item, 0, wxBOTTOM, FromDIP(2));
-            return item;
-        };
+        auto *text  = new wxBoxSizer(wxVERTICAL);
         auto *state = new wxBoxSizer(wxVERTICAL);
         auto *badge = new StatusBadge(card, dark);
+        badge->SetBackgroundColour(NIATheme::surface_raised(dark)); // the card's own tone, which the badge is drawn on
         badge->set(row.read ? row.look : Fleet::Look::Offline, row.reading.progress);
-        state->Add(badge, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, FromDIP(4));
-        add_text(state, row.read ? look_name(row.look) : _L("Reading…"), row.read ? look_colour(row.look, dark) : NIATheme::text_muted(dark), true);
+        state->Add(badge, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, FromDIP(NIALook::kSmall));
+        NIALook::Role state_role = NIALook::Role::Note;
+        if (row.read)
+            switch (row.look) {
+            case Fleet::Look::NeedsYou: state_role = NIALook::Role::Danger; break;
+            case Fleet::Look::Printing: state_role = NIALook::Role::Body; break;
+            case Fleet::Look::Heating: state_role = NIALook::Role::Warn; break;
+            case Fleet::Look::Done:
+            case Fleet::Look::Ready: state_role = NIALook::Role::Good; break;
+            case Fleet::Look::Offline: break;
+            }
+        state->Add(NIALook::text(card, row.read ? look_name(row.look) : _L("Reading…"), state_role), 0, wxALIGN_CENTER_HORIZONTAL);
         state->SetMinSize(FromDIP(110), -1);
-        line->Add(state, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(12));
+        line->Add(state, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kPad));
         m_texts[row.printer.host].badge = badge;
         // The camera's last still picture, for a printer that has one.
         if (const auto shot = m_snapshots.find(row.printer.host); shot != m_snapshots.end()) {
             auto *picture = new wxStaticBitmap(card, wxID_ANY, wxBitmap(shot->second));
             picture->SetToolTip(_L("The printer's camera, while this list shows."));
-            line->Add(picture, 0, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM | wxRIGHT, FromDIP(8));
+            line->Add(picture, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kPad));
             m_pictures[row.printer.host] = picture;
         }
 
-        add_text(text, from_u8(row.printer.name), NIATheme::text(dark), true);
+        text->Add(NIALook::text(card, from_u8(row.printer.name), NIALook::Role::Heading), 0, wxBOTTOM, FromDIP(NIALook::kSmall));
         wxString where = row.printer.host.empty() ? wxString() : from_u8(row.printer.host);
         if (row.printer.selected)
             where += (where.empty() ? wxString() : wxString::FromUTF8("  ·  ")) + _L("Selected for slicing");
         if (!where.empty())
-            add_text(text, where, NIATheme::text_muted(dark), false);
-        if (row.read)
-            m_texts[row.printer.host].detail = add_text(text, detail(row.reading, row.verdict, row.printer.host), NIATheme::text(dark), false);
-        else
+            text->Add(NIALook::text(card, where, NIALook::Role::Note), 0, wxBOTTOM, FromDIP(NIALook::kSmall));
+        if (row.read) {
+            auto *detail_text = NIALook::text(card, detail(row.reading, row.verdict, row.printer.host), NIALook::Role::Body);
+            text->Add(detail_text, 0);
+            m_texts[row.printer.host].detail = detail_text;
+        } else
             m_texts[row.printer.host].detail = nullptr;
-        line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM, FromDIP(10));
+        line->Add(text, 1, wxALIGN_CENTER_VERTICAL);
 
-        auto *open = new ::Button(card, _L("Open"));
-        open->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+        auto *open = NIALook::button(card, _L("Open"));
         open->SetToolTip(_L("Shows this printer on the Monitor side. The printer selected for slicing stays as it is."));
         open->Enable(!row.printer.host.empty());
         open->Bind(wxEVT_BUTTON, [this, host = row.printer.host, name = row.printer.name](wxCommandEvent &) {
@@ -830,17 +836,18 @@ void FleetPanel::rebuild(bool force)
                     m_open(host, name);
             });
         });
-        line->Add(open, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(12));
-        card->SetSizer(line);
-        m_rows->Add(card, 0, wxEXPAND | wxTOP, FromDIP(8));
+        line->Add(open, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(NIALook::kPad));
+        body->Add(line, 1, wxEXPAND);
+        m_rows->Add(card, 0, wxEXPAND | wxTOP, FromDIP(NIALook::kGap));
     }
     update_glow();
     BOOST_LOG_TRIVIAL(warning) << "Printers side: " << rows.size() << " cards";
-    m_empty->SetForegroundColour(NIATheme::text_muted(dark));
     m_empty->SetLabel(rows.empty() ? _L("No printer has an address yet. Press Add printer, or enter an address in a printer's Connection settings.") :
                       listed == 0  ? _L("No printer is in this group.") : wxString());
+    m_empty->Wrap(FromDIP(560));
     m_empty->Show(listed == 0);
     wxGetApp().UpdateDarkUIWin(this);
+    NIALook::retheme(this);
     Thaw();
     FitInside();
     Layout();

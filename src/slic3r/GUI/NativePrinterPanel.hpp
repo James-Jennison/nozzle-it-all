@@ -19,6 +19,7 @@
 class wxBoxSizer;
 class wxButton;
 class wxFlexGridSizer;
+class wxSizerItem;
 class wxGauge;
 class wxSlider;
 class wxStaticText;
@@ -79,8 +80,12 @@ private:
     int  m_wheel_rest{0};    ///< scroll_by_rotation(): what is left of small wheel steps, in 1/120 of a scroll unit
     /// Disconnects the GTK wheel hooks of the fan sliders (no-op elsewhere): before they are cleared and at destruction.
     void unhook_fan_sliders();
-    struct Palette;
-    Palette palette() const;
+    /// Colours what NIALook::retheme() does not know: the material tiles and their swatches.
+    void paint_tiles();
+    /// The Stop print button's text in the danger colour while it can be pressed.
+    void style_stop_button();
+    void show_facts(bool remaining, bool finishes, bool layer);
+    void show_stat(int index, bool shown);
 
     void build();
     void connect();
@@ -162,15 +167,17 @@ private:
     wxStaticText *m_job_remaining = nullptr;
     wxStaticText *m_job_finishes  = nullptr;
     wxStaticText *m_job_layer     = nullptr;
-    wxButton     *m_pause_button  = nullptr;
+    ::Button     *m_pause_button  = nullptr;
     bool          m_pause_button_resumes = false; ///< what the Pause / Resume button does when pressed, as labelled
     bool          m_resume_in_flight     = false; ///< a Resume is being checked or sent; none other may start
     std::chrono::steady_clock::time_point m_resume_hold_until{}; ///< no Resume is offered again before this
     wxTimer       m_resume_hold_timer;            ///< redraws the button when that hold ends
     static constexpr int RESUME_HOLD_S = 10;
-    wxButton     *m_adjust_button = nullptr;
-    wxButton     *m_stop_button   = nullptr;
-    wxButton     *m_exclude_button = nullptr;
+    ::Button     *m_adjust_button = nullptr;
+    ::Button     *m_stop_button   = nullptr;
+    ::Button     *m_exclude_button = nullptr;
+    wxSizerItem  *m_fact_cells[3] = {nullptr, nullptr, nullptr}; ///< Remaining, Finishes, Current layer; hidden while not known
+    wxSizerItem  *m_stat_cells[5] = {nullptr, nullptr, nullptr, nullptr, nullptr}; ///< Nozzle, Bed, Speed, Flow, Chamber
     int           m_exclude_logged = -1; ///< the reason last logged for the exclude button
     bool          m_caps_received  = false; ///< the printer's capabilities have arrived on this connection
 

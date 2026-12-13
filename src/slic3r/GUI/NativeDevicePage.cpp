@@ -7,10 +7,12 @@
 #include "SpoolsPanel.hpp"
 #include "GUI_App.hpp"
 #include "I18N.hpp"
+#include "NIALook.hpp"
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
 #include "U1JobHistoryPanel.hpp"
 #include "Widgets/Button.hpp"
+#include "Widgets/Label.hpp"
 
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -19,7 +21,6 @@
 #include <nlohmann/json.hpp>
 
 #include <wx/sizer.h>
-#include <wx/stattext.h>
 
 #include <map>
 
@@ -47,19 +48,20 @@ NativeDevicePage::NativeDevicePage(wxWindow* parent) : wxPanel(parent)
     auto* sizer = new wxBoxSizer(wxVERTICAL);
 
     // Monitor and History always; Web interface only while a web page is hosted (host_web_page()).
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     m_switch_bar = new wxPanel(this);
-    m_switch_bar->SetBackgroundColour(NIATheme::background(wxGetApp().dark_mode()));
-    auto* bar     = new wxBoxSizer(wxHORIZONTAL);
-    m_btn_monitor = new ::Button(m_switch_bar, _L("Monitor"));
-    m_btn_history = new ::Button(m_switch_bar, _L("History"));
-    m_btn_printers = new ::Button(m_switch_bar, _L("Printers"));
-    m_btn_spools = new ::Button(m_switch_bar, _L("Spools"));
+    auto* bar_rows = new wxBoxSizer(wxVERTICAL);
+    auto* bar      = new wxBoxSizer(wxHORIZONTAL);
+    m_btn_monitor  = NIALook::button(m_switch_bar, _L("Monitor"));
+    m_btn_history  = NIALook::button(m_switch_bar, _L("History"));
+    m_btn_printers = NIALook::button(m_switch_bar, _L("Printers"));
+    m_btn_spools   = NIALook::button(m_switch_bar, _L("Spools"));
     m_btn_spools->SetToolTip(_L("Your spools: what is left on each, where it is, and when it was dried"));
-    m_btn_web     = new ::Button(m_switch_bar, _L("Web interface"));
+    m_btn_web     = NIALook::button(m_switch_bar, _L("Web interface"));
     m_btn_printers->SetToolTip(_L("Every printer with an address, and what each is doing"));
     m_btn_printers->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { show_view(View::Printers); });
     m_btn_spools->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { show_view(View::Spools); });
-    m_btn_care = new ::Button(m_switch_bar, _L("Care"));
+    m_btn_care = NIALook::button(m_switch_bar, _L("Care"));
     m_btn_care->SetToolTip(_L("Maintenance as the maker publishes it and as you schedule it, what was done, and what is due"));
     m_btn_care->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { show_view(View::Care); });
     m_btn_history->SetToolTip(_L("Jobs sent to this printer from this app, and how they ended"));
@@ -68,17 +70,23 @@ NativeDevicePage::NativeDevicePage(wxWindow* parent) : wxPanel(parent)
     m_btn_web->SetToolTip(_L("The printer's own web interface"));
     m_btn_monitor->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { show_web(false); });
     m_btn_web->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { show_web(true); });
-    bar->Add(m_btn_monitor, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP, FromDIP(12));
-    bar->Add(m_btn_history, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP, FromDIP(8));
-    bar->Add(m_btn_printers, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP, FromDIP(8));
-    bar->Add(m_btn_web, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP, FromDIP(8));
-    bar->Add(m_btn_spools, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP, FromDIP(8));
-    bar->Add(m_btn_care, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP, FromDIP(8));
-    m_notice = new wxStaticText(m_switch_bar, wxID_ANY, _L("This printer does not answer as a Klipper printer. Monitor, History and the controls need Klipper (Moonraker); the printer's own page is on the Web interface side."));
-    m_notice->SetForegroundColour(NIATheme::text_muted(wxGetApp().dark_mode()));
+    const int pad = FromDIP(NIALook::kPad);
+    const int gap = FromDIP(NIALook::kGap);
+    bar->Add(m_btn_monitor, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, pad);
+    bar->Add(m_btn_history, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
+    bar->Add(m_btn_printers, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
+    bar->Add(m_btn_web, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
+    bar->Add(m_btn_spools, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
+    bar->Add(m_btn_care, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
+    bar_rows->Add(bar, 0, wxTOP, gap);
+    // The notice has a row of its own, wrapped, so it never pushes the buttons off a narrow window.
+    m_notice = NIALook::text(m_switch_bar,
+                             _L("This printer does not answer as a Klipper printer. Monitor, History and the controls need Klipper (Moonraker); the printer's own page is on the Web interface side."),
+                             NIALook::Role::Note, 640);
     m_notice->Hide();
-    bar->Add(m_notice, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxTOP, FromDIP(12));
-    m_switch_bar->SetSizer(bar);
+    bar_rows->Add(m_notice, 0, wxLEFT | wxRIGHT | wxTOP, pad);
+    bar_rows->AddSpacer(gap);
+    m_switch_bar->SetSizer(bar_rows);
     m_btn_web->Hide();
     sizer->Add(m_switch_bar, 0, wxEXPAND);
 
@@ -217,9 +225,8 @@ void NativeDevicePage::refresh()
 
 void NativeDevicePage::on_sys_color_changed()
 {
-    m_switch_bar->SetBackgroundColour(NIATheme::background(wxGetApp().dark_mode()));
-    m_notice->SetForegroundColour(NIATheme::text_muted(wxGetApp().dark_mode()));
-    apply_switch_state();
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    apply_switch_state(); // recolours the switch bar
     m_panel->on_sys_color_changed();
     m_history->on_sys_color_changed();
     m_fleet->on_sys_color_changed();
@@ -315,8 +322,12 @@ void NativeDevicePage::show_view(View view)
 
 void NativeDevicePage::apply_switch_state()
 {
+    // The bar is recoloured first (every button in the page's regular tone, which shows on both themes); the side
+    // being shown then takes Orca's confirm style.
+    NIALook::retheme(m_switch_bar);
     const auto style = [](::Button* button, bool chosen) {
-        button->SetStyle(chosen ? ButtonStyle::Confirm : ButtonStyle::Regular, ButtonType::Window);
+        if (chosen)
+            button->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
     };
     style(m_btn_monitor, !m_web && !m_history_shown && !m_fleet_shown && !m_spools_shown && !m_care_shown);
     style(m_btn_history, m_history_shown);

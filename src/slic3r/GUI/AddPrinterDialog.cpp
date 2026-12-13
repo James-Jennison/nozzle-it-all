@@ -5,11 +5,14 @@
 #include "I18N.hpp"
 #include "MainFrame.hpp"
 #include "MsgDialog.hpp"
+#include "NIALook.hpp"
+#include "NIATheme.hpp"
 #include "Plater.hpp"
 #include "Widgets/Button.hpp"
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/DialogButtons.hpp"
 #include "Widgets/Label.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "Widgets/TextInput.hpp"
 #include "format.hpp"
 #include "libslic3r/DeviceWorkspaceState.hpp"
@@ -19,6 +22,7 @@
 
 #include <boost/algorithm/string.hpp>
 
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
 #include <wx/utils.h>
@@ -62,6 +66,16 @@ const Preset *preset_at(const std::string &address)
     return nullptr;
 }
 
+// A text that says what happened: wrapped to *width* DIP, and again each time its words change (Label::SetLabel alone does not).
+::Label *status_text(wxWindow *parent, int width) { return NIALook::text(parent, wxEmptyString, NIALook::Role::Note, width); }
+constexpr int kStatusWidth = 340;
+void say(::Label *label, const wxString &words, NIALook::Role role = NIALook::Role::Note)
+{
+    NIALook::set_role(label, role);
+    label->SetLabel(words);
+    label->Wrap(label->FromDIP(kStatusWidth));
+}
+
 } // namespace
 
 AddPrinterDialog::AddPrinterDialog(wxWindow *parent)
@@ -70,56 +84,53 @@ AddPrinterDialog::AddPrinterDialog(wxWindow *parent)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
     , m_stop(std::make_shared<std::atomic<bool>>(false))
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
     SetFont(Label::Body_14);
-    const int gap   = FromDIP(8);
-    const int width = FromDIP(420);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    const int gap   = FromDIP(kGap);
+    const int width = FromDIP(kStatusWidth);
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
-    auto *intro = new Label(this, _L("A printer added here becomes a printer preset of your own with its address. Searching and checking only read from "
-                                    "the network; nothing is sent to a printer, and the printer selected for slicing stays as it is."),
-                            LB_AUTO_WRAP, wxSize(width, -1));
-    sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
+    m_body      = scroll_body(this);
+    auto *b     = new wxBoxSizer(wxVERTICAL);
+    b->Add(text(m_body, _L("A printer added here becomes a printer preset of your own with its address."), Role::Body, 560), 0, wxBOTTOM, FromDIP(kSmall));
+    b->Add(text(m_body, _L("Searching and checking only read from the network. Nothing is sent to a printer, and the printer selected for slicing stays as it is."),
+                Role::Note, 560),
+           0, wxBOTTOM, FromDIP(kPad));
 
-    auto *grid = new wxFlexGridSizer(2, gap, FromDIP(12));
-    grid->AddGrowableCol(1, 1);
-    const auto add_row = [&](const wxString &label, wxSizer *content) {
-        grid->Add(new Label(this, label), 0, wxALIGN_CENTER_VERTICAL);
-        grid->Add(content, 1, wxEXPAND);
-    };
-
+    // Three cards: finding a printer on the network, typing its address, and what the new preset is called.
+    wxBoxSizer *network = nullptr;
+    StaticBox  *net_card = card(m_body, _L("On the network"), network);
     auto *search_row = new wxBoxSizer(wxHORIZONTAL);
-    m_search         = new ::Button(this, _L("Search the network"));
-    m_search->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+    m_search         = button(net_card, _L("Search the network"));
     m_search->SetToolTip(_L("Asks every address of this computer's own local network whether a Klipper printer answers there."));
-    m_search_status = new Label(this, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(270), -1));
+    m_search_status = status_text(net_card, kStatusWidth);
     search_row->Add(m_search, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
     search_row->Add(m_search_status, 1, wxALIGN_CENTER_VERTICAL);
-    add_row(_L("On the network"), search_row);
-
-    auto *found_row = new wxBoxSizer(wxHORIZONTAL);
-    m_found_list    = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
+    network->Add(search_row, 0, wxEXPAND | wxBOTTOM, gap);
+    network->Add(text(net_card, _L("Found"), Role::Note), 0, wxBOTTOM, FromDIP(kSmall));
+    m_found_list = new ::ComboBox(net_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
     m_found_list->Disable();
-    found_row->Add(m_found_list, 1);
-    add_row(_L("Found"), found_row);
+    network->Add(m_found_list, 0, wxEXPAND);
+    b->Add(net_card, 0, wxEXPAND | wxBOTTOM, gap);
 
+    wxBoxSizer *typed     = nullptr;
+    StaticBox  *addr_card = card(m_body, _L("Address"), typed);
     auto *address_row = new wxBoxSizer(wxHORIZONTAL);
-    m_address         = new ::TextInput(this, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(260), -1), wxTE_PROCESS_ENTER);
-    auto *check       = new ::Button(this, _L("Check"));
-    check->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+    m_address         = new ::TextInput(addr_card, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(220), -1), wxTE_PROCESS_ENTER);
+    auto *check       = button(addr_card, _L("Check"));
     check->SetToolTip(_L("Sends this address two read requests to learn what printer answers there. Only an address on the local network is asked."));
     address_row->Add(m_address, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
     address_row->Add(check, 0, wxALIGN_CENTER_VERTICAL);
-    add_row(_L("Address"), address_row);
+    typed->Add(address_row, 0, wxEXPAND | wxBOTTOM, gap);
+    m_address_status = status_text(addr_card, kStatusWidth);
+    typed->Add(m_address_status, 0, wxEXPAND);
+    b->Add(addr_card, 0, wxEXPAND | wxBOTTOM, gap);
 
-    auto *status_row = new wxBoxSizer(wxHORIZONTAL);
-    m_address_status = new Label(this, wxEmptyString, LB_AUTO_WRAP, wxSize(width, -1));
-    status_row->Add(m_address_status, 1);
-    grid->AddSpacer(0);
-    grid->Add(status_row, 1, wxEXPAND);
-
-    auto *model_row = new wxBoxSizer(wxHORIZONTAL);
-    m_model         = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
+    wxBoxSizer *made      = nullptr;
+    StaticBox  *made_card = card(m_body, _L("The new printer"), made);
+    made->Add(text(made_card, _L("Printer model"), Role::Note), 0, wxBOTTOM, FromDIP(kSmall));
+    m_model = new ::ComboBox(made_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
     // The printer models chosen for this installation; a model is added to them in the printer selection.
     for (const Preset &preset : wxGetApp().preset_bundle->printers)
         if (preset.is_system && preset.is_visible && !preset.is_default)
@@ -128,14 +139,16 @@ AddPrinterDialog::AddPrinterDialog(wxWindow *parent)
     for (const std::string &name : m_models)
         m_model->Append(from_u8(name));
     m_model->SetToolTip(_L("The printer model the new preset is made from. Only the models chosen for this installation are listed."));
-    model_row->Add(m_model, 1);
-    add_row(_L("Printer model"), model_row);
+    made->Add(m_model, 0, wxEXPAND | wxBOTTOM, gap);
+    made->Add(text(made_card, _L("Name"), Role::Note), 0, wxBOTTOM, FromDIP(kSmall));
+    m_name = new ::TextInput(made_card, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(width, -1));
+    made->Add(m_name, 0, wxEXPAND);
+    b->Add(made_card, 0, wxEXPAND);
 
-    auto *name_row = new wxBoxSizer(wxHORIZONTAL);
-    m_name         = new ::TextInput(this, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(width, -1));
-    name_row->Add(m_name, 1);
-    add_row(_L("Name"), name_row);
-    sizer->Add(grid, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
     auto *buttons = new DialogButtons(this, {"Add", "Cancel"}, _L("Add"));
     buttons->GetButtonFromIndex(0)->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { add(); });
@@ -167,8 +180,10 @@ AddPrinterDialog::AddPrinterDialog(wxWindow *parent)
     m_model->Bind(wxEVT_COMBOBOX, rename);
 
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    retheme(this);
 }
 
 AddPrinterDialog::~AddPrinterDialog()
@@ -186,25 +201,31 @@ void AddPrinterDialog::on_dpi_changed(const wxRect &)
     Refresh();
 }
 
+void AddPrinterDialog::on_sys_color_changed() { NIALook::retheme(this); }
+
+void AddPrinterDialog::refit()
+{
+    NIALook::fit_window(this, m_body);
+}
+
 void AddPrinterDialog::search()
 {
     if (m_searcher.joinable())
         m_searcher.join(); // the last search has ended: the button is disabled while one runs
     const std::string own = PrinterDiscovery::own_ipv4();
     if (PrinterDiscovery::sweep_addresses(own).empty()) {
-        m_search_status->SetLabel(_L("This computer is not on a local network that can be searched. Type the printer's address."));
-        Layout();
-        Fit();
+        say(m_search_status, _L("This computer is not on a local network that can be searched. Type the printer's address."));
+        refit();
         return;
     }
     m_search->Disable();
-    m_search_status->SetLabel(_L("Searching…"));
+    say(m_search_status, _L("Searching…"));
     m_searcher = std::thread([alive = m_alive, stop = m_stop, this] {
         std::vector<PrinterDiscovery::Found> found = PrinterDiscovery::sweep(*stop, [&alive, this](size_t done, size_t total) {
             wxGetApp().CallAfter([alive, this, done, total] {
                 if (alive->load())
                     // TRN %1% and %2% are numbers of network addresses.
-                    m_search_status->SetLabel(format_wxstr(_L("Searching… %1% of %2% addresses asked"), done, total));
+                    say(m_search_status, format_wxstr(_L("Searching… %1% of %2% addresses asked"), done, total));
             });
         });
         wxGetApp().CallAfter([alive, this, found = std::move(found)] {
@@ -225,9 +246,9 @@ void AddPrinterDialog::search()
             m_found_list->Enable(!m_found.empty());
             m_search->Enable();
             // TRN %1% is a number of printers.
-            m_search_status->SetLabel(m_found.empty() ? _L("No Klipper printer answered on this network.") :
+            say(m_search_status, m_found.empty() ? _L("No Klipper printer answered on this network.") :
                                                         format_wxstr(_L_PLURAL("%1% printer answered.", "%1% printers answered.", m_found.size()), m_found.size()));
-            Layout();
+            refit();
         });
     });
 }
@@ -236,16 +257,15 @@ void AddPrinterDialog::check_address()
 {
     const std::string address = into_u8(m_address->GetTextCtrl()->GetValue().Trim().Trim(false));
     if (address.empty()) {
-        m_address_status->SetLabel(_L("Type the printer's address first, such as 192.168.1.50."));
-        Layout();
+        say(m_address_status, _L("Type the printer's address first, such as 192.168.1.50."));
+        refit();
         return;
     }
     // Only an address on the local network is asked: the same rule Add applies, so nothing typed here makes
     // the app contact a host elsewhere.
     if (DeviceWorkspaceState::lan_host_from_address(address).empty()) {
-        m_address_status->SetLabel(_L("This is not an address on the local network, so it was not asked. Type the printer's IP address, such as 192.168.1.50."));
-        Layout();
-        Fit();
+        say(m_address_status, _L("This is not an address on the local network, so it was not asked. Type the printer's IP address, such as 192.168.1.50."));
+        refit();
         return;
     }
     std::optional<PrinterDiscovery::Found> found;
@@ -255,8 +275,8 @@ void AddPrinterDialog::check_address()
         found = PrinterDiscovery::probe(address, never);
     }
     if (!found) {
-        m_address_status->SetLabel(_L("No Klipper printer answered at this address. It can still be added; its card then shows it as offline."));
-        Layout();
+        say(m_address_status, _L("No Klipper printer answered at this address. It can still be added; its card then shows it as offline."));
+        refit();
         return;
     }
     took(*found);
@@ -265,7 +285,7 @@ void AddPrinterDialog::check_address()
 void AddPrinterDialog::took(const PrinterDiscovery::Found &found)
 {
     // TRN %1% is a printer's own name, %2% what kind of printer it is.
-    m_address_status->SetLabel(format_wxstr(_L("%1% answered: %2%."), found.hostname.empty() ? _L("A printer") : from_u8(found.hostname), kind_name(found.kind)));
+    wxString said = format_wxstr(_L("%1% answered: %2%."), found.hostname.empty() ? _L("A printer") : from_u8(found.hostname), kind_name(found.kind));
     // The first model that suits what the printer reports, the 0.4 nozzle before the others.
     int choice = -1;
     for (size_t i = 0; i < m_models.size(); ++i)
@@ -280,10 +300,9 @@ void AddPrinterDialog::took(const PrinterDiscovery::Found &found)
             m_name->GetTextCtrl()->SetValue(from_u8(m_suggested_name));
         }
     } else if (found.kind != PrinterDiscovery::Kind::Moonraker)
-        m_address_status->SetLabel(m_address_status->GetLabel() + " " +
-                                   _L("Its printer model is not among the models chosen for this installation; add the model in the printer selection first."));
-    Layout();
-    Fit();
+        said += " " + _L("Its printer model is not among the models chosen for this installation; add the model in the printer selection first.");
+    say(m_address_status, said);
+    refit();
 }
 
 void AddPrinterDialog::add()

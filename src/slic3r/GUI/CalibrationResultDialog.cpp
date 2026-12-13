@@ -12,6 +12,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/log/trivial.hpp>
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -25,9 +26,12 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/NIALook.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Widgets/ComboBox.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/Widgets/TextInput.hpp"
 #include "slic3r/GUI/format.hpp"
 
@@ -73,7 +77,8 @@ CalibrationResultDialog::CalibrationResultDialog(wxWindow *parent)
     : DPIDialog(parent ? parent : static_cast<wxWindow *>(wxGetApp().mainframe), wxID_ANY, _L("Record a calibration result"), wxDefaultPosition, wxDefaultSize,
                 wxCAPTION | wxCLOSE_BOX)
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     SetFont(Label::Body_14);
     bool damaged = false;
     m_journal    = CalibrationJournal::Journal::load(CalibrationJournal::journal_path(data_dir()), &damaged);
@@ -82,16 +87,21 @@ CalibrationResultDialog::CalibrationResultDialog(wxWindow *parent)
         m_order.push_back(i - 1);
 
     auto *sizer   = new wxBoxSizer(wxVERTICAL);
+    m_body        = scroll_body(this);
     auto *content = new wxBoxSizer(wxVERTICAL);
-    const int width = FromDIP(460);
+    const int width = FromDIP(440);
 
-    auto *intro = new Label(this, Label::Body_14,
-                            damaged ? _L("The calibration record could not be read. A result recorded now starts a new record.") :
-                                      _L("Choose the test you printed, then enter what you read from it."));
-    intro->Wrap(width);
-    content->Add(intro, 0, wxTOP, FromDIP(10));
+    // One sentence on top: what to do (or, when the record is unreadable, what that means).
+    content->Add(text(m_body,
+                      damaged ? _L("The calibration record could not be read. A result recorded now starts a new record.") :
+                                _L("Choose the test you printed, then enter what you read from it."),
+                      damaged ? Role::Warn : Role::Body, 480),
+                 0, wxBOTTOM, FromDIP(kPad));
 
-    m_tests = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
+    // The test: which one, and what saving its result would change.
+    wxBoxSizer *test_content = nullptr;
+    StaticBox  *test_card    = card(m_body, _L("Test"), test_content);
+    m_tests = new ::ComboBox(test_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
     for (const size_t i : m_order) {
         const CalibrationJournal::Test &t = m_journal.tests[i];
         wxString                        range;
@@ -101,28 +111,34 @@ CalibrationResultDialog::CalibrationResultDialog(wxWindow *parent)
         // TRN A calibration test in a list: when it was made, its kind, the filament preset; %4% is its range or nothing.
         m_tests->Append(format_wxstr(_L("%1%  %2%, %3%%4%"), wxString::FromUTF8(t.at), kind_label(t.kind), wxString::FromUTF8(t.filament_preset), range));
     }
-    content->Add(m_tests, 0, wxTOP, FromDIP(10));
+    test_content->Add(m_tests, 0, wxEXPAND);
+    m_change = text(test_card, wxEmptyString, Role::Note);
+    test_content->Add(m_change, 0, wxTOP, FromDIP(kGap));
+    content->Add(test_card, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
 
-    m_change = new Label(this, Label::Body_13, wxEmptyString);
-    m_change->SetForegroundColour(wxColour("#6B6B6B"));
-    content->Add(m_change, 0, wxTOP, FromDIP(8));
-
-    const auto field = [&](const wxString &text, ::TextInput *&input, wxWindow **row_out) {
-        auto *row   = new wxPanel(this);
+    // What was read from the printed test, and where it is saved.
+    wxBoxSizer *result_content = nullptr;
+    StaticBox  *result_card    = card(m_body, _L("Result"), result_content);
+    const auto field = [&](const wxString &label_text, ::TextInput *&input, wxWindow **row_out) {
+        auto *row   = new wxPanel(result_card);
         auto *rowsz = new wxBoxSizer(wxVERTICAL);
-        auto *label = new Label(row, Label::Body_13, text);
+        auto *label = text(row, label_text, Role::Note);
         input       = new ::TextInput(row, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(width, -1));
-        rowsz->Add(label, 0, wxBOTTOM, FromDIP(4));
-        rowsz->Add(input, 0);
+        rowsz->Add(label, 0, wxBOTTOM, FromDIP(kSmall));
+        rowsz->Add(input, 0, wxEXPAND);
         row->SetSizer(rowsz);
-        content->Add(row, 0, wxTOP, FromDIP(10));
+        result_content->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
         if (row_out != nullptr)
             *row_out = row;
     };
     field(_L("Value read from the printed test"), m_value, nullptr);
     field(_L("Save to the filament preset named"), m_name, &m_name_row);
     field(_L("Note (optional)"), m_note, nullptr);
-    sizer->Add(content, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(20));
+    content->Add(result_card, 0, wxEXPAND);
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(content, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
     auto *btns = new DialogButtons(this, {"OK", "No", "Cancel"});
     btns->GetOK()->SetLabel(_L("Save to filament preset"));
@@ -148,8 +164,10 @@ CalibrationResultDialog::CalibrationResultDialog(wxWindow *parent)
     show_selected();
 
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    retheme(this);
 }
 
 const CalibrationJournal::Test *CalibrationResultDialog::selected() const
@@ -185,14 +203,14 @@ void CalibrationResultDialog::show_selected()
         }
     }
     m_change->SetLabel(text);
-    m_change->Wrap(FromDIP(460));
+    m_change->Wrap(FromDIP(440));
     m_name_row->Show(saves);
     if (wxWindow *ok = wxWindow::FindWindowById(wxID_OK, this))
         ok->Enable(saves);
     if (wxWindow *no = wxWindow::FindWindowById(wxID_NO, this))
         no->Enable(test != nullptr);
-    if (GetSizer() != nullptr)
-        GetSizer()->SetSizeHints(this);
+    if (GetSizer() != nullptr && m_body != nullptr)
+        NIALook::fit_window(this, m_body);
 }
 
 bool CalibrationResultDialog::finish(bool save)
@@ -282,6 +300,8 @@ bool CalibrationResultDialog::finish(bool save)
         MessageDialog(this, _L("The calibration record could not be written. The preset was changed as shown."), _L("Record a calibration result"), wxOK | wxICON_WARNING).ShowModal();
     return true;
 }
+
+void CalibrationResultDialog::on_sys_color_changed() { NIALook::retheme(this); }
 
 void CalibrationResultDialog::on_dpi_changed(const wxRect &)
 {

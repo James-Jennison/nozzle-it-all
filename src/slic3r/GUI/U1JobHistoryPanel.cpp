@@ -7,12 +7,14 @@
 #include "MsgDialog.hpp"
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
+#include "NIALook.hpp"
 #include "Plater.hpp"
 #include "PrintGoalDialog.hpp"
 #include "SettingsAdviceDialog.hpp"
 #include "Widgets/Button.hpp"
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/Label.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "format.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -28,6 +30,7 @@
 #include <wx/datetime.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
+#include <wx/wrapsizer.h>
 #include <wx/stattext.h>
 #include <wx/weakref.h>
 
@@ -49,6 +52,19 @@ constexpr int REFRESH_MS = 10000;
 
 // Stored value, in the order the choices are listed.
 const std::array<const char *, 4> VERDICTS = {"", "success", "partial", "failed"};
+
+// A label in its role that is cut with an ellipsis when it is longer than the room (NIALook::text does not clip). It
+// carries the role's tag, so NIALook::retheme() recolours it.
+::Label *clipped(wxWindow *parent, const wxString &s, NIALook::Role role, long ellipsize)
+{
+    ::Label *tag = NIALook::text(parent, s, role);
+    auto    *l   = new ::Label(parent, tag->GetFont(), s, ellipsize);
+    l->SetName(tag->GetName());
+    l->SetForegroundColour(tag->GetForegroundColour());
+    l->SetBackgroundColour(tag->GetBackgroundColour());
+    delete tag;
+    return l;
+}
 
 wxString when(long long ms)
 {
@@ -143,10 +159,10 @@ U1JobHistoryPanel::U1JobHistoryPanel(wxWindow *parent)
 {
     SetScrollRate(0, FromDIP(12));
     auto *outer = new wxBoxSizer(wxVERTICAL);
-    m_empty     = new wxStaticText(this, wxID_ANY, wxEmptyString);
-    outer->Add(m_empty, 0, wxALL, FromDIP(16));
+    m_empty     = NIALook::text(this, wxEmptyString, NIALook::Role::Note);
+    outer->Add(m_empty, 0, wxALL, FromDIP(NIALook::kPad));
     m_rows = new wxBoxSizer(wxVERTICAL);
-    outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(NIALook::kPad));
     SetSizer(outer);
     m_timer.SetOwner(this);
     Bind(wxEVT_TIMER, [this](wxTimerEvent &) {
@@ -241,7 +257,7 @@ void U1JobHistoryPanel::reload()
 
 void U1JobHistoryPanel::on_sys_color_changed()
 {
-    SetBackgroundColour(NIATheme::background(wxGetApp().dark_mode()));
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     rebuild(true);
 }
 
@@ -277,7 +293,6 @@ void U1JobHistoryPanel::rebuild(bool force)
 
     Freeze();
     m_rows->Clear(true);
-    m_empty->SetForegroundColour(NIATheme::text_muted(dark));
     // A printer opened from the Printers side is named: Print again here sends to it, not to the selected one.
     if (const std::string other = viewed_printer_name(); !other.empty())
         // TRN %1% is a printer's name.
@@ -290,17 +305,46 @@ void U1JobHistoryPanel::rebuild(bool force)
                                                             _L("Prints on this printer, newest first."));
 
     std::vector<std::pair<long long, wxWindow *>> rows; // newest first once sorted
-    for (const U1Jobs::Job &job : jobs) {
-        auto *row = new wxPanel(this);
-        row->SetBackgroundColour(NIATheme::surface(dark));
-        auto *line = new wxBoxSizer(wxHORIZONTAL);
-        auto *text = new wxBoxSizer(wxVERTICAL);
+    using NIALook::Role;
+    // The printer's own state and, apart from it, the person's result, as two figures side by side. Returns the
+    // "Your result" list, which the caller binds and registers.
+    const auto add_figures = [this](StaticBox *card, wxBoxSizer *body, const wxString &state, Role state_role, const std::string &assessment) -> ::ComboBox * {
+        auto *figures       = new wxBoxSizer(wxHORIZONTAL);
+        auto *machine_col   = new wxBoxSizer(wxVERTICAL);
+        machine_col->Add(NIALook::text(card, _L("Printer reported"), Role::FigureLabel));
+        machine_col->Add(NIALook::text(card, state, state_role), 0, wxTOP, FromDIP(NIALook::kSmall));
+        figures->Add(machine_col, 0, wxRIGHT, FromDIP(NIALook::kSection));
 
-        auto *name = new wxStaticText(row, wxID_ANY, job.origin.file_name.empty() ? leaf(job.remote_path) : from_u8(job.origin.file_name),
-                                      wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
-        name->SetFont(Label::Head_14);
-        name->SetForegroundColour(NIATheme::text(dark));
-        text->Add(name, 0, wxEXPAND);
+        auto *verdict_col = new wxBoxSizer(wxVERTICAL);
+        verdict_col->Add(NIALook::text(card, _L("Your result"), Role::FigureLabel));
+        auto *verdict = new ::ComboBox(card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(130), -1), 0, nullptr, wxCB_READONLY);
+        verdict->Append(_L("Not judged"));
+        verdict->Append(_L("Success"));
+        verdict->Append(_L("Partial"));
+        verdict->Append(_L("Failed"));
+        int selected = 0;
+        for (size_t i = 0; i < VERDICTS.size(); ++i)
+            if (assessment == VERDICTS[i])
+                selected = int(i);
+        verdict->SetSelection(selected);
+        verdict_col->Add(verdict, 0, wxTOP, FromDIP(NIALook::kSmall));
+        figures->Add(verdict_col, 0);
+        body->Add(figures, 0, wxTOP, FromDIP(NIALook::kGap));
+        return verdict;
+    };
+    // A card for one row: the file name as its heading, then what is known of where it came from.
+    const auto add_title = [](StaticBox *card, wxBoxSizer *body, const wxString &name) {
+        body->Add(clipped(card, name, Role::Heading, wxST_ELLIPSIZE_MIDDLE), 0, wxEXPAND);
+    };
+    const auto add_note = [this](StaticBox *card, wxBoxSizer *body, const wxString &s, Role role, long ellipsize) {
+        if (!s.empty())
+            body->Add(clipped(card, s, role, ellipsize), 0, wxEXPAND | wxTOP, FromDIP(NIALook::kSmall));
+    };
+
+    for (const U1Jobs::Job &job : jobs) {
+        StaticBox  *row  = NIALook::card(this);
+        wxBoxSizer *body = NIALook::body(row);
+        add_title(row, body, job.origin.file_name.empty() ? leaf(job.remote_path) : from_u8(job.origin.file_name));
 
         // Where it came from: project, plate, and which state of the project.
         wxString origin;
@@ -320,11 +364,7 @@ void U1JobHistoryPanel::rebuild(bool force)
         if (!job.origin.reprint_of.empty())
             // TRN %1% is a short job id. Follows the plate and project a print came from.
             origin += (origin.empty() ? "" : wxString::FromUTF8(" · ")) + format_wxstr(_L("printed again from job %1%"), job.origin.reprint_of.substr(0, 8));
-        if (!origin.empty()) {
-            auto *from = new wxStaticText(row, wxID_ANY, origin, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
-            from->SetForegroundColour(NIATheme::text_muted(dark));
-            text->Add(from, 0, wxEXPAND | wxTOP, FromDIP(2));
-        }
+        add_note(row, body, origin, Role::Note, wxST_ELLIPSIZE_END);
 
         // Times are the printer's own; the send time is this computer's and says so.
         wxString times;
@@ -337,36 +377,12 @@ void U1JobHistoryPanel::rebuild(bool force)
             times = format_wxstr(_L("Sent %1%"), when(job.created_ms));
         // TRN %1% is a short job id.
         times += wxString::FromUTF8(" · ") + format_wxstr(_L("job %1%"), job.id.substr(0, 8));
-        auto *time_line = new wxStaticText(row, wxID_ANY, times);
-        time_line->SetForegroundColour(NIATheme::text_muted(dark));
-        text->Add(time_line, 0, wxTOP, FromDIP(2));
-        line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+        add_note(row, body, times, Role::Note, 0);
 
-        auto *machine_col   = new wxBoxSizer(wxVERTICAL);
-        auto *machine_title = new wxStaticText(row, wxID_ANY, _L("Printer reported"));
-        machine_title->SetForegroundColour(NIATheme::text_muted(dark));
-        auto *machine = new wxStaticText(row, wxID_ANY, machine_state(job.state));
-        machine->SetFont(Label::Head_14);
-        machine->SetForegroundColour(job.state == U1Jobs::State::Completed ? NIATheme::ready(dark) :
-                                     job.state == U1Jobs::State::Failed || job.state == U1Jobs::State::Held || job.state == U1Jobs::State::OtherPrint ? NIATheme::danger(dark) :
-                                                                                                              NIATheme::text(dark));
-        machine_col->Add(machine_title);
-        machine_col->Add(machine, 0, wxTOP, FromDIP(2));
-        line->Add(machine_col, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
-
-        auto *verdict_col   = new wxBoxSizer(wxVERTICAL);
-        auto *verdict_title = new wxStaticText(row, wxID_ANY, _L("Your result"));
-        verdict_title->SetForegroundColour(NIATheme::text_muted(dark));
-        auto *verdict = new ::ComboBox(row, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(130), -1), 0, nullptr, wxCB_READONLY);
-        verdict->Append(_L("Not judged"));
-        verdict->Append(_L("Success"));
-        verdict->Append(_L("Partial"));
-        verdict->Append(_L("Failed"));
-        int selected = 0;
-        for (size_t i = 0; i < VERDICTS.size(); ++i)
-            if (job.assessment == VERDICTS[i])
-                selected = int(i);
-        verdict->SetSelection(selected);
+        const Role state_role = job.state == U1Jobs::State::Completed ? Role::Good :
+                                job.state == U1Jobs::State::Failed || job.state == U1Jobs::State::Held || job.state == U1Jobs::State::OtherPrint ? Role::Danger :
+                                                                                                                                                  Role::Body;
+        ::ComboBox *verdict = add_figures(row, body, machine_state(job.state), state_role, job.assessment);
         m_verdicts.push_back(verdict);
         const std::string id = job.id;
         verdict->Bind(wxEVT_COMBOBOX, [this, verdict, id](wxCommandEvent &event) {
@@ -375,14 +391,12 @@ void U1JobHistoryPanel::rebuild(bool force)
                 show_error(this, _L("Your result could not be saved."));
             event.Skip();
         });
-        verdict_col->Add(verdict_title);
-        verdict_col->Add(verdict, 0, wxTOP, FromDIP(2));
-        line->Add(verdict_col, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
 
+        // The actions of this job, at the card's foot.
+        auto *actions = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
         // The same prepared file, sent as a new job after the send dialog. Without a kept file there is no button.
         if (can_print_again(job)) {
-            auto *again = new ::Button(row, _L("Print again"));
-            again->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+            auto *again = NIALook::button(row, _L("Print again"));
             again->Bind(wxEVT_BUTTON, [id](wxCommandEvent &) {
                 // Not on the stack of the click: the send dialog is modal and the list may be rebuilt under it.
                 wxGetApp().CallAfter([id] {
@@ -390,11 +404,10 @@ void U1JobHistoryPanel::rebuild(bool force)
                         wxGetApp().plater()->reprint_u1_job(id);
                 });
             });
-            line->Add(again, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+            actions->Add(again, 0, wxRIGHT | wxBOTTOM, FromDIP(NIALook::kGap));
         }
         if (can_diagnose(job)) {
-            auto *diagnose_button = new ::Button(row, _L("Diagnose") + dots);
-            diagnose_button->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+            auto *diagnose_button = NIALook::button(row, _L("Diagnose") + dots);
             diagnose_button->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent &) {
                 // Not on the stack of the click: the window is modal and the list may be rebuilt under it.
                 wxGetApp().CallAfter([weak = wxWeakRef<wxWindow>(this), id] {
@@ -402,62 +415,33 @@ void U1JobHistoryPanel::rebuild(bool force)
                         diagnose(weak.get(), id);
                 });
             });
-            line->Add(diagnose_button, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+            actions->Add(diagnose_button, 0, wxRIGHT | wxBOTTOM, FromDIP(NIALook::kGap));
         }
+        if (actions->GetItemCount() > 0)
+            body->Add(actions, 0, wxEXPAND | wxTOP, FromDIP(NIALook::kGap));
+        else
+            delete actions;
 
-        row->SetSizer(line);
         rows.emplace_back(job.started_ms > 0 ? job.started_ms : job.created_ms, row);
     }
 
     for (const U1Jobs::ExternalPrint &print : outside) {
-        auto *row = new wxPanel(this);
-        row->SetBackgroundColour(NIATheme::surface(dark));
-        auto *line = new wxBoxSizer(wxHORIZONTAL);
-        auto *text = new wxBoxSizer(wxVERTICAL);
-        auto *name = new wxStaticText(row, wxID_ANY, leaf(print.file_name), wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
-        name->SetFont(Label::Head_14);
-        name->SetForegroundColour(NIATheme::text(dark));
-        text->Add(name, 0, wxEXPAND);
-        auto *from = new wxStaticText(row, wxID_ANY, _L("Not sent from this app: started at the printer or from another program."));
-        from->SetForegroundColour(NIATheme::heat(dark));
-        text->Add(from, 0, wxTOP, FromDIP(2));
+        StaticBox  *row  = NIALook::card(this);
+        wxBoxSizer *body = NIALook::body(row);
+        add_title(row, body, leaf(print.file_name));
+        add_note(row, body, _L("Not sent from this app: started at the printer or from another program."), Role::Warn, 0);
         wxString times;
         if (print.started_ms > 0 && print.ended_ms > 0)
             times = format_wxstr(_L("Started %1% · ended %2% (printer's record)"), when(print.started_ms), when(print.ended_ms));
         else if (print.started_ms > 0)
             times = format_wxstr(_L("Started %1% (printer's record)"), when(print.started_ms));
-        auto *time_line = new wxStaticText(row, wxID_ANY, times);
-        time_line->SetForegroundColour(NIATheme::text_muted(dark));
-        text->Add(time_line, 0, wxTOP, FromDIP(2));
-        line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+        add_note(row, body, times, Role::Note, 0);
 
         const bool finished = print.status == "completed";
         const bool running  = print.status == "in_progress";
-        auto *machine_col   = new wxBoxSizer(wxVERTICAL);
-        auto *machine_title = new wxStaticText(row, wxID_ANY, _L("Printer reported"));
-        machine_title->SetForegroundColour(NIATheme::text_muted(dark));
-        auto *machine = new wxStaticText(row, wxID_ANY, finished ? _L("Finished") : running ? _L("Printing") :
-                                                        print.status == "cancelled" ? _L("Cancelled") : _L("Failed"));
-        machine->SetFont(Label::Head_14);
-        machine->SetForegroundColour(finished ? NIATheme::ready(dark) : running || print.status == "cancelled" ? NIATheme::text(dark) :
-                                                                                                                  NIATheme::danger(dark));
-        machine_col->Add(machine_title);
-        machine_col->Add(machine, 0, wxTOP, FromDIP(2));
-        line->Add(machine_col, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
-
-        auto *verdict_col   = new wxBoxSizer(wxVERTICAL);
-        auto *verdict_title = new wxStaticText(row, wxID_ANY, _L("Your result"));
-        verdict_title->SetForegroundColour(NIATheme::text_muted(dark));
-        auto *verdict = new ::ComboBox(row, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(130), -1), 0, nullptr, wxCB_READONLY);
-        verdict->Append(_L("Not judged"));
-        verdict->Append(_L("Success"));
-        verdict->Append(_L("Partial"));
-        verdict->Append(_L("Failed"));
-        int selected = 0;
-        for (size_t i = 0; i < VERDICTS.size(); ++i)
-            if (print.assessment == VERDICTS[i])
-                selected = int(i);
-        verdict->SetSelection(selected);
+        ::ComboBox *verdict = add_figures(row, body,
+                                          finished ? _L("Finished") : running ? _L("Printing") : print.status == "cancelled" ? _L("Cancelled") : _L("Failed"),
+                                          finished ? Role::Good : running || print.status == "cancelled" ? Role::Body : Role::Danger, print.assessment);
         m_verdicts.push_back(verdict);
         const std::string printer_job_id = print.printer_job_id;
         verdict->Bind(wxEVT_COMBOBOX, [this, verdict, host, printer_job_id](wxCommandEvent &event) {
@@ -466,10 +450,6 @@ void U1JobHistoryPanel::rebuild(bool force)
                 show_error(this, _L("Your result could not be saved."));
             event.Skip();
         });
-        verdict_col->Add(verdict_title);
-        verdict_col->Add(verdict, 0, wxTOP, FromDIP(2));
-        line->Add(verdict_col, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
-        row->SetSizer(line);
         rows.emplace_back(print.started_ms, row);
     }
 
@@ -477,14 +457,9 @@ void U1JobHistoryPanel::rebuild(bool force)
     // been sent; each is released by hand through the checked send.
     for (size_t i = 0; i < waiting.size(); ++i) {
         const U1Jobs::Queued &entry = waiting[i];
-        auto *row = new wxPanel(this);
-        row->SetBackgroundColour(NIATheme::surface(dark));
-        auto *line = new wxBoxSizer(wxHORIZONTAL);
-        auto *text = new wxBoxSizer(wxVERTICAL);
-        auto *name = new wxStaticText(row, wxID_ANY, from_u8(entry.origin.file_name), wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
-        name->SetFont(Label::Head_14);
-        name->SetForegroundColour(NIATheme::text(dark));
-        text->Add(name, 0, wxEXPAND);
+        StaticBox  *row  = NIALook::card(this);
+        wxBoxSizer *body = NIALook::body(row);
+        add_title(row, body, from_u8(entry.origin.file_name));
         wxString origin;
         if (entry.origin.plate > 0)
             origin = format_wxstr(_L("Plate %1%"), entry.origin.plate);
@@ -492,21 +467,14 @@ void U1JobHistoryPanel::rebuild(bool force)
             origin += (origin.empty() ? "" : wxString::FromUTF8(" · ")) + leaf(entry.origin.project);
         if (!entry.origin.estimated_time.empty())
             origin += (origin.empty() ? "" : wxString::FromUTF8(" · ")) + from_u8(entry.origin.estimated_time);
-        if (!origin.empty()) {
-            auto *from = new wxStaticText(row, wxID_ANY, origin, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
-            from->SetForegroundColour(NIATheme::text_muted(dark));
-            text->Add(from, 0, wxEXPAND | wxTOP, FromDIP(2));
-        }
+        add_note(row, body, origin, Role::Note, wxST_ELLIPSIZE_END);
         // TRN %1% is a place in a queue, counted from 1; %2% a date and time.
-        auto *place = new wxStaticText(row, wxID_ANY, format_wxstr(_L("Waiting in the queue, place %1% · added %2% · nothing has been sent"), i + 1, when(entry.added_ms)));
-        place->SetForegroundColour(NIATheme::heat(dark));
-        text->Add(place, 0, wxTOP, FromDIP(2));
-        line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+        add_note(row, body, format_wxstr(_L("Waiting in the queue, place %1% · added %2% · nothing has been sent"), i + 1, when(entry.added_ms)), Role::Warn, 0);
 
-        const std::string id = entry.id;
-        const auto add_button = [&](const wxString &label, const wxString &help, bool enabled, std::function<void()> act) {
-            auto *button = new ::Button(row, label);
-            button->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+        const std::string id      = entry.id;
+        auto             *actions = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+        const auto add_button = [&](const wxString &label, const wxString &help, bool enabled, std::function<void()> act, bool primary = false) {
+            auto *button = NIALook::button(row, label, primary);
             button->SetToolTip(help);
             button->Enable(enabled);
             button->Bind(wxEVT_BUTTON, [act = std::move(act)](wxCommandEvent &) {
@@ -516,7 +484,7 @@ void U1JobHistoryPanel::rebuild(bool force)
                         act();
                 });
             });
-            line->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM | wxRIGHT, FromDIP(10));
+            actions->Add(button, 0, wxRIGHT | wxBOTTOM, FromDIP(NIALook::kGap));
         };
         // Main thread only: the panel may be gone by the time a click's work runs.
         const auto reload_all = [self = wxWeakRef<U1JobHistoryPanel>(this)] {
@@ -541,14 +509,15 @@ void U1JobHistoryPanel::rebuild(bool force)
             if (wxGetApp().plater() != nullptr)
                 wxGetApp().plater()->start_queued_u1_job(id);
             reload_all();
-        });
-        row->SetSizer(line);
-        m_rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+        }, true);
+        body->Add(actions, 0, wxEXPAND | wxTOP, FromDIP(NIALook::kGap));
+        m_rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
     }
 
     std::stable_sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
     for (const auto &entry : rows)
-        m_rows->Add(entry.second, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+        m_rows->Add(entry.second, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
+    NIALook::retheme(this);
     FitInside();
     Layout();
     Thaw();

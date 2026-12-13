@@ -8,6 +8,7 @@
 
 #include <boost/log/trivial.hpp>
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
@@ -20,12 +21,14 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/NIANoticesGUI.hpp"
 #include "slic3r/GUI/Preferences.hpp"
 #include "slic3r/GUI/TippyOverlay.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/AskTippy.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
@@ -35,12 +38,7 @@ namespace Slic3r { namespace GUI {
 namespace {
 AskTippyDialog *s_dialog = nullptr; // the one window; cleared when it is destroyed
 
-::Button *make_button(wxWindow *parent, const wxString &text, ButtonStyle style)
-{
-    auto *b = new ::Button(parent, text);
-    b->SetStyle(style, ButtonType::Choice);
-    return b;
-}
+constexpr int kWidth = 520; // DIP: the width of the texts and boxes; the card around them adds its padding
 } // namespace
 
 void AskTippyDialog::open(wxWindow *parent)
@@ -61,88 +59,105 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
     , m_stop(std::make_shared<std::atomic<bool>>(false))
 {
+    using namespace NIALook;
     SetFont(Label::Body_14);
-    const int width = FromDIP(560);
-    auto      text  = [this, width](wxWindow *parent, const wxString &s) {
-        auto *l = new ::Label(parent, s, 0, wxSize(width, -1));
-        l->Wrap(width);
-        m_texts.push_back(l);
-        return l;
-    };
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    const int width = FromDIP(kWidth);
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
-    m_book      = new wxSimplebook(this);
+    m_body      = scroll_body(this);
+    m_book      = new wxSimplebook(m_body);
+    m_book->SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
 
     // --- Ask -----------------------------------------------------------------------------------------------------------
     auto *ask = new wxPanel(m_book);
-    m_pages.push_back(ask);
     auto *a = new wxBoxSizer(wxVERTICAL);
-    a->Add(text(ask, _L("Ask about your workshop: your printers, the prints sent from NIA, your spools and their care. Tippy answers from "
-                        "NIA's own records, worded by the AI service you chose. It can only answer; it does nothing for you.")),
-           0, wxBOTTOM, FromDIP(10));
-    m_question = new wxTextCtrl(ask, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(90)), wxTE_MULTILINE);
+    a->Add(text(ask, _L("Ask about your workshop: your printers, the prints sent from NIA, your spools and their care."), Role::Body, kWidth + 2 * kPad), 0,
+           wxBOTTOM, FromDIP(kSmall));
+    a->Add(text(ask, _L("Tippy answers from NIA's own records, worded by the AI service you chose. It can only answer; it does nothing for you."), Role::Note,
+                kWidth + 2 * kPad),
+           0, wxBOTTOM, FromDIP(kPad));
+    wxBoxSizer *question_content = nullptr;
+    StaticBox  *question_card    = card(ask, _L("Your question"), question_content);
+    m_question = new wxTextCtrl(question_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(90)), wxTE_MULTILINE);
     m_question->SetHint(_L("For example: what failed last week? How much of the red PLA is left?"));
     m_question->SetMaxLength(long(AskTippy::kMaxQuestion));
-    a->Add(m_question, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
-    m_not_ready = text(ask, wxEmptyString);
-    a->Add(m_not_ready, 0, wxBOTTOM, FromDIP(6));
-    m_ask_goes_to = text(ask, wxEmptyString);
-    a->Add(m_ask_goes_to, 0, wxBOTTOM, FromDIP(6));
-    m_settings_button = make_button(ask, _L("AI settings"), ButtonStyle::Regular);
-    a->Add(m_settings_button, 0, wxBOTTOM, FromDIP(4));
+    text_box(m_question);
+    question_content->Add(m_question, 0, wxEXPAND);
+    a->Add(question_card, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    wxBoxSizer *service_content = nullptr;
+    StaticBox  *service_card    = card(ask, _L("AI service"), service_content);
+    m_not_ready = text(service_card, wxEmptyString, Role::Danger);
+    service_content->Add(m_not_ready, 0, wxBOTTOM, FromDIP(kGap));
+    m_ask_goes_to = text(service_card, wxEmptyString, Role::Note);
+    service_content->Add(m_ask_goes_to, 0, wxBOTTOM, FromDIP(kGap));
+    m_settings_button = button(service_card, _L("AI settings"));
+    service_content->Add(m_settings_button, 0);
+    a->Add(service_card, 0, wxEXPAND);
     ask->SetSizer(a);
 
     // --- Review --------------------------------------------------------------------------------------------------------
+    // What is sent and where to are shown in full before anything leaves.
     auto *review = new wxPanel(m_book);
-    m_pages.push_back(review);
     auto *r = new wxBoxSizer(wxVERTICAL);
-    r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer, your records as NIA has them now, and your "
-                           "question. Nothing is sent until you press Send.")),
-           0, wxBOTTOM, FromDIP(8));
-    m_review_goes_to = text(review, wxEmptyString);
-    r->Add(m_review_goes_to, 0, wxBOTTOM, FromDIP(8));
-    m_sent = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(260)), wxTE_MULTILINE | wxTE_READONLY);
-    r->Add(m_sent, 1, wxEXPAND);
+    r->Add(text(review, _L("This text is what will be sent, and nothing else."), Role::Body, kWidth + 2 * kPad), 0, wxBOTTOM, FromDIP(kSmall));
+    r->Add(text(review, _L("It holds how to answer, your records as NIA has them now, and your question. Nothing is sent until you press Send."), Role::Note,
+                kWidth + 2 * kPad),
+           0, wxBOTTOM, FromDIP(kPad));
+    wxBoxSizer *sent_content = nullptr;
+    StaticBox  *sent_card    = card(review, _L("What will be sent"), sent_content);
+    m_review_goes_to = text(sent_card, wxEmptyString, Role::Body);
+    sent_content->Add(m_review_goes_to, 0, wxBOTTOM, FromDIP(kGap));
+    m_sent = new wxTextCtrl(sent_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(260)), wxTE_MULTILINE | wxTE_READONLY);
+    text_box(m_sent);
+    sent_content->Add(m_sent, 1, wxEXPAND);
+    r->Add(sent_card, 1, wxEXPAND);
     review->SetSizer(r);
 
     // --- Wait ----------------------------------------------------------------------------------------------------------
     auto *wait = new wxPanel(m_book);
-    m_pages.push_back(wait);
     auto *w = new wxBoxSizer(wxVERTICAL);
-    m_wait_text = text(wait, wxEmptyString);
-    w->Add(m_wait_text, 0, wxBOTTOM, FromDIP(8));
+    m_wait_text = text(wait, wxEmptyString, Role::Body, kWidth + 2 * kPad);
+    w->Add(m_wait_text, 0, wxBOTTOM, FromDIP(kGap));
     wait->SetSizer(w);
 
     // --- Answer --------------------------------------------------------------------------------------------------------
     auto *answer = new wxPanel(m_book);
-    m_pages.push_back(answer);
     auto *n = new wxBoxSizer(wxVERTICAL);
-    m_answer = new wxTextCtrl(answer, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(200)), wxTE_MULTILINE | wxTE_READONLY);
-    n->Add(m_answer, 1, wxEXPAND | wxBOTTOM, FromDIP(8));
-    m_answer_note = text(answer, wxEmptyString);
-    n->Add(m_answer_note, 0);
+    wxBoxSizer *answer_content = nullptr;
+    StaticBox  *answer_card    = card(answer, _L("Answer"), answer_content);
+    m_answer = new wxTextCtrl(answer_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(200)), wxTE_MULTILINE | wxTE_READONLY);
+    text_box(m_answer);
+    answer_content->Add(m_answer, 1, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    m_answer_note = text(answer_card, wxEmptyString, Role::Note);
+    answer_content->Add(m_answer_note, 0);
+    n->Add(answer_card, 1, wxEXPAND);
     answer->SetSizer(n);
 
     m_book->AddPage(ask, wxEmptyString);
     m_book->AddPage(review, wxEmptyString);
     m_book->AddPage(wait, wxEmptyString);
     m_book->AddPage(answer, wxEmptyString);
-    sizer->Add(m_book, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(m_book, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
-    // The buttons of every page in one row; show_page() shows those of the page.
+    // The buttons of every page in one row, outside the scrolling content; show_page() shows those of the page. The
+    // primary action of a page is the confirm-styled one.
     auto *buttons = new wxBoxSizer(wxHORIZONTAL);
-    m_back          = make_button(this, _L("Back"), ButtonStyle::Regular);
-    m_stop_button   = make_button(this, _L("Stop"), ButtonStyle::Regular);
-    m_again         = make_button(this, _L("Ask another"), ButtonStyle::Regular);
-    m_close         = make_button(this, _L("Close"), ButtonStyle::Regular);
-    m_review_button = make_button(this, _L("Show what will be sent"), ButtonStyle::Confirm);
-    m_send          = make_button(this, _L("Send"), ButtonStyle::Confirm);
+    m_back          = button(this, _L("Back"));
+    m_stop_button   = button(this, _L("Stop"));
+    m_again         = button(this, _L("Ask another"));
+    m_close         = button(this, _L("Close"));
+    m_review_button = button(this, _L("Show what will be sent"), true);
+    m_send          = button(this, _L("Send"), true);
     for (::Button *b : {m_back, m_stop_button, m_again})
-        buttons->Add(b, 0, wxRIGHT, FromDIP(8));
+        buttons->Add(b, 0, wxRIGHT, FromDIP(kGap));
     buttons->AddStretchSpacer();
     for (::Button *b : {m_close, m_review_button, m_send})
-        buttons->Add(b, 0, wxLEFT, FromDIP(8));
-    sizer->Add(buttons, 0, wxEXPAND | wxALL, FromDIP(16));
+        buttons->Add(b, 0, wxLEFT, FromDIP(kGap));
+    sizer->Add(buttons, 0, wxEXPAND | wxALL, FromDIP(kPad));
 
     m_question->Bind(wxEVT_TEXT, [this](wxCommandEvent &e) {
         update_ask();
@@ -187,21 +202,9 @@ AskTippyDialog::AskTippyDialog(wxWindow *parent)
 
 void AskTippyDialog::apply_theme()
 {
-    const bool dark = wxGetApp().dark_mode();
-    SetBackgroundColour(NIATheme::surface(dark));
-    for (wxWindow *page : m_pages)
-        page->SetBackgroundColour(NIATheme::surface(dark));
-    for (::Label *l : m_texts) {
-        l->SetBackgroundColour(NIATheme::surface(dark));
-        l->SetForegroundColour(NIATheme::text(dark));
-    }
-    m_not_ready->SetForegroundColour(NIATheme::danger(dark));
-    // Read-only boxes keep the text's own colour: their words are the point (GTK would draw them pale).
-    for (wxTextCtrl *box : {m_question, m_sent, m_answer}) {
-        box->SetBackgroundColour(NIATheme::surface_raised(dark));
-        box->SetForegroundColour(NIATheme::text(dark));
-    }
-    Refresh();
+    // The book is not a panel, so the pieces under it take the colour it has; it is set before they are coloured.
+    m_book->SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    NIALook::retheme(this);
 }
 
 AskTippyDialog::~AskTippyDialog()
@@ -249,10 +252,10 @@ void AskTippyDialog::update_ask()
     m_not_ready->SetLabel(ready ? wxString() :
                                   _L("Asking needs an AI service, and none is set up yet. Choose one under AI settings. Tippy's moods and "
                                      "notices work without one."));
-    m_not_ready->Wrap(FromDIP(560));
+    m_not_ready->Wrap(FromDIP(kWidth));
     m_not_ready->Show(!ready);
     m_ask_goes_to->SetLabel(ai_service_goes_to(m_settings));
-    m_ask_goes_to->Wrap(FromDIP(560));
+    m_ask_goes_to->Wrap(FromDIP(kWidth));
     const bool asked = !m_question->GetValue().Trim().Trim(false).IsEmpty();
     m_review_button->Enable(ready && asked);
     Layout();
@@ -269,8 +272,7 @@ void AskTippyDialog::show_page(Page page)
     m_close->Show(page != Wait);
     if (page == Ask)
         update_ask();
-    Layout();
-    GetSizer()->SetSizeHints(this);
+    NIALook::fit_window(this, m_body); // lays out and fits to the page; a tall page scrolls inside the window
 }
 
 void AskTippyDialog::prepare()
@@ -330,7 +332,7 @@ void AskTippyDialog::prepare()
             m_prompt = prompt;
             m_sent->SetValue(from_u8(m_prompt));
             m_review_goes_to->SetLabel(ai_service_goes_to(m_settings));
-            m_review_goes_to->Wrap(FromDIP(560));
+            m_review_goes_to->Wrap(FromDIP(kWidth));
             show_page(Review);
         });
     }).detach();
@@ -367,7 +369,7 @@ void AskTippyDialog::send()
                                               format_wxstr(_L("No answer: %1%"), from_u8(reply.error)));
                 m_answer_note->SetLabel(_L("Nothing was changed. You can ask again, or check the AI settings."));
             }
-            m_answer_note->Wrap(FromDIP(560));
+            m_answer_note->Wrap(FromDIP(kWidth));
             show_page(Answer);
         });
     }).detach();

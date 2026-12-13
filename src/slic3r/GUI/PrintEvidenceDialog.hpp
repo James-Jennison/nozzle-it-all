@@ -1,9 +1,11 @@
 #pragma once
 
 #include <string>
+#include <wx/scrolwin.h>
 #include <vector>
 
 #include "slic3r/GUI/GUI_Utils.hpp"
+#include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/Utils/PrintEvidence.hpp"
 
 class Button;
@@ -34,7 +36,10 @@ private:
     ::Label                  *m_said{nullptr};
     ::Button                 *m_use{nullptr};
 
+    wxScrolledWindow         *m_body{nullptr};
+
     void show_printer();
+    void on_sys_color_changed() override { NIALook::retheme(this); }
 };
 
 // The factor time estimates are shown scaled by for *printer*, as the person turned it on; 0 when off.

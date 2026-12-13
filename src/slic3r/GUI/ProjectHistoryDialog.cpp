@@ -11,6 +11,7 @@
 #include <wx/bitmap.h>
 #include <wx/image.h>
 #include <wx/listctrl.h>
+#include <wx/scrolwin.h>
 #include <wx/mstream.h>
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
@@ -22,10 +23,13 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/NIALook.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/Widgets/TextInput.hpp"
 #include "slic3r/Utils/ProjectLibrary.hpp"
 #include "slic3r/GUI/format.hpp"
@@ -138,9 +142,12 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent, const std::string &
     : DPIDialog(parent ? parent : static_cast<wxWindow *>(wxGetApp().mainframe), wxID_ANY, _L("Project history"), wxDefaultPosition, wxDefaultSize,
                 wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     SetFont(Label::Body_14);
     auto *sizer = new wxBoxSizer(wxVERTICAL);
+    m_body      = scroll_body(this);
+    auto *b     = new wxBoxSizer(wxVERTICAL);
 
     // A project chosen on the Home page is shown as the open one when it is the open one.
     Plater *plater = wxGetApp().plater();
@@ -149,47 +156,62 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent, const std::string &
     m_project_name = !m_path.empty() ? from_path(fs::path(m_path).stem()) : plater != nullptr ? plater->get_project_name() : wxString();
     if (!m_path.empty())
         SetTitle(format_wxstr(_L("Project history: %1%"), m_project_name));
-    auto *intro = new Label(this, _L("Versions of this project are kept when it is saved and when it is sent to a printer, with what became of each "
-                                     "print. A version opens as a copy: the project's own file is not replaced."),
-                            LB_AUTO_WRAP);
-    intro->SetMinSize(wxSize(FromDIP(760), -1));
-    sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
-
-    auto *name_row = new wxBoxSizer(wxHORIZONTAL);
-    m_name         = new ::TextInput(this, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(300), -1));
-    m_name->GetTextCtrl()->SetHint(_L("A name for this version"));
-    name_row->Add(m_name, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
-    m_save = new ::Button(this, _L("Save a version"));
-    m_save->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
-    name_row->Add(m_save, 0, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(name_row, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
-    sizer->Show(name_row, m_path.empty()); // a version is saved from the open project only
+    b->Add(text(m_body, _L("Versions of this project are kept when it is saved and when it is sent to a printer, with what became of each print."),
+                Role::Body, 640),
+           0, wxBOTTOM, FromDIP(kSmall));
+    b->Add(text(m_body, _L("A version opens as a copy: the project's own file is not replaced."), Role::Note, 640), 0, wxBOTTOM, FromDIP(kPad));
 
     auto *middle = new wxBoxSizer(wxHORIZONTAL);
-    m_list       = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(480), FromDIP(260)), wxLC_REPORT | wxLC_SINGLE_SEL);
-    m_list->AppendColumn(_L("When"), wxLIST_FORMAT_LEFT, FromDIP(150));
-    m_list->AppendColumn(_L("What"), wxLIST_FORMAT_LEFT, FromDIP(170));
-    m_list->AppendColumn(_L("Print"), wxLIST_FORMAT_LEFT, FromDIP(150));
-    middle->Add(m_list, 1, wxEXPAND | wxRIGHT, FromDIP(10));
-    auto *preview = new wxBoxSizer(wxVERTICAL);
-    m_picture     = new wxStaticBitmap(this, wxID_ANY, wxBitmap(FromDIP(200), FromDIP(200)));
-    preview->Add(m_picture, 0, wxBOTTOM, FromDIP(6));
-    m_details = new Label(this, wxEmptyString, LB_AUTO_WRAP);
-    m_details->SetMinSize(wxSize(FromDIP(260), -1));
-    preview->Add(m_details, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
-    m_open = new ::Button(this, _L("Open this version"));
-    m_open->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
-    preview->Add(m_open, 0);
-    middle->Add(preview, 0, wxEXPAND);
-    sizer->Add(middle, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
 
-    auto *undo_label = new Label(this, _L("Undo steps in this session, newest first (Edit > Undo goes back through them):"));
-    sizer->Add(undo_label, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
-    m_undo = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, FromDIP(90)), wxTE_MULTILINE | wxTE_READONLY);
-    sizer->Add(m_undo, 0, wxEXPAND | wxALL, FromDIP(12));
+    // The versions, newest first, and where one is saved by name.
+    wxBoxSizer *content  = nullptr;
+    StaticBox  *versions = card(m_body, _L("Versions"), content);
+    auto *name_row = new wxBoxSizer(wxHORIZONTAL);
+    m_name         = new ::TextInput(versions, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(260), -1));
+    m_name->GetTextCtrl()->SetHint(_L("A name for this version"));
+    name_row->Add(m_name, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
+    m_save = button(versions, _L("Save a version"));
+    name_row->Add(m_save, 0, wxALIGN_CENTER_VERTICAL);
+    content->Add(name_row, 0, wxBOTTOM, FromDIP(kGap));
+    content->Show(name_row, m_path.empty()); // a version is saved from the open project only
+    m_list = new wxListCtrl(versions, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(440), FromDIP(260)), wxLC_REPORT | wxLC_SINGLE_SEL);
+    m_list->AppendColumn(_L("When"), wxLIST_FORMAT_LEFT, FromDIP(140));
+    m_list->AppendColumn(_L("What"), wxLIST_FORMAT_LEFT, FromDIP(160));
+    m_list->AppendColumn(_L("Print"), wxLIST_FORMAT_LEFT, FromDIP(130));
+    content->Add(m_list, 1, wxEXPAND);
+    middle->Add(versions, 1, wxEXPAND | wxRIGHT, FromDIP(kGap));
+
+    // The one selected, with its picture, and the action that belongs to it.
+    StaticBox *preview = card(m_body, _L("This version"), content);
+    m_picture          = new wxStaticBitmap(preview, wxID_ANY, wxBitmap(FromDIP(200), FromDIP(200)));
+    content->Add(m_picture, 0, wxBOTTOM, FromDIP(kGap));
+    // Wraps again whenever its text changes, and carries the Body role's tag so retheme() recolours it.
+    m_details = new ::Label(preview, Label::Body_14, wxEmptyString, LB_AUTO_WRAP);
+    {
+        ::Label *tag = text(preview, wxEmptyString, Role::Body);
+        m_details->SetName(tag->GetName());
+        delete tag;
+    }
+    m_details->SetMinSize(wxSize(FromDIP(240), -1));
+    content->Add(m_details, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    m_open = button(preview, _L("Open this version"), true);
+    content->Add(m_open, 0);
+    middle->Add(preview, 0, wxEXPAND);
+    b->Add(middle, 1, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+
     // The Undo steps belong to the open project.
-    undo_label->Show(m_path.empty());
-    m_undo->Show(m_path.empty());
+    StaticBox *undo_card = card(m_body, _L("Undo steps in this session"), content);
+    content->Add(text(undo_card, _L("Newest first. Edit > Undo goes back through them."), Role::Note), 0, wxBOTTOM, FromDIP(kGap));
+    m_undo = new wxTextCtrl(undo_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, FromDIP(90)), wxTE_MULTILINE | wxTE_READONLY);
+    text_box(m_undo);
+    content->Add(m_undo, 0, wxEXPAND);
+    undo_card->Show(m_path.empty());
+    b->Add(undo_card, 0, wxEXPAND);
+
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
 
     auto *buttons = new DialogButtons(this, {"OK"});
     buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
@@ -234,10 +256,12 @@ ProjectHistoryDialog::ProjectHistoryDialog(wxWindow *parent, const std::string &
     }
     m_undo->SetValue(steps.empty() ? _L("None yet.") : steps);
 
-    reload();
     SetSizerAndFit(sizer);
+    reload();
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    retheme(this);
 }
 
 void ProjectHistoryDialog::reload()
@@ -290,7 +314,8 @@ void ProjectHistoryDialog::show_selected()
     if (i < 0) {
         m_details->SetLabel(m_versions.empty() ? _L("No versions kept yet.") : wxString());
         m_picture->SetBitmap(wxBitmap(FromDIP(200), FromDIP(200)));
-        Layout();
+        m_body->Layout();
+        m_body->FitInside();
         return;
     }
     const ProjectVersions::Version &v    = m_versions[size_t(i)];
@@ -328,7 +353,8 @@ void ProjectHistoryDialog::show_selected()
         details += "\n\n" + against;
     m_details->SetLabel(details);
     BOOST_LOG_TRIVIAL(info) << "project history: preview of " << v.id << ": " << objects << " objects, " << plates << " plates, picture " << (image.IsOk() ? "yes" : "no");
-    Layout();
+    m_body->Layout();
+    m_body->FitInside();
 }
 
 wxString ProjectHistoryDialog::compared(size_t index) const
@@ -381,7 +407,7 @@ void ProjectHistoryDialog::on_dpi_changed(const wxRect &)
 {
     m_save->Rescale();
     m_open->Rescale();
-    GetSizer()->SetSizeHints(this);
+    NIALook::fit_window(this, m_body);
     Refresh();
 }
 

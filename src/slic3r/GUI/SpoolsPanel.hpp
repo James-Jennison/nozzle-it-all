@@ -7,6 +7,7 @@
 
 class wxBoxSizer;
 class wxStaticText;
+class Label;
 
 namespace Slic3r::GUI {
 
@@ -35,7 +36,7 @@ private:
     void archive(int number);
 
     wxBoxSizer   *m_rows{nullptr};
-    wxStaticText *m_empty{nullptr};
+    ::Label      *m_empty{nullptr};
 };
 
 } // namespace Slic3r::GUI

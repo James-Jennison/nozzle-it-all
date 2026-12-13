@@ -19,6 +19,7 @@
 class wxBoxSizer;
 class wxStaticBitmap;
 class wxStaticText;
+class Label;
 class Button;
 
 namespace Slic3r::GUI {
@@ -66,7 +67,7 @@ private:
     OpenFn        m_open;
     wxBoxSizer   *m_filters{nullptr};
     wxBoxSizer   *m_rows{nullptr};
-    wxStaticText *m_empty{nullptr};
+    ::Label      *m_empty{nullptr};
     wxTimer       m_timer;
     wxTimer       m_glow_timer; ///< breathes the glow of heating cards (Phase 8A A2); runs only while one shows
     /// Starts or stops the glow timer for the cards now shown.

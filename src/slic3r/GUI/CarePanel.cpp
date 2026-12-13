@@ -5,6 +5,7 @@
 #include "GUI_Utils.hpp"
 #include "I18N.hpp"
 #include "MsgDialog.hpp"
+#include "NIALook.hpp"
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
 #include "Widgets/Button.hpp"
@@ -12,6 +13,7 @@
 #include "Widgets/DialogButtons.hpp"
 #include "Widgets/Label.hpp"
 #include "Widgets/SpinInput.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "Widgets/TextInput.hpp"
 #include "format.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -150,13 +152,14 @@ wxString state_words(const PC::Item &item, const PC::Status &st)
     return {};
 }
 
-wxColour state_colour(PC::State state, bool dark)
+/// The text role that carries a care state: danger when overdue, caution when due soon, good when fine, else muted.
+NIALook::Role state_role(PC::State state)
 {
     switch (state) {
-    case PC::State::Overdue: return NIATheme::danger(dark);
-    case PC::State::DueSoon: return NIATheme::heat(dark);
-    case PC::State::Ok: return NIATheme::ready(dark);
-    default: return NIATheme::text_muted(dark);
+    case PC::State::Overdue: return NIALook::Role::Danger;
+    case PC::State::DueSoon: return NIALook::Role::Warn;
+    case PC::State::Ok: return NIALook::Role::Good;
+    default: return NIALook::Role::Note;
     }
 }
 
@@ -184,19 +187,19 @@ public:
     DoneDialog(wxWindow *parent, const wxString &name)
         : DPIDialog(parent, wxID_ANY, _L("Mark as done"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
     {
-        SetBackgroundColour(*wxWHITE);
+        using NIALook::Role;
+        SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
         SetFont(Label::Body_14);
+        const int pad = FromDIP(NIALook::kPad);
         auto *s = new wxBoxSizer(wxVERTICAL);
-        auto *title = new wxStaticText(this, wxID_ANY, name);
-        title->SetFont(Label::Head_14);
-        s->Add(title, 0, wxALL, FromDIP(12));
-        s->Add(new wxStaticText(this, wxID_ANY, _L("Done on")), 0, wxLEFT | wxRIGHT, FromDIP(12));
+        s->Add(NIALook::text(this, name, Role::Heading, 320), 0, wxALL, pad);
+        s->Add(NIALook::text(this, _L("Done on"), Role::Note), 0, wxLEFT | wxRIGHT, pad);
         m_date = new wxDatePickerCtrl(this, wxID_ANY, wxDateTime::Today(), wxDefaultPosition, wxDefaultSize, wxDP_DROPDOWN | wxDP_SHOWCENTURY);
         m_date->SetRange(wxDateTime(1, wxDateTime::Jan, 2015), wxDateTime::Today());
-        s->Add(m_date, 0, wxALL, FromDIP(12));
-        s->Add(new wxStaticText(this, wxID_ANY, _L("Note (optional)")), 0, wxLEFT | wxRIGHT, FromDIP(12));
+        s->Add(m_date, 0, wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, pad);
+        s->Add(NIALook::text(this, _L("Note (optional)"), Role::Note), 0, wxLEFT | wxRIGHT, pad);
         m_note = new ::TextInput(this, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(320), -1));
-        s->Add(m_note, 0, wxALL, FromDIP(12));
+        s->Add(m_note, 0, wxALL, pad);
         auto *btns = new DialogButtons(this, {"OK", "Cancel"});
         btns->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
         btns->GetCANCEL()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CANCEL); });
@@ -204,6 +207,7 @@ public:
         SetSizerAndFit(s);
         CenterOnParent();
         wxGetApp().UpdateDlgDarkUI(this);
+        NIALook::retheme(this);
     }
     /// The day picked, as Unix seconds: now for today, noon of that day for one in the past.
     long long when() const
@@ -219,6 +223,7 @@ public:
     std::string note() const { return into_u8(m_note->GetTextCtrl()->GetValue().Trim().Trim(false)); }
 
 protected:
+    void on_sys_color_changed() override { NIALook::retheme(this); }
     void on_dpi_changed(const wxRect &) override
     {
         m_note->Rescale();
@@ -238,29 +243,30 @@ public:
     explicit ScheduleDialog(wxWindow *parent)
         : DPIDialog(parent, wxID_ANY, _L("Add your own schedule"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
     {
-        SetBackgroundColour(*wxWHITE);
+        using NIALook::Role;
+        SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
         SetFont(Label::Body_14);
         const int width = FromDIP(320);
+        const int pad   = FromDIP(NIALook::kPad);
         auto     *s     = new wxBoxSizer(wxVERTICAL);
-        s->Add(new wxStaticText(this, wxID_ANY, _L("What is looked after (for example \"Nozzle\" or \"Bed\")")), 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
+        s->Add(NIALook::text(this, _L("What is looked after (for example \"Nozzle\" or \"Bed\")"), Role::Note, 320), 0, wxLEFT | wxRIGHT | wxTOP, pad);
         m_name = new ::TextInput(this, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(width, -1));
-        s->Add(m_name, 0, wxALL, FromDIP(12));
-        s->Add(new wxStaticText(this, wxID_ANY, _L("What is done (optional)")), 0, wxLEFT | wxRIGHT, FromDIP(12));
+        s->Add(m_name, 0, wxALL, pad);
+        s->Add(NIALook::text(this, _L("What is done (optional)"), Role::Note), 0, wxLEFT | wxRIGHT, pad);
         m_action = new ::TextInput(this, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(width, -1));
-        s->Add(m_action, 0, wxALL, FromDIP(12));
-        s->Add(new wxStaticText(this, wxID_ANY, _L("Every")), 0, wxLEFT | wxRIGHT, FromDIP(12));
+        s->Add(m_action, 0, wxALL, pad);
+        s->Add(NIALook::text(this, _L("Every"), Role::Note), 0, wxLEFT | wxRIGHT, pad);
         auto *every = new wxBoxSizer(wxHORIZONTAL);
         m_count     = new SpinInput(this, "30", "", wxDefaultPosition, wxSize(FromDIP(90), -1), 0, 1, PC::kEveryMax, 30);
         m_unit      = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(160), -1), 0, nullptr, wxCB_READONLY);
         m_unit->Append(_L("days"));
         m_unit->Append(_L("print hours"));
         m_unit->SetSelection(0);
-        every->Add(m_count, 0, wxRIGHT, FromDIP(8));
+        every->Add(m_count, 0, wxRIGHT, FromDIP(NIALook::kGap));
         every->Add(m_unit, 0);
-        s->Add(every, 0, wxALL, FromDIP(12));
-        m_error = new wxStaticText(this, wxID_ANY, wxEmptyString);
-        m_error->SetForegroundColour(NIATheme::danger(wxGetApp().dark_mode()));
-        s->Add(m_error, 0, wxLEFT | wxRIGHT, FromDIP(12));
+        s->Add(every, 0, wxALL, pad);
+        m_error = NIALook::text(this, wxEmptyString, Role::Danger);
+        s->Add(m_error, 0, wxLEFT | wxRIGHT, pad);
         auto *btns = new DialogButtons(this, {"OK", "Cancel"});
         btns->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
             if (name().empty()) {
@@ -275,6 +281,7 @@ public:
         SetSizerAndFit(s);
         CenterOnParent();
         wxGetApp().UpdateDlgDarkUI(this);
+        NIALook::retheme(this);
     }
     std::string name() const { return into_u8(m_name->GetTextCtrl()->GetValue().Trim().Trim(false)); }
     PC::Item    item() const
@@ -288,6 +295,7 @@ public:
     }
 
 protected:
+    void on_sys_color_changed() override { NIALook::retheme(this); }
     void on_dpi_changed(const wxRect &) override
     {
         m_name->Rescale();
@@ -317,7 +325,7 @@ CarePanel::CarePanel(wxWindow *parent)
     SetScrollRate(0, FromDIP(12));
     auto *outer = new wxBoxSizer(wxVERTICAL);
     m_rows      = new wxBoxSizer(wxVERTICAL);
-    outer->Add(m_rows, 0, wxEXPAND | wxALL, FromDIP(12));
+    outer->Add(m_rows, 0, wxEXPAND | wxALL, FromDIP(NIALook::kPad));
     SetSizer(outer);
     on_sys_color_changed();
 }
@@ -350,7 +358,7 @@ void CarePanel::set_active(bool active)
 
 void CarePanel::on_sys_color_changed()
 {
-    SetBackgroundColour(NIATheme::background(wxGetApp().dark_mode()));
+    // rebuild() ends with NIALook::retheme(), which sets the panel's colours and those of every piece in it.
     rebuild();
 }
 
@@ -422,28 +430,32 @@ void CarePanel::rebuild()
     const bool dark = wxGetApp().dark_mode();
     Freeze();
     m_rows->Clear(true);
-    auto add_text = [&](wxWindow *parent, wxSizer *sizer, const wxString &text, const wxFont &font, const wxColour &colour, int bottom = 2) {
-        auto *t = new wxStaticText(parent, wxID_ANY, text);
-        t->SetFont(font);
-        t->SetForegroundColour(colour);
-        t->Wrap(FromDIP(560));
+    using NIALook::Role;
+    // A text in its role, wrapped at *wrap* DIP, added to *sizer* with *bottom* DIP under it.
+    auto add_text = [&](wxWindow *parent, wxSizer *sizer, const wxString &text, Role role, int bottom = NIALook::kSmall, int wrap = 560) {
+        auto *t = NIALook::text(parent, text, role, wrap);
         sizer->Add(t, 0, wxBOTTOM, FromDIP(bottom));
         return t;
     };
-    if (m_host.empty()) {
-        add_text(this, m_rows, _L("No printer address is set for the shown printer, so there is nothing to keep a care record for."), Label::Body_14,
-                 NIATheme::text_muted(dark));
+    // The panel's colours and every piece's, last, once the pieces exist.
+    auto finish = [&]() {
         Layout();
         FitInside();
+        wxGetApp().UpdateDarkUIWin(this);
+        NIALook::retheme(this);
         Thaw();
+    };
+    if (m_host.empty()) {
+        add_text(this, m_rows, _L("No printer address is set for the shown printer, so there is nothing to keep a care record for."), Role::Note);
+        finish();
         return;
     }
 
-    add_text(this, m_rows, _L("Care"), Label::Head_16, NIATheme::text(dark), 4);
+    add_text(this, m_rows, _L("Care"), Role::Title);
     add_text(this, m_rows,
              _L("What to look after and when, as the printer's maker publishes it and as you schedule it. Overdue care is only said; "
                 "it never stops a print."),
-             Label::Body_13, NIATheme::text_muted(dark), 8);
+             Role::Note, NIALook::kPad);
     bool             damaged = false;
     const PC::Record record  = PC::Record::load(record_file(m_host), &damaged);
     const long long  now     = (long long) std::time(nullptr);
@@ -451,8 +463,11 @@ void CarePanel::rebuild()
     // be read now, the one last read (at most PC::kTotalFreshS old) is used and said to be that, as the send window does.
     const long long kept  = PC::fresh_total(record, now);
     const long long total = m_total_s >= 0 ? m_total_s : kept;
+    // The printer's print time: one card.
+    wxBoxSizer *print_time = nullptr;
+    StaticBox  *time_card  = NIALook::card(this, _L("Print time"), print_time);
     if (m_total_s >= 0)
-        add_text(this, m_rows,
+        add_text(time_card, print_time,
                  m_total_jobs >= 0 ?
                      // TRN %1% is hours with one decimal, %2% a number of prints.
                      format_wxstr(_L("Print time the printer has recorded: %1% hours over %2% prints (from the printer's own history)."),
@@ -460,41 +475,42 @@ void CarePanel::rebuild()
                      // TRN %1% is hours with one decimal.
                      format_wxstr(_L("Print time the printer has recorded: %1% hours (from the printer's own history)."),
                                   wxString::Format("%.1f", double(m_total_s) / 3600.)),
-                 Label::Body_13, NIATheme::text(dark), 10);
+                 Role::Body, 0, 520);
     else {
         if (kept >= 0)
-            add_text(this, m_rows,
+            add_text(time_card, print_time,
                      // TRN %1% is hours with one decimal, %2% a date.
                      format_wxstr(_L("Print time the printer had recorded when last read, on %2%: %1% hours. Print hours below count from that "
                                      "(a reading is used for %3% days)."),
                                   wxString::Format("%.1f", double(kept) / 3600.), day(record.total_at), int(PC::kTotalFreshS / 86400)),
-                     Label::Body_13, NIATheme::text(dark), 4);
-        add_text(this, m_rows, _L("The printer's own print time could not be read (it needs a Klipper printer's job history)."), Label::Body_13,
-                 NIATheme::text_muted(dark), 4);
-        auto *again = new ::Button(this, _L("Read again"));
-        again->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+                     Role::Body, NIALook::kGap, 520);
+        add_text(time_card, print_time, _L("The printer's own print time could not be read (it needs a Klipper printer's job history)."), Role::Note,
+                 NIALook::kGap, 520);
+        auto *again = NIALook::button(time_card, _L("Read again"));
         again->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { read_totals(); }); });
-        m_rows->Add(again, 0, wxBOTTOM, FromDIP(10));
+        print_time->Add(again, 0);
     }
+    m_rows->Add(time_card, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
 
     if (damaged)
         add_text(this, m_rows, format_wxstr(_L("This printer's care record could not be read; nothing in it is shown. The file is %1%. It is kept: the first "
                                  "change made here renames it with \".damaged-\" and the time added, and starts a new record."),
                               from_path(record_file(m_host))),
-                 Label::Body_13, NIATheme::danger(dark), 8);
+                 Role::Danger, NIALook::kPad);
+    // One care item: a card of its own (never a card in a card), its words on the left, its buttons at the right.
     auto add_item = [&](const PC::Item &item) {
-        auto *row = new wxPanel(this);
-        row->SetBackgroundColour(NIATheme::surface(dark));
+        StaticBox  *row  = NIALook::card(this);
+        wxBoxSizer *body = NIALook::body(row);
         auto *line = new wxBoxSizer(wxHORIZONTAL);
         auto *text = new wxBoxSizer(wxVERTICAL);
-        add_text(row, text, from_u8(item.name), Label::Head_14, NIATheme::text(dark));
+        add_text(row, text, from_u8(item.name), Role::Heading, NIALook::kSmall, 440);
         if (!item.action.empty())
-            add_text(row, text, from_u8(item.action), Label::Body_13, NIATheme::text(dark));
+            add_text(row, text, from_u8(item.action), Role::Body, NIALook::kSmall, 440);
         add_text(row, text,
                  interval_words(item) + wxString::FromUTF8(" · ") + (item.source == PC::Source::Maker ? _L("the maker's guidance") : _L("your schedule")),
-                 Label::Body_13, NIATheme::text_muted(dark));
+                 Role::Note, NIALook::kSmall, 440);
         if (!item.note.empty())
-            add_text(row, text, from_u8(item.note), Label::Body_13, NIATheme::heat(dark));
+            add_text(row, text, from_u8(item.note), Role::Warn, NIALook::kSmall, 440);
         const PC::Done  *last = record.last_done(item.id);
         const PC::Status st   = PC::status(item, last, now, total);
         if (last != nullptr) {
@@ -510,66 +526,69 @@ void CarePanel::rebuild()
                                  "cannot be counted. Mark it done again to count from now.");
             if (!last->note.empty())
                 done += " " + from_u8(last->note);
-            add_text(row, text, done, Label::Body_13, NIATheme::text_muted(dark));
+            add_text(row, text, done, Role::Note, NIALook::kSmall, 440);
         }
-        add_text(row, text, state_words(item, st), Label::Body_13, state_colour(st.state, dark));
-        line->Add(text, 1, wxALL, FromDIP(10));
+        add_text(row, text, state_words(item, st), state_role(st.state), 0, 440);
+        line->Add(text, 1, wxRIGHT, FromDIP(NIALook::kPad));
         auto *buttons = new wxBoxSizer(wxVERTICAL);
-        auto *done    = new ::Button(row, _L("Mark done"));
-        done->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+        auto *done    = NIALook::button(row, _L("Mark done"));
         const std::string id   = item.id;
         const wxString    name = from_u8(item.name);
         done->Bind(wxEVT_BUTTON, [this, id, name](wxCommandEvent &) {
             // Not on the stack of the click: the dialog is modal and the rows are rebuilt after it.
             CallAfter([this, id, name] { mark_done(id, name); });
         });
-        buttons->Add(done, 0, wxBOTTOM, FromDIP(6));
+        buttons->Add(done, 0, wxBOTTOM, FromDIP(NIALook::kGap));
         if (item.source == PC::Source::Yours) {
-            auto *remove = new ::Button(row, _L("Remove"));
-            remove->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+            auto *remove = NIALook::button(row, _L("Remove"));
             remove->Bind(wxEVT_BUTTON, [this, id, name](wxCommandEvent &) { CallAfter([this, id, name] { remove_schedule(id, name); }); });
             buttons->Add(remove, 0);
         }
-        line->Add(buttons, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
-        row->SetSizer(line);
-        m_rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+        line->Add(buttons, 0, wxALIGN_CENTER_VERTICAL);
+        body->Add(line, 1, wxEXPAND);
+        m_rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
     };
 
     // The maker's guidance, with where it comes from.
     const std::vector<PC::Item> maker = PC::maker_items(m_model);
     if (!maker.empty()) {
-        add_text(this, m_rows, _L("From the maker"), Label::Head_14, NIATheme::text(dark), 2);
-        auto *source = new ::Label(this, Label::Body_13,
-                                   format_wxstr(_L("Source: %1% (read %2%)"), from_u8(maker.front().source_title), from_u8(maker.front().source_read)));
+        add_text(this, m_rows, _L("From the maker"), Role::Heading);
+        auto *source = NIALook::text(this, format_wxstr(_L("Source: %1% (read %2%)"), from_u8(maker.front().source_title), from_u8(maker.front().source_read)),
+                                     Role::Note);
         source->SetWindowStyleFlag(source->GetWindowStyleFlag() | LB_HYPERLINK);
+        // Not a role-tagged text, so that retheme() leaves the link's own colour.
+        source->SetName("nia:link");
+        source->SetForegroundColour(NIATheme::accent(dark));
+        source->SetBackgroundColour(NIATheme::surface(dark));
         const std::string url = maker.front().source_url;
         source->Bind(wxEVT_LEFT_UP, [url](wxMouseEvent &e) {
             wxLaunchDefaultBrowser(from_u8(url));
             e.Skip();
         });
-        m_rows->Add(source, 0, wxBOTTOM, FromDIP(6));
+        m_rows->Add(source, 0, wxBOTTOM, FromDIP(NIALook::kGap));
         for (const PC::Item &item : maker)
             add_item(item);
     } else {
         add_text(this, m_rows,
                  m_model.empty() ? _L("This printer's model is not known here, so there is no maker's guidance to show.") :
                                    format_wxstr(_L("No maintenance schedule from the maker of the %1% is known to this app."), from_u8(m_model)),
-                 Label::Body_13, NIATheme::text_muted(dark), 8);
+                 Role::Note, NIALook::kGap);
     }
 
     // The user's own schedules.
-    add_text(this, m_rows, _L("Your schedules"), Label::Head_14, NIATheme::text(dark), 4);
+    m_rows->AddSpacer(FromDIP(NIALook::kGap));
+    add_text(this, m_rows, _L("Your schedules"), Role::Heading, NIALook::kGap);
     for (const PC::Item &item : record.yours)
         add_item(item);
-    auto *add = new ::Button(this, _L("Add your own schedule"));
-    add->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+    auto *add = NIALook::button(this, _L("Add your own schedule"));
     add->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { add_schedule(); }); });
-    m_rows->Add(add, 0, wxBOTTOM, FromDIP(12));
+    m_rows->Add(add, 0, wxBOTTOM, FromDIP(NIALook::kSection));
 
     // Calibration: when the maker says to run it again, and the latest ones made with this printer's preset.
-    add_text(this, m_rows, _L("Calibration"), Label::Head_14, NIATheme::text(dark), 4);
+    wxBoxSizer *calibration = nullptr;
+    StaticBox  *cal_card    = NIALook::card(this, _L("Calibration"), calibration);
     for (const std::string &note : PC::maker_calibration_notes(m_model))
-        add_text(this, m_rows, from_u8(note), Label::Body_13, NIATheme::text(dark), 4);
+        add_text(cal_card, calibration, from_u8(note), Role::Body, NIALook::kSmall, 520);
     bool                             journal_damaged = false;
     const CalibrationJournal::Journal journal = CalibrationJournal::Journal::load(CalibrationJournal::journal_path(data_dir()), &journal_damaged);
     int                              shown   = 0;
@@ -581,18 +600,17 @@ void CarePanel::rebuild()
         if (!results.empty())
             // TRN %1% is what a person read from a printed calibration test.
             line += wxString::FromUTF8(" · ") + format_wxstr(_L("result %1%"), from_u8(results.back()->value));
-        add_text(this, m_rows, line, Label::Body_13, NIATheme::text_muted(dark), 2);
+        add_text(cal_card, calibration, line, Role::Note, NIALook::kSmall, 520);
         ++shown;
     }
     if (shown == 0)
-        add_text(this, m_rows,
+        add_text(cal_card, calibration,
                  m_preset.empty() ? _L("No calibration is recorded for this printer.") :
                                     format_wxstr(_L("No calibration test made with \"%1%\" is recorded yet."), from_u8(m_preset)),
-                 Label::Body_13, NIATheme::text_muted(dark), 2);
+                 Role::Note, NIALook::kSmall, 520);
+    m_rows->Add(cal_card, 0, wxEXPAND);
 
-    Layout();
-    FitInside();
-    Thaw();
+    finish();
 }
 
 void CarePanel::mark_done(const std::string &item_id, const wxString &name)

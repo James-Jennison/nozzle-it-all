@@ -6,6 +6,7 @@
 #include "I18N.hpp"
 #include "MainFrame.hpp"
 #include "MsgDialog.hpp"
+#include "NIALook.hpp"
 #include "NIATheme.hpp"
 #include "NativePrinterPanel.hpp"
 #include "U1FilamentSync.hpp"
@@ -13,6 +14,7 @@
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/DialogButtons.hpp"
 #include "Widgets/Label.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "Widgets/TextInput.hpp"
 #include "format.hpp"
 #include "libslic3r/Preset.hpp"
@@ -108,28 +110,26 @@ public:
     SpoolForm(wxWindow *parent, const wxString &title, const wxString &intro, const std::vector<Field> &fields, const wxString &ok_label)
         : DPIDialog(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
     {
-        const bool dark = wxGetApp().dark_mode();
-        const int  em   = wxGetApp().em_unit();
-        SetBackgroundColour(NIATheme::surface(dark));
+        using NIALook::Role;
+        const int em = wxGetApp().em_unit();
+        SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
         auto *root = new wxBoxSizer(wxVERTICAL);
-        if (!intro.empty()) {
-            auto *text = new Label(this, intro, LB_AUTO_WRAP, wxSize(40 * em, -1));
-            text->SetForegroundColour(NIATheme::text_muted(dark));
-            root->Add(text, 0, wxALL | wxEXPAND, em);
-        }
-        auto *grid = new wxFlexGridSizer(2, em / 2, em);
+        const int pad = FromDIP(NIALook::kPad);
+        if (!intro.empty())
+            root->Add(NIALook::text(this, intro, Role::Body, 420), 0, wxLEFT | wxRIGHT | wxTOP, pad);
+        // The fields sit in one card.
+        StaticBox *fields_card = NIALook::card(this);
+        auto *grid = new wxFlexGridSizer(2, FromDIP(NIALook::kGap), FromDIP(NIALook::kPad));
         grid->AddGrowableCol(1, 1);
         for (const Field &field : fields) {
-            auto *label = new Label(this, field.label);
-            label->SetForegroundColour(NIATheme::text(dark));
-            grid->Add(label, 0, wxALIGN_CENTER_VERTICAL);
+            grid->Add(NIALook::text(fields_card, field.label, Role::Body), 0, wxALIGN_CENTER_VERTICAL);
             if (field.choices.empty()) {
-                auto *input = new ::TextInput(this, field.value, "", "", wxDefaultPosition, wxSize(28 * em, -1));
+                auto *input = new ::TextInput(fields_card, field.value, "", "", wxDefaultPosition, wxSize(28 * em, -1));
                 m_inputs.push_back(input);
                 m_choices.push_back(nullptr);
                 grid->Add(input, 1, wxEXPAND);
             } else {
-                auto *choice = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(28 * em, -1), 0, nullptr, wxCB_READONLY);
+                auto *choice = new ::ComboBox(fields_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(28 * em, -1), 0, nullptr, wxCB_READONLY);
                 for (const wxString &entry : field.choices)
                     choice->Append(entry);
                 choice->SetSelection(field.choice);
@@ -138,7 +138,8 @@ public:
                 grid->Add(choice, 1, wxEXPAND);
             }
         }
-        root->Add(grid, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, em);
+        NIALook::body(fields_card)->Add(grid, 1, wxEXPAND);
+        root->Add(fields_card, 0, wxALL | wxEXPAND, pad);
         auto *buttons = new DialogButtons(this, {"OK", "Cancel"});
         buttons->GetOK()->SetLabel(ok_label);
         buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
@@ -147,6 +148,7 @@ public:
         SetSizerAndFit(root);
         CenterOnParent();
         wxGetApp().UpdateDlgDarkUI(this);
+        NIALook::retheme(this);
         if (!m_inputs.empty() && m_inputs.front() != nullptr)
             m_inputs.front()->GetTextCtrl()->SetFocus();
     }
@@ -158,6 +160,7 @@ public:
     int choice(size_t field) const { return field < m_choices.size() && m_choices[field] != nullptr ? m_choices[field]->GetSelection() : -1; }
 
 protected:
+    void on_sys_color_changed() override { NIALook::retheme(this); }
     void on_dpi_changed(const wxRect &) override
     {
         GetSizer()->SetSizeHints(this);
@@ -217,7 +220,7 @@ public:
         Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
             wxPaintDC dc(this);
             const bool dark = wxGetApp().dark_mode();
-            dc.SetBackground(wxBrush(NIATheme::surface(dark)));
+            dc.SetBackground(wxBrush(NIATheme::surface_raised(dark))); // the card it sits on
             dc.Clear();
             dc.SetPen(wxPen(NIATheme::line(dark)));
             dc.SetBrush(m_colour.IsOk() ? wxBrush(m_colour) : *wxTRANSPARENT_BRUSH);
@@ -236,11 +239,10 @@ SpoolsPanel::SpoolsPanel(wxWindow *parent) : wxScrolledWindow(parent, wxID_ANY)
     SetScrollRate(0, FromDIP(12));
     auto *outer = new wxBoxSizer(wxVERTICAL);
     auto *head  = new wxBoxSizer(wxHORIZONTAL);
-    m_empty     = new wxStaticText(this, wxID_ANY, wxEmptyString);
-    head->Add(m_empty, 1, wxALIGN_CENTER_VERTICAL);
+    m_empty     = NIALook::text(this, wxEmptyString, NIALook::Role::Note);
+    head->Add(m_empty, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kGap));
     const auto button = [&](const wxString &label, const wxString &help, void (SpoolsPanel::*act)()) {
-        auto *made = new ::Button(this, label);
-        made->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+        auto *made = NIALook::button(this, label);
         made->SetToolTip(help);
         made->Bind(wxEVT_BUTTON, [this, act](wxCommandEvent &) {
             // Not on the stack of the click: the forms are modal and the list is rebuilt.
@@ -249,14 +251,14 @@ SpoolsPanel::SpoolsPanel(wxWindow *parent) : wxScrolledWindow(parent, wxID_ANY)
                     (self.get()->*act)();
             });
         });
-        head->Add(made, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+        head->Add(made, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(NIALook::kGap));
     };
     button(_L("Add from the printer"), _L("Reads what is loaded in the printer shown on this tab (read requests only) and offers a spool for each loaded slot that has none recorded."),
            &SpoolsPanel::add_from_printer);
     button(_L("Add spool"), _L("Adds a spool you describe yourself."), &SpoolsPanel::add_by_hand);
-    outer->Add(head, 0, wxEXPAND | wxALL, FromDIP(12));
+    outer->Add(head, 0, wxEXPAND | wxALL, FromDIP(NIALook::kPad));
     m_rows = new wxBoxSizer(wxVERTICAL);
-    outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    outer->Add(m_rows, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(NIALook::kPad));
     SetSizer(outer);
     on_sys_color_changed();
 }
@@ -269,13 +271,12 @@ void SpoolsPanel::set_active(bool active)
 
 void SpoolsPanel::on_sys_color_changed()
 {
-    SetBackgroundColour(NIATheme::background(wxGetApp().dark_mode()));
+    // rebuild() ends with NIALook::retheme(), which sets the panel's colours and those of every piece in it.
     rebuild();
 }
 
 void SpoolsPanel::rebuild()
 {
-    const bool              dark     = wxGetApp().dark_mode();
     bool                    damaged  = false;
     const Spools::Inventory inventory = Spools::Inventory::load(Spools::inventory_path(), &damaged);
     Freeze();
@@ -285,31 +286,28 @@ void SpoolsPanel::rebuild()
         if (spool.archived)
             continue;
         ++listed;
-        auto *row = new wxPanel(this);
-        row->SetBackgroundColour(NIATheme::surface(dark));
-        auto *line = new wxBoxSizer(wxHORIZONTAL);
-        line->Add(new ColourChip(row, spool.color), 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(10));
+        // One raised card per spool: its colour, what it is and where, how much is left, and what can be done with it.
+        StaticBox *row  = NIALook::card(this);
+        auto      *line = new wxBoxSizer(wxHORIZONTAL);
+        line->Add(new ColourChip(row, spool.color), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kPad));
         auto *text = new wxBoxSizer(wxVERTICAL);
-        const auto add_text = [&](const wxString &label, const wxColour &colour, bool head) {
-            auto *item = new wxStaticText(row, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
-            if (head)
-                item->SetFont(Label::Head_14);
-            item->SetForegroundColour(colour);
-            text->Add(item, 0, wxEXPAND | wxTOP, head ? 0 : FromDIP(2));
+        // Wrapped at a fixed width, so a long line does not widen the card.
+        const auto add_text = [&](const wxString &label, NIALook::Role role) {
+            text->Add(NIALook::text(row, label, role, 360), 0, wxTOP, FromDIP(NIALook::kSmall));
         };
         // TRN %1% is the app's number for a spool, %2% the spool's name.
-        add_text(format_wxstr(_L("Spool %1% · %2%"), spool.number, from_u8(spool.name.empty() ? spool.material : spool.name)), NIATheme::text(dark), true);
+        add_text(format_wxstr(_L("Spool %1% · %2%"), spool.number, from_u8(spool.name.empty() ? spool.material : spool.name)), NIALook::Role::Heading);
         wxString what = from_u8(spool.material);
         if (!spool.vendor.empty() && !boost::icontains(spool.name, spool.vendor))
             what = from_u8(spool.vendor) + (what.empty() ? wxString() : " " + what);
         what += (what.empty() ? wxString() : wxString::FromUTF8(" · ")) + where(spool.location);
-        add_text(what, NIATheme::text_muted(dark), false);
+        add_text(what, NIALook::Role::Note);
         if (const Spools::Drying *session = Spools::drying_now(spool))
             // TRN %1% is a date and time.
             add_text(format_wxstr(_L("Drying since %1%"), when(session->start_ms)) + (session->place.empty() ? wxString() : " (" + from_u8(session->place) + ")"),
-                     NIATheme::heat(dark), false);
+                     NIALook::Role::Warn);
         else if (!spool.drying.empty())
-            add_text(format_wxstr(_L("Last dried until %1%"), when(spool.drying.back().end_ms)), NIATheme::text_muted(dark), false);
+            add_text(format_wxstr(_L("Last dried until %1%"), when(spool.drying.back().end_ms)), NIALook::Role::Note);
         // How long it lasts at the rate the jobs sent from this app took from it lately (NIA A5), saying over which
         // time: the last 30 days, or since the spool was added when that is later.
         if (const auto forecast = nia_notice_on(NIANotices::Kind::SpoolForecast) ? NIANotices::spool_forecast(spool, U1Jobs::now_ms()) :
@@ -339,30 +337,29 @@ void SpoolsPanel::rebuild()
             else
                 said = added ? _L("More than two months left at this rate (prints from this app since the spool was added).") :
                                _L("More than two months left at this rate (prints from this app over the last 30 days).");
-            add_text(said, NIATheme::text_muted(dark), false);
+            add_text(said, NIALook::Role::Note);
         }
-        line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+        line->Add(text, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kPad));
 
         const Spools::Remaining left     = Spools::remaining(spool);
         auto                   *left_col = new wxBoxSizer(wxVERTICAL);
-        auto *amount = new wxStaticText(row, wxID_ANY, (left.measured ? wxString() : wxString::FromUTF8("≈ ")) + grams(left.grams));
-        amount->SetFont(Label::Head_14);
-        amount->SetForegroundColour(left.grams <= 0. ? NIATheme::danger(dark) : NIATheme::text(dark));
+        // What is left is the figure of the card; one at or below nothing is said as a failure.
+        const wxString amount_text = (left.measured ? wxString() : wxString::FromUTF8("≈ ")) + grams(left.grams);
+        auto          *amount      = NIALook::text(row, amount_text, left.grams <= 0. ? NIALook::Role::Danger : NIALook::Role::Figure);
         // What kind of figure it is, always said: a weighing, or an estimate from the jobs sent from this app and,
         // for a spool added from a printer that counts what it feeds, from that printer's count when it was added.
         const bool counted = std::any_of(spool.uses.begin(), spool.uses.end(), [](const Spools::Use &use) { return use.job_id.empty() && use.grams > 0.; });
-        auto *kind = new wxStaticText(row, wxID_ANY, left.measured ? format_wxstr(_L("weighed %1%"), when(spool.weighings.back().at_ms)) :
-                                                     !spool.weighings.empty() ? _L("estimated since the last weighing") :
-                                                     counted ? _L("estimated from the printer's count and jobs") : _L("estimated from jobs"));
-        kind->SetForegroundColour(NIATheme::text_muted(dark));
+        auto *kind = NIALook::text(row, left.measured ? format_wxstr(_L("weighed %1%"), when(spool.weighings.back().at_ms)) :
+                                                         !spool.weighings.empty() ? _L("estimated since the last weighing") :
+                                                         counted ? _L("estimated from the printer's count and jobs") : _L("estimated from jobs"),
+                                   NIALook::Role::Note, 150);
         left_col->Add(amount, 0, wxALIGN_RIGHT);
-        left_col->Add(kind, 0, wxALIGN_RIGHT | wxTOP, FromDIP(2));
-        line->Add(left_col, 0, wxALIGN_CENTER_VERTICAL | wxALL, FromDIP(10));
+        left_col->Add(kind, 0, wxALIGN_RIGHT | wxTOP, FromDIP(NIALook::kSmall));
+        line->Add(left_col, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(NIALook::kPad));
 
         const int  number     = spool.number;
         const auto add_button = [&](const wxString &label, const wxString &help, void (SpoolsPanel::*act)(int)) {
-            auto *made = new ::Button(row, label);
-            made->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+            auto *made = NIALook::button(row, label);
             made->SetToolTip(help);
             made->Bind(wxEVT_BUTTON, [this, act, number](wxCommandEvent &) {
                 wxGetApp().CallAfter([self = wxWeakRef<SpoolsPanel>(this), act, number] {
@@ -370,7 +367,7 @@ void SpoolsPanel::rebuild()
                         (self.get()->*act)(number);
                 });
             });
-            line->Add(made, 0, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM | wxRIGHT, FromDIP(10));
+            line->Add(made, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(NIALook::kGap));
         };
         add_button(_L("Weigh"), _L("Records what is left on the spool by your own weighing. It replaces the estimate."), &SpoolsPanel::weigh);
         add_button(_L("Move"), _L("Records where the spool is now: storage, a dryer, or a printer's slot."), &SpoolsPanel::move);
@@ -378,15 +375,16 @@ void SpoolsPanel::rebuild()
                    _L("Records a drying session. It is a note of when and where; the app does not control a dryer and does not say the filament is dry."),
                    &SpoolsPanel::dry);
         add_button(_L("Archive"), _L("Takes the spool off this list (used up, given away). Its record is kept."), &SpoolsPanel::archive);
-        row->SetSizer(line);
-        m_rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+        NIALook::body(row)->Add(line, 1, wxEXPAND);
+        m_rows->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kGap));
     }
-    m_empty->SetForegroundColour(NIATheme::text_muted(dark));
     m_empty->SetLabel(damaged      ? _L("The spool list could not be read. Nothing is changed until that file is moved away.") :
                       listed == 0  ? _L("No spools yet. Add one yourself, or from what is loaded in the printer shown on this tab.") :
                                      _L("Your spools. What is left is an estimate until you weigh a spool: from the jobs sent from this app and, for a spool added from a printer, from what that printer reported. None of this stops a print."));
+    m_empty->Wrap(FromDIP(480)); // the label is set above; this wraps it to the room beside the buttons
     BOOST_LOG_TRIVIAL(warning) << "Spools: " << listed << " listed";
     wxGetApp().UpdateDarkUIWin(this);
+    NIALook::retheme(this);
     Thaw();
     FitInside();
     Layout();

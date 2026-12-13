@@ -1,9 +1,11 @@
 #pragma once
 
 #include <string>
+#include <wx/scrolwin.h>
 #include <vector>
 
 #include "slic3r/GUI/GUI_Utils.hpp"
+#include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/Utils/ProjectVersions.hpp"
 #include "slic3r/Utils/U1JobJournal.hpp"
 
@@ -43,7 +45,9 @@ private:
     wxStaticBitmap                          *m_picture{nullptr};
     ::Label                                 *m_details{nullptr};
     wxTextCtrl                              *m_undo{nullptr};
+    wxScrolledWindow                        *m_body{nullptr};
 
+    void     on_sys_color_changed() override { NIALook::retheme(this); }
     void     reload();
     void     show_selected();
     int      selected() const;

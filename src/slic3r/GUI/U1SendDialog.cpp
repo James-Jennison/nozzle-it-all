@@ -9,12 +9,14 @@
 #include "I18N.hpp"
 #include "libslic3r/U1PrintTask.hpp"
 #include "MsgDialog.hpp"
+#include "NIALook.hpp"
 #include "NIATheme.hpp"
 #include "Widgets/Button.hpp"
 #include "Widgets/CheckBox.hpp"
 #include "Widgets/DialogButtons.hpp"
 #include "Widgets/Label.hpp"
 #include "Widgets/StateColor.hpp"
+#include "Widgets/StaticBox.hpp"
 #include "Widgets/TextInput.hpp"
 
 #include "libslic3r/Utils.hpp"
@@ -68,16 +70,13 @@ namespace GUI {
 
 namespace {
 
-// The dialog's colours for the theme in use. The Nozzle It All Desktop build takes them from the NIA theme:
-// that build switches off Orca's automatic recolouring, so a screen that does not set its own colours stays
-// light in a dark app. The Orca build keeps Orca's colours and its recolouring.
+// The dialog's colours for the theme in use, from the NIA theme (the same ones NIALook's cards and text take).
 struct Theme
 {
-    wxColour window;  ///< behind the sections
-    wxColour surface; ///< sections and cards
-    wxColour tile;    ///< behind a picture
-    wxColour line;    ///< a section's outline
-    wxColour outline; ///< a card's outline, the chevron
+    wxColour window;  ///< behind the cards
+    wxColour card;    ///< the cards' surface
+    wxColour tile;    ///< behind a picture and on a filament's tile: sunken in the card
+    wxColour outline; ///< a tile's outline, the chevron
     wxColour text;
     wxColour muted;
     wxColour ready;
@@ -88,15 +87,8 @@ struct Theme
 Theme theme()
 {
     const bool dark = wxGetApp().dark_mode();
-#if NOZZLE_BRANDING
-    return {NIATheme::background(dark), NIATheme::surface(dark), NIATheme::surface_raised(dark), NIATheme::line(dark), NIATheme::line_strong(dark),
-            NIATheme::text(dark),       NIATheme::text_muted(dark), NIATheme::ready(dark),      NIATheme::danger(dark), NIATheme::focus(dark)};
-#else
-    const auto orca = [](unsigned char r, unsigned char g, unsigned char b) { return StateColor::darkModeColorFor(wxColour(r, g, b)); };
-    return {orca(0xFF, 0xFF, 0xFF), orca(0xFF, 0xFF, 0xFF), orca(0xF1, 0xF1, 0xF1), orca(0xDB, 0xDB, 0xDB), wxColour(0x9A, 0x9A, 0x9A),
-            orca(0x26, 0x2E, 0x30), wxColour(0x6B, 0x6B, 0x6B), dark ? wxColour(0x4C, 0xC9, 0x6E) : wxColour(0x17, 0x82, 0x3B),
-            orca(0xD0, 0x1B, 0x1B), wxColour(0x00, 0x96, 0x88)};
-#endif
+    return {NIATheme::surface(dark),    NIATheme::surface_raised(dark), NIATheme::surface_sunken(dark), NIATheme::line_strong(dark), NIATheme::text(dark),
+            NIATheme::text_muted(dark), NIATheme::ready(dark),          NIATheme::danger(dark),         NIATheme::focus(dark)};
 }
 
 wxString describe(const U1PrintTask::Filament &f)
@@ -117,7 +109,7 @@ wxString describe(const U1PrintTask::Filament &f)
 wxColour filament_colour(const std::string &color)
 {
     const wxColour parsed(wxString::FromUTF8(color));
-    return !color.empty() && parsed.IsOk() ? parsed : wxColour(0xB0, 0xB0, 0xB0);
+    return !color.empty() && parsed.IsOk() ? parsed : NIATheme::line_strong(wxGetApp().dark_mode());
 }
 
 // A file name the printer can take: characters its file system or Moonraker's API refuse are replaced, and it
@@ -142,50 +134,42 @@ wxString printer_safe_name(wxString name)
     return name;
 }
 
-// Black or white, whichever reads better on *background*.
+// The theme's dark or light text, whichever reads better on *background*.
 wxColour text_on(const wxColour &background)
 {
-    return background.GetLuminance() > 0.6 ? wxColour("#262E30") : *wxWHITE;
+    return background.GetLuminance() > 0.6 ? NIATheme::text(false) : NIATheme::text(true);
 }
 
-// A section of the dialog: a rounded outline with its name on top and its content below.
-class Section : public wxPanel
+// A label in the look of *role*, with the window style and size asked for (an ellipsis, wrapping again whenever its text
+// changes). NIALook::text does neither; this one takes the role's font, colour and tag from it, so that
+// NIALook::retheme() recolours the label after a theme change.
+::Label *role_label(wxWindow *parent, const wxString &s, NIALook::Role role, long style = 0, wxSize size = wxDefaultSize)
 {
-public:
-    Section(wxWindow *parent, const wxString &name) : wxPanel(parent)
-    {
-        SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetBackgroundColour(theme().surface); // what the labels inside it are drawn on
-        Bind(wxEVT_PAINT, &Section::on_paint, this);
-        Bind(wxEVT_SIZE, [this](wxSizeEvent &event) { Refresh(); event.Skip(); });
-        const int pad = FromDIP(12);
-        auto     *box = new wxBoxSizer(wxVERTICAL);
-        m_header      = new wxBoxSizer(wxHORIZONTAL);
-        m_header->Add(new Label(this, Label::Head_14, name), 0, wxALIGN_CENTER_VERTICAL);
-        box->Add(m_header, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
-        m_content = new wxBoxSizer(wxVERTICAL);
-        box->Add(m_content, 1, wxEXPAND | wxALL, pad);
-        SetSizer(box);
-    }
-    wxBoxSizer *content() const { return m_content; }
-    /// The row holding the section's name; more can be added to its right.
-    wxBoxSizer *header() const { return m_header; }
+    ::Label *tag = NIALook::text(parent, s, role);
+    auto    *l   = new ::Label(parent, tag->GetFont(), s, style, size);
+    l->SetName(tag->GetName());
+    l->SetForegroundColour(tag->GetForegroundColour());
+    l->SetBackgroundColour(tag->GetBackgroundColour());
+    delete tag;
+    return l;
+}
 
-private:
-    void on_paint(wxPaintEvent &)
+// A section of the dialog: a NIALook card with its name on top (a row that more can be added to the right of) and its
+// content below.
+struct Section
+{
+    StaticBox  *box     = nullptr;
+    wxBoxSizer *content = nullptr; ///< what the section holds, under the name's row
+    wxBoxSizer *header  = nullptr; ///< the row holding the section's name
+
+    Section(wxWindow *parent, const wxString &name)
     {
-        wxAutoBufferedPaintDC dc(this);
-        const Theme           colours = theme();
-        dc.SetBackground(wxBrush(colours.window));
-        dc.Clear();
-        wxGCDC gc(dc);
-        gc.SetPen(wxPen(colours.line, FromDIP(2)));
-        gc.SetBrush(wxBrush(colours.surface));
-        const wxSize size = GetClientSize();
-        gc.DrawRoundedRectangle(FromDIP(1), FromDIP(1), size.x - FromDIP(2), size.y - FromDIP(2), FromDIP(8));
+        box     = NIALook::card(parent);
+        content = NIALook::body(box);
+        header  = new wxBoxSizer(wxHORIZONTAL);
+        header->Add(NIALook::text(box, name, NIALook::Role::Heading), 0, wxALIGN_CENTER_VERTICAL);
+        content->Add(header, 0, wxEXPAND | wxBOTTOM, parent->FromDIP(NIALook::kGap));
     }
-    wxBoxSizer *m_header  = nullptr;
-    wxBoxSizer *m_content = nullptr;
 };
 
 } // namespace
@@ -278,15 +262,15 @@ private:
         wxBitmap  bitmap;
         bitmap.CreateWithDIPSize(wxSize(16, 16), GetDPIScaleFactor());
         wxMemoryDC dc(bitmap);
-        dc.SetBackground(wxBrush(wxGetApp().dark_mode() ? wxColour(0x2D, 0x2D, 0x31) : *wxWHITE));
+        const Theme    colours = theme();
+        dc.SetBackground(wxBrush(colours.card));
         dc.Clear();
         const wxColour fill = filament_colour(source.color);
-        dc.SetPen(wxPen(wxGetApp().dark_mode() ? wxColour(0x9A, 0x9A, 0x9A) : wxColour(0x6B, 0x6B, 0x6B)));
+        dc.SetPen(wxPen(colours.outline));
         dc.SetBrush(source.present ? wxBrush(fill) : *wxTRANSPARENT_BRUSH);
         dc.DrawRoundedRectangle(1, 1, side - 2, side - 2, side / 5.0);
         if (chosen) {
-            const bool light = source.present ? fill.GetLuminance() > 0.6 : !wxGetApp().dark_mode();
-            dc.SetPen(wxPen(light ? *wxBLACK : *wxWHITE, std::max(2, side / 8)));
+            dc.SetPen(wxPen(text_on(source.present ? fill : colours.card), std::max(2, side / 8)));
             const wxPoint tick[] = {{side * 4 / 16, side * 8 / 16}, {side * 7 / 16, side * 11 / 16}, {side * 12 / 16, side * 5 / 16}};
             dc.DrawLines(3, tick);
         }
@@ -304,8 +288,8 @@ private:
     {
         wxAutoBufferedPaintDC dc(this);
         const Theme           colours = theme();
-        const wxColour        surface = colours.surface;
-        dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+        const wxColour        surface = colours.tile; // sunken in the card it sits on
+        dc.SetBackground(wxBrush(colours.card));
         dc.Clear();
         wxGCDC       gc(dc);
         const wxSize size   = GetClientSize();
@@ -404,7 +388,7 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     SetBackgroundColour(colours.window);
     SetFont(Label::Body_14);
 
-    const int gap = FromDIP(10);
+    const int gap = FromDIP(NIALook::kGap);
     auto     *top = new wxBoxSizer(wxVERTICAL);
     // Everything but the buttons scrolls, so they stay reachable on a screen too small for the whole dialog.
     m_scroll = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
@@ -412,7 +396,16 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     m_scroll->SetScrollRate(0, FromDIP(12));
     auto *sections = new wxBoxSizer(wxVERTICAL);
 
-    // A picture centered on a rounded gray tile.
+    // One short sentence of what the window is for; how the printer is read goes in a note under it.
+    sections->Add(NIALook::text(m_scroll, _L("Check what is sent and where it goes, then start the print."), NIALook::Role::Body, 640), 0, wxBOTTOM,
+                  FromDIP(NIALook::kSmall));
+    if (m_read_readiness)
+        sections->Add(NIALook::text(m_scroll, _L("The printer is read again when you press Start Print or Upload without starting."), NIALook::Role::Note, 640),
+                      0, wxBOTTOM, FromDIP(NIALook::kPad));
+    else
+        sections->AddSpacer(FromDIP(NIALook::kSmall));
+
+    // A picture centered on a rounded tile, sunken in its card.
     auto picture = [&](wxWindow *owner, wxImage image) -> wxWindow * {
         if (!image.IsOk() || image.GetWidth() <= 0 || image.GetHeight() <= 0)
             return nullptr;
@@ -423,7 +416,7 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         wxBitmap tile(box);
         {
             wxMemoryDC dc(tile);
-            dc.SetBackground(wxBrush(colours.surface));
+            dc.SetBackground(wxBrush(colours.card));
             dc.Clear();
             wxGCDC gc(dc);
             gc.SetPen(*wxTRANSPARENT_PEN);
@@ -435,14 +428,15 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     };
     // One line of text that is cut with an ellipsis when it is longer than *width*; the whole text is in the tooltip.
     auto line = [&](wxWindow *owner, const wxString &text, int width, long ellipsize) {
-        auto *label = new Label(owner, text, ellipsize, wxSize(FromDIP(width), -1));
+        auto *label = role_label(owner, text, NIALook::Role::Body, ellipsize, wxSize(FromDIP(width), -1));
         label->SetToolTip(text);
         return label;
     };
 
     // Model information and the printer, side by side
     auto *first_row = new wxBoxSizer(wxHORIZONTAL);
-    auto *model     = new Section(m_scroll, _L("Model information"));
+    Section model_section(m_scroll, _L("Model information"));
+    StaticBox *model = model_section.box;
     auto *model_row = new wxBoxSizer(wxHORIZONTAL);
     if (thumbnail.IsOk())
         if (wxWindow *tile = picture(model, thumbnail.ConvertToImage()))
@@ -469,13 +463,13 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     else
         estimate = _L("Estimated time unavailable");
     BOOST_LOG_TRIVIAL(info) << "u1 send: estimate shown: " << into_u8(estimate);
-    details->Add(new Label(model, estimate), 0);
+    details->Add(role_label(model, estimate, NIALook::Role::Body), 0);
     model_row->Add(details, 1, wxALIGN_CENTER_VERTICAL);
     // The file name spans the section, so it is shortened only when the whole section is too narrow for it.
     // A click on it swaps in a text field holding the same name.
     auto *name_row = new wxBoxSizer(wxHORIZONTAL);
-    name_row->Add(new Label(model, _L("File name:")), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
-    m_name_label = new Label(model, m_name, wxST_ELLIPSIZE_MIDDLE, wxSize(FromDIP(120), -1));
+    name_row->Add(role_label(model, _L("File name:"), NIALook::Role::Note), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
+    m_name_label = role_label(model, m_name, NIALook::Role::Body, wxST_ELLIPSIZE_MIDDLE, wxSize(FromDIP(120), -1));
     m_name_label->SetCursor(wxCursor(wxCURSOR_IBEAM));
     m_name_label->SetToolTip(m_name + "\n" + _L("Click to change the name. On the printer the job's identifier is added to it."));
     m_name_label->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &) { begin_name_edit(); });
@@ -489,7 +483,7 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         event.Skip();
     });
     name_row->Add(m_name_edit, 1, wxALIGN_CENTER_VERTICAL);
-    model->content()->Add(name_row, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
+    model_section.content->Add(name_row, 0, wxEXPAND | wxBOTTOM, FromDIP(6));
     // Escape leaves the field with the old name instead of closing the dialog.
     Bind(wxEVT_CHAR_HOOK, [this](wxKeyEvent &event) {
         if (event.GetKeyCode() == WXK_ESCAPE && m_name_edit->IsShown())
@@ -497,10 +491,11 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         else
             event.Skip();
     });
-    model->content()->Add(model_row, 0, wxEXPAND);
+    model_section.content->Add(model_row, 0, wxEXPAND);
     first_row->Add(model, 1, wxEXPAND | wxRIGHT, gap);
 
-    auto *device     = new Section(m_scroll, _L("Printer"));
+    Section device_section(m_scroll, _L("Printer"));
+    StaticBox *device = device_section.box;
     auto *device_row = new wxBoxSizer(wxHORIZONTAL);
     const boost::filesystem::path cover = boost::filesystem::path(resources_dir()) / "profiles" /
                                           (m_slots ? boost::filesystem::path("Elegoo") / "Elegoo Centauri Carbon_cover.png" :
@@ -512,38 +507,37 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     auto *device_text = new wxBoxSizer(wxVERTICAL);
     // TRN %1$s is the printer's model, %2$s its network address.
     const wxString device_name = m_slots ? slot_printer : wxString("Snapmaker U1");
-    device_text->Add(new Label(device, printer_address.empty() ? device_name : wxString::Format(_L("%1$s at %2$s"), device_name, printer_address)),
+    device_text->Add(role_label(device, printer_address.empty() ? device_name : wxString::Format(_L("%1$s at %2$s"), device_name, printer_address),
+                                NIALook::Role::Body),
                      0, wxBOTTOM, FromDIP(3));
-    m_status = new Label(device, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(250), -1));
+    m_status = role_label(device, wxEmptyString, NIALook::Role::Note, LB_AUTO_WRAP, wxSize(FromDIP(250), -1));
     device_text->Add(m_status, 0, wxEXPAND);
-    m_care_note = new Label(device, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(250), -1));
-    m_care_note->SetForegroundColour(colours.muted);
+    m_care_note = role_label(device, wxEmptyString, NIALook::Role::Note, LB_AUTO_WRAP, wxSize(FromDIP(250), -1));
     m_care_note->Hide();
     device_text->Add(m_care_note, 0, wxEXPAND | wxTOP, FromDIP(3));
     device_row->Add(device_text, 1, wxALIGN_CENTER_VERTICAL);
-    device->content()->Add(device_row, 0, wxEXPAND);
+    device_section.content->Add(device_row, 0, wxEXPAND);
     if (m_read_readiness) {
-        auto *again = new Button(device, _L("Check again"), "", 0, 0);
-        again->SetStyle(ButtonStyle::Regular, ButtonType::Compact);
+        auto *again = NIALook::button(device, _L("Check again"));
         again->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
             refresh_readiness();
             update_state();
         });
-        device->header()->AddStretchSpacer(1);
-        device->header()->Add(again, 0, wxALIGN_CENTER_VERTICAL);
+        device_section.header->AddStretchSpacer(1);
+        device_section.header->Add(again, 0, wxALIGN_CENTER_VERTICAL);
     }
     first_row->Add(device, 1, wxEXPAND);
     sections->Add(first_row, 0, wxEXPAND | wxBOTTOM, gap);
 
     // Filaments
-    auto *mapping_section = new Section(m_scroll, _L("Filaments"));
-    auto *hint            = new Label(mapping_section, Label::Body_12, m_slots ? _L("Click a filament to change the slot it prints from.") : _L("Click a filament to change the toolhead it prints from."));
-    hint->SetForegroundColour(colours.muted);
-    mapping_section->header()->Add(hint, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
+    Section mapping(m_scroll, _L("Filaments"));
+    StaticBox *mapping_section = mapping.box;
+    mapping.content->Add(NIALook::text(mapping_section, m_slots ? _L("Click a filament to change the slot it prints from.") : _L("Click a filament to change the toolhead it prints from."),
+                                       NIALook::Role::Note),
+                         0, wxBOTTOM, gap);
     auto *cards = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES); // not the default, which stretches the last card
-    m_mapping_note = new Label(mapping_section, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
-    m_mapping_note->SetForegroundColour(colours.danger);
-    m_mix_said = new Label(mapping_section, wxEmptyString, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
+    m_mapping_note = role_label(mapping_section, wxEmptyString, NIALook::Role::Danger, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
+    m_mix_said = role_label(mapping_section, wxEmptyString, NIALook::Role::Body, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
     m_mix_said->Hide();
     const std::vector<int> suggested = U1PrintTask::suggest_mapping(plate_filaments, printer.toolheads);
     for (size_t i = 0; i < plate_filaments.size(); ++i) {
@@ -552,14 +546,15 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
             continue;
         auto *card = new U1FilamentCard(mapping_section, int(i + 1), f, i < filament_grams.size() ? filament_grams[i] : 0., printer.toolheads,
                                         suggested[i] >= 0 ? suggested[i] : 0, [this] { update_state(); }, m_slots);
-        cards->Add(card, 0, wxRIGHT | wxBOTTOM, FromDIP(10));
+        cards->Add(card, 0, wxRIGHT | wxBOTTOM, gap);
         m_rows.push_back({i, card});
     }
-    mapping_section->content()->Add(cards, 0, wxEXPAND);
-    mapping_section->content()->Add(m_mix_said, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
-    mapping_section->content()->Add(m_mapping_note, 0, wxEXPAND);
+    mapping.content->Add(cards, 0, wxEXPAND);
+    mapping.content->Add(m_mix_said, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
+    mapping.content->Add(m_mapping_note, 0, wxEXPAND);
     // NIA's notice of a short spool can be turned off from here; the note is then read again without it.
-    m_spool_mute_link = new Label(mapping_section, _L("Don't tell me this again"));
+    m_spool_mute_link = new ::Label(mapping_section, _L("Don't tell me this again"));
+    m_spool_mute_link->SetBackgroundColour(colours.card); // a link keeps its own colour, so it is not one of the tagged texts
     m_spool_mute_link->SetWindowStyleFlag(m_spool_mute_link->GetWindowStyleFlag() | LB_HYPERLINK);
     m_spool_mute_link->SetToolTip(_L("Stops the warning about a spool short for the print. Preferences > General > Notices turns it on again."));
     m_spool_mute_link->Hide();
@@ -571,19 +566,20 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         // Not on the stack of the click: the link is hidden and the dialog laid out again.
         CallAfter([this] { update_state(); });
     });
-    mapping_section->content()->Add(m_spool_mute_link, 0, wxTOP, FromDIP(2));
+    mapping.content->Add(m_spool_mute_link, 0, wxTOP, FromDIP(2));
     sections->Add(mapping_section, 0, wxEXPAND | wxBOTTOM, m_slots ? 0 : gap);
 
     // Print preparation: one row; what each option does is in its tooltip. These are the Snapmaker firmware's
     // options; a printer fed from slots has none the Start could carry, so the section is not made for it.
     if (!m_slots) {
-    auto *preparation = new Section(m_scroll, _L("Print preparation"));
+    Section preparation_section(m_scroll, _L("Print preparation"));
+    StaticBox *preparation = preparation_section.box;
     auto *options_row = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
     auto add_check = [&](const wxString &label, const wxString &help, bool value) {
         auto *check = new ::CheckBox(preparation);
         check->SetValue(value);
         check->SetToolTip(help);
-        auto *text = new Label(preparation, label);
+        auto *text = role_label(preparation, label, NIALook::Role::Body);
         text->SetToolTip(help);
         // Clicking the words ticks the box, as people expect of a checkbox's label.
         text->Bind(wxEVT_LEFT_UP, [check](wxMouseEvent &) { check->SetValue(!check->GetValue()); });
@@ -601,19 +597,20 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
                                    printer.shaper_calibrate);
     m_time_lapse = add_check(_L("Timelapse"), _L("Capture a timelapse with the printer camera."),
                              printer.time_lapse_camera);
-    preparation->content()->Add(options_row, 0, wxEXPAND);
+    preparation_section.content->Add(options_row, 0, wxEXPAND);
     sections->Add(preparation, 0, wxEXPAND);
     }
 
     // More printers of the same model: each one ticked gets a job of its own, checked in a window of its own.
     if (!other_printers.empty()) {
-        auto *others     = new Section(m_scroll, _L("Also print on"));
+        Section others_section(m_scroll, _L("Also print on"));
+        StaticBox *others = others_section.box;
         auto *others_row = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
         const wxString help = _L("Each printer ticked gets a job of its own. Its window opens after this one, with that printer's own filaments and checks.");
         for (const wxString &name : other_printers) {
             auto *check = new ::CheckBox(others);
             check->SetToolTip(help);
-            auto *text = new Label(others, name);
+            auto *text = role_label(others, name, NIALook::Role::Body);
             text->SetToolTip(help);
             text->Bind(wxEVT_LEFT_UP, [check](wxMouseEvent &) { check->SetValue(!check->GetValue()); });
             auto *pair = new wxBoxSizer(wxHORIZONTAL);
@@ -622,22 +619,26 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
             others_row->Add(pair, 0, wxRIGHT | wxBOTTOM, FromDIP(18));
             m_also.push_back(check);
         }
-        others->content()->Add(others_row, 0, wxEXPAND);
+        others_section.content->Add(others_row, 0, wxEXPAND);
         sections->Add(others, 0, wxEXPAND | wxTOP, gap);
     }
 
     // The pauses and custom G-code set on layers, and what the printer's own list of commands says of each. Shown
     // only when the file holds any; filled when the printer has been read.
     {
-        auto *events     = new Section(m_scroll, _L("Pauses and custom G-code"));
-        m_events_section = events;
-        m_events_sizer   = events->content();
-        sections->Add(events, 0, wxEXPAND | wxTOP, gap);
-        events->Hide();
+        Section events(m_scroll, _L("Pauses and custom G-code"));
+        m_events_section = events.box;
+        // The lines get a sizer of their own, so that they can be cleared without the section's name.
+        m_events_sizer = new wxBoxSizer(wxVERTICAL);
+        events.content->Add(m_events_sizer, 0, wxEXPAND);
+        sections->Add(events.box, 0, wxEXPAND | wxTOP, gap);
+        events.box->Hide();
     }
 
-    m_scroll->SetSizer(sections);
-    top->Add(m_scroll, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
+    auto *padded = new wxBoxSizer(wxVERTICAL);
+    padded->Add(sections, 1, wxEXPAND | wxALL, FromDIP(NIALook::kPad));
+    m_scroll->SetSizer(padded);
+    top->Add(m_scroll, 1, wxEXPAND);
 
     std::vector<wxString> labels = {"Cancel", "Upload without starting", "Start Print"};
     if (offer_queue)
@@ -664,20 +665,7 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     upload->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_confirm(false); });
     print->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_confirm(true); });
 
-    SetSizer(top);
-    // Plain text takes the theme's text colour and the colour of what it sits on. The labels given a colour of
-    // their own above (the hint, the note, the status) keep it.
-    std::function<void(wxWindow *)> colour_text = [&](wxWindow *window) {
-        for (wxWindow *child : window->GetChildren()) {
-            if (dynamic_cast<wxStaticText *>(child) != nullptr) {
-                child->SetBackgroundColour(window->GetBackgroundColour());
-                if (child != hint && child != m_mapping_note && child != m_status)
-                    child->SetForegroundColour(colours.text);
-            }
-            colour_text(child);
-        }
-    };
-    colour_text(m_scroll);
+    SetSizerAndFit(top);
     // The printer is read once the dialog is on screen, so a slow printer shows a dialog that says it is
     // checking instead of nothing at all. Until then neither button can be pressed.
     m_checking = static_cast<bool>(m_read_readiness);
@@ -690,20 +678,21 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
         });
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    NIALook::retheme(this);
+}
+
+void U1SendDialog::on_sys_color_changed()
+{
+    NIALook::retheme(this);
+    if (m_spool_mute_link != nullptr)
+        m_spool_mute_link->SetBackgroundColour(theme().card);
+    Refresh();
 }
 
 void U1SendDialog::fit_to_screen()
 {
     // The sections take the height they need unless the screen is smaller; then they scroll.
-    const wxSize    content = m_scroll->GetSizer()->GetMinSize();
-    const int       index   = wxDisplay::GetFromWindow(GetParent() != nullptr ? GetParent() : this);
-    const wxDisplay display(index == wxNOT_FOUND ? 0u : unsigned(index));
-    const int       screen  = display.GetClientArea().GetHeight();
-    const int    limit   = std::max(FromDIP(200), screen - FromDIP(160)); // leaves room for the buttons and the window frame
-    const bool   scrolls = content.y > limit;
-    m_scroll->SetMinSize(wxSize(content.x + (scrolls ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, m_scroll) : 0), std::min(content.y, limit)));
-    GetSizer()->SetSizeHints(this);
-    Layout();
+    NIALook::fit_window(this, m_scroll);
     m_scroll->FitInside();
 }
 
@@ -772,8 +761,7 @@ void U1SendDialog::update_state()
     if (m_readiness && !m_checked_at.IsEmpty())
         // TRN %1$s is the printer's status or the reason a print cannot start, %2$s a time of day.
         status = wxString::Format(_L("%1$s (checked at %2$s)"), status, m_checked_at);
-    const Theme colours = theme();
-    m_status->SetForegroundColour(m_checking ? colours.muted : no_start.IsEmpty() ? colours.ready : colours.danger);
+    NIALook::set_role(m_status, m_checking ? NIALook::Role::Note : no_start.IsEmpty() ? NIALook::Role::Good : NIALook::Role::Danger);
 
     const bool events_changed = m_events != m_events_shown;
     if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel() && mix_said == m_mix_said->GetLabel() &&
@@ -782,9 +770,8 @@ void U1SendDialog::update_state()
     if (events_changed) {
         m_events_sizer->Clear(true);
         for (const auto &[text, level] : m_events) {
-            auto *line = new Label(m_events_section, text, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
-            line->SetBackgroundColour(colours.surface);
-            line->SetForegroundColour(level == 2 ? colours.danger : level == 1 ? colours.muted : colours.text);
+            auto *line = role_label(m_events_section, text, level == 2 ? NIALook::Role::Danger : level == 1 ? NIALook::Role::Note : NIALook::Role::Body,
+                                    LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
             m_events_sizer->Add(line, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
             BOOST_LOG_TRIVIAL(info) << "u1 send: layer event: " << (level == 2 ? "will not happen" : level == 1 ? "not known" : "listed") << ": " << into_u8(text);
         }

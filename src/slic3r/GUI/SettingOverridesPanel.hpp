@@ -8,6 +8,7 @@
 #include <wx/string.h>
 
 class Label;
+class StaticBox;
 class wxScrolledWindow;
 class wxSizeEvent;
 
@@ -37,7 +38,10 @@ public:
 private:
     void on_size(wxSizeEvent& event);
     void fill_rows();
+    void apply_colours();
+    int  heading_margin() const;
 
+    StaticBox*                              m_card { nullptr };
     Label*                                  m_heading { nullptr };
     wxScrolledWindow*                       m_list { nullptr };
     wxString                                m_heading_text;

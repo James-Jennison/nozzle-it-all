@@ -6,6 +6,7 @@
 class ComboBox;
 class Label;
 class TextInput;
+class wxScrolledWindow;
 class wxWindow;
 
 namespace Slic3r { namespace GUI {
@@ -20,11 +21,13 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
+    void on_sys_color_changed() override;
 
 private:
     CalibrationJournal::Journal m_journal;
     bool                        m_journal_damaged = false; // the record could not be read: kept aside before the first save
     std::vector<size_t>         m_order; // indices into m_journal.tests, newest first
+    wxScrolledWindow           *m_body{nullptr};
     ::ComboBox                 *m_tests{nullptr};
     ::Label                    *m_change{nullptr};
     ::TextInput                *m_value{nullptr};

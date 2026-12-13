@@ -105,7 +105,7 @@ void SettingOverridesPanel::fill_rows()
     int            row_h     = 0;
 
     for (const Row& row : m_rows) {
-        auto cell = [this](const wxString& text, NIALook::Role role, int max_width) {
+        auto cell = [this, &row](const wxString& text, NIALook::Role role, int max_width) {
             // A label in the role's font that is cut with an ellipsis; it carries the role's tag, so retheme() recolours it.
             auto* st = new ::Label(m_list, text, wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
             NIALook::set_role(st, role);

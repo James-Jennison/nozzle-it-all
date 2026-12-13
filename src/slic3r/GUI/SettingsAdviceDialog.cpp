@@ -258,8 +258,7 @@ void SettingsAdviceDialog::choose_photo()
     m_photo_button->SetLabel(_L("Another photo") + dots);
     BOOST_LOG_TRIVIAL(info) << "Failure diagnosis: photo added, " << image.GetWidth() << " x " << image.GetHeight();
     update_prompt();
-    Layout();
-    GetSizer()->SetSizeHints(this);
+    show_page(Review); // the page grew or shrank: the window is measured again
 }
 
 void SettingsAdviceDialog::remove_photo()
@@ -273,8 +272,7 @@ void SettingsAdviceDialog::remove_photo()
     m_photo_remove->Hide();
     m_photo_button->SetLabel(_L("Add a photo") + dots);
     update_prompt();
-    Layout();
-    GetSizer()->SetSizeHints(this);
+    show_page(Review); // the page grew or shrank: the window is measured again
 }
 
 void SettingsAdviceDialog::apply_theme() { NIALook::retheme(this); }

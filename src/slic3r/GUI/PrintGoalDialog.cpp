@@ -14,6 +14,7 @@
 #include <boost/nowide/fstream.hpp>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
+#include <wx/wrapsizer.h>
 
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -24,7 +25,9 @@
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/PrintTradeoffDialog.hpp"
 #include "slic3r/GUI/SettingsAdviceDialog.hpp"
@@ -134,7 +137,7 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
                 wxDefaultSize, wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
 {
-    SetBackgroundColour(*wxWHITE);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     SetFont(Label::Body_14);
     auto *sizer = new wxBoxSizer(wxVERTICAL);
 
@@ -186,80 +189,93 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     for (const auto &f : findings)
         m_plate.findings.push_back(SettingsAdvice::finding_text(f, "Object " + std::to_string(f.object + 1)));
 
-    auto *intro = new Label(this, _L("Read from the model's shape before slicing. These are estimates, not a prediction of how the print turns out."), LB_AUTO_WRAP);
-    intro->SetMinSize(wxSize(FromDIP(720), -1));
-    sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
-    wxString text;
+    using namespace NIALook;
+    m_body  = scroll_body(this);
+    auto *v = new wxBoxSizer(wxVERTICAL);
+    v->Add(text(m_body, _L("Likely problems with this plate, and goals that change its settings."), Role::Body, 640), 0, wxBOTTOM, FromDIP(kSmall));
+    v->Add(text(m_body, _L("Read from the model's shape before slicing: estimates, not a prediction of how the print turns out."), Role::Note, 640),
+           0, wxBOTTOM, FromDIP(kPad));
+
+    // The likely problems, read from the shape.
+    wxBoxSizer *content  = nullptr;
+    StaticBox  *problems = card(m_body, _L("Likely problems"), content);
+    wxString    found;
     for (const auto &f : findings)
-        text += (text.empty() ? "" : "\n") + explain(f, f.object < objects.size() ? objects[f.object].name : std::string());
-    m_findings = new wxTextCtrl(this, wxID_ANY, text.empty() ? _L("Nothing found on this plate.") : text, wxDefaultPosition, wxSize(-1, FromDIP(130)),
-                                wxTE_MULTILINE | wxTE_READONLY);
-    sizer->Add(m_findings, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+        found += (found.empty() ? "" : "\n") + explain(f, f.object < objects.size() ? objects[f.object].name : std::string());
+    if (found.empty())
+        content->Add(text(problems, _L("Nothing found on this plate."), Role::Body), 0);
+    else {
+        m_findings = new wxTextCtrl(problems, wxID_ANY, found, wxDefaultPosition, wxSize(FromDIP(640), FromDIP(110)), wxTE_MULTILINE | wxTE_READONLY);
+        text_box(m_findings);
+        content->Add(m_findings, 0, wxEXPAND);
+    }
+    v->Add(problems, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
     BOOST_LOG_TRIVIAL(info) << "print goal: " << objects.size() << " objects checked, " << findings.size() << " findings";
     for (const auto &f : findings)
         BOOST_LOG_TRIVIAL(info) << "print goal: finding " << int(f.kind) << " object " << f.object << " amount " << f.amount << " other " << f.other;
 
-    sizer->Add(new Label(this, _L("Print goals: the settings each would change for this plate's objects.")), 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
-    auto *goals = new wxBoxSizer(wxHORIZONTAL);
+    // Goals, or your AI service: the settings each would change, previewed, compared and applied.
+    StaticBox *goal_card = card(m_body, _L("Print goals"), content);
+    content->Add(text(goal_card, _L("Choose a goal to see the settings it changes for this plate's objects, or ask your AI service."), Role::Note, 640),
+                 0, wxBOTTOM, FromDIP(kGap));
+    auto *goals = new wxWrapSizer(wxHORIZONTAL);
     const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}};
     for (const auto &[id, name] : list) {
-        auto *b = new ::Button(this, name);
+        auto *b = new ::Button(goal_card, name);
         b->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
         const std::string goal = id;
         b->Bind(wxEVT_BUTTON, [this, goal](wxCommandEvent &) { choose(goal); });
-        goals->Add(b, 0, wxRIGHT, FromDIP(8));
+        goals->Add(b, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
         m_goal_buttons.push_back(b);
     }
     // Advice from the person's AI service: the same kind of changes, each with a reason, previewed and applied below.
-    m_ask = new ::Button(this, _L("Ask your AI service") + dots);
+    m_ask = new ::Button(goal_card, _L("Ask your AI service") + dots);
     m_ask->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
     m_ask->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { ask(); });
     m_ask->Enable(!m_objects.empty());
-    goals->Add(m_ask, 0, wxLEFT, FromDIP(8));
-    sizer->Add(goals, 0, wxALL, FromDIP(12));
-    m_change_text = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, FromDIP(130)), wxTE_MULTILINE | wxTE_READONLY);
-    sizer->Add(m_change_text, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+    goals->Add(m_ask, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
+    content->Add(goals, 0, wxEXPAND | wxBOTTOM, FromDIP(kSmall));
+    m_change_text = new wxTextCtrl(goal_card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(640), FromDIP(110)), wxTE_MULTILINE | wxTE_READONLY);
+    text_box(m_change_text);
+    content->Add(m_change_text, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
-    auto *actions = new wxBoxSizer(wxHORIZONTAL);
-    m_preview     = new ::Button(this, _L("Preview estimates"));
-    m_preview->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
-    m_preview->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { preview(); });
-    m_apply = new ::Button(this, _L("Apply to this plate's objects"));
+    auto *actions = new wxWrapSizer(wxHORIZONTAL);
+    m_apply       = new ::Button(goal_card, _L("Apply to this plate's objects"));
     m_apply->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
     m_apply->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { apply(); });
+    m_preview = new ::Button(goal_card, _L("Preview estimates"));
+    m_preview->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    m_preview->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { preview(); });
     // Every goal side by side, with time and cost (print-time trade-offs).
-    m_tradeoffs = new ::Button(this, _L("Time and cost") + dots);
+    m_tradeoffs = new ::Button(goal_card, _L("Time and cost of each goal") + dots);
     m_tradeoffs->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
     m_tradeoffs->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { tradeoffs(); }); });
     m_tradeoffs->Enable(!m_objects.empty());
-    actions->Add(m_tradeoffs, 0, wxRIGHT, FromDIP(8));
-    actions->Add(m_preview, 0, wxRIGHT, FromDIP(8));
-    actions->Add(m_apply, 0, wxRIGHT, FromDIP(12));
-    m_estimate = new Label(this, wxEmptyString, LB_AUTO_WRAP);
-    actions->Add(m_estimate, 1, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(actions, 0, wxEXPAND | wxALL, FromDIP(12));
+    actions->Add(m_apply, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
+    actions->Add(m_preview, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
+    actions->Add(m_tradeoffs, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
+    content->Add(actions, 0, wxEXPAND);
+    m_estimate = text(goal_card, wxEmptyString, Role::Note, 640);
+    content->Add(m_estimate, 0, wxTOP, FromDIP(kSmall));
+    v->Add(goal_card, 0, wxEXPAND);
 
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(v, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
     auto *buttons = new DialogButtons(this, {"OK"});
     buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
     sizer->Add(buttons, 0, wxEXPAND);
 
     choose(std::string());
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
     apply_theme();
 }
 
-void PrintGoalDialog::apply_theme()
-{
-    // Read-only boxes keep the text's own colour: their words are the point (GTK draws them pale in the dark theme).
-    const bool dark = wxGetApp().dark_mode();
-    for (wxTextCtrl *box : {m_findings, m_change_text}) {
-        box->SetBackgroundColour(NIATheme::surface_raised(dark));
-        box->SetForegroundColour(NIATheme::text(dark));
-    }
-    Refresh();
-}
+void PrintGoalDialog::apply_theme() { NIALook::retheme(this); }
 
 PrintGoalDialog::~PrintGoalDialog() { m_alive->store(false); }
 
@@ -517,10 +533,9 @@ void PrintGoalDialog::apply()
 
 void PrintGoalDialog::refit()
 {
-    // A longer line under the buttons wraps and the window grows with it, so OK stays in view.
-    Layout();
-    GetSizer()->SetSizeHints(this);
-    Fit();
+    // A longer line under the buttons wraps and the window grows with it, held to the screen, so OK stays in view.
+    m_estimate->Wrap(FromDIP(640));
+    NIALook::fit_window(this, m_body);
 }
 
 void PrintGoalDialog::on_dpi_changed(const wxRect &)

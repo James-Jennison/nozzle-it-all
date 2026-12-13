@@ -13,6 +13,7 @@
 
 class Button;
 class Label;
+class wxScrolledWindow;
 class wxSimplebook;
 class wxStaticBitmap;
 class wxTextCtrl;
@@ -68,12 +69,12 @@ private:
 
     wxSimplebook          *m_book{nullptr};
     std::vector<wxWindow *> m_pages;
-    std::vector<::Label *> m_texts;
     ::Label               *m_not_ready{nullptr};
     ::Label               *m_goes_to{nullptr};
     wxTextCtrl            *m_sent{nullptr};
     ::Label               *m_wait_text{nullptr};
-    wxTextCtrl            *m_answer{nullptr};
+    wxTextCtrl            *m_answer{nullptr};       ///< a failure, or an answer not of the form asked for
+    wxScrolledWindow      *m_answer_cards{nullptr}; ///< an answer of the form asked for: summary and changes as cards
     ::Label               *m_answer_note{nullptr};
     ::Button              *m_settings_button{nullptr};
     ::Button              *m_send{nullptr};

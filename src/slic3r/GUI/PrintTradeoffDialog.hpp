@@ -8,23 +8,24 @@
 #include <wx/string.h>
 
 #include "slic3r/GUI/GUI_Utils.hpp"
+#include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/PrintGoalDialog.hpp"
 #include "slic3r/Utils/SetupCompare.hpp"
 
 class Button;
-class ComboBox;
 class Label;
 class SpinInput;
+class StaticBox;
 class TextInput;
-class wxGrid;
+class wxScrolledWindow;
 class wxWindow;
 
 namespace Slic3r { namespace GUI {
 
 // Print-time trade-offs (NIA Phase 9 item 5), opened from the print goals window: the plate sliced on a copy as it is
-// and with each goal's changes, side by side with time, material and cost, the cost counting filament, the printer's
-// own time cost and electricity (a power figure kept per printer and a price per kilowatt-hour kept for the app). A
-// goal chosen here goes back to the print goals window, which applies it; this window changes nothing in the project.
+// and with each goal's changes, a card each with time, material and cost, the cost counting filament, the printer's own
+// time cost and electricity (a power figure kept per printer and a price per kilowatt-hour kept for the app). A goal
+// chosen here goes back to the print goals window, which applies it; this window changes nothing in the project.
 class PrintTradeoffDialog : public DPIDialog
 {
 public:
@@ -46,20 +47,29 @@ public:
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
+    void on_sys_color_changed() override { NIALook::retheme(this); }
 
 private:
+    // The pieces of a goal's card that change.
+    struct Card
+    {
+        StaticBox      *chip_fast{nullptr}, *chip_cheap{nullptr}, *chip_light{nullptr};
+        NIALook::Figure time, material, cost;
+        ::Button       *use{nullptr};
+    };
+
     std::vector<Variant>                m_variants;
     std::vector<SetupCompare::Estimate> m_estimates;
     std::vector<bool>                   m_done;
+    std::vector<Card>                   m_cards;
     std::string                         m_printer;
     std::string                         m_chosen;
+    wxScrolledWindow                   *m_body{nullptr};
     ::SpinInput                        *m_watts{nullptr};
     ::TextInput                        *m_price{nullptr};
     ::Button                           *m_compare{nullptr};
-    ::ComboBox                         *m_pick{nullptr};
-    ::Button                           *m_use{nullptr};
     ::Label                            *m_status{nullptr};
-    wxGrid                             *m_grid{nullptr};
+    NIALook::CardRow                   *m_row{nullptr};
     std::shared_ptr<std::atomic<bool>>  m_alive;
     bool                                m_running{false};
 
@@ -67,7 +77,6 @@ private:
     void   keep_power();
     double price() const;
     void   show_costs();
-    void   fit_table();
 };
 
 }} // namespace Slic3r::GUI

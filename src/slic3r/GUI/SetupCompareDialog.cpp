@@ -1,6 +1,7 @@
 #include "SetupCompareDialog.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -18,8 +19,8 @@
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
 #include <wx/gdicmn.h>
-#include <wx/grid.h>
 #include <wx/scrolwin.h>
+#include <wx/arrstr.h>
 #include <wx/sizer.h>
 #include <wx/stdpaths.h>
 
@@ -32,6 +33,7 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/PrintGoalDialog.hpp"
@@ -40,6 +42,7 @@
 #include "slic3r/GUI/Widgets/CheckBox.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/SettingsAdvice.hpp"
 #include "slic3r/Utils/SetupCompare.hpp"
@@ -49,8 +52,6 @@ namespace fs = boost::filesystem;
 namespace Slic3r { namespace GUI {
 
 namespace {
-enum GridRow { rProcess, rDiffers, rFilaments, rPrinter, rTime, rTotal, rEach, rChanges, rPurge, rWarnings, rResult, rCount };
-
 constexpr size_t kDiffersShown = 8; // settings listed per column; the rest are counted
 
 // One column: what is sliced, prepared on the GUI thread, then run on a worker.
@@ -102,6 +103,24 @@ std::string one_value(const DynamicPrintConfig &config, const std::string &key)
     }
     return config.opt_serialize(key);
 }
+
+constexpr int kCardWidth = 270; // DIP, one card per setup
+
+// A time difference in words, "12 min shorter", with its role; empty when not comparable.
+wxString versus(double secs, double first, NIALook::Role &role)
+{
+    if (secs < 0. || first < 0.)
+        return {};
+    const long long d = std::llround(std::abs(secs - first));
+    if (d < 60) {
+        role = NIALook::Role::Note;
+        return _L("About the same as the first");
+    }
+    const wxString amount = d >= 3600 ? format_wxstr(_L("%1% h %2% min"), d / 3600, (d % 3600) / 60) : format_wxstr(_L("%1% min"), d / 60);
+    role                  = secs < first ? NIALook::Role::Good : NIALook::Role::Warn;
+    // TRN %1% is a length of time; compared with the first setup.
+    return format_wxstr(secs < first ? _L("%1% shorter than the first") : _L("%1% longer than the first"), amount);
+}
 } // namespace
 
 SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
@@ -109,104 +128,88 @@ SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
                 wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
     SetFont(Label::Body_14);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     auto *sizer = new wxBoxSizer(wxVERTICAL);
+    m_body      = scroll_body(this);
+    auto *b     = new wxBoxSizer(wxVERTICAL);
 
-    auto *intro = new Label(this, _L("Slices a copy of this plate once for each setup you tick and shows the slicer's estimates side by side: "
-                                     "other printers, each with the process and filaments kept for it, or other process presets on the printer "
-                                     "selected now, with its filaments. Saved presets are used, and the settings now where you tick them; "
-                                     "post-processing scripts are not. Nothing in this project changes."),
-                            LB_AUTO_WRAP);
-    intro->SetMinSize(wxSize(FromDIP(640), -1));
-    sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
+    b->Add(text(m_body, _L("Slice this plate with other printers or process presets and see them side by side."), Role::Body, 640), 0, wxBOTTOM,
+           FromDIP(kSmall));
+    b->Add(text(m_body, _L("Saved presets are used, or the settings now where you tick them; post-processing scripts are not run. Nothing in "
+                           "this project changes."),
+                Role::Note, 640),
+           0, wxBOTTOM, FromDIP(kPad));
 
-    m_list = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxSize(-1, FromDIP(150)), wxVSCROLL);
-    m_list->SetBackgroundColour(*wxWHITE);
-    m_list->SetScrollRate(0, FromDIP(10));
-    auto              *list_sizer = new wxBoxSizer(wxVERTICAL);
-    const PresetBundle &bundle    = *wxGetApp().preset_bundle;
-    const std::string  selected   = bundle.printers.get_selected_preset_name();
-    for (const Preset &preset : bundle.printers.get_presets()) {
-        if (!preset.is_visible || preset.is_default || preset.printer_technology() != ptFFF)
-            continue;
-        auto *row   = new wxBoxSizer(wxHORIZONTAL);
-        auto *check = new ::CheckBox(m_list);
-        check->SetValue(preset.name == selected);
-        row->Add(check, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
-        row->Add(new Label(m_list, from_u8(preset.name)), 1, wxALIGN_CENTER_VERTICAL);
-        list_sizer->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
-        m_rows.push_back({preset.name, check});
-    }
-    m_list->SetSizer(list_sizer);
-    m_list->FitInside();
-    sizer->Add(new Label(this, _L("Printers")), 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
-    sizer->Add(m_list, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
-
-    // Process presets on the printer selected now (slice comparison): the same printer and filaments, other settings.
-    m_processes = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxSize(-1, FromDIP(120)), wxVSCROLL);
-    m_processes->SetBackgroundColour(*wxWHITE);
-    m_processes->SetScrollRate(0, FromDIP(10));
-    auto *process_sizer = new wxBoxSizer(wxVERTICAL);
-    auto  add_process   = [this, process_sizer](const std::string &name, bool edited, const wxString &label) {
-        auto *row   = new wxBoxSizer(wxHORIZONTAL);
-        auto *check = new ::CheckBox(m_processes);
-        check->SetValue(false);
-        row->Add(check, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
-        row->Add(new Label(m_processes, label), 1, wxALIGN_CENTER_VERTICAL);
-        process_sizer->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
-        m_process_rows.push_back({name, edited, check});
-    };
+    // What to compare: other printers, and other process presets on the printer selected now.
+    const PresetBundle &bundle   = *wxGetApp().preset_bundle;
+    const std::string   selected = bundle.printers.get_selected_preset_name();
+    std::vector<std::pair<wxString, bool>> printers, processes;
+    std::vector<std::string>               printer_names;
+    for (const Preset &preset : bundle.printers.get_presets())
+        if (preset.is_visible && !preset.is_default && preset.printer_technology() == ptFFF) {
+            printers.emplace_back(from_u8(preset.name), preset.name == selected);
+            printer_names.push_back(preset.name);
+        }
     const Preset &edited = bundle.prints.get_edited_preset();
-    if (edited.is_dirty)
+    std::vector<std::pair<std::string, bool>> process_names; // name, the settings now
+    if (edited.is_dirty) {
         // TRN %1% is a process preset's name.
-        add_process(edited.name, true, format_wxstr(_L("%1%, with the changes not saved"), from_u8(edited.name)));
+        processes.emplace_back(format_wxstr(_L("%1%, with the changes not saved"), from_u8(edited.name)), false);
+        process_names.emplace_back(edited.name, true);
+    }
     for (const Preset &preset : bundle.prints.get_presets())
-        if (preset.is_visible && preset.is_compatible && !preset.is_default)
-            add_process(preset.name, false, from_u8(preset.name));
-    m_processes->SetSizer(process_sizer);
-    m_processes->FitInside();
+        if (preset.is_visible && preset.is_compatible && !preset.is_default) {
+            processes.emplace_back(from_u8(preset.name), false);
+            process_names.emplace_back(preset.name, false);
+        }
+    // Side by side where the screen is wide enough, else one under the other.
+    const bool  wide    = wxGetDisplaySize().x >= FromDIP(1200);
+    auto       *choose  = new wxBoxSizer(wide ? wxHORIZONTAL : wxVERTICAL);
+    wxBoxSizer *content = nullptr;
+    StaticBox  *pcard   = card(m_body, _L("Printers"), content);
+    content->Add(text(pcard, _L("Each with the process and filaments kept for it."), Role::Note), 0, wxBOTTOM, FromDIP(kGap));
+    std::vector<::CheckBox *> checks;
+    content->Add(check_list(pcard, printers, checks), 1, wxEXPAND);
+    for (size_t i = 0; i < checks.size(); ++i)
+        m_rows.push_back({printer_names[i], checks[i]});
     // TRN %1% is a printer preset's name.
-    sizer->Add(new Label(this, format_wxstr(_L("Process presets on %1%"), from_u8(selected))), 0, wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(12));
-    sizer->Add(m_processes, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+    StaticBox *qcard = card(m_body, format_wxstr(_L("Process presets on %1%"), from_u8(selected)), content);
+    content->Add(text(qcard, _L("With this printer and the project's filaments."), Role::Note), 0, wxBOTTOM, FromDIP(kGap));
+    checks.clear();
+    content->Add(check_list(qcard, processes, checks), 1, wxEXPAND);
+    for (size_t i = 0; i < checks.size(); ++i)
+        m_process_rows.push_back({process_names[i].first, process_names[i].second, checks[i]});
+    choose->Add(pcard, 1, wxEXPAND | (wide ? wxRIGHT : wxBOTTOM), FromDIP(kGap));
+    choose->Add(qcard, 1, wxEXPAND);
+    b->Add(choose, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     auto *action = new wxBoxSizer(wxHORIZONTAL);
-    m_compare    = new ::Button(this, _L("Compare"));
+    m_compare    = new ::Button(m_body, _L("Compare"));
     m_compare->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
     m_compare->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { start(); });
-    action->Add(m_compare, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
-    m_status = new Label(this, wxEmptyString);
+    action->Add(m_compare, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kPad));
+    m_status = text(m_body, _L("Tick what to compare, then Compare."), Role::Note);
     action->Add(m_status, 1, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(action, 0, wxEXPAND | wxALL, FromDIP(12));
+    b->Add(action, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
-    m_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(640), FromDIP(300)));
-    m_grid->CreateGrid(rCount, 0);
-    m_grid->EnableEditing(false);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetRowLabelSize(FromDIP(190));
-    // A table to read: no current-cell box, and no highlighted labels (wx 3.3's overlay selection marks them).
-    m_grid->DisableOverlaySelection();
-    m_grid->SetCellHighlightPenWidth(0);
-    m_grid->SetCellHighlightROPenWidth(0);
-    const wxString labels[rCount] = {_L("Process"), _L("Differs from the first"), _L("Filaments"), _L("Printer"), _L("Print time"), _L("Material, total"), _L("Material per filament"),
-                                     _L("Filament changes"), _L("Purged material"), _L("Warnings"), _L("Result")};
-    for (int r = 0; r < rCount; ++r)
-        m_grid->SetRowLabelValue(r, labels[r]);
-    const bool dark = wxGetApp().dark_mode();
-    m_grid->SetDefaultCellBackgroundColour(dark ? wxColour(45, 45, 49) : *wxWHITE);
-    m_grid->SetDefaultCellTextColour(dark ? wxColour(239, 239, 240) : *wxBLACK);
-    m_grid->SetLabelBackgroundColour(dark ? wxColour(54, 54, 60) : wxColour(238, 238, 238));
-    m_grid->SetLabelTextColour(dark ? wxColour(239, 239, 240) : *wxBLACK);
-    m_grid->SetGridLineColour(dark ? wxColour(80, 80, 85) : wxColour(220, 220, 220));
-    sizer->Add(m_grid, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
+    m_cards = new CardRow(m_body);
+    b->Add(m_cards, 0, wxEXPAND);
 
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
     auto *buttons = new DialogButtons(this, {"OK"});
     buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
     sizer->Add(buttons, 0, wxEXPAND);
 
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    retheme(this);
 }
 
 SetupCompareDialog::~SetupCompareDialog() { m_alive->store(false); }
@@ -230,8 +233,10 @@ void SetupCompareDialog::start()
             setups.push_back({wxGetApp().preset_bundle->printers.get_selected_preset_name(), row.process, row.edited});
     if (setups.empty()) {
         m_status->SetLabel(_L("Tick at least one printer or process preset."));
+        NIALook::set_role(m_status, NIALook::Role::Warn);
         return;
     }
+    NIALook::set_role(m_status, NIALook::Role::Note);
 
     Plater            *plater = wxGetApp().plater();
     PresetBundle      &bundle = *wxGetApp().preset_bundle;
@@ -251,18 +256,17 @@ void SetupCompareDialog::start()
     const std::string selected      = bundle.printers.get_selected_preset_name();
     const int         plate         = plater->get_partplate_list().get_curr_plate_index() + 1;
     std::vector<CompareJob>  jobs;
-    if (m_grid->GetNumberCols() > 0)
-        m_grid->DeleteCols(0, m_grid->GetNumberCols());
+    m_columns.clear();
     std::vector<DynamicPrintConfig> processes; // per column, for the settings that differ
     for (const Setup &setup : setups) {
         const std::string &name = setup.printer;
         CompareJob job;
         job.column = int(jobs.size());
         job.printer = name;
-        m_grid->AppendCols(1);
-        m_grid->SetColLabelValue(job.column, setup.process.empty() ? from_u8(name) :
-                                             setup.edited          ? format_wxstr(_L("%1% (not saved)"), from_u8(setup.process)) :
-                                                                     from_u8(setup.process));
+        Column column;
+        column.title = setup.process.empty() ? from_u8(name) :
+                       setup.edited          ? format_wxstr(_L("%1% (not saved)"), from_u8(setup.process)) :
+                                               from_u8(setup.process);
         const fs::path dir = work / ("setup-" + std::to_string(job.column));
         fs::create_directories(dir, ec);
 
@@ -298,10 +302,11 @@ void SetupCompareDialog::start()
             if (kept.empty())
                 if (const auto *d = printer->config.option<ConfigOptionStrings>("default_filament_profile"))
                     kept = d->values;
-            m_grid->SetCellValue(rPrinter, job.column, printer_text(printer->config));
+            column.printer_text = printer_text(printer->config);
         }
         const Preset *print = process.empty() ? nullptr : bundle.prints.find_preset(process, false, true);
-        m_grid->SetCellValue(rProcess, job.column, from_u8(process));
+        // TRN %1% is a printer preset's name.
+        column.subtitle = setup.process.empty() ? from_u8(process) : format_wxstr(_L("on %1%"), from_u8(name));
         // The settings now, changes not saved included, where that is what was ticked.
         const DynamicPrintConfig *print_config = setup.edited ? &bundle.prints.get_edited_preset().config : print ? &print->config : nullptr;
         processes.push_back(print_config ? *print_config : DynamicPrintConfig());
@@ -315,7 +320,7 @@ void SetupCompareDialog::start()
             if (used.back() == nullptr && job.missing.empty())
                 job.missing = f;
         }
-        m_grid->SetCellValue(rFilaments, job.column, names);
+        column.filaments = names;
         if (printer == nullptr)
             job.missing = name;
         else if (print == nullptr)
@@ -336,16 +341,17 @@ void SetupCompareDialog::start()
                 job.missing = name;
         }
         if (!job.missing.empty()) {
-            m_grid->SetCellValue(rResult, job.column, format_wxstr(_L("Not sliced: preset \"%1%\" was not found."), from_u8(job.missing)));
+            column.waiting = false;
+            column.failure = format_wxstr(_L("Not sliced: preset \"%1%\" was not found."), from_u8(job.missing));
             BOOST_LOG_TRIVIAL(warning) << "setup compare: " << name << ": not sliced, preset not found: " << job.missing;
-        } else
-            m_grid->SetCellValue(rResult, job.column, _L("Waiting"));
+        }
+        m_columns.push_back(std::move(column));
         jobs.push_back(std::move(job));
     }
     // The process settings each column differs in from the first, with its own values.
     for (size_t c = 0; c < processes.size(); ++c) {
         if (c == 0) {
-            m_grid->SetCellValue(rDiffers, 0, processes.size() > 1 ? _L("The others are compared with this one") : wxString());
+            m_columns[0].differs = processes.size() > 1 ? _L("The others are compared with this one.") : wxString();
             continue;
         }
         std::vector<std::string> keys = SetupCompare::differing_settings(processes[0], processes[c]);
@@ -364,10 +370,10 @@ void SetupCompareDialog::start()
         }
         if (keys.size() > kDiffersShown)
             text += "\n" + format_wxstr(_L_PLURAL("and %1% more", "and %1% more", keys.size() - kDiffersShown), keys.size() - kDiffersShown);
-        m_grid->SetCellValue(rDiffers, int(c), keys.empty() ? _L("No process setting differs") : text);
+        m_columns[c].differs = keys.empty() ? _L("No process setting differs.") : text;
         BOOST_LOG_TRIVIAL(info) << "setup compare: column " << c << " differs from the first in " << keys.size() << " process settings";
     }
-    fit_table();
+    build_cards();
 
     m_running = true;
     m_compare->Enable(false);
@@ -406,33 +412,25 @@ void SetupCompareDialog::start()
             wxGetApp().CallAfter([this, alive, job, result]() {
                 if (!alive->load())
                     return;
-                const int c = job.column;
-                if (!result.ran)
+                const size_t c = size_t(job.column);
+                if (!result.ran || c >= m_columns.size())
                     return;
                 const auto &e = result.estimate;
                 const auto &o = result.outcome;
-                if (e.ok) {
-                    m_grid->SetCellValue(rTime, c, from_u8(e.time));
-                    m_grid->SetCellValue(rTotal, c, format_wxstr("%1$.2f g", e.total_g));
-                    wxString each;
-                    for (size_t i = 0; i < e.filament_g.size(); ++i)
-                        each += (each.empty() ? "" : "\n") + format_wxstr("%1%: %2$.2f g", i + 1, e.filament_g[i]);
-                    m_grid->SetCellValue(rEach, c, each);
-                    m_grid->SetCellValue(rChanges, c, e.filament_changes < 0 ? _L("Not reported") : wxString::Format("%d", e.filament_changes));
-                    m_grid->SetCellValue(rPurge, c, e.flush_g < 0. ? _L("Not reported for this printer") : format_wxstr("%1$.2f g", e.flush_g));
-                }
-                wxString warnings;
-                for (const std::string &w : o.warnings)
-                    warnings += (warnings.empty() ? "" : "\n") + from_u8(w);
-                if (warnings.empty())
-                    warnings = o.result_file ? _L("None") : _L("None printed (this system keeps no slicing report)");
-                m_grid->SetCellValue(rWarnings, c, warnings);
-                const bool ok = e.ok && result.exit_code == 0;
-                m_grid->SetCellValue(rResult, c,
-                                     ok ? _L("Sliced") :
-                                          format_wxstr(_L("Not sliced: %1%"), o.error.empty() ? format_wxstr(_L("the slicer ended with code %1%"), result.exit_code) :
-                                                                                                 from_u8(o.error)));
-                fit_table();
+                Column     &col = m_columns[c];
+                const bool  ok  = e.ok && result.exit_code == 0;
+                col.waiting  = false;
+                col.sliced   = ok;
+                col.estimate = e;
+                col.outcome  = o;
+                if (!ok)
+                    col.failure = format_wxstr(_L("Not sliced: %1%"), o.error.empty() ? format_wxstr(_L("the slicer ended with code %1%"), result.exit_code) :
+                                                                                         from_u8(o.error));
+                for (size_t k = 0; k < m_columns.size(); ++k)
+                    show(k); // a time against the first changes when the first arrives
+                show_best();
+                m_cards->refit();
+                NIALook::fit_window(this, m_body);
                 if (ok)
                     BOOST_LOG_TRIVIAL(info) << "setup compare: " << job.printer << ": time " << e.time << ", total " << e.total_g << " g, changes "
                                             << e.filament_changes << ", purge " << (e.flush_g < 0. ? std::string("not reported") : std::to_string(e.flush_g))
@@ -454,29 +452,124 @@ void SetupCompareDialog::start()
     }).detach();
 }
 
-void SetupCompareDialog::fit_table()
+void SetupCompareDialog::build_cards()
 {
-    // The window grows with the table, to the size of the screen; past that the table scrolls.
-    m_grid->AutoSize();
-    // The table's own height: its column labels and rows (the grid's best size can include room it does not use).
-    wxSize best = m_grid->GetBestSize();
-    best.y      = m_grid->GetColLabelSize();
-    for (int r = 0; r < m_grid->GetNumberRows(); ++r)
-        best.y += m_grid->GetRowSize(r);
-    const wxSize screen = wxGetDisplaySize();
-    // The room the rest of the window leaves on the screen; the table scrolls past that.
-    const int rest = GetSize().y - m_grid->GetSize().y;
-    m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)),
-                              std::max(FromDIP(160), std::min(best.y + FromDIP(24), screen.y * 9 / 10 - rest))));
-    GetSizer()->SetSizeHints(this);
-    Fit();
-    Layout();
+    // One card per setup: what it is, its figures large, the facts the slicer reported, and how it differs.
+    using namespace NIALook;
+    m_cards->clear();
+    for (Column &col : m_columns) {
+        wxBoxSizer *content = nullptr;
+        StaticBox  *box     = m_cards->add(kCardWidth, content);
+        auto       *chips   = new wxBoxSizer(wxHORIZONTAL);
+        col.chip_fast       = chip(box, _L("Fastest"));
+        col.chip_light      = chip(box, _L("Least material"));
+        chips->Add(col.chip_fast, 0, wxRIGHT, FromDIP(kSmall));
+        chips->Add(col.chip_light, 0);
+        content->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
+        content->Add(text(box, col.title, Role::Heading, kCardWidth - 2 * kPad), 0);
+        content->Add(text(box, col.subtitle, Role::Note, kCardWidth - 2 * kPad), 0);
+        col.time     = figure(box, content, _L("Print time"));
+        col.material = figure(box, content, _L("Material"));
+        col.facts    = text(box, wxEmptyString, Role::Note, kCardWidth - 2 * kPad);
+        content->Add(col.facts, 0, wxTOP, FromDIP(kGap));
+        if (!col.differs.IsEmpty()) {
+            content->Add(text(box, _L("Differs from the first"), Role::FigureLabel), 0, wxTOP, FromDIP(kPad));
+            content->Add(text(box, col.differs, Role::Body, kCardWidth - 2 * kPad), 0);
+        }
+        col.warnings = text(box, wxEmptyString, Role::Warn, kCardWidth - 2 * kPad);
+        content->Add(col.warnings, 0, wxTOP, FromDIP(kGap));
+        col.state = text(box, wxEmptyString, Role::Note, kCardWidth - 2 * kPad);
+        content->Add(col.state, 0, wxTOP, FromDIP(kGap));
+    }
+    for (size_t c = 0; c < m_columns.size(); ++c)
+        show(c);
+    m_cards->refit();
+    NIALook::fit_window(this, m_body);
+    NIALook::retheme(this);
+}
+
+void SetupCompareDialog::show(size_t c)
+{
+    using NIALook::Role;
+    Column                       &col   = m_columns[c];
+    const SetupCompare::Estimate &e     = col.estimate;
+    const int                     wrap  = FromDIP(kCardWidth - 2 * NIALook::kPad);
+    const double                  first = m_columns[0].sliced ? SetupCompare::seconds_of(m_columns[0].estimate.time) : -1.;
+    if (col.sliced) {
+        col.time.value->SetLabel(from_u8(e.time));
+        Role           role = Role::Note;
+        const wxString vs   = c == 0 ? wxString() : versus(SetupCompare::seconds_of(e.time), first, role);
+        col.time.line->SetLabel(vs);
+        NIALook::set_role(col.time.line, role);
+        col.material.value->SetLabel(format_wxstr("%1$.1f g", e.total_g));
+        if (c > 0 && m_columns[0].sliced) {
+            const double d = e.total_g - m_columns[0].estimate.total_g;
+            // TRN %1% is a weight in grams; compared with the first setup.
+            col.material.line->SetLabel(std::abs(d) < 0.5 ? _L("About the same as the first") :
+                                        d < 0.        ? format_wxstr(_L("%1$.1f g less than the first"), -d) :
+                                                        format_wxstr(_L("%1$.1f g more than the first"), d));
+            NIALook::set_role(col.material.line, std::abs(d) < 0.5 ? Role::Note : d < 0. ? Role::Good : Role::Warn);
+        }
+    }
+    // Facts the slicer reported for this setup; nothing is listed that it did not report.
+    wxString facts = col.printer_text;
+    // The filaments the print uses, each with its weight; one not used is not listed.
+    const wxArrayString names = wxSplit(col.filaments, '\n');
+    if (col.sliced)
+        for (size_t i = 0; i < e.filament_g.size(); ++i)
+            if (e.filament_g[i] > 0.05)
+                // TRN %1% is a filament's slot and preset name, e.g. "1: Generic PLA", %2% its weight in grams.
+                facts += "\n" + format_wxstr(_L("%1%, %2$.1f g"), i < names.size() ? names[i] : wxString::Format("%zu", i + 1), e.filament_g[i]);
+    if (col.sliced && e.filament_changes >= 0)
+        facts += "\n" + format_wxstr(_L_PLURAL("%1% filament change", "%1% filament changes", e.filament_changes), e.filament_changes);
+    if (col.sliced && e.flush_g >= 0.)
+        facts += "\n" + format_wxstr(_L("%1$.1f g purged"), e.flush_g);
+    if (!col.sliced)
+        facts += "\n" + col.filaments;
+    col.facts->SetLabel(facts);
+    col.facts->Wrap(wrap);
+    wxString warnings;
+    for (const std::string &w : col.outcome.warnings)
+        warnings += (warnings.empty() ? "" : "\n") + from_u8(w);
+    col.warnings->SetLabel(warnings);
+    col.warnings->Wrap(wrap);
+    col.warnings->Show(!warnings.empty());
+    col.state->SetLabel(col.waiting ? _L("Waiting to be sliced…") : col.failure);
+    NIALook::set_role(col.state, col.failure.IsEmpty() ? Role::Note : Role::Danger);
+    col.state->Wrap(wrap);
+    col.state->Show(col.waiting || !col.failure.IsEmpty());
+}
+
+void SetupCompareDialog::show_best()
+{
+    // With two or more sliced, the fastest and the lightest carry a chip.
+    size_t sliced = 0, fast = 0, light = 0;
+    double best_t = -1., best_g = -1.;
+    for (size_t c = 0; c < m_columns.size(); ++c) {
+        const Column &col = m_columns[c];
+        if (!col.sliced)
+            continue;
+        ++sliced;
+        const double t = SetupCompare::seconds_of(col.estimate.time);
+        if (t >= 0. && (best_t < 0. || t < best_t))
+            best_t = t, fast = c;
+        if (best_g < 0. || col.estimate.total_g < best_g)
+            best_g = col.estimate.total_g, light = c;
+    }
+    for (size_t c = 0; c < m_columns.size(); ++c) {
+        m_columns[c].chip_fast->Show(sliced > 1 && c == fast && best_t >= 0.);
+        m_columns[c].chip_light->Show(sliced > 1 && c == light);
+    }
 }
 
 void SetupCompareDialog::on_dpi_changed(const wxRect &)
 {
     m_compare->Rescale();
-    GetSizer()->SetSizeHints(this);
+    for (const Row &row : m_rows)
+        row.check->Rescale();
+    for (const ProcessRow &row : m_process_rows)
+        row.check->Rescale();
+    NIALook::fit_window(this, m_body);
     Refresh();
 }
 

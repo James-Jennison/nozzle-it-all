@@ -8,8 +8,6 @@
 #include <vector>
 
 #include <boost/log/trivial.hpp>
-#include <wx/gdicmn.h>
-#include <wx/grid.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
 
@@ -20,18 +18,19 @@
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
-#include "slic3r/GUI/Widgets/ComboBox.hpp"
 #include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/Widgets/SpinInput.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/Widgets/TextInput.hpp"
 #include "slic3r/GUI/format.hpp"
 
 namespace Slic3r { namespace GUI {
 
 namespace {
-enum GridRow { rChanges, rTime, rVersusNow, rMaterial, rFilamentCost, rElectricity, rMachine, rTotal, rCount };
+constexpr int kCardWidth = 220; // DIP, one card per goal
 
 wxString money(double v) { return wxString::Format("%.2f", v); }
 
@@ -51,110 +50,108 @@ PrintTradeoffDialog::PrintTradeoffDialog(wxWindow *parent, std::vector<Variant> 
     , m_done(m_variants.size(), false)
     , m_alive(std::make_shared<std::atomic<bool>>(true))
 {
-    SetBackgroundColour(*wxWHITE);
+    using namespace NIALook;
     SetFont(Label::Body_14);
-    m_printer = wxGetApp().preset_bundle->printers.get_edited_preset().name;
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    m_printer         = wxGetApp().preset_bundle->printers.get_edited_preset().name;
     AppConfig &config = *wxGetApp().app_config;
-    auto *sizer = new wxBoxSizer(wxVERTICAL);
+    auto      *sizer  = new wxBoxSizer(wxVERTICAL);
+    m_body            = scroll_body(this);
+    auto *b           = new wxBoxSizer(wxVERTICAL);
 
-    auto *intro = new Label(this, _L("Slices a copy of this plate as it is and with each goal's changes, and shows the slicer's estimates with "
-                                     "what each print costs: filament by its price per kilogram, the printer's own time cost, and electricity. "
-                                     "Nothing in this project changes."),
-                            LB_AUTO_WRAP);
-    intro->SetMinSize(wxSize(FromDIP(600), -1));
-    sizer->Add(intro, 0, wxEXPAND | wxALL, FromDIP(12));
+    b->Add(text(m_body, _L("What each goal costs in time, material and money, side by side."), Role::Body, 640), 0, wxBOTTOM, FromDIP(kSmall));
+    b->Add(text(m_body, _L("A copy of this plate is sliced as it is and with each goal's changes. Filament is priced from its presets; nothing "
+                           "in this project changes."),
+                Role::Note, 640),
+           0, wxBOTTOM, FromDIP(kPad));
 
     // Electricity: the printer's average draw while printing, kept per printer, and the price, kept for the app.
-    auto *power = new wxFlexGridSizer(2, FromDIP(6), FromDIP(10));
+    wxBoxSizer *content = nullptr;
+    StaticBox  *power   = card(m_body, _L("Electricity"), content);
+    auto       *fields  = new wxFlexGridSizer(2, FromDIP(kGap), FromDIP(kPad));
     // TRN %1% is a printer preset's name.
-    power->Add(new Label(this, format_wxstr(_L("%1% draws on average (W)"), from_u8(m_printer))), 0, wxALIGN_CENTER_VERTICAL);
+    fields->Add(text(power, format_wxstr(_L("%1% draws on average (W)"), from_u8(m_printer)), Role::Body), 0, wxALIGN_CENTER_VERTICAL);
     const int watts = std::atoi(config.get(power_section, m_printer).c_str());
-    m_watts = new ::SpinInput(this, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(110), -1), 0, 0, 5000, std::clamp(watts, 0, 5000), 10);
-    power->Add(m_watts, 0, wxALIGN_CENTER_VERTICAL);
-    power->Add(new Label(this, _L("Electricity price per kWh")), 0, wxALIGN_CENTER_VERTICAL);
-    m_price = new ::TextInput(this, from_u8(config.get(price_key)), wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(110), -1));
-    power->Add(m_price, 0, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(power, 0, wxLEFT | wxRIGHT, FromDIP(12));
-    auto *power_note = new Label(this, _L("A printer's draw while printing is on its maker's page or a plug meter; heated beds make most of it. With 0 "
-                                          "or no price, electricity is not counted."),
-                                 LB_AUTO_WRAP);
-    power_note->SetMinSize(wxSize(FromDIP(600), -1));
-    sizer->Add(power_note, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
+    m_watts = new ::SpinInput(power, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(110), -1), 0, 0, 5000, std::clamp(watts, 0, 5000), 10);
+    fields->Add(m_watts, 0, wxALIGN_CENTER_VERTICAL);
+    fields->Add(text(power, _L("Price per kWh"), Role::Body), 0, wxALIGN_CENTER_VERTICAL);
+    m_price = new ::TextInput(power, from_u8(config.get(price_key)), wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(110), -1));
+    fields->Add(m_price, 0, wxALIGN_CENTER_VERTICAL);
+    content->Add(fields, 0, wxBOTTOM, FromDIP(kGap));
+    content->Add(text(power, _L("A printer's draw while printing is on its maker's page or a plug meter; the heated bed makes most of it. With 0 or "
+                                "no price, electricity is not counted."),
+                      Role::Note, 560),
+                 0);
+    b->Add(power, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
     m_watts->Bind(wxEVT_SPINCTRL, [this](wxCommandEvent &) { keep_power(); show_costs(); });
     m_price->GetTextCtrl()->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent &e) { keep_power(); show_costs(); e.Skip(); });
     m_price->GetTextCtrl()->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent &e) { keep_power(); show_costs(); e.Skip(); });
 
     auto *action = new wxBoxSizer(wxHORIZONTAL);
-    m_compare    = new ::Button(this, _L("Compare"));
+    m_compare    = new ::Button(m_body, _L("Compare"));
     m_compare->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
     m_compare->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { start(); });
-    action->Add(m_compare, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
-    m_status = new Label(this, wxEmptyString);
+    action->Add(m_compare, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kPad));
+    m_status = text(m_body, _L("Compare slices the copies; it takes a minute or two."), Role::Note);
     action->Add(m_status, 1, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(action, 0, wxEXPAND | wxALL, FromDIP(12));
+    b->Add(action, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
-    m_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(600), FromDIP(240)));
-    m_grid->CreateGrid(rCount, int(m_variants.size()));
-    m_grid->EnableEditing(false);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetRowLabelSize(FromDIP(170));
-    // A table to read: no current-cell box, and no highlighted labels (wx 3.3's overlay selection marks them).
-    m_grid->DisableOverlaySelection();
-    m_grid->SetCellHighlightPenWidth(0);
-    m_grid->SetCellHighlightROPenWidth(0);
-    const wxString labels[rCount] = {_L("Changes"), _L("Print time"), _L("Against as it is"), _L("Material"), _L("Filament cost"),
-                                     _L("Electricity"), _L("Printer time cost"), _L("Total cost")};
-    for (int r = 0; r < rCount; ++r)
-        m_grid->SetRowLabelValue(r, labels[r]);
+    // One card per goal: its changes, its figures and a button to take it.
+    m_row = new CardRow(m_body);
     for (size_t v = 0; v < m_variants.size(); ++v) {
-        m_grid->SetColLabelValue(int(v), m_variants[v].name);
+        const Variant &variant = m_variants[v];
+        wxBoxSizer    *c       = nullptr;
+        StaticBox     *box     = m_row->add(kCardWidth, c);
+        Card           cardv;
+        auto          *chips = new wxBoxSizer(wxHORIZONTAL);
+        cardv.chip_fast      = chip(box, _L("Fastest"));
+        cardv.chip_cheap     = chip(box, _L("Cheapest"));
+        cardv.chip_light     = chip(box, _L("Least material"));
+        for (StaticBox *x : {cardv.chip_fast, cardv.chip_cheap, cardv.chip_light})
+            chips->Add(x, 0, wxRIGHT, FromDIP(kSmall));
+        c->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
+        c->Add(text(box, variant.name, Role::Heading), 0);
         wxString changes;
-        for (const PrintGoalDialog::Change &c : m_variants[v].changes)
+        for (const PrintGoalDialog::Change &ch : variant.changes)
             // TRN A setting change: %1% the setting's name, %2% the value it would take.
-            changes += (changes.empty() ? "" : "\n") + format_wxstr(_L("%1%: %2%"), _(print_config_def.get(c.key) ? print_config_def.get(c.key)->label : c.key),
-                                                                    shown_value(c.key, c.proposed));
-        m_grid->SetCellValue(rChanges, int(v), m_variants[v].id.empty() ? _L("None") : changes.empty() ? _L("Already met") : changes);
-    }
-    const bool dark = wxGetApp().dark_mode();
-    m_grid->SetDefaultCellBackgroundColour(dark ? wxColour(45, 45, 49) : *wxWHITE);
-    m_grid->SetDefaultCellTextColour(dark ? wxColour(239, 239, 240) : *wxBLACK);
-    m_grid->SetLabelBackgroundColour(dark ? wxColour(54, 54, 60) : wxColour(238, 238, 238));
-    m_grid->SetLabelTextColour(dark ? wxColour(239, 239, 240) : *wxBLACK);
-    m_grid->SetGridLineColour(dark ? wxColour(80, 80, 85) : wxColour(220, 220, 220));
-    sizer->Add(m_grid, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(12));
-
-    // A goal chosen here is shown in the print goals window, where it is previewed and applied as before.
-    auto *choose = new wxBoxSizer(wxHORIZONTAL);
-    m_pick       = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(200), -1), 0, nullptr, wxCB_READONLY);
-    for (const Variant &v : m_variants)
-        if (!v.id.empty())
-            m_pick->Append(v.name);
-    if (m_pick->GetCount() > 0)
-        m_pick->SetSelection(0);
-    m_use = new ::Button(this, _L("Use this goal"));
-    m_use->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
-    m_use->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
-        int n = m_pick->GetSelection();
-        for (const Variant &v : m_variants)
-            if (!v.id.empty() && n-- == 0) {
-                m_chosen = v.id;
+            changes += (changes.empty() ? "" : "\n") + format_wxstr(_L("%1%: %2%"), _(print_config_def.get(ch.key) ? print_config_def.get(ch.key)->label : ch.key),
+                                                                    shown_value(ch.key, ch.proposed));
+        c->Add(text(box, variant.id.empty() ? _L("The settings as they are.") : changes.empty() ? _L("Already met: nothing changes.") : changes, Role::Note,
+                    kCardWidth - 2 * kPad),
+               0, wxBOTTOM, FromDIP(kGap));
+        cardv.time     = figure(box, c, _L("Print time"));
+        cardv.material = figure(box, c, _L("Material"));
+        cardv.cost     = figure(box, c, _L("Cost"));
+        if (!variant.id.empty()) {
+            cardv.use = new ::Button(box, _L("Use this goal"));
+            cardv.use->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+            const std::string id = variant.id;
+            cardv.use->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent &) {
+                m_chosen = id;
                 EndModal(wxID_OK);
-                return;
-            }
-    });
-    choose->Add(m_pick, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
-    choose->Add(m_use, 0, wxALIGN_CENTER_VERTICAL);
-    sizer->Add(choose, 0, wxALL, FromDIP(12));
+            });
+            c->AddStretchSpacer();
+            c->Add(cardv.use, 0, wxTOP, FromDIP(kPad));
+        }
+        m_cards.push_back(cardv);
+    }
+    b->Add(m_row, 0, wxEXPAND);
 
+    auto *pad = new wxBoxSizer(wxVERTICAL);
+    pad->Add(b, 1, wxEXPAND | wxALL, FromDIP(kPad));
+    m_body->SetSizer(pad);
+    sizer->Add(m_body, 1, wxEXPAND);
     auto *buttons = new DialogButtons(this, {"Cancel"});
     buttons->GetCANCEL()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CANCEL); });
     sizer->Add(buttons, 0, wxEXPAND);
 
     show_costs();
-    fit_table();
+    m_row->refit();
     SetSizerAndFit(sizer);
+    fit_window(this, m_body);
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
+    retheme(this);
 }
 
 PrintTradeoffDialog::~PrintTradeoffDialog() { m_alive->store(false); }
@@ -164,8 +161,8 @@ double PrintTradeoffDialog::price() const
     std::string text = into_u8(m_price->GetTextCtrl()->GetValue());
     std::replace(text.begin(), text.end(), ',', '.'); // "0,15" where a comma is the decimal mark
     try {
-        size_t      used = 0;
-        const double v   = string_to_double_decimal_point(text, &used);
+        size_t       used = 0;
+        const double v    = string_to_double_decimal_point(text, &used);
         return used > 0 && v > 0. && v < 1000. ? v : 0.;
     } catch (...) {
         return 0.;
@@ -190,9 +187,7 @@ void PrintTradeoffDialog::start()
         variants.push_back(v.changes);
     std::fill(m_done.begin(), m_done.end(), false);
     std::fill(m_estimates.begin(), m_estimates.end(), SetupCompare::Estimate());
-    for (size_t v = 0; v < m_variants.size(); ++v)
-        for (int r = rTime; r < rCount; ++r)
-            m_grid->SetCellValue(r, int(v), r == rTime ? _L("Waiting") : wxString());
+    show_costs();
     const bool started = slice_variants(
         variants, m_alive,
         [this](size_t v, const SetupCompare::Estimate &e) {
@@ -205,85 +200,98 @@ void PrintTradeoffDialog::start()
         [this]() {
             m_running = false;
             m_compare->Enable(true);
-            m_status->SetLabel(_L("Done. The times and weights are the slicer's own estimates."));
+            m_status->SetLabel(_L("Done. Times and weights are the slicer's own estimates."));
         });
     if (!started) {
         m_status->SetLabel(_L("Could not write a copy of the project to compare."));
+        NIALook::set_role(m_status, NIALook::Role::Danger);
         return;
     }
     m_running = true;
     m_compare->Enable(false);
+    NIALook::set_role(m_status, NIALook::Role::Note);
     m_status->SetLabel(format_wxstr(_L_PLURAL("Slicing a copy %1% time…", "Slicing a copy %1% times…", variants.size()), variants.size()));
     BOOST_LOG_TRIVIAL(info) << "trade-offs: started, " << variants.size() << " slices";
 }
 
 void PrintTradeoffDialog::show_costs()
 {
-    const DynamicPrintConfig config   = wxGetApp().preset_bundle->full_config();
+    using NIALook::Role;
+    const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
     std::vector<double>      per_kg;
     if (const auto *c = config.option<ConfigOptionFloats>("filament_cost"))
         per_kg = c->values;
+    const bool   priced   = std::any_of(per_kg.begin(), per_kg.end(), [](double x) { return x > 0.; });
     const double per_hour = config.has("time_cost") ? config.opt_float("time_cost") : 0.;
     const double watts    = m_watts->GetValue();
     const double kwh      = price();
-    const double now_s    = m_done.empty() || !m_estimates[0].ok ? -1. : SetupCompare::seconds_of(m_estimates[0].time);
+    const double now_s    = m_done.empty() || !m_done[0] || !m_estimates[0].ok ? -1. : SetupCompare::seconds_of(m_estimates[0].time);
+    const int    wrap     = FromDIP(kCardWidth - 2 * NIALook::kPad);
+    // The best of those sliced, for the chips.
+    size_t fast = 0, cheap = 0, light = 0, sliced = 0;
+    double best_t = -1., best_c = -1., best_g = -1.;
     for (size_t v = 0; v < m_variants.size(); ++v) {
-        if (!m_done[v])
+        Card                         &card = m_cards[v];
+        const SetupCompare::Estimate &e    = m_estimates[v];
+        if (!m_done[v]) {
+            card.time.value->SetLabel(m_running ? _L("Waiting") : wxString::FromUTF8("—"));
+            for (NIALook::Figure *f : {&card.time, &card.material, &card.cost})
+                f->line->SetLabel(wxEmptyString);
+            card.material.value->SetLabel(wxString::FromUTF8("—"));
+            card.cost.value->SetLabel(wxString::FromUTF8("—"));
             continue;
-        const int                     c = int(v);
-        const SetupCompare::Estimate &e = m_estimates[v];
+        }
         if (!e.ok) {
-            m_grid->SetCellValue(rTime, c, _L("No estimate"));
+            card.time.value->SetLabel(_L("No estimate"));
             continue;
         }
         const SetupCompare::Cost cost = SetupCompare::cost_of(e, per_kg, watts, kwh, per_hour);
         const double             secs = SetupCompare::seconds_of(e.time);
-        m_grid->SetCellValue(rTime, c, from_u8(e.time));
-        m_grid->SetCellValue(rVersusNow, c, v == 0 || now_s < 0. || secs < 0. ? wxString() :
-                                            std::abs(secs - now_s) < 60. ? _L("About the same") :
-                                            // TRN %1% is a length of time.
-                                            secs < now_s ? format_wxstr(_L("%1% shorter"), duration(now_s - secs)) :
-                                                           format_wxstr(_L("%1% longer"), duration(secs - now_s)));
-        m_grid->SetCellValue(rMaterial, c, format_wxstr("%1$.2f g", e.total_g));
-        m_grid->SetCellValue(rFilamentCost, c, per_kg.empty() || std::all_of(per_kg.begin(), per_kg.end(), [](double x) { return x <= 0.; }) ?
-                                                   _L("No filament price set") : money(cost.filament));
-        m_grid->SetCellValue(rElectricity, c, watts <= 0. || kwh <= 0. ? _L("Not counted") : money(cost.electricity));
-        m_grid->SetCellValue(rMachine, c, per_hour <= 0. ? _L("Not set for this printer") : money(cost.machine));
-        m_grid->SetCellValue(rTotal, c, money(cost.total()));
+        card.time.value->SetLabel(from_u8(e.time));
+        if (v > 0 && now_s >= 0. && secs >= 0.) {
+            const bool same = std::abs(secs - now_s) < 60.;
+            // TRN %1% is a length of time, compared with the plate as it is.
+            card.time.line->SetLabel(same ? _L("About the same") : secs < now_s ? format_wxstr(_L("%1% shorter"), duration(now_s - secs)) :
+                                                                                  format_wxstr(_L("%1% longer"), duration(secs - now_s)));
+            NIALook::set_role(card.time.line, same ? Role::Note : secs < now_s ? Role::Good : Role::Warn);
+        }
+        card.material.value->SetLabel(format_wxstr("%1$.1f g", e.total_g));
+        card.cost.value->SetLabel(priced || (watts > 0. && kwh > 0.) || per_hour > 0. ? money(cost.total()) : wxString::FromUTF8("—"));
+        // What the cost is made of, and what it leaves out.
+        wxString parts = priced ? format_wxstr(_L("Filament %1%"), money(cost.filament)) : _L("No filament price set");
+        parts += "\n" + (watts > 0. && kwh > 0. ? format_wxstr(_L("Electricity %1%"), money(cost.electricity)) : _L("Electricity not counted"));
+        if (per_hour > 0.)
+            parts += "\n" + format_wxstr(_L("Printer time %1%"), money(cost.machine));
+        card.cost.line->SetLabel(parts);
+        card.cost.line->Wrap(wrap);
+        ++sliced;
+        if (secs >= 0. && (best_t < 0. || secs < best_t))
+            best_t = secs, fast = v;
+        if (best_c < 0. || cost.total() < best_c)
+            best_c = cost.total(), cheap = v;
+        if (best_g < 0. || e.total_g < best_g)
+            best_g = e.total_g, light = v;
     }
-    fit_table();
-}
-
-void PrintTradeoffDialog::fit_table()
-{
-    m_grid->AutoSize();
-    // The table's own height: its column labels and rows (the grid's best size can include room it does not use).
-    wxSize best = m_grid->GetBestSize();
-    best.y      = m_grid->GetColLabelSize();
-    for (int r = 0; r < m_grid->GetNumberRows(); ++r)
-        best.y += m_grid->GetRowSize(r);
-    const wxSize screen = wxGetDisplaySize();
-    if (GetSizer() == nullptr) { // first fit, before the window has a size
-        m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)), best.y + FromDIP(8)));
-        return;
+    for (size_t v = 0; v < m_cards.size(); ++v) {
+        m_cards[v].chip_fast->Show(sliced > 1 && v == fast && best_t >= 0.);
+        m_cards[v].chip_cheap->Show(sliced > 1 && v == cheap && best_c > 0.);
+        m_cards[v].chip_light->Show(sliced > 1 && v == light);
     }
-    // The room the rest of the window leaves on the screen; the table scrolls past that.
-    const int rest = GetSize().y - m_grid->GetSize().y;
-    m_grid->SetMinSize(wxSize(std::min(best.x + FromDIP(24), screen.x * 9 / 10 - FromDIP(40)),
-                              std::max(FromDIP(160), std::min(best.y + FromDIP(8), screen.y * 9 / 10 - rest))));
-    GetSizer()->SetSizeHints(this);
-    Fit();
-    Layout();
+    if (m_row != nullptr && GetSizer() != nullptr) {
+        m_row->refit();
+        NIALook::fit_window(this, m_body);
+    }
 }
 
 void PrintTradeoffDialog::on_dpi_changed(const wxRect &)
 {
-    for (::Button *b : {m_compare, m_use})
-        b->Rescale();
+    m_compare->Rescale();
+    for (Card &c : m_cards)
+        if (c.use)
+            c.use->Rescale();
     m_watts->Rescale();
     m_price->Rescale();
-    m_pick->Rescale();
-    GetSizer()->SetSizeHints(this);
+    NIALook::fit_window(this, m_body);
     Refresh();
 }
 

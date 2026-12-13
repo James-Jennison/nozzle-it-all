@@ -114,6 +114,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/AskTippyDialog.cpp
     GUI/AskTippyDialog.hpp
     GUI/SettingsAdviceDialog.cpp
+    GUI/NIALook.cpp
+    GUI/NIALook.hpp
     GUI/PrintTradeoffDialog.cpp
     GUI/PrintTradeoffDialog.hpp
     GUI/SettingsAdviceDialog.hpp

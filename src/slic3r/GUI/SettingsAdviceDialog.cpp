@@ -12,6 +12,7 @@
 #include <wx/filedlg.h>
 #include <wx/image.h>
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
@@ -22,7 +23,9 @@
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
+#include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/PrintGoalDialog.hpp"
 #include "slic3r/GUI/Preferences.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
@@ -69,94 +72,102 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
 
 void SettingsAdviceDialog::build()
 {
+    using namespace NIALook;
     SetFont(Label::Body_14);
-    const int width = FromDIP(600);
-    auto      text  = [this, width](wxWindow *parent, const wxString &s) {
-        auto *l = new ::Label(parent, s, 0, wxSize(width, -1));
-        l->Wrap(width);
-        m_texts.push_back(l);
-        return l;
-    };
-    m_prompt = m_diagnosis ? m_diagnosis->prompt(std::string(), false) : SettingsAdvice::prompt(m_plate);
+    SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+    const int width = 600; // DIP
+    m_prompt        = m_diagnosis ? m_diagnosis->prompt(std::string(), false) : SettingsAdvice::prompt(m_plate);
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_book      = new wxSimplebook(this);
 
-    // --- Review --------------------------------------------------------------------------------------------------------
+    // --- Review: what goes with it, where it goes, and the whole text ---------------------------------------------------
     auto *review = new wxPanel(m_book);
     m_pages.push_back(review);
     auto *r = new wxBoxSizer(wxVERTICAL);
-    if (!m_diagnosis)
-        r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer; the names of the printer, process and "
-                               "filament presets; each object's name and size, with its own values of the settings listed; the plate's "
-                               "likely problems; and some of its settings. "
-                               "No model file is sent. Nothing is sent until you press Send, and nothing changes until you "
-                               "apply a change yourself.")),
-               0, wxBOTTOM, FromDIP(8));
-    else {
-        r->Add(text(review, _L("This text is what will be sent: how to answer; what the printer reported and how far the print got; your "
-                               "result and your words; the names of the printer, process and filament presets; and the settings the "
-                               "print's file was sliced with. With a photo added, the photo shown here is sent too, and nothing else. "
-                               "No model or print file is sent. Nothing is sent until you press Send, and nothing changes until you "
-                               "apply a change yourself.")),
-               0, wxBOTTOM, FromDIP(8));
-        r->Add(text(review, _L("What went wrong, in your words (optional):")), 0, wxBOTTOM, FromDIP(4));
-        m_words = new wxTextCtrl(review, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(54)), wxTE_MULTILINE);
+    if (!m_diagnosis) {
+        r->Add(text(review, _L("Check what will be sent to your AI service, then press Send."), Role::Body, width), 0, wxBOTTOM, FromDIP(kSmall));
+        r->Add(text(review, _L("It is this text and nothing else: the printer, process and filament preset names, each object's name, size and own "
+                               "settings, the plate's likely problems and some of its settings. No model file is sent. Nothing changes until you "
+                               "apply a change yourself."),
+                    Role::Note, width),
+               0, wxBOTTOM, FromDIP(kPad));
+    } else {
+        r->Add(text(review, _L("Say what you saw, add a photo if you have one, check what will be sent, then press Send."), Role::Body, width), 0,
+               wxBOTTOM, FromDIP(kSmall));
+        r->Add(text(review, _L("Sent: the text below and the photo shown, nothing else. The text holds what the printer reported, your result "
+                               "and words, the preset names and the settings the print's file was sliced with. No model or print file is sent. "
+                               "Nothing changes until you apply a change yourself."),
+                    Role::Note, width),
+               0, wxBOTTOM, FromDIP(kPad));
+        wxBoxSizer *c    = nullptr;
+        StaticBox  *what = card(review, _L("What you saw"), c);
+        c->Add(text(what, _L("In your words, if you like: what went wrong, and where."), Role::Note), 0, wxBOTTOM, FromDIP(kSmall));
+        m_words = new wxTextCtrl(what, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(width - 2 * kPad), FromDIP(54)), wxTE_MULTILINE);
+        text_box(m_words);
         m_words->Bind(wxEVT_TEXT, [this](wxCommandEvent &e) {
             update_prompt();
             e.Skip();
         });
-        r->Add(m_words, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
-        auto *photo = new wxBoxSizer(wxHORIZONTAL);
-        m_photo_view = new wxStaticBitmap(review, wxID_ANY, wxNullBitmap);
+        c->Add(m_words, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
+        auto *photo  = new wxBoxSizer(wxHORIZONTAL);
+        m_photo_view = new wxStaticBitmap(what, wxID_ANY, wxNullBitmap);
         m_photo_view->Hide();
-        photo->Add(m_photo_view, 0, wxRIGHT, FromDIP(8));
+        photo->Add(m_photo_view, 0, wxRIGHT, FromDIP(kPad));
         auto *photo_side = new wxBoxSizer(wxVERTICAL);
-        m_photo_text = text(review, _L("No photo added."));
-        photo_side->Add(m_photo_text, 0, wxBOTTOM, FromDIP(6));
+        m_photo_text     = text(what, _L("No photo added."), Role::Note, 360);
+        photo_side->Add(m_photo_text, 0, wxBOTTOM, FromDIP(kGap));
         auto *photo_buttons = new wxBoxSizer(wxHORIZONTAL);
-        m_photo_button = make_button(review, _L("Add a photo") + dots, ButtonStyle::Regular);
-        m_photo_remove = make_button(review, _L("Remove photo"), ButtonStyle::Regular);
+        m_photo_button      = make_button(what, _L("Add a photo") + dots, ButtonStyle::Regular);
+        m_photo_remove      = make_button(what, _L("Remove photo"), ButtonStyle::Regular);
         m_photo_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CallAfter([this] { choose_photo(); }); });
         m_photo_remove->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { remove_photo(); });
         m_photo_remove->Hide();
-        photo_buttons->Add(m_photo_button, 0, wxRIGHT, FromDIP(8));
+        photo_buttons->Add(m_photo_button, 0, wxRIGHT, FromDIP(kGap));
         photo_buttons->Add(m_photo_remove, 0);
         photo_side->Add(photo_buttons);
         photo->Add(photo_side, 1);
-        r->Add(photo, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+        c->Add(photo, 0, wxEXPAND);
+        r->Add(what, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
     }
-    m_not_ready = text(review, wxEmptyString);
-    r->Add(m_not_ready, 0, wxBOTTOM, FromDIP(6));
-    m_goes_to = text(review, wxEmptyString);
-    r->Add(m_goes_to, 0, wxBOTTOM, FromDIP(8));
-    m_sent = new wxTextCtrl(review, wxID_ANY, from_u8(m_prompt), wxDefaultPosition, wxSize(width, FromDIP(m_diagnosis ? 150 : 240)),
+    m_not_ready = text(review, wxEmptyString, Role::Danger, width);
+    r->Add(m_not_ready, 0, wxBOTTOM, FromDIP(kGap));
+    m_goes_to = text(review, wxEmptyString, Role::Note, width);
+    r->Add(m_goes_to, 0, wxBOTTOM, FromDIP(kGap));
+    r->Add(text(review, _L("The text that will be sent"), Role::FigureLabel), 0, wxBOTTOM, FromDIP(kSmall));
+    m_sent = new wxTextCtrl(review, wxID_ANY, from_u8(m_prompt), wxDefaultPosition, wxSize(FromDIP(width), FromDIP(m_diagnosis ? 150 : 220)),
                             wxTE_MULTILINE | wxTE_READONLY);
+    text_box(m_sent);
     r->Add(m_sent, 1, wxEXPAND);
     review->SetSizer(r);
 
     // --- Wait ----------------------------------------------------------------------------------------------------------
     auto *wait = new wxPanel(m_book);
     m_pages.push_back(wait);
-    auto *w = new wxBoxSizer(wxVERTICAL);
-    m_wait_text = text(wait, _L("Waiting for your AI service. Answers can take a minute."));
-    w->Add(m_wait_text, 0, wxBOTTOM, FromDIP(8));
+    auto *w     = new wxBoxSizer(wxVERTICAL);
+    m_wait_text = text(wait, _L("Waiting for your AI service. Answers can take a minute."), Role::Body, width);
+    w->Add(m_wait_text, 0, wxBOTTOM, FromDIP(kGap));
     wait->SetSizer(w);
 
-    // --- Answer --------------------------------------------------------------------------------------------------------
+    // --- Answer: the summary, then each change on its own card ---------------------------------------------------------
     auto *answer = new wxPanel(m_book);
     m_pages.push_back(answer);
-    auto *n = new wxBoxSizer(wxVERTICAL);
-    m_answer = new wxTextCtrl(answer, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, FromDIP(220)), wxTE_MULTILINE | wxTE_READONLY);
-    n->Add(m_answer, 1, wxEXPAND | wxBOTTOM, FromDIP(8));
-    m_answer_note = text(answer, wxEmptyString);
+    auto *n        = new wxBoxSizer(wxVERTICAL);
+    m_answer_cards = new wxScrolledWindow(answer, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(width), FromDIP(300)), wxVSCROLL);
+    m_answer_cards->SetScrollRate(0, FromDIP(12));
+    m_answer_cards->SetSizer(new wxBoxSizer(wxVERTICAL));
+    n->Add(m_answer_cards, 1, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    m_answer = new wxTextCtrl(answer, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(width), FromDIP(220)), wxTE_MULTILINE | wxTE_READONLY);
+    text_box(m_answer);
+    n->Add(m_answer, 1, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    m_answer_note = text(answer, wxEmptyString, Role::Note, width);
     n->Add(m_answer_note, 0);
     answer->SetSizer(n);
 
     m_book->AddPage(review, wxEmptyString);
     m_book->AddPage(wait, wxEmptyString);
     m_book->AddPage(answer, wxEmptyString);
-    sizer->Add(m_book, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
+    sizer->Add(m_book, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(NIALook::kPad));
 
     auto *buttons     = new wxBoxSizer(wxHORIZONTAL);
     m_settings_button = make_button(this, _L("AI settings"), ButtonStyle::Regular);
@@ -169,7 +180,7 @@ void SettingsAdviceDialog::build()
     buttons->AddStretchSpacer();
     for (::Button *b : {m_close, m_send, m_use})
         buttons->Add(b, 0, wxLEFT, FromDIP(8));
-    sizer->Add(buttons, 0, wxEXPAND | wxALL, FromDIP(16));
+    sizer->Add(buttons, 0, wxEXPAND | wxALL, FromDIP(NIALook::kPad));
 
     m_settings_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
         // Not on the stack of the click: Preferences is modal.
@@ -264,25 +275,7 @@ void SettingsAdviceDialog::remove_photo()
     GetSizer()->SetSizeHints(this);
 }
 
-void SettingsAdviceDialog::apply_theme()
-{
-    const bool dark = wxGetApp().dark_mode();
-    SetBackgroundColour(NIATheme::surface(dark));
-    for (wxWindow *page : m_pages)
-        page->SetBackgroundColour(NIATheme::surface(dark));
-    for (::Label *l : m_texts) {
-        l->SetBackgroundColour(NIATheme::surface(dark));
-        l->SetForegroundColour(NIATheme::text(dark));
-    }
-    m_not_ready->SetForegroundColour(NIATheme::danger(dark));
-    for (wxTextCtrl *box : {m_sent, m_answer, m_words}) {
-        if (box == nullptr)
-            continue;
-        box->SetBackgroundColour(NIATheme::surface_raised(dark));
-        box->SetForegroundColour(NIATheme::text(dark));
-    }
-    Refresh();
-}
+void SettingsAdviceDialog::apply_theme() { NIALook::retheme(this); }
 
 void SettingsAdviceDialog::on_dpi_changed(const wxRect &)
 {
@@ -349,7 +342,10 @@ void SettingsAdviceDialog::send()
                                                                m_advice.ok ? std::to_string(m_advice.changes.size()) + " changes, " +
                                                                                  std::to_string(m_advice.dropped) + " dropped" :
                                                                              "an answer of another form, " + std::to_string(reply.text.size()) + " characters");
+            using namespace NIALook;
+            // A failure or an answer of another form is shown as text; an answer of the form asked for as cards.
             wxString shown, note;
+            m_answer_cards->GetSizer()->Clear(true);
             if (!reply.ok) {
                 shown = format_wxstr(_L("No answer: %1%"), from_u8(reply.error));
                 note  = _L("Nothing was changed. You can send it again, or check the AI settings.");
@@ -358,19 +354,34 @@ void SettingsAdviceDialog::send()
                         from_u8(SettingsAdvice::clipped(reply.text, 4000));
                 note  = _L("Nothing was changed.");
             } else {
-                shown = from_u8(m_advice.summary);
-                for (const SettingsAdvice::Change &c : m_advice.changes)
-                    // TRN A proposed setting change: %1% the setting's name, %2% its value now, %3% the proposed value, %4% the reason given.
-                    shown += "\n\n" + format_wxstr(_L("%1%: %2% → %3%\n%4%"), _(c.label), shown_now(c.key, c.now), shown_value(c.key, c.proposed), from_u8(c.reason));
+                const int   inner = 600 - 2 * kPad - 20;
+                wxBoxSizer *list  = static_cast<wxBoxSizer *>(m_answer_cards->GetSizer());
+                wxBoxSizer *c     = nullptr;
+                StaticBox  *sum   = card(m_answer_cards, m_diagnosis ? _L("Likely causes") : _L("What matters most"), c);
+                c->Add(text(sum, from_u8(m_advice.summary), Role::Body, inner), 0);
+                list->Add(sum, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+                for (const SettingsAdvice::Change &ch : m_advice.changes) {
+                    StaticBox *one = card(m_answer_cards);
+                    wxBoxSizer *oc = body(one);
+                    // TRN A proposed setting change: %1% the setting's name, %2% its value now, %3% the proposed value.
+                    oc->Add(text(one, format_wxstr(_L("%1%: %2% → %3%"), _(ch.label), shown_now(ch.key, ch.now), shown_value(ch.key, ch.proposed)),
+                                 Role::Heading, inner),
+                            0, wxBOTTOM, FromDIP(kSmall));
+                    oc->Add(text(one, from_u8(ch.reason), Role::Note, inner), 0);
+                    list->Add(one, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+                }
                 if (m_advice.changes.empty())
-                    shown += "\n\n" + _L("No change proposed.");
+                    list->Add(text(m_answer_cards, _L("No change proposed."), Role::Body), 0, wxBOTTOM, FromDIP(kGap));
                 if (m_advice.dropped > 0)
-                    shown += "\n\n" + format_wxstr(_L_PLURAL("%1% proposed change was left out: it was not one of the listed settings, not a value "
-                                                             "the setting can take, the same value, without a reason, a repeat, or more than five.",
-                                                             "%1% proposed changes were left out: each was not one of the listed settings, not a "
-                                                             "value the setting can take, the same value, without a reason, a repeat, or more than five.",
-                                                             m_advice.dropped),
-                                                   m_advice.dropped);
+                    list->Add(text(m_answer_cards,
+                                   format_wxstr(_L_PLURAL("%1% proposed change was left out: it was not one of the listed settings, not a value "
+                                                          "the setting can take, the same value, without a reason, a repeat, or more than five.",
+                                                          "%1% proposed changes were left out: each was not one of the listed settings, not a "
+                                                          "value the setting can take, the same value, without a reason, a repeat, or more than five.",
+                                                          m_advice.dropped),
+                                                m_advice.dropped),
+                                   Role::Note, inner),
+                              0, wxBOTTOM, FromDIP(kGap));
                 note = m_advice.changes.empty() ?
                            format_wxstr(_L("Worded by %1% from the text shown before sending. It can be wrong. Nothing was changed."), from_u8(sent_to)) :
                        m_diagnosis ?
@@ -382,9 +393,14 @@ void SettingsAdviceDialog::send()
                                            "the print goals window, where you can preview the estimates and apply them; nothing changes before that."),
                                         from_u8(sent_to));
             }
+            const bool as_cards = reply.ok && m_advice.ok;
             m_answer->SetValue(shown);
+            m_answer->Show(!as_cards);
+            m_answer_cards->Show(as_cards);
+            m_answer_cards->FitInside();
             m_answer_note->SetLabel(note);
             m_answer_note->Wrap(FromDIP(600));
+            retheme(this);
             show_page(Answer);
         });
     }).detach();

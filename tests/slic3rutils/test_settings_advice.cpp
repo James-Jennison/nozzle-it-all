@@ -206,6 +206,11 @@ TEST_CASE("Settings advice keeps a change to a setting the objects print differe
         SettingsAdvice::parse("{\"summary\": \"S\", \"suggestions\": [{\"key\": \"wall_loops\", \"value\": \"2\", \"reason\": \"R\"}]}", p);
     REQUIRE(a.changes.size() == 1);
     CHECK(a.changes.front().proposed == "2");
+    CHECK(a.changes.front().now.empty()); // shown as "differs by object"
+    for (auto &s : p.settings)
+        if (s.key == "wall_loops")
+            s.value.clear(); // every object has its own value
+    CHECK(has(SettingsAdvice::prompt(p), "- wall_loops: differs by object (see their own settings above); Wall loops;"));
 }
 
 TEST_CASE("Settings advice names the printer's layer range as far as it is known", "[SettingsAdvice]")

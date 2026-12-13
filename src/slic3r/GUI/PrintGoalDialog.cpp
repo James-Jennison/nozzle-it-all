@@ -86,6 +86,11 @@ wxString shown_value(const std::string &key, const std::string &value)
     return from_u8(value);
 }
 
+wxString shown_now(const std::string &key, const std::string &now)
+{
+    return now.empty() ? _L("differs by object") : shown_value(key, now);
+}
+
 std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config)
 {
     std::vector<PrintGoalDialog::Change> out;
@@ -285,11 +290,16 @@ void PrintGoalDialog::ask()
     // to it would change nothing; when they differ, the setting is marked so, and a change to any value is kept.
     for (SettingsAdvice::Setting &setting : m_plate.settings) {
         std::set<std::string> printed;
-        for (const ModelObject *object : on_plate)
+        bool                  falls_back = false; // an object prints the process's value
+        for (const ModelObject *object : on_plate) {
+            falls_back |= !object->config.has(setting.key);
             printed.insert(object->config.has(setting.key) ? object->config.opt_serialize(setting.key) : setting.value);
+        }
+        setting.varies = printed.size() > 1;
         if (printed.size() == 1)
             setting.value = *printed.begin();
-        setting.varies = printed.size() > 1;
+        else if (setting.varies && !falls_back)
+            setting.value.clear();
     }
     SettingsAdviceDialog dlg(this, m_plate);
     if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
@@ -313,7 +323,7 @@ void PrintGoalDialog::show_changes()
         const Change &c = m_changes[i];
         text += (text.empty() ? "" : "\n") + format_wxstr(
                     // TRN A setting change: %1% the setting's name, %2% its value now, %3% the value it would take.
-                    _L("%1%: %2% → %3%"), label_of(c.key), shown_value(c.key, c.now), shown_value(c.key, c.proposed));
+                    _L("%1%: %2% → %3%"), label_of(c.key), shown_now(c.key, c.now), shown_value(c.key, c.proposed));
         if (i < m_reasons.size() && !m_reasons[i].empty())
             text += "\n    " + from_u8(m_reasons[i]);
     }

@@ -234,7 +234,9 @@ std::string prompt(const Plate &plate)
             range = plate.min_layer > 0. && plate.max_layer > 0. ? ", and from " + number(plate.min_layer) + " to " + number(plate.max_layer) + " mm on this printer" :
                     plate.min_layer > 0.                          ? ", and at least " + number(plate.min_layer) + " mm on this printer" :
                     plate.max_layer > 0.                          ? ", and at most " + number(plate.max_layer) + " mm on this printer" : "";
-        o << "- " << s.key << ": " << (s.varies ? "differs by object (see their own settings above), " + s.value + " where an object has none" : s.value)
+        o << "- " << s.key << ": " << (!s.varies         ? s.value :
+                                      s.value.empty() ? std::string("differs by object (see their own settings above)") :
+                                                        "differs by object (see their own settings above), " + s.value + " where an object has none")
           << "; " << s.label << "; " << s.allowed << range << "\n";
     }
     return o.str();
@@ -264,7 +266,7 @@ Advice parse(const std::string &reply, const Plate &plate)
                 const std::string reason = item.contains("reason") ? clipped(trimmed(text_of(item["reason"])), 300) : std::string();
                 if (reason.empty())
                     return false;
-                out.changes.push_back({key, setting->label, setting->value, value, reason});
+                out.changes.push_back({key, setting->label, setting->varies ? std::string() : setting->value, value, reason});
                 return true;
             };
             if (!take())

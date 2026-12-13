@@ -70,6 +70,8 @@ private:
 
 // A setting's value as its field shows it: a choice by its name, on or off, a number with its unit.
 wxString shown_value(const std::string &key, const std::string &value);
+/// A setting's value now as shown_value gives it, or "differs by object" when *now* is empty (settings advice).
+wxString shown_now(const std::string &key, const std::string &now);
 
 // The setting changes a goal proposes from the current values: only those that differ.
 std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config);

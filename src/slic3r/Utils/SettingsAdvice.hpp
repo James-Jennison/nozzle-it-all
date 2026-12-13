@@ -33,7 +33,8 @@ struct Setting
     std::string label;   ///< the setting's name as the app shows it, in English
     std::string value;   ///< as the configuration writes it
     std::string allowed; ///< what it may be set to: the choices, or the range and unit
-    bool        varies = false; ///< the plate's objects print it with different values (some with their own)
+    bool        varies = false; ///< the plate's objects print it with different values; value is then the process's
+                                ///< for objects without their own, or empty when every object has its own
 };
 
 struct Plate
@@ -64,7 +65,7 @@ struct Change
 {
     std::string key;
     std::string label;
-    std::string now;
+    std::string now;      ///< as the configuration writes it; empty when the plate's objects print it differently
     std::string proposed; ///< as the configuration writes it
     std::string reason;
 };

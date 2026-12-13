@@ -22,6 +22,12 @@ bool config_of(const std::string &text, DynamicPrintConfig &out);
 /// read or has no block.
 bool config_of_file(const std::string &path, DynamicPrintConfig &out);
 
+/// The pixel size a picture says it has, read from the start of the file (PNG, JPEG, BMP, WebP) without decoding it,
+/// so a picture too large to decode can be refused first. False when the bytes are none of those or are cut short.
+bool picture_size(const std::string &head, int &width, int &height);
+/// The same for a file: its first megabyte.
+bool picture_size_of_file(const std::string &path, int &width, int &height);
+
 /// The printer, process, nozzle, layer range and settings of SettingsAdvice::keys() as a configuration read by config_of
 /// gives them, for the prompt and for checking the answer. Objects, findings and filaments are left empty.
 SettingsAdvice::Plate plate_of(const DynamicPrintConfig &config);

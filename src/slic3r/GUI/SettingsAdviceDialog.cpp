@@ -32,6 +32,7 @@
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/Utils/FailureDiagnosis.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -236,6 +237,16 @@ void SettingsAdviceDialog::choose_photo()
     const auto bytes = boost::filesystem::file_size(into_path(dlg.GetPath()), ec);
     if (ec || bytes > 64u * 1024u * 1024u) {
         show_error(this, _L("This picture is too large to send. Choose one under 64 MB."));
+        return;
+    }
+    // Its pixel size from the file's header first: a picture that would take gigabytes once decoded is refused before.
+    int w = 0, h = 0;
+    if (!FailureDiagnosis::picture_size_of_file(into_u8(dlg.GetPath()), w, h)) {
+        show_error(this, _L("This file could not be read as a picture."));
+        return;
+    }
+    if (int64_t(w) * h > 100 * 1000 * 1000) {
+        show_error(this, _L("This picture has too many pixels to send. Choose one under 100 megapixels."));
         return;
     }
     wxImage image;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <exception>
 #include <ios>
 #include <sstream>
@@ -67,12 +68,82 @@ bool config_of_file(const std::string &path, DynamicPrintConfig &out)
         return false;
     in.seekg(0, std::ios::end);
     const std::streamoff size = in.tellg();
+    if (size < 0) // not a file whose size can be read
+        return false;
     const std::streamoff from = size > 4 * 1024 * 1024 ? size - 4 * 1024 * 1024 : 0;
     in.seekg(from);
     std::string tail(size_t(size - from), '\0');
     in.read(&tail[0], std::streamsize(tail.size()));
     tail.resize(size_t(in.gcount()));
     return config_of(tail, out);
+}
+
+bool picture_size(const std::string &h, int &width, int &height)
+{
+    const auto u8  = [&h](size_t i) { return unsigned(static_cast<unsigned char>(h[i])); };
+    const auto be2 = [&u8](size_t i) { return (u8(i) << 8) | u8(i + 1); };
+    const auto le2 = [&u8](size_t i) { return u8(i) | (u8(i + 1) << 8); };
+    const auto be4 = [&u8](size_t i) { return (u8(i) << 24) | (u8(i + 1) << 16) | (u8(i + 2) << 8) | u8(i + 3); };
+    const auto le4 = [&u8](size_t i) { return u8(i) | (u8(i + 1) << 8) | (u8(i + 2) << 16) | (u8(i + 3) << 24); };
+    const auto set = [&width, &height](unsigned long long w, unsigned long long h) {
+        if (w == 0 || h == 0 || w > 1000000 || h > 1000000)
+            return false;
+        width  = int(w);
+        height = int(h);
+        return true;
+    };
+    const size_t n = h.size();
+    if (n >= 24 && h.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0 && h.compare(12, 4, "IHDR") == 0)
+        return set(be4(16), be4(20));
+    if (n >= 26 && h[0] == 'B' && h[1] == 'M') {
+        const long long hh = static_cast<int32_t>(le4(22)); // negative for a top-down bitmap
+        return set(static_cast<int32_t>(le4(18)) > 0 ? le4(18) : 0, hh < 0 ? -hh : hh);
+    }
+    if (n >= 30 && h.compare(0, 4, "RIFF") == 0 && h.compare(8, 4, "WEBP") == 0) {
+        if (h.compare(12, 4, "VP8 ") == 0)
+            return set(le2(26) & 0x3FFF, le2(28) & 0x3FFF);
+        if (h.compare(12, 4, "VP8L") == 0 && n >= 25)
+            return set(1 + (u8(21) | ((u8(22) & 0x3F) << 8)), 1 + ((u8(22) >> 6) | (u8(23) << 2) | ((u8(24) & 0x0F) << 10)));
+        if (h.compare(12, 4, "VP8X") == 0)
+            return set(1 + (u8(24) | (u8(25) << 8) | (u8(26) << 16)), 1 + (u8(27) | (u8(28) << 8) | (u8(29) << 16)));
+        return false;
+    }
+    if (n >= 4 && u8(0) == 0xFF && u8(1) == 0xD8) { // JPEG: the first start-of-frame marker holds the size
+        size_t i = 2;
+        while (i + 9 < n) {
+            if (u8(i) != 0xFF) {
+                ++i;
+                continue;
+            }
+            const unsigned m = u8(i + 1);
+            if (m == 0xFF) {
+                ++i;
+                continue;
+            }
+            if (m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC)
+                return set(be2(i + 7), be2(i + 5));
+            if (m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7)) { // markers with no length
+                i += 2;
+                continue;
+            }
+            const size_t len = be2(i + 2);
+            if (len < 2)
+                return false;
+            i += 2 + len;
+        }
+    }
+    return false;
+}
+
+bool picture_size_of_file(const std::string &path, int &width, int &height)
+{
+    boost::nowide::ifstream in(path, std::ios::binary);
+    if (!in)
+        return false;
+    std::string head(1024 * 1024, '\0');
+    in.read(&head[0], std::streamsize(head.size()));
+    head.resize(size_t(in.gcount()));
+    return picture_size(head, width, height);
 }
 
 SettingsAdvice::Plate plate_of(const DynamicPrintConfig &config)

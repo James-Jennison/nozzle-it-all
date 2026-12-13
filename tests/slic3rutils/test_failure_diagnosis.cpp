@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <initializer_list>
 #include <string>
 
 #include "libslic3r/PrintConfig.hpp"
@@ -108,4 +109,38 @@ TEST_CASE("Failure diagnosis takes only changes to the settings the print was sl
     CHECK(a.changes[0].key == "brim_type");
     CHECK(a.changes[0].now == "no_brim");
     CHECK(a.dropped == 2);
+}
+
+TEST_CASE("Failure diagnosis reads a photo's pixel size from its header before decoding it", "[FailureDiagnosis]")
+{
+    const auto bytes = [](std::initializer_list<int> b) {
+        std::string s;
+        for (int x : b)
+            s.push_back(char(x));
+        return s;
+    };
+    int w = 0, h = 0;
+    // PNG: signature, IHDR length and type, width 4032, height 3024.
+    const std::string png = bytes({0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0x0F, 0xC0, 0, 0, 0x0B, 0xD0});
+    REQUIRE(FailureDiagnosis::picture_size(png, w, h));
+    CHECK((w == 4032 && h == 3024));
+    // JPEG: start, an APP1 segment of 4 bytes, then SOF0 with height 1568 and width 1176.
+    const std::string jpeg = bytes({0xFF, 0xD8, 0xFF, 0xE1, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8, 0x06, 0x20, 0x04, 0x98, 3, 0, 0, 0});
+    REQUIRE(FailureDiagnosis::picture_size(jpeg, w, h));
+    CHECK((w == 1176 && h == 1568));
+    // BMP stored top-down (negative height): 640 x 480.
+    std::string bmp(26, '\0');
+    bmp[0] = 'B'; bmp[1] = 'M';
+    bmp[18] = char(0x80); bmp[19] = 0x02;                                  // 640
+    bmp[22] = char(0x20); bmp[23] = char(0xFE); bmp[24] = char(0xFF); bmp[25] = char(0xFF); // -480
+    REQUIRE(FailureDiagnosis::picture_size(bmp, w, h));
+    CHECK((w == 640 && h == 480));
+    // WebP (extended): 1000 x 750 stored less one.
+    std::string webp = "RIFF" + std::string(4, '\0') + "WEBPVP8X" + std::string(8, '\0') + bytes({0xE7, 0x03, 0, 0xED, 0x02, 0});
+    REQUIRE(FailureDiagnosis::picture_size(webp, w, h));
+    CHECK((w == 1000 && h == 750));
+    // Not a picture, a cut-short header, and a missing file.
+    CHECK_FALSE(FailureDiagnosis::picture_size("hello, this is text", w, h));
+    CHECK_FALSE(FailureDiagnosis::picture_size(png.substr(0, 20), w, h));
+    CHECK_FALSE(FailureDiagnosis::picture_size_of_file("/nonexistent/photo.png", w, h));
 }

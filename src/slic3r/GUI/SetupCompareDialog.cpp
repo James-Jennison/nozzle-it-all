@@ -466,7 +466,7 @@ void SetupCompareDialog::build_cards()
         chips->Add(col.chip_fast, 0, wxRIGHT, FromDIP(kSmall));
         chips->Add(col.chip_light, 0);
         // The chips take their row on every card, shown or not, so the figures line up.
-        chips->SetMinSize(wxSize(-1, col.chip_fast->GetBestSize().y));
+        chips->SetMinSize(wxSize(-1, NIALook::chip_height(box)));
         content->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
         // The name in a fixed height (two lines of heading, two of note), so the figures line up across the cards.
         auto *names = new wxBoxSizer(wxVERTICAL);

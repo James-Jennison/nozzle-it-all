@@ -55,6 +55,8 @@ StaticBox *card(wxWindow *parent, const wxString &heading, wxBoxSizer *&content)
 
 /// A small pill on a card: "Fastest", "Cheapest". Hidden until shown.
 StaticBox *chip(wxWindow *parent, const wxString &s);
+/// The height a chip takes, measured from its text, for a row that keeps its place with its chips hidden.
+int chip_height(wxWindow *parent);
 
 /// A button (Orca's Button). A primary one is confirm-styled; a regular one has the window's tone and a visible edge, so
 /// it shows on a card too (NIA's dark button colour is the card's).

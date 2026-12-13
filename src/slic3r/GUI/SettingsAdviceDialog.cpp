@@ -255,6 +255,7 @@ void SettingsAdviceDialog::choose_photo()
     m_photo_text->SetLabel(format_wxstr(_L("Photo: %1%, sent as %2% × %3% pixels."), dlg.GetFilename(), image.GetWidth(), image.GetHeight()));
     m_photo_text->Wrap(FromDIP(440));
     m_photo_remove->Show();
+    m_photo_button->SetLabel(_L("Another photo") + dots);
     BOOST_LOG_TRIVIAL(info) << "Failure diagnosis: photo added, " << image.GetWidth() << " x " << image.GetHeight();
     update_prompt();
     Layout();
@@ -270,6 +271,7 @@ void SettingsAdviceDialog::remove_photo()
     m_photo_view->Hide();
     m_photo_text->SetLabel(_L("No photo added."));
     m_photo_remove->Hide();
+    m_photo_button->SetLabel(_L("Add a photo") + dots);
     update_prompt();
     Layout();
     GetSizer()->SetSizeHints(this);
@@ -306,6 +308,9 @@ void SettingsAdviceDialog::update_review()
 void SettingsAdviceDialog::show_page(Page page)
 {
     m_book->SetSelection(page);
+    // The window fits the page shown, not the tallest of the three.
+    m_pages[page]->Layout();
+    m_book->SetMinSize(m_pages[page]->GetSizer()->GetMinSize());
     m_settings_button->Show(page == Review);
     m_send->Show(page == Review);
     m_stop_button->Show(page == Wait);
@@ -397,6 +402,9 @@ void SettingsAdviceDialog::send()
             m_answer->SetValue(shown);
             m_answer->Show(!as_cards);
             m_answer_cards->Show(as_cards);
+            // The answer as tall as its cards, to a limit past which it scrolls.
+            const wxSize cards = m_answer_cards->GetSizer()->GetMinSize();
+            m_answer_cards->SetMinSize(wxSize(FromDIP(600), std::min(cards.y + FromDIP(4), FromDIP(420))));
             m_answer_cards->FitInside();
             m_answer_note->SetLabel(note);
             m_answer_note->Wrap(FromDIP(600));

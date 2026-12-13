@@ -110,7 +110,7 @@ PrintTradeoffDialog::PrintTradeoffDialog(wxWindow *parent, std::vector<Variant> 
         for (StaticBox *x : {cardv.chip_fast, cardv.chip_cheap, cardv.chip_light})
             chips->Add(x, 0, wxRIGHT, FromDIP(kSmall));
         // The chips take their row on every card, shown or not, so the figures line up.
-        chips->SetMinSize(wxSize(-1, cardv.chip_fast->GetBestSize().y));
+        chips->SetMinSize(wxSize(-1, NIALook::chip_height(box)));
         c->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
         c->Add(text(box, variant.name, Role::Heading), 0);
         // The figures first, so they line up across the cards; then what the goal changes.

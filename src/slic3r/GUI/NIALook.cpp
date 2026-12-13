@@ -204,6 +204,13 @@ StaticBox *chip(wxWindow *parent, const wxString &s)
     return b;
 }
 
+int chip_height(wxWindow *parent)
+{
+    int w = 0, h = 0;
+    parent->GetTextExtent("Ag", &w, &h, nullptr, nullptr, &Label::Head_12);
+    return h + 2 * parent->FromDIP(kSmall);
+}
+
 Figure figure(wxWindow *parent, wxBoxSizer *into, const wxString &name)
 {
     Figure f;

@@ -39,6 +39,7 @@ struct Plate
 {
     std::string              printer;   ///< printer preset name
     double                   nozzle = 0.4;
+    double                   min_layer = 0., max_layer = 0.; ///< the printer's layer height range; 0 when not known
     std::string              process;   ///< process preset name
     std::vector<std::string> filaments; ///< one line per filament in use: preset name and type
     std::vector<std::string> objects;   ///< one line per object on the plate: name and size

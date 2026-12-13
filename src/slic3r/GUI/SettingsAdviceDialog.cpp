@@ -56,7 +56,8 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
     m_pages.push_back(review);
     auto *r = new wxBoxSizer(wxVERTICAL);
     r->Add(text(review, _L("This text is what will be sent, and nothing else: how to answer; the names of the printer, process and "
-                           "filament presets; each object's name and size; the plate's likely problems; and some of its settings. "
+                           "filament presets; each object's name and size, with its own values of the settings listed; the plate's "
+                           "likely problems; and some of its settings. "
                            "No model file is sent. Nothing is sent until you press Send, and nothing changes until you "
                            "apply a change yourself.")),
            0, wxBOTTOM, FromDIP(8));

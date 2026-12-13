@@ -178,3 +178,19 @@ TEST_CASE("Settings advice clips text without cutting a character", "[SettingsAd
     CHECK(SettingsAdvice::clipped("ab\xc3\xa9", 3) == "ab");
     CHECK(SettingsAdvice::clipped("ab\xc3\xa9", 4) == "ab\xc3\xa9");
 }
+
+TEST_CASE("Settings advice keeps a layer height inside the printer's range", "[SettingsAdvice]")
+{
+    SettingsAdvice::Plate p = plate();
+    p.min_layer = 0.08;
+    p.max_layer = 0.28;
+    CHECK(has(SettingsAdvice::prompt(p), "and from 0.08 to 0.28 mm on this printer"));
+    const auto one = [&p](const std::string &value) {
+        return SettingsAdvice::parse("{\"summary\": \"S\", \"suggestions\": [{\"key\": \"layer_height\", \"value\": \"" + value +
+                                         "\", \"reason\": \"R\"}]}",
+                                     p);
+    };
+    CHECK(one("0.28").changes.size() == 1);
+    CHECK(one("0.32").changes.empty()); // thinner than the 0.4 nozzle, thicker than the printer allows
+    CHECK(one("0.06").changes.empty());
+}

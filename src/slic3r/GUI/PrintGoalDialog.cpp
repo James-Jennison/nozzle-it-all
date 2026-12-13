@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <string>
 #include <thread>
 #include <vector>
@@ -15,6 +14,7 @@
 
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
@@ -37,12 +37,8 @@ namespace fs = boost::filesystem;
 namespace Slic3r { namespace GUI {
 
 namespace {
-std::string number(double v)
-{
-    char text[32];
-    std::snprintf(text, sizeof(text), "%g", v);
-    return text;
-}
+// With a decimal point whatever the locale: the text is read by a program, and a German locale would write "0,2".
+std::string number(double v) { return float_to_string_decimal_point(v); }
 
 wxString label_of(const std::string &key)
 {
@@ -167,6 +163,10 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     PresetBundle &bundle = *wxGetApp().preset_bundle;
     m_plate.printer = bundle.printers.get_edited_preset().name;
     m_plate.nozzle  = limits.nozzle;
+    if (const auto *v = config.option<ConfigOptionFloats>("min_layer_height"); v && !v->values.empty())
+        m_plate.min_layer = v->values.front();
+    if (const auto *v = config.option<ConfigOptionFloats>("max_layer_height"); v && !v->values.empty())
+        m_plate.max_layer = v->values.front();
     m_plate.process = bundle.prints.get_edited_preset().name;
     for (size_t i = 0; i < bundle.filament_presets.size(); ++i) {
         const Preset     *f    = bundle.filaments.find_preset(bundle.filament_presets[i], false, true);
@@ -266,14 +266,32 @@ void PrintGoalDialog::ask()
     m_plate.settings = SettingsAdvice::settings_of(wxGetApp().preset_bundle->full_config());
     m_plate.objects.clear();
     const Model &model = wxGetApp().plater()->model();
+    std::vector<const ModelObject *> on_plate;
     for (size_t i = 0; i < m_objects.size() && i < m_object_lines.size(); ++i) {
+        if (size_t(m_objects[i]) >= model.objects.size())
+            continue;
         const ModelObject *object = model.objects[size_t(m_objects[i])];
+        on_plate.push_back(object);
         // The object's own values of the listed settings, which it prints with instead of the process's.
         std::string own;
         for (const std::string &key : SettingsAdvice::keys())
             if (object->config.has(key))
                 own += (own.empty() ? "" : ", ") + key + " " + object->config.opt_serialize(key);
         m_plate.objects.push_back(own.empty() ? m_object_lines[i] : m_object_lines[i] + "; its own settings: " + own);
+    }
+    // Where every object prints a setting with the same own value, that value is the one it has now: a change to it
+    // would change nothing.
+    for (SettingsAdvice::Setting &setting : m_plate.settings) {
+        std::string common;
+        bool        same = !on_plate.empty();
+        for (const ModelObject *object : on_plate) {
+            const std::string v = object->config.has(setting.key) ? object->config.opt_serialize(setting.key) : std::string();
+            if (v.empty() || (!common.empty() && v != common))
+                same = false;
+            common = v;
+        }
+        if (same)
+            setting.value = common;
     }
     SettingsAdviceDialog dlg(this, m_plate);
     if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
@@ -392,7 +410,7 @@ void PrintGoalDialog::apply()
         return;
     Plater *plater = wxGetApp().plater();
     {
-        Plater::TakeSnapshot snapshot(plater, m_goal == "advice" ? std::string("Settings advice") : "Print goal: " + m_goal);
+        Plater::TakeSnapshot snapshot(plater, m_goal == "advice" ? _u8L("Settings advice") : "Print goal: " + m_goal);
         ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
         for (const int o : m_objects) {
             ModelObject *object = plater->model().objects[size_t(o)];

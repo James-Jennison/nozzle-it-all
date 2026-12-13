@@ -5,7 +5,6 @@
 #include <cfloat>
 #include <cmath>
 #include <string_view>
-#include <cstdio>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -13,18 +12,15 @@
 #include <nlohmann/json.hpp>
 
 #include "libslic3r/Config.hpp"
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "slic3r/Utils/Printability.hpp"
 
 namespace Slic3r { namespace SettingsAdvice {
 
 namespace {
-std::string number(double v)
-{
-    char text[32];
-    std::snprintf(text, sizeof(text), "%g", v);
-    return text;
-}
+// With a decimal point whatever the locale: the text is read by a program, and a German locale would write "0,2".
+std::string number(double v) { return float_to_string_decimal_point(v); }
 
 std::string trimmed(std::string s)
 {
@@ -41,7 +37,7 @@ bool scalar(ConfigOptionType type)
 }
 
 // The value as the configuration writes it, if the setting can take it; empty otherwise.
-std::string accepted(const ConfigOptionDef &def, std::string value, double nozzle)
+std::string accepted(const ConfigOptionDef &def, std::string value, const Plate &plate)
 {
     value = trimmed(value);
     if (value.empty() || value.size() > 40)
@@ -64,7 +60,10 @@ std::string accepted(const ConfigOptionDef &def, std::string value, double nozzl
         if (!(v == v) || v < def.min || v > def.max)
             return {};
         // A layer cannot be thicker than the nozzle is wide; the slicer would refuse it.
-        if ((def.opt_key == "layer_height" || def.opt_key == "initial_layer_print_height") && (v <= 0. || v > nozzle))
+        if ((def.opt_key == "layer_height" || def.opt_key == "initial_layer_print_height") && (v <= 0. || v > plate.nozzle))
+            return {};
+        // Nor outside the range the printer's profile gives for its layers.
+        if (def.opt_key == "layer_height" && ((plate.min_layer > 0. && v < plate.min_layer) || (plate.max_layer > 0. && v > plate.max_layer)))
             return {};
     }
     return opt->serialize();
@@ -229,7 +228,9 @@ std::string prompt(const Plate &plate)
         o << "- " << line << "\n";
     o << "Settings (key: current value; name; what it may be set to):\n";
     for (const Setting &s : plate.settings)
-        o << "- " << s.key << ": " << s.value << "; " << s.label << "; " << s.allowed << "\n";
+        o << "- " << s.key << ": " << s.value << "; " << s.label << "; " << s.allowed
+          << (s.key == "layer_height" && plate.max_layer > 0. ? ", and from " + number(plate.min_layer) + " to " + number(plate.max_layer) + " mm on this printer" : "")
+          << "\n";
     return o.str();
 }
 
@@ -251,7 +252,7 @@ Advice parse(const std::string &reply, const Plate &plate)
                 const ConfigOptionDef *def = print_config_def.get(key);
                 if (setting == plate.settings.end() || def == nullptr || !seen.insert(key).second)
                     return false;
-                const std::string value = accepted(*def, item.contains("value") ? text_of(item["value"]) : std::string(), plate.nozzle);
+                const std::string value = accepted(*def, item.contains("value") ? text_of(item["value"]) : std::string(), plate);
                 if (value.empty() || value == setting->value)
                     return false;
                 const std::string reason = item.contains("reason") ? clipped(trimmed(text_of(item["reason"])), 300) : std::string();

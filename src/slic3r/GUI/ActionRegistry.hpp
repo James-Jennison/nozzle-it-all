@@ -226,6 +226,12 @@ public:
     // are not listed. Call on the UI thread; null-safe.
     nlohmann::json tab_options() const;
 
+    // The id the Speed Dial gives the setting action of *opt_key* (with its "#n" suffix where it has one) on *type*'s
+    // tab, for code that answers with settings (the plain-words search).
+    static std::string setting_action_id(const std::string& opt_key, Preset::Type type);
+    // Whether an action of this id is listed now.
+    bool has_action(const std::string& id) const { return m_actions.count(id) != 0; }
+
 private:
     void seed_state(AppAction& a) const; // favourite/stats from config
     AppAction* find(const std::string& id);

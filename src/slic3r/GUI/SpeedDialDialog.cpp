@@ -8,6 +8,7 @@
 #include "MsgDialog.hpp"
 #include "NotificationManager.hpp"
 #include "Plater.hpp"
+#include "SettingsQuestionDialog.hpp"
 #include "Widgets/WebViewHostDialog.hpp"
 
 #include "slic3r/Utils/MacDarkMode.hpp"
@@ -133,6 +134,13 @@ nlohmann::json speed_dial_ui_strings()
         {"sd_mode_expert", _u8L_CONTEXT("Expert", "Settings Mode")},
         {"sd_mode_develop", _u8L_CONTEXT("Developer", "Settings Mode")},
         {"sd_wiki_f1", _u8L("Wiki (F1)")},
+        // TRN Speed Dial, settings search in plain words: the header over the settings that answer the typed question (%s).
+        {"sd_settings_for", _u8L("Settings for \u201c%s\u201d")},
+        {"sd_all_results", _u8L("All results")},
+        {"sd_ask_ai", _u8L("Ask your AI service...")},
+        {"sd_ask_ai_note", _u8L("Shows what is sent before anything is sent; it changes nothing.")},
+        // TRN Speed Dial: a setting's current value beside its name, e.g. "Now: 3".
+        {"sd_now", _u8L("Now: %s")},
         {"sd_no_wiki", _u8L("No wiki page for this action")},
         {"sd_show_details", _u8L("Show details")},
         {"sd_hide_details", _u8L("Hide details")},
@@ -343,6 +351,30 @@ void SpeedDialWebDialog::handle_web_command(const nlohmann::json& payload)
         open_wiki(payload.value("id", ""));
     else if (command == "search_tabs")
         search_tabs();
+    else if (command == "ask_settings") {
+        // Settings search in plain words: the settings answering the typed question, each with its value and reason.
+        // Deferred like search_tabs (script messages arrive on the webview's own stack).
+        const std::string question = payload.value("query", "");
+        wxGetApp().CallAfter([this, alive = m_alive, question]() {
+            if (!alive->load(std::memory_order_acquire))
+                return;
+            nlohmann::json answer = SettingsQuestion::local_answers(question);
+            answer["command"]     = "settings_answers";
+            answer["query"]       = question;
+            call_web_handler(answer);
+        });
+    } else if (command == "ask_ai_settings") {
+        // The same question to the AI service the user chose, in its own window, after showing what is sent.
+        const std::string question = payload.value("query", "");
+        Hide();
+        wxGetApp().CallAfter([this, alive = m_alive, question]() {
+            if (!alive->load(std::memory_order_acquire) || wxGetApp().is_closing())
+                return;
+            SettingsQuestionDialog dlg(wxGetApp().mainframe, question);
+            if (dlg.ShowModal() == wxID_OK && alive->load(std::memory_order_acquire) && !dlg.chosen().empty())
+                run_action(dlg.chosen());
+        });
+    }
     else if (command == "resize")
         resize_to_content(json_int_or(payload, "height", 0));
 }

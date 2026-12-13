@@ -689,3 +689,22 @@ advance(100);
 assert.equal(ctx.hover, "row-a", "the 1000 ms cap previews the row even while the pointer keeps moving");
 
 console.log("ok");
+
+// Settings search in plain words: the answer rows for the typed question, the AI row when offered, the headers.
+{
+    const answers = { query: "corners lifting", rows: [{ id: "orca_setting:brim_type:0", title: "Brim type", value: "auto", reason: "A brim holds edges." }],
+                      askAi: true };
+    const rows = ctx.answerRows(answers, "  corners lifting ");
+    assert.equal(rows.length, 2, "one setting and the AI row");
+    assert.equal(rows[0].kind, "answer");
+    assert.equal(rows[0].target, "orca_setting:brim_type:0", "an answer row runs the setting's own action");
+    assert.equal(rows[0].id.indexOf("answer:"), 0, "answer rows have their own ids, so they are never pinned as that setting");
+    assert.equal(rows[1].kind, "ask_ai");
+    assert.deepEqual(ctx.answerRows(answers, "corners lift"), [], "answers to an earlier query are not shown for a new one");
+    assert.deepEqual(ctx.answerRows(answers, ""), []);
+    const sections = ctx.answerSections(2, 5, "corners lifting");
+    assert.ok(sections[0].indexOf("corners lifting") !== -1, "the first header names the question");
+    assert.ok(sections[2], "the other results get their own header");
+    assert.equal(ctx.answerSections(0, 5, "x"), null, "no answers, no headers");
+    assert.equal(ctx.questionWords("  strings  between parts ").length, 3);
+}

@@ -807,6 +807,8 @@ void ActionRegistry::reorder_favourites(const std::vector<std::string>& ids)
     write_section("favourite_actions", nlohmann::json(next));
 }
 
+std::string ActionRegistry::setting_action_id(const std::string& opt_key, Preset::Type type) { return SettingAction::id_for(opt_key, type); }
+
 void ActionRegistry::materialize_setting_actions()
 {
     assert(wxThread::IsMain());

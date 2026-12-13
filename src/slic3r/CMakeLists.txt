@@ -103,6 +103,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/RepairPreviewDialog.hpp
     GUI/CalibrationResultDialog.cpp
     GUI/SetupCompareDialog.cpp
+    GUI/SettingsQuestionDialog.cpp
     GUI/ProjectHistoryDialog.cpp
     GUI/ProjectLibraryHome.cpp
     GUI/NIAMotionGUI.cpp
@@ -134,6 +135,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/ProjectLibraryHome.hpp
     GUI/NIAStallWatch.hpp
     GUI/SetupCompareDialog.hpp
+    GUI/SettingsQuestionDialog.hpp
     GUI/CalibrationResultDialog.hpp
     GUI/SettingOverridesPanel.cpp
     GUI/SettingOverridesPanel.hpp
@@ -956,6 +958,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ProjectLibrary.hpp
     Utils/TaskNames.hpp
     Utils/SetupCompare.hpp
+    Utils/SettingsSearch.cpp
+    Utils/SettingsSearch.hpp
     Utils/PostProcessApproval.hpp
     Utils/CalibrationJournal.hpp
     Utils/SettingsWithoutPage.hpp

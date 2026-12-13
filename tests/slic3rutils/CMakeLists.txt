@@ -45,6 +45,7 @@ add_executable(${_TEST_NAME}_tests
     test_calibration_journal.cpp
     test_post_process_approval.cpp
     test_setup_compare.cpp
+    test_settings_search.cpp
     test_conversion_losses.cpp
     test_task_names.cpp
     test_project_versions.cpp

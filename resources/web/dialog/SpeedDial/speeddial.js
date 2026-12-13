@@ -811,6 +811,12 @@ window.HandleStudio = function (payload) {
         }
         render({ resize: true, resetScroll: true });
         focusInput();
+    } else if (payload.command === "settings_answers") {
+        // Only for the query still typed: a late answer to an earlier one is dropped.
+        if (phase !== "commands" || String(payload.query || "") !== String(query || "").trim()) return;
+        ANSWERS = { query: payload.query, rows: payload.answers || [], askAi: !!payload.ask_ai };
+        builtKey = "";
+        render({ resize: true, keepScroll: true });
     } else if (payload.command === "tab_results") {
         tabOptions = payload.tabs || [];
         if (sel.zone === "list")
@@ -828,8 +834,53 @@ window.HandleStudio = function (payload) {
 // ---- DOM helpers -------------------------------------------------------------
 function $(id) { return document.getElementById(id); }
 
+// Settings search in plain words: the settings C++ found for the typed question (each with its value and reason),
+// kept for the query they answer, and whether the AI service is offered for it. Shown above the other results.
+var ANSWERS = { query: "", rows: [], askAi: false };
+var answerTimer = null;
+
+// The question's words, as typed; two or more ask C++ for the settings that answer them.
+function questionWords(q) {
+    return String(q || "").trim().split(/\s+/).filter(Boolean);
+}
+
+// Pure: the answer rows for query *q* from *answers*, the AI row last when offered. Each is a pseudo-action of kind
+// "answer" (target: the setting action to run) or "ask_ai"; none of them is pinnable.
+function answerRows(answers, q) {
+    var t = String(q || "").trim();
+    if (!t || !answers || answers.query !== t) return [];
+    var rows = (answers.rows || []).map(function (r) {
+        return { id: "answer:" + r.id, kind: "answer", target: r.id, title: r.title, value: r.value || "", reason: r.reason || "",
+                 desc: r.reason || "", source: r.reason || "" };
+    });
+    if (answers.askAi)
+        rows.push({ id: "answer:ask_ai", kind: "ask_ai", title: T("sd_ask_ai", "Ask your AI service..."),
+                    reason: T("sd_ask_ai_note", "Shows what is sent before anything is sent; it changes nothing."),
+                    desc: T("sd_ask_ai_note", "Shows what is sent before anything is sent; it changes nothing."), source: "" });
+    return rows;
+}
+
+// Pure: the section headers for a typed query's list when it starts with *n* answer rows.
+function answerSections(n, total, q) {
+    if (!n) return null;
+    var s = {};
+    s[0] = T("sd_settings_for", "Settings for \u201c%s\u201d", String(q || "").trim());
+    if (total > n) s[n] = T("sd_all_results", "All results");
+    return s;
+}
+
+function requestAnswers(q) {
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = null;
+    if (phase !== "commands" || questionWords(q).length < 2) return;
+    var t = String(q).trim();
+    answerTimer = setTimeout(function () { SendMessage({ command: "ask_settings", query: t }); }, 250);
+}
+
 function byId(id) {
     for (var i = 0; i < ACTIONS.length; i++) if (ACTIONS[i].id === id) return ACTIONS[i];
+    var rows = answerRows(ANSWERS, query);
+    for (var j = 0; j < rows.length; j++) if (rows[j].id === id) return rows[j];
     return null;
 }
 
@@ -843,7 +894,11 @@ function currentVisibleFavs() { return visibleFavourites(FAVS, ACTIONS); }
 // Active list for the current phase (drives list rendering + arrow nav).
 function currentList() {
     if (phase === "tab") return filterTabs(tabOptions, query);
-    if (phase === "commands") return commandList(ACTIONS, RECENTS, query);
+    if (phase === "commands") {
+        var found = commandList(ACTIONS, RECENTS, query);
+        var answers = answerRows(ANSWERS, query);
+        return answers.length ? answers.concat(found) : found;
+    }
     return []; // percent - the input itself is the only field
 }
 
@@ -1016,9 +1071,29 @@ function beginRow(item, i, mono, ariaLabel) {
     return { row: row, left: left, line: line };
 }
 
+// An answer row: the reason on the small line, the setting's name with its current value beside it. Not pinnable.
+function renderAnswerRow(a, i) {
+    var shell = beginRow(a, i, false, a.title);
+    var eyebrowLine = document.createElement("div");
+    eyebrowLine.className = "row-eyebrow-line";
+    eyebrowLine.appendChild(markedText("row-eyebrow", a.reason, null));
+    shell.left.insertBefore(eyebrowLine, shell.line);
+    shell.line.appendChild(markedText("row-name", a.title, null));
+    if (a.value) {
+        var tag = document.createElement("span");
+        tag.className = "row-mode";
+        tag.textContent = T("sd_now", "Now: %s", a.value);
+        shell.line.appendChild(tag);
+    }
+    shell.row.onclick = function () { sel = { zone: "list", i: i }; activateEntry(a); };
+    shell.row.addEventListener("mousemove", function (e) { setHover(a.id, e); });
+    return shell.row;
+}
+
 // A command/action row - used for search results, recents, and (because settings are actions now)
 // the setting options too. All rows are pinnable, so every row carries a bookmark.
 function renderActionRow(a, i) {
+    if (a.kind === "answer" || a.kind === "ask_ai") return renderAnswerRow(a, i);
     var on = FAVS.indexOf(a.id) !== -1;
     var shell = beginRow(a, i, false, actionLabel(a, ACTIONS));
     var typedQuery = String(query || "").trim();
@@ -1196,7 +1271,7 @@ function renderCommandsList() {
     if (key !== builtKey) {
         builtKey = key;
         // Headers split the empty-query list into recents + category groups; typed queries have none.
-        setSections(showList ? null : commandSections(list, (RECENTS || []).length, query));
+        setSections(showList ? answerSections(answerRows(ANSWERS, query).length, total, query) : commandSections(list, (RECENTS || []).length, query));
         rebuildCommandsList(list);
     } else if (sel.i >= renderEnd) {
         // Arrow-nav walked past the rendered window - reveal enough to keep the selection visible.
@@ -1208,7 +1283,7 @@ function renderCommandsList() {
     if (countEl) {
         countEl.hidden = !showList;
         if (showList)
-            countEl.textContent = resultCountText(ACTIONS.length, total, query);
+            countEl.textContent = resultCountText(ACTIONS.length, total - answerRows(ANSWERS, query).length, query);
     }
     updateSelection();
     updatePins(list);
@@ -1481,6 +1556,8 @@ function run(a) {
 // instead of running; everything else (including a setting jump, which is a plain action now) runs.
 function activateEntry(a) {
     if (!a) return;
+    if (a.kind === "answer") { SendMessage({ command: "run_action", id: a.target, title: a.title }); return; }
+    if (a.kind === "ask_ai") { SendMessage({ command: "ask_ai_settings", query: String(query || "").trim() }); return; }
     if (a.input === "percent") { enterPercentPhase(); return; }
     if (a.input === "tab") { enterTabsPhase(); return; }
     run(a);
@@ -1577,6 +1654,7 @@ function OnInit() {
     qEl.addEventListener("input", function () {
         query = qEl.value; sel = { zone: "list", i: 0 }; syncClearButton();
         render({ resize: true, resetScroll: true });
+        requestAnswers(query);
     });
     // Caret moves without a value change (click / arrow keys) can enable or invalidate the ghost.
     qEl.addEventListener("keyup", updateGhost);
@@ -1643,7 +1721,7 @@ function OnInit() {
             e.key.toLowerCase() === "b") {
             e.preventDefault();
             var id = selectedActionId(sel, currentList(), currentVisibleFavs());
-            if (id) toggleFav(id);
+            if (id && id.indexOf("answer:") !== 0) toggleFav(id); // an answer to a question is not a favourite
             return;
         }
         // Quick-launch a numbered favourite: Alt/Option + digit (0 = the 10th). Only in the

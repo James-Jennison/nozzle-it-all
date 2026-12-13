@@ -218,7 +218,7 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     StaticBox *goal_card = card(m_body, _L("Print goals"), content);
     content->Add(text(goal_card, _L("Choose a goal to see the settings it changes for this plate's objects, or ask your AI service."), Role::Note, 640),
                  0, wxBOTTOM, FromDIP(kGap));
-    auto *goals = new wxWrapSizer(wxHORIZONTAL);
+    auto *goals = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES) /* buttons keep their own width */;
     const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}};
     for (const auto &[id, name] : list) {
         auto *b = button(goal_card, name);
@@ -237,7 +237,7 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     text_box(m_change_text);
     content->Add(m_change_text, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
-    auto *actions = new wxWrapSizer(wxHORIZONTAL);
+    auto *actions = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES) /* buttons keep their own width */;
     m_apply       = button(goal_card, _L("Apply to this plate's objects"), true);
     m_apply->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { apply(); });
     m_preview = button(goal_card, _L("Preview estimates"));

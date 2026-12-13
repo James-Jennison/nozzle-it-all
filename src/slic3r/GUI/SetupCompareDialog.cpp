@@ -181,8 +181,9 @@ SetupCompareDialog::SetupCompareDialog(wxWindow *parent)
     content->Add(check_list(qcard, processes, checks), 1, wxEXPAND);
     for (size_t i = 0; i < checks.size(); ++i)
         m_process_rows.push_back({process_names[i].first, process_names[i].second, checks[i]});
-    choose->Add(pcard, 1, wxEXPAND | (wide ? wxRIGHT : wxBOTTOM), FromDIP(kGap));
-    choose->Add(qcard, 1, wxEXPAND);
+    // Side by side they share the width; one under the other each is as tall as its own list.
+    choose->Add(pcard, wide ? 1 : 0, wxEXPAND | (wide ? wxRIGHT : wxBOTTOM), FromDIP(kGap));
+    choose->Add(qcard, wide ? 1 : 0, wxEXPAND);
     b->Add(choose, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     auto *action = new wxBoxSizer(wxHORIZONTAL);

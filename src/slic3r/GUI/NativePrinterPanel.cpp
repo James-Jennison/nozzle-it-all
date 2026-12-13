@@ -35,6 +35,7 @@
 #include <wx/dialog.h>
 #include <wx/gauge.h>
 #include <wx/sizer.h>
+#include <wx/wrapsizer.h>
 #include <wx/slider.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -296,7 +297,6 @@ void NativePrinterPanel::build()
     m_camera_host->SetSizer(new wxBoxSizer(wxVERTICAL));
     m_camera_host->SetMinSize(FromDIP(wxSize(360, 240)));
     camera_body->Add(m_camera_host, 1, wxEXPAND);
-    m_left->Add(camera, 1, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     // Job: the file's name leads, the progress is the figure, and what is left follows.
     auto *job  = NIALook::card(this);
@@ -344,7 +344,9 @@ void NativePrinterPanel::build()
     actions->Add(m_stop_button, 0);
     jb->Add(actions, 0, wxEXPAND);
     jb->Add(m_exclude_button, 0, wxTOP, FromDIP(kGap));
-    m_left->Add(job, 0, wxEXPAND);
+    // The job first, then the camera: what is printing stays above the fold.
+    m_left->Add(job, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
+    m_left->Add(camera, 1, wxEXPAND);
 
     m_resume_hold_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent &) { on_snapshot(PP::Snapshot(m_snapshot)); });
     m_pause_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
@@ -380,6 +382,16 @@ void NativePrinterPanel::build()
     essentials_body->Add(rest_row, 0, wxEXPAND | wxTOP, FromDIP(kGap));
     m_right->Add(essentials, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
+    // The material loaded comes second: what the printer holds matters more than its controls, and stays above the fold.
+    // Material (multi-toolhead printers)
+    wxBoxSizer *material_body = nullptr;
+    auto       *material      = titled_card(this, _L("Material"), wxEmptyString, &m_material_note, material_body);
+    m_material_card = material;
+    m_material_row  = new wxBoxSizer(wxHORIZONTAL);
+    material_body->Add(m_material_row, 0, wxEXPAND);
+    m_right->Add(material, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
+
+
     // Quick controls (filled from capabilities)
     wxBoxSizer *controls_body = nullptr;
     auto       *controls      = NIALook::card(this, _L("Quick controls"), controls_body);
@@ -394,15 +406,7 @@ void NativePrinterPanel::build()
     auto       *actions_card = NIALook::card(this, _L("Controls"), actions_body);
     m_actions_card           = actions_card;
     build_actions(actions_card, actions_body);
-    m_right->Add(actions_card, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
-
-    // Material (multi-toolhead printers)
-    wxBoxSizer *material_body = nullptr;
-    auto       *material      = titled_card(this, _L("Material"), wxEmptyString, &m_material_note, material_body);
-    m_material_card = material;
-    m_material_row  = new wxBoxSizer(wxHORIZONTAL);
-    material_body->Add(m_material_row, 0, wxEXPAND);
-    m_right->Add(material, 0, wxEXPAND);
+    m_right->Add(actions_card, 0, wxEXPAND);
 
     m_columns->Add(m_left, 3, wxEXPAND | wxRIGHT, FromDIP(kPad));
     m_columns->Add(m_right, 2, wxEXPAND);
@@ -423,13 +427,9 @@ void NativePrinterPanel::set_compact(bool compact)
     m_columns->SetOrientation(compact ? wxVERTICAL : wxHORIZONTAL);
     m_left->Detach(m_camera_card);
     m_left->Detach(m_job_card);
-    if (compact) {
-        m_left->Add(m_job_card, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
-        m_left->Add(m_camera_card, 1, wxEXPAND);
-    } else {
-        m_left->Add(m_camera_card, 1, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
-        m_left->Add(m_job_card, 0, wxEXPAND);
-    }
+    // The job first, then the camera, in either layout: what is printing stays above the fold.
+    m_left->Add(m_job_card, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
+    m_left->Add(m_camera_card, 1, wxEXPAND);
     if (auto *item = m_columns->GetItem(m_left))
         item->SetFlag(compact ? (wxEXPAND | wxBOTTOM) : (wxEXPAND | wxRIGHT));
     Layout();
@@ -882,14 +882,15 @@ void NativePrinterPanel::build_actions(wxWindow *card, wxBoxSizer *body)
         body->Add(block, 0, wxEXPAND | (first ? 0 : wxTOP), FromDIP(NIALook::kPad));
         return block;
     };
+    // A row that keeps its controls on one line where the column is wide enough and wraps them where it is not.
     const auto add_row = [&](wxBoxSizer *block) {
-        auto *row = new wxBoxSizer(wxHORIZONTAL);
+        auto *row = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
         block->Add(row, 0, wxEXPAND | wxTOP, FromDIP(kGap));
         return row;
     };
-    const auto add_button = [&](wxBoxSizer *row, U1Controls::Action action, int left = kGap) {
+    const auto add_button = [&](wxSizer *row, U1Controls::Action action) {
         auto *button = NIALook::button(card, action_name(action));
-        row->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(left));
+        row->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, FromDIP(kGap));
         // Not on the stack of the click: a control may ask first, and the question is modal.
         button->Bind(wxEVT_BUTTON, [this, action](wxCommandEvent &) {
             wxGetApp().CallAfter([lifetime = m_lifetime, action] {
@@ -899,34 +900,35 @@ void NativePrinterPanel::build_actions(wxWindow *card, wxBoxSizer *body)
         });
         m_action_buttons.push_back({action, button});
     };
-    const auto add_target = [&](wxBoxSizer *row, int max, int left) {
+    const auto add_target = [&](wxSizer *row, int max) {
         auto *spin = new ::SpinInput(card, "0", wxString::FromUTF8("°C"), wxDefaultPosition, wxSize(FromDIP(96), -1), 0, 0, max, 0);
-        row->Add(spin, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(left));
+        row->Add(spin, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, FromDIP(kGap));
         return spin;
     };
 
     auto *motion     = add_group(U1Controls::Group::Motion, _L("Motion"), true);
     auto *motion_row = add_row(motion);
-    add_button(motion_row, U1Controls::Action::HomeAll, 0);
+    add_button(motion_row, U1Controls::Action::HomeAll);
     add_button(motion_row, U1Controls::Action::MotorsOff);
 
+    // Nozzle, bed and Heaters off on one row where they fit.
     auto *temperature = add_group(U1Controls::Group::Temperature, _L("Temperature"), false);
-    auto *nozzle_row  = add_row(temperature);
+    auto *temp_row    = add_row(temperature);
     m_nozzle_choice = new ::ComboBox(card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(64), -1), 0, nullptr, wxCB_READONLY);
-    nozzle_row->Add(m_nozzle_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
+    temp_row->Add(m_nozzle_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, FromDIP(kGap));
     m_nozzle_choice->Hide();
     // The bounds only keep typing slips out; the printer enforces its own limits and its refusal is shown.
-    m_nozzle_target = add_target(nozzle_row, 350, 0);
-    add_button(nozzle_row, U1Controls::Action::SetNozzleTemperature);
-    auto *bed_row = add_row(temperature);
-    m_bed_target  = add_target(bed_row, 120, 0);
-    add_button(bed_row, U1Controls::Action::SetBedTemperature);
-    auto *off_row = add_row(temperature);
-    add_button(off_row, U1Controls::Action::HeatersOff, 0);
+    m_nozzle_target = add_target(temp_row, 350);
+    add_button(temp_row, U1Controls::Action::SetNozzleTemperature);
+    temp_row->AddSpacer(FromDIP(kGap));
+    m_bed_target = add_target(temp_row, 120);
+    add_button(temp_row, U1Controls::Action::SetBedTemperature);
+    temp_row->AddSpacer(FromDIP(kGap));
+    add_button(temp_row, U1Controls::Action::HeatersOff);
 
     auto *filament     = add_group(U1Controls::Group::Filament, _L("Filament"), false);
     auto *filament_row = add_row(filament);
-    add_button(filament_row, U1Controls::Action::LoadFilament, 0);
+    add_button(filament_row, U1Controls::Action::LoadFilament);
     add_button(filament_row, U1Controls::Action::UnloadFilament);
 }
 
@@ -988,7 +990,7 @@ void NativePrinterPanel::refresh_actions()
             if (text.empty())
                 line->SetLabel(text);
             else
-                set_wrapped(line, text, FromDIP(300));
+                set_wrapped(line, text, FromDIP(560));
         }
         line->Show(!text.empty());
     }

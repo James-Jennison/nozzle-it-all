@@ -432,7 +432,7 @@ void CarePanel::rebuild()
     m_rows->Clear(true);
     using NIALook::Role;
     // A text in its role, wrapped at *wrap* DIP, added to *sizer* with *bottom* DIP under it.
-    auto add_text = [&](wxWindow *parent, wxSizer *sizer, const wxString &text, Role role, int bottom = NIALook::kSmall, int wrap = 560) {
+    auto add_text = [&](wxWindow *parent, wxSizer *sizer, const wxString &text, Role role, int bottom = NIALook::kSmall, int wrap = 760) {
         auto *t = NIALook::text(parent, text, role, wrap);
         sizer->Add(t, 0, wxBOTTOM, FromDIP(bottom));
         return t;

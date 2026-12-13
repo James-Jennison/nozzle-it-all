@@ -116,7 +116,7 @@ public:
         auto *root = new wxBoxSizer(wxVERTICAL);
         const int pad = FromDIP(NIALook::kPad);
         if (!intro.empty())
-            root->Add(NIALook::text(this, intro, Role::Body, 420), 0, wxLEFT | wxRIGHT | wxTOP, pad);
+            root->Add(NIALook::text(this, intro, Role::Body, 760), 0, wxLEFT | wxRIGHT | wxTOP, pad);
         // The fields sit in one card.
         StaticBox *fields_card = NIALook::card(this);
         auto *grid = new wxFlexGridSizer(2, FromDIP(NIALook::kGap), FromDIP(NIALook::kPad));
@@ -293,7 +293,7 @@ void SpoolsPanel::rebuild()
         auto *text = new wxBoxSizer(wxVERTICAL);
         // Wrapped at a fixed width, so a long line does not widen the card.
         const auto add_text = [&](const wxString &label, NIALook::Role role) {
-            text->Add(NIALook::text(row, label, role, 360), 0, wxTOP, FromDIP(NIALook::kSmall));
+            text->Add(NIALook::text(row, label, role, 640), 0, wxTOP, FromDIP(NIALook::kSmall));
         };
         // TRN %1% is the app's number for a spool, %2% the spool's name.
         add_text(format_wxstr(_L("Spool %1% · %2%"), spool.number, from_u8(spool.name.empty() ? spool.material : spool.name)), NIALook::Role::Heading);

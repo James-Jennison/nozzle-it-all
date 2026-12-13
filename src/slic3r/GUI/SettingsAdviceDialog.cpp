@@ -1,5 +1,6 @@
 #include "SettingsAdviceDialog.hpp"
 
+#include <cstdint>
 #include <algorithm>
 #include <string>
 #include <thread>
@@ -230,6 +231,13 @@ void SettingsAdviceDialog::choose_photo()
                      wxFD_OPEN | wxFD_FILE_MUST_EXIST);
     if (dlg.ShowModal() != wxID_OK)
         return;
+    // A photo from a phone or camera is a few megabytes; a file far larger is not decoded on the UI thread.
+    boost::system::error_code ec;
+    const auto bytes = boost::filesystem::file_size(into_path(dlg.GetPath()), ec);
+    if (ec || bytes > 64u * 1024u * 1024u) {
+        show_error(this, _L("This picture is too large to send. Choose one under 64 MB."));
+        return;
+    }
     wxImage image;
     if (!image.LoadFile(dlg.GetPath()) || !image.IsOk()) {
         show_error(this, _L("This file could not be read as a picture."));
@@ -238,17 +246,22 @@ void SettingsAdviceDialog::choose_photo()
     // What is sent: the picture at most 1568 pixels a side, as PNG; what is shown is the same picture, smaller.
     const int longest = std::max(image.GetWidth(), image.GetHeight());
     if (longest > 1568)
-        image.Rescale(image.GetWidth() * 1568 / longest, image.GetHeight() * 1568 / longest, wxIMAGE_QUALITY_HIGH);
+        image.Rescale(std::max(1, int(int64_t(image.GetWidth()) * 1568 / longest)), std::max(1, int(int64_t(image.GetHeight()) * 1568 / longest)),
+                      wxIMAGE_QUALITY_HIGH);
     const std::string png = (boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("nia-diagnosis-%%%%-%%%%.png")).string();
     if (!image.SaveFile(from_u8(png), wxBITMAP_TYPE_PNG)) {
+        remove_photo_file(png);
         show_error(this, _L("The photo could not be prepared for sending."));
         return;
     }
+    // Only this user may read the copy that is sent (the temporary folder is shared on some systems).
+    boost::filesystem::permissions(png, boost::filesystem::owner_read | boost::filesystem::owner_write, ec);
     remove_photo_file(m_photo_png);
     m_photo_png = png;
     const int view  = FromDIP(140);
     const int large = std::max(image.GetWidth(), image.GetHeight());
-    wxImage   thumb = image.Scale(std::max(1, image.GetWidth() * view / large), std::max(1, image.GetHeight() * view / large), wxIMAGE_QUALITY_HIGH);
+    wxImage   thumb = image.Scale(std::max(1, int(int64_t(image.GetWidth()) * view / large)), std::max(1, int(int64_t(image.GetHeight()) * view / large)),
+                                  wxIMAGE_QUALITY_HIGH);
     m_photo_view->SetBitmap(wxBitmap(thumb));
     m_photo_view->Show();
     // TRN %1% is a file name, %2% and %3% the width and height in pixels of the picture that will be sent.

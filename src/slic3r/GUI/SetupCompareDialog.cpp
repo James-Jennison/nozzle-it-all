@@ -365,6 +365,8 @@ void SetupCompareDialog::start()
         wxString                       text;
         for (size_t i = 0; i < keys.size() && i < kDiffersShown; ++i) {
             const ConfigOptionDef *def = print_config_def.get(keys[i]);
+            if (def == nullptr)
+                continue;
             // TRN A setting and its value in this column, e.g. "Layer height: 0.28 mm".
             text += (text.empty() ? "" : "\n") + format_wxstr(_L("%1%: %2%"), _(def->full_label.empty() ? def->label : def->full_label),
                                                                processes[c].has(keys[i]) ? shown_value(keys[i], one_value(processes[c], keys[i])) : _L("not set"));

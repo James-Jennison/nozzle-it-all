@@ -9,7 +9,7 @@
 #include <wx/panel.h>
 
 class Button;
-class wxStaticText;
+class Label;
 
 namespace Slic3r::GUI {
 
@@ -26,7 +26,7 @@ public:
     void on_sys_color_changed();
 
 private:
-    wxStaticText *m_text{nullptr};
+    ::Label      *m_text{nullptr};
     ::Button     *m_open{nullptr};
 };
 

@@ -86,7 +86,7 @@ Estimate read_gcode(const std::string &path)
 
 double seconds_of(const std::string &time)
 {
-    static const std::regex part(R"(\s*([0-9]+)([dhms]))");
+    static const std::regex part(R"(\s*([0-9]{1,9})([dhms]))"); // at most 9 digits: stod always holds it
     double      seconds = 0.;
     std::smatch m;
     auto        from = time.cbegin();

@@ -81,6 +81,7 @@ TEST_CASE("A time as the slicer writes it is read in seconds", "[SetupCompare]")
     CHECK(SetupCompare::seconds_of("") < 0.);
     CHECK(SetupCompare::seconds_of("about an hour") < 0.);
     CHECK(SetupCompare::seconds_of("1h x") < 0.);
+    CHECK(SetupCompare::seconds_of(std::string(400, '9') + "s") < 0.); // no number too long to hold
 }
 
 TEST_CASE("A print's cost counts filament, electricity and the printer's time cost", "[SetupCompare]")

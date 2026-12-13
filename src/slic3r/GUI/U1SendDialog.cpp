@@ -145,12 +145,8 @@ wxColour text_on(const wxColour &background)
 // NIALook::retheme() recolours the label after a theme change.
 ::Label *role_label(wxWindow *parent, const wxString &s, NIALook::Role role, long style = 0, wxSize size = wxDefaultSize)
 {
-    ::Label *tag = NIALook::text(parent, s, role);
-    auto    *l   = new ::Label(parent, tag->GetFont(), s, style, size);
-    l->SetName(tag->GetName());
-    l->SetForegroundColour(tag->GetForegroundColour());
-    l->SetBackgroundColour(tag->GetBackgroundColour());
-    delete tag;
+    auto *l = new ::Label(parent, s, style, size);
+    NIALook::set_role(l, role); // the role's font, colour and tag
     return l;
 }
 

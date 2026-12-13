@@ -74,7 +74,7 @@ void U1JobBar::set_active(const std::vector<U1JobWatcher::Active> &active)
         // TRN %1% is how many other jobs are printing.
         text += "  " + format_wxstr(_L_PLURAL("(and %1% more job)", "(and %1% more jobs)", active.size() - 1), active.size() - 1);
     // A job whose printer does not answer is shown in the caution colour; the role is kept by NIALook::retheme().
-    NIALook::set_role(static_cast<::Label *>(m_text), first.reachable ? NIALook::Role::Body : NIALook::Role::Warn);
+    NIALook::set_role(m_text, first.reachable ? NIALook::Role::Body : NIALook::Role::Warn);
     m_text->SetLabel(text);
     if (!was_shown) {
         Show();

@@ -1194,7 +1194,7 @@ void GLGizmoAiPaint::render_draft(float wrap)
                 if (ImGui::GetCursorPosX() + w > right)
                     ImGui::NewLine();
             }
-            ImGui::PushID(int(c) + 1000);
+            ImGui::PushID(("chip:" + title).c_str()); // an open popup belongs to its chip, not to a place in the row
             ImGui::PushStyleColor(ImGuiCol_Text, checks[c].warn ? k_warning : info);
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
             ImGui::PushStyleColor(ImGuiCol_Border, checks[c].warn ? k_warning : info);

@@ -46,6 +46,7 @@
 #include <gtk/gtk.h>
 #endif
 #include <algorithm>
+#include <cstdlib>
 #include <chrono>
 #include <ctime>
 #include <optional>
@@ -190,6 +191,7 @@ NativePrinterPanel::NativePrinterPanel(wxWindow *parent, CameraFn camera_fn)
         // One column below 900 DIP, more at a larger text size (Preferences), whose columns need more room.
         set_compact(e.GetSize().GetWidth() < FromDIP(int(900 * NIATextSize::scale())));
         e.Skip();
+        CallAfter([this] { fit_camera(); }); // after the sizers have placed the cards at the new size
     });
 }
 
@@ -346,7 +348,7 @@ void NativePrinterPanel::build()
     jb->Add(m_exclude_button, 0, wxTOP, FromDIP(kGap));
     // The job first, then the camera: what is printing stays above the fold.
     m_left->Add(job, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
-    m_left->Add(camera, 1, wxEXPAND);
+    m_left->Add(camera, 0, wxEXPAND); // as tall as fit_camera() makes it, not as tall as the other column
 
     m_resume_hold_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent &) { on_snapshot(PP::Snapshot(m_snapshot)); });
     m_pause_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
@@ -429,18 +431,44 @@ void NativePrinterPanel::set_compact(bool compact)
     m_left->Detach(m_job_card);
     // The job first, then the camera, in either layout: what is printing stays above the fold.
     m_left->Add(m_job_card, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
-    m_left->Add(m_camera_card, 1, wxEXPAND);
+    m_left->Add(m_camera_card, 0, wxEXPAND);
     if (auto *item = m_columns->GetItem(m_left))
         item->SetFlag(compact ? (wxEXPAND | wxBOTTOM) : (wxEXPAND | wxRIGHT));
     Layout();
+    CallAfter([this] { fit_camera(); });
+}
+
+void NativePrinterPanel::fit_camera()
+{
+    // The whole picture in view without scrolling: the camera ends at the bottom of the visible area (when the panel is
+    // scrolled to the top), and is no taller than a 16:9 picture as wide as the card, so it is not letterboxed for
+    // nothing. The picture keeps its shape inside (object-fit: contain), so a 4:3 camera shows whole too.
+    if (m_camera_card == nullptr || m_camera_host == nullptr || !m_camera_card->IsShown())
+        return;
+    const int chrome  = std::max(0, m_camera_card->GetSize().y - m_camera_host->GetSize().y); // heading and padding
+    const int top     = CalcUnscrolledPosition(m_camera_card->GetPosition()).y;
+    const int visible = GetClientSize().y - top - chrome - FromDIP(NIALook::kPad);
+    const int by_width = m_camera_host->GetSize().x * 9 / 16;
+    const int height   = std::max(FromDIP(240), std::min(visible, by_width));
+    if (std::abs(height - m_camera_host->GetMinSize().y) <= 2)
+        return;
+    m_camera_host->SetMinSize(wxSize(FromDIP(360), height));
+    m_camera_host->SetMaxSize(wxSize(-1, height));
+    Layout();
+    FitInside();
 }
 
 void NativePrinterPanel::show_facts(bool remaining, bool finishes, bool layer)
 {
     const bool shown[3] = {remaining, finishes, layer};
+    bool       changed  = false;
     for (int i = 0; i < 3; ++i)
-        if (m_fact_cells[i] != nullptr)
+        if (m_fact_cells[i] != nullptr && m_fact_cells[i]->IsShown() != shown[i]) {
             m_fact_cells[i]->Show(shown[i]);
+            changed = true;
+        }
+    if (changed) // the job card's height changed, and with it where the camera starts
+        CallAfter([this] { fit_camera(); });
 }
 
 void NativePrinterPanel::show_stat(int index, bool shown)
@@ -659,6 +687,8 @@ void NativePrinterPanel::on_capabilities(const PP::Capabilities &caps)
 
     const bool has_camera = !caps.webcams.empty();
     m_camera_card->Show(has_camera);
+    if (has_camera)
+        CallAfter([this] { fit_camera(); });
     if (m_camera_fn) {
         if (has_camera) {
             m_camera_fn(true, DeviceWorkspaceState::lan_host_from_address(m_host), caps.webcams.front());

@@ -91,6 +91,7 @@ private:
     void connect();
     void disconnect();
     void set_compact(bool compact);
+    void fit_camera();
 
     void on_link(MoonrakerLiveClient::Link link, const std::string &detail);
     void on_capabilities(const PrinterPanel::Capabilities &caps);

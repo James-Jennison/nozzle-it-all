@@ -50,7 +50,7 @@ std::vector<SettingsSearch::Setting> catalog(std::vector<std::string> *ids)
         const std::string opt_key = opt.opt_key();
         const std::string key     = opt_key.substr(0, opt_key.find('#'));
         const char        kind    = opt.type == Preset::TYPE_FILAMENT ? 'f' : opt.type == Preset::TYPE_PRINTER ? 'm' : opt.type == Preset::TYPE_PRINT ? 'p' : 0;
-        const std::string id      = ActionRegistry::setting_action_id(opt_key, opt.type);
+        const std::string id      = ActionRegistry::setting_action_id(opt_key, int(opt.type));
         if (kind == 0 || !registry.has_action(id) || !seen.insert(std::string(1, kind) + key).second)
             continue;
         const ConfigOptionDef *def = print_config_def.get(key);

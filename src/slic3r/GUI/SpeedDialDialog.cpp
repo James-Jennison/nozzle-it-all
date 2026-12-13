@@ -372,7 +372,7 @@ void SpeedDialWebDialog::handle_web_command(const nlohmann::json& payload)
                 return;
             SettingsQuestionDialog dlg(wxGetApp().mainframe, question);
             if (dlg.ShowModal() == wxID_OK && alive->load(std::memory_order_acquire) && !dlg.chosen().empty())
-                run_action(dlg.chosen());
+                run_action(dlg.chosen(), std::string(), std::string());
         });
     }
     else if (command == "resize")

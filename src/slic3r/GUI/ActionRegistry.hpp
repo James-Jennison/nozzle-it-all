@@ -228,7 +228,8 @@ public:
 
     // The id the Speed Dial gives the setting action of *opt_key* (with its "#n" suffix where it has one) on *type*'s
     // tab, for code that answers with settings (the plain-words search).
-    static std::string setting_action_id(const std::string& opt_key, Preset::Type type);
+    // *preset_type* is a Preset::Type (an int here, so this header needs no Preset).
+    static std::string setting_action_id(const std::string& opt_key, int preset_type);
     // Whether an action of this id is listed now.
     bool has_action(const std::string& id) const { return m_actions.count(id) != 0; }
 

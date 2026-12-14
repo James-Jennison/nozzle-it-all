@@ -1,0 +1,57 @@
+#pragma once
+
+#include <array>
+#include <string>
+#include <vector>
+
+namespace Slic3r {
+
+// A colour-mixing kit (NIA): the filaments one mixes colours from, e.g. Bambu PLA Basic CMYW or a translucent CMY set,
+// as resources/filament_mixing/kits/<id>.json describes it. A kit is *fitted* when every filament carries Kubelka-Munk
+// optics (absorption K per linear R, G, B and one scattering S) fitted to printed, measured mixes; then a mix of its
+// filaments is predicted by the two-constant Kubelka-Munk model. A kit seeded from published data (3D Filament Profiles,
+// spool tags: name, hex, transmission distance) is not fitted: those values are where a swatch-card fit starts, and
+// its mixes are predicted by NIA's general mixer, which is closer than Kubelka-Munk with published colours.
+struct KitFilament
+{
+    std::string           name;
+    std::string           hex;        ///< "#RRGGBB", upper case
+    double                td = 0.;    ///< transmission distance in mm, 0 when not known
+    bool                  fitted = false;
+    std::array<double, 3> K{};        ///< absorption per linear R, G, B (fitted only)
+    double                S = 0.;     ///< scattering (fitted only)
+};
+
+struct FilamentKit
+{
+    std::string              id;      ///< the file name without .json
+    std::string              name;
+    std::string              source;  ///< where the values come from, shown to the user
+    std::vector<KitFilament> filaments;
+
+    bool fitted() const;
+    /// The index of the filament with this hex ("#RRGGBB", any case), or -1.
+    int  find(const std::string &hex) const;
+};
+
+/// Reads one kit from JSON text: {"kit": name, "source": text, "filaments": [{"name", "hex", "td"?, "K"?: [r,g,b], "S"?}]}.
+/// A filament is fitted when it has three non-negative K values and a positive S. False when unreadable.
+bool parse_filament_kit(const std::string &json_text, const std::string &id, FilamentKit &out);
+
+/// Every readable kit in *dir* (files *.json), sorted by id. Unreadable files are skipped.
+std::vector<FilamentKit> load_filament_kits(const std::string &dir);
+
+/// The kits shipped in resources_dir()/filament_mixing/kits, loaded once.
+const std::vector<FilamentKit> &filament_kits();
+
+/// The two-constant Kubelka-Munk mix of the kit's filaments *indices* at *weights* (any positive scale):
+/// K = sum w K_i, S = sum w S_i, R = 1 + K/S - sqrt((K/S)^2 + 2 K/S) per linear channel. "#RRGGBB"; "" when the kit
+/// is not fitted, an index is out of range or the weights do not sum to a positive value.
+std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights);
+
+/// The colour of a mix of *hex_colors* at *weights* when every colour with a positive weight is a filament of one
+/// fitted kit in *kits* (the first such kit), else "".
+std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vector<std::string> &hex_colors,
+                            const std::vector<int> &weights);
+
+} // namespace Slic3r

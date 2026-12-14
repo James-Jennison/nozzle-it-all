@@ -1,0 +1,23 @@
+{
+ "kit": "Snapmaker PLA Full Spectrum CMY + SnapSpeed White",
+ "source": "Spool-tag colours as the Snapmaker U1 reads them; SnapSpeed White TD from 3D Filament Profiles; not fitted: print and photograph a swatch card to fit it",
+ "filaments": [
+  {
+   "name": "Full Spectrum Cyan",
+   "hex": "#08ABFB"
+  },
+  {
+   "name": "Full Spectrum Magenta",
+   "hex": "#D93B90"
+  },
+  {
+   "name": "Full Spectrum Yellow",
+   "hex": "#F9ED3D"
+  },
+  {
+   "name": "SnapSpeed White",
+   "hex": "#E2DEDB",
+   "td": 6.6
+  }
+ ]
+}

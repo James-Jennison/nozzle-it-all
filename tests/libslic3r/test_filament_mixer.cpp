@@ -8,7 +8,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include "libslic3r/FilamentKit.hpp"
 #include "libslic3r/FilamentMixer.hpp"
+#include <array>
+#include <cstdio>
+#include <cmath>
+#include <fstream>
+#include <sstream>
+#include <nlohmann/json.hpp>
 #include "libslic3r/PrintConfig.hpp"
 
 using namespace Slic3r;
@@ -307,4 +314,115 @@ TEST_CASE("find_fixed_mixed_filament reuses only a fixed slot of the same blend"
         REQUIRE(find_fixed_mixed_filament(cfg, {1, 2}, {1, 2}) == -1);
         REQUIRE(find_fixed_mixed_filament(cfg, {2, 1}, {50, 50}) == -1);
     }
+}
+
+namespace {
+std::array<double, 3> kit_test_lab(const std::string &hex)
+{
+    auto lin = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+    double l[3];
+    for (int i = 0; i < 3; ++i)
+        l[i] = lin(std::stoi(hex.substr(1 + 2 * i, 2), nullptr, 16) / 255.);
+    const double X = (0.4124 * l[0] + 0.3576 * l[1] + 0.1805 * l[2]) / 0.95047, Y = 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2],
+                 Z = (0.0193 * l[0] + 0.1192 * l[1] + 0.9505 * l[2]) / 1.08883;
+    auto f = [](double v) { return v > 0.008856 ? std::cbrt(v) : 7.787 * v + 16. / 116.; };
+    return {116. * f(Y) - 16., 500. * (f(X) - f(Y)), 200. * (f(Y) - f(Z))};
+}
+const std::string kit_test_resources = std::string(PROFILES_DIR) + "/..";
+} // namespace
+
+TEST_CASE("A colour kit is read, and only a fully fitted kit predicts mixes", "[FilamentMixer][FilamentKit]")
+{
+    FilamentKit kit;
+    REQUIRE(parse_filament_kit(R"({"kit": "Test", "source": "unit test", "filaments": [
+        {"name": "White", "hex": "#ffffff", "K": [0.05, 0.05, 0.05], "S": 1.0},
+        {"name": "Cyan", "hex": "#0086D6", "td": 8, "K": [5.0, 0.6, 0.1], "S": 0.6}]})", "test", kit));
+    CHECK(kit.name == "Test");
+    CHECK(kit.fitted());
+    CHECK(kit.find("#FFFFFF") == 0);
+    CHECK(kit.find("#0086d6") == 1);
+    CHECK(kit.filaments[1].td == 8.);
+    CHECK(kit.find("#123456") == -1);
+
+    // A mix of the kit's filaments follows Kubelka-Munk: more white is lighter; one filament alone is its own optics.
+    const std::vector<FilamentKit> kits{kit};
+    const std::string light = kit_blend_color(kits, {"#FFFFFF", "#0086D6"}, {80, 20});
+    const std::string dark  = kit_blend_color(kits, {"#FFFFFF", "#0086D6"}, {20, 80});
+    REQUIRE(!light.empty());
+    REQUIRE(!dark.empty());
+    CHECK(kit_test_lab(light)[0] > kit_test_lab(dark)[0]);
+    CHECK(kit_blend_color(kits, {"#FFFFFF", "#0086D6"}, {0, 100}) == kit_mix_color(kit, {1}, {1.}));
+    // A colour outside the kit leaves the mix to the general mixer.
+    CHECK(kit_blend_color(kits, {"#FFFFFF", "#123456"}, {50, 50}).empty());
+
+    // A seeded kit (hex and TD, no optics) never predicts.
+    FilamentKit seeded;
+    REQUIRE(parse_filament_kit(R"({"kit": "Seed", "filaments": [{"name": "C", "hex": "#08ABFB", "td": 6}, {"name": "N", "hex": "#E8E6D0", "td": 21}]})",
+                               "seed", seeded));
+    CHECK_FALSE(seeded.fitted());
+    CHECK(kit_blend_color({seeded}, {"#08ABFB", "#E8E6D0"}, {50, 50}).empty());
+
+    FilamentKit bad;
+    CHECK_FALSE(parse_filament_kit("not json", "bad", bad));
+    CHECK_FALSE(parse_filament_kit(R"({"filaments": [{"name": "X", "hex": "red"}]})", "bad", bad));
+}
+
+TEST_CASE("The shipped Bambu PLA Basic kit predicts the measured mixes it was fitted to", "[FilamentMixer][FilamentKit]")
+{
+    const std::vector<FilamentKit> kits = load_filament_kits(kit_test_resources + "/filament_mixing/kits");
+    const FilamentKit *bambu = nullptr, *panchroma = nullptr, *u1 = nullptr;
+    for (const FilamentKit &k : kits) {
+        if (k.id == "bambu-pla-basic") bambu = &k;
+        if (k.id == "polymaker-panchroma-translucent") panchroma = &k;
+        if (k.id == "snapmaker-full-spectrum-snapspeed-white") u1 = &k;
+    }
+    REQUIRE(bambu != nullptr);
+    REQUIRE(bambu->fitted());
+    REQUIRE(bambu->filaments.size() == 6);
+    // The Owner's kits are seeded, not fitted, until their swatch cards are measured.
+    REQUIRE(panchroma != nullptr);
+    REQUIRE(u1 != nullptr);
+    CHECK_FALSE(panchroma->fitted());
+    CHECK_FALSE(u1->fitted());
+
+    std::ifstream ifs(kit_test_resources + "/filament_mixing/standard_color_recipes.json");
+    REQUIRE(ifs.good());
+    const nlohmann::json root = nlohmann::json::parse(ifs);
+    double total = 0.;
+    int    n = 0, kit_better = 0;
+    for (const nlohmann::json &e : root["entries"]) {
+        if (e.value("source", "") != "measured")
+            continue;
+        std::vector<std::string> hexes;
+        std::vector<int>         ratios = e["ratios"].get<std::vector<int>>();
+        for (const nlohmann::json &c : e["components"])
+            hexes.push_back(c["rgb"].get<std::string>());
+        const std::string predicted = kit_blend_color(kits, hexes, ratios);
+        REQUIRE(!predicted.empty());
+        const auto p = kit_test_lab(predicted);
+        const auto m = e["measured_lab"].get<std::vector<double>>();
+        const double de = std::sqrt((p[0] - m[0]) * (p[0] - m[0]) + (p[1] - m[1]) * (p[1] - m[1]) + (p[2] - m[2]) * (p[2] - m[2]));
+        total += de;
+        ++n;
+        // NIA's general mixer, for comparison (the measured-recipe lookup is bypassed by asking the polynomial directly).
+        unsigned char r = 0, g = 0, b = 0, cr, cg, cb;
+        int acc = 0;
+        for (size_t i = 0; i < hexes.size(); ++i) {
+            cr = (unsigned char) std::stoi(hexes[i].substr(1, 2), nullptr, 16);
+            cg = (unsigned char) std::stoi(hexes[i].substr(3, 2), nullptr, 16);
+            cb = (unsigned char) std::stoi(hexes[i].substr(5, 2), nullptr, 16);
+            if (acc == 0) { r = cr; g = cg; b = cb; acc = ratios[i]; continue; }
+            acc += ratios[i];
+            filament_mixer_lerp(r, g, b, cr, cg, cb, float(ratios[i]) / float(acc), &r, &g, &b);
+        }
+        char poly[8];
+        std::snprintf(poly, sizeof(poly), "#%02X%02X%02X", r, g, b);
+        const auto q = kit_test_lab(poly);
+        const double de_poly = std::sqrt((q[0] - m[0]) * (q[0] - m[0]) + (q[1] - m[1]) * (q[1] - m[1]) + (q[2] - m[2]) * (q[2] - m[2]));
+        kit_better += de < de_poly;
+    }
+    REQUIRE(n == 486);
+    // Fitted in-sample mean 5.32 dE76 (run/colour-model/fit_export.py); 8-bit rounding adds a little.
+    CHECK(total / n < 5.6);
+    CHECK(kit_better > n * 3 / 4);
 }

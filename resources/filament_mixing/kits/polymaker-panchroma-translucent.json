@@ -1,0 +1,31 @@
+{
+ "kit": "Polymaker Panchroma PLA Translucent",
+ "source": "3D Filament Profiles (community hex and TD, 2026-12-13); not fitted: print and photograph a swatch card to fit it",
+ "filaments": [
+  {
+   "name": "Cyan",
+   "hex": "#08ABFB",
+   "td": 6
+  },
+  {
+   "name": "Magenta",
+   "hex": "#D93B90",
+   "td": 4.8
+  },
+  {
+   "name": "Yellow",
+   "hex": "#F9ED3D",
+   "td": 10.2
+  },
+  {
+   "name": "Natural",
+   "hex": "#E8E6D0",
+   "td": 21
+  },
+  {
+   "name": "Grey",
+   "hex": "#A3A3A3",
+   "td": 6.5
+  }
+ ]
+}

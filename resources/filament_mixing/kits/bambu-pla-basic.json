@@ -1,0 +1,72 @@
+{
+ "kit": "Bambu PLA Basic",
+ "source": "Fitted (two-constant Kubelka-Munk) to the 486 measured mixes of standard_color_recipes.json; held-out mean dE76 5.40. TD from 3D Filament Profiles (not used by the fit).",
+ "filaments": [
+  {
+   "name": "Blue",
+   "hex": "#0A2989",
+   "td": 2.2,
+   "K": [
+    8.45891,
+    3.02798,
+    0.41881
+   ],
+   "S": 0.43682
+  },
+  {
+   "name": "Cyan",
+   "hex": "#0086D6",
+   "td": 8,
+   "K": [
+    5.05765,
+    0.61827,
+    0.11467
+   ],
+   "S": 0.63788
+  },
+  {
+   "name": "Magenta",
+   "hex": "#EC008C",
+   "td": 4.58,
+   "K": [
+    0.30171,
+    5.6781,
+    1.00681
+   ],
+   "S": 1.8646
+  },
+  {
+   "name": "Red",
+   "hex": "#C12E1F",
+   "td": 4,
+   "K": [
+    0.24448,
+    9.75239,
+    8.9975
+   ],
+   "S": 1.01707
+  },
+  {
+   "name": "White",
+   "hex": "#FFFFFF",
+   "td": 5,
+   "K": [
+    0.0489,
+    0.03332,
+    0.0
+   ],
+   "S": 0.96668
+  },
+  {
+   "name": "Yellow",
+   "hex": "#F4EE2A",
+   "td": 6,
+   "K": [
+    0.0,
+    0.04957,
+    9.50839
+   ],
+   "S": 1.07695
+  }
+ ]
+}

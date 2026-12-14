@@ -87,6 +87,7 @@ TEST_CASE("Turning an object lays every instance as its first one is compared", 
     object->add_instance();
     ModelInstance *second = object->add_instance();
     second->set_rotation(Vec3d(0., 0., 0.5 * PI));
+    second->set_mirror(Vec3d(-1., 1., 1.)); // a mirrored instance: its rotation is still taken without the mirror
     second->set_offset(Vec3d(100., 0., 0.));
     const auto candidates = orientation::orient_candidates(orientation::mesh_as_it_lies(*object), 4);
     REQUIRE(candidates.size() >= 2);
@@ -95,4 +96,9 @@ TEST_CASE("Turning an object lays every instance as its first one is compared", 
     CHECK(std::abs(object->instance_bounding_box(0).size().z() - 2.) < 1e-3);
     CHECK(std::abs(object->instance_bounding_box(1).size().z() - 2.) < 1e-3);
     CHECK((second->get_offset() - Vec3d(100., 0., 0.)).norm() < 1e-9); // its place kept
+    // Not only as high: turned exactly as the first, and still mirrored.
+    const Matrix3d first_rotation  = object->instances.front()->get_transformation().get_rotation_matrix().linear();
+    const Matrix3d second_rotation = second->get_transformation().get_rotation_matrix().linear();
+    CHECK((first_rotation - second_rotation).norm() < 1e-6);
+    CHECK(second->is_left_handed());
 }

@@ -50,6 +50,8 @@ public:
     /// After ShowModal() returned wxID_OK: the changes taken from the answer, and its summary.
     const std::vector<SettingsAdvice::Change> &changes() const { return m_advice.changes; }
     const std::string                         &summary() const { return m_advice.summary; }
+    /// True when a photo is attached (for a Diagnosis with photo_file: the preloaded photo could be read).
+    bool                                       has_photo() const { return !m_photo_png.empty(); }
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
@@ -91,7 +93,8 @@ private:
     void     build();
     void     update_prompt();
     void     choose_photo();
-    bool     use_photo(const wxString &path, const wxString &shown_name);
+    /// Errors are shown on *errors*, this window when null (the constructor passes its parent: this window may never be shown).
+    bool     use_photo(const wxString &path, const wxString &shown_name, wxWindow *errors = nullptr);
     void     remove_photo();
     void     update_review();
     void     show_page(Page page);

@@ -23,7 +23,9 @@
 #include <wx/taskbar.h>
 #endif // __APPLE__
 
+#include <atomic>
 #include <set>
+#include <thread>
 #include <string>
 #include <map>
 #include <vector>
@@ -563,7 +565,18 @@ public:
     void record_u1_job_use(const U1Jobs::Job &job);
     std::set<std::string> m_u1_notified; ///< jobs whose end was already told in this run
     std::set<std::string> m_u1_paused;   ///< jobs paused at the watcher's last pass
-    std::set<std::string> m_u1_first_layer; ///< jobs whose first-layer photo was tried in this run (item 8)
+    /// First-layer photo (item 8): per job, the tries in this run; a failed try is retried, at most three, 30 s apart.
+    struct FirstLayerTry
+    {
+        int       tries{0};
+        long long next_ms{0};
+        bool      busy{false};
+        bool      kept{false};
+    };
+    std::map<std::string, FirstLayerTry> m_u1_first_layer;
+    std::map<std::string, std::thread>   m_u1_first_layer_workers; ///< joined when their answer arrives, or at shutdown
+    std::shared_ptr<std::atomic<bool>>   m_u1_first_layer_alive{std::make_shared<std::atomic<bool>>(true)}; ///< false from shutdown on
+    void stop_first_layer_workers();
     U1JobBar* m_u1_job_bar{nullptr};
     void update_native_device_tab();
     // The selected printer has a native view (NativeDevicePage).

@@ -428,7 +428,17 @@ static wxIcon main_frame_icon(GUI_App::EAppMode app_mode)
 
 wxDEFINE_EVENT(EVT_SYNC_CLOUD_PRESET,     SimpleEvent);
 
-MainFrame::~MainFrame() = default;
+MainFrame::~MainFrame() { stop_first_layer_workers(); }
+
+void MainFrame::stop_first_layer_workers()
+{
+    // A worker cancels its camera request at its next progress callback and touches nothing once this is false.
+    m_u1_first_layer_alive->store(false);
+    for (auto &[id, worker] : m_u1_first_layer_workers)
+        if (worker.joinable())
+            worker.join();
+    m_u1_first_layer_workers.clear();
+}
 
 MainFrame::MainFrame() :
 DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_STYLE, "mainframe")
@@ -1380,6 +1390,7 @@ void MainFrame::shutdown()
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << "MainFrame::shutdown enter";
     m_idle.stop();
     m_u1_job_watcher.reset(); // joins its thread
+    stop_first_layer_workers();
     TippyOverlay::shutdown(); // joins its reader
     if (ProjectPanel* project = ProjectPanel::if_built())
         project->shutdown();
@@ -1729,28 +1740,53 @@ void MainFrame::init_tabpanel() {
                 }
             m_u1_paused = std::move(paused);
             // First-layer photo (item 8): once the printer reports the second layer, one still from its camera is kept
-            // with the job, once per job and run, never for a job that has one. Nothing is sent anywhere.
+            // with the job, never for a job whose record has one. A failed try (no camera answer, no JPEG, a write
+            // refused) is tried again while the job prints, at most three times, 30 s apart. Nothing is sent anywhere.
+            const long long now = U1Jobs::now_ms();
             for (const U1JobWatcher::Active& one : active) {
-                if (!one.reachable || one.layer < 2 || m_u1_first_layer.count(one.job.id) != 0)
+                if (!one.reachable || one.layer < 2)
                     continue;
-                m_u1_first_layer.insert(one.job.id);
+                FirstLayerTry& t = m_u1_first_layer[one.job.id];
+                if (t.kept || t.busy || t.tries >= 3 || now < t.next_ms)
+                    continue;
                 if (std::any_of(one.job.photos.begin(), one.job.photos.end(),
-                                [](const std::string& p) { return p.rfind(U1Jobs::kFirstLayerPrefix, 0) == 0; }))
+                                [](const std::string& p) { return p.rfind(U1Jobs::kFirstLayerPrefix, 0) == 0; })) {
+                    t.kept = true;
                     continue;
-                std::thread([job = one.job] {
-                    if (!keep_first_layer_photo(job, std::make_shared<std::atomic<bool>>(true)))
+                }
+                ++t.tries;
+                t.busy = true;
+                const std::shared_ptr<std::atomic<bool>> alive = m_u1_first_layer_alive;
+                std::thread& slot = m_u1_first_layer_workers[one.job.id];
+                if (slot.joinable()) // an earlier try's worker, finished (its answer cleared busy)
+                    slot.join();
+                slot = std::thread([this, job = one.job, alive] {
+                    const bool kept = keep_first_layer_photo(job, alive);
+                    if (!alive->load())
                         return;
-                    wxGetApp().CallAfter([job] {
-                        if (wxGetApp().is_closing() || wxGetApp().plater() == nullptr)
+                    // The answer goes to the main thread, which joins this worker; at shutdown it is joined there.
+                    wxGetApp().CallAfter([this, job, kept, alive] {
+                        if (!alive->load() || wxGetApp().is_closing() || wxGetApp().mainframe != this)
+                            return;
+                        if (auto worker = m_u1_first_layer_workers.find(job.id); worker != m_u1_first_layer_workers.end()) {
+                            if (worker->second.joinable())
+                                worker->second.join();
+                            m_u1_first_layer_workers.erase(worker);
+                        }
+                        FirstLayerTry& t = m_u1_first_layer[job.id];
+                        t.busy           = false;
+                        t.kept           = kept;
+                        t.next_ms        = U1Jobs::now_ms() + 30000;
+                        if (!kept || m_plater == nullptr)
                             return;
                         const std::string name = job.origin.file_name.empty() ? job.remote_path : job.origin.file_name;
-                        wxGetApp().plater()->get_notification_manager()->push_notification(
+                        m_plater->get_notification_manager()->push_notification(
                             NotificationType::CustomNotification, NotificationManager::NotificationLevel::RegularNotificationLevel,
                             // TRN %1% is the name of a print.
                             format(_u8L("The first layer of %1% was photographed by the printer's camera. It is kept with the print: "
                                         "History or the print notebook, Notes."), name));
                     });
-                }).detach();
+                });
             }
         });
     }, [this](const U1Jobs::Job& job) {

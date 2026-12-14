@@ -76,7 +76,7 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
 {
     build();
     if (m_diagnosis && !m_diagnosis->photo_file.empty())
-        use_photo(from_u8(m_diagnosis->photo_file), from_u8(boost::filesystem::path(m_diagnosis->photo_file).filename().string()));
+        use_photo(from_u8(m_diagnosis->photo_file), from_u8(boost::filesystem::path(m_diagnosis->photo_file).filename().string()), GetParent());
 }
 
 void SettingsAdviceDialog::build()
@@ -250,28 +250,29 @@ void SettingsAdviceDialog::choose_photo()
     use_photo(dlg.GetPath(), dlg.GetFilename());
 }
 
-bool SettingsAdviceDialog::use_photo(const wxString &path, const wxString &shown_name)
+bool SettingsAdviceDialog::use_photo(const wxString &path, const wxString &shown_name, wxWindow *errors)
 {
+    wxWindow *const shown_on = errors != nullptr ? errors : this;
     // A photo from a phone or camera is a few megabytes; a file far larger is not decoded on the UI thread.
     boost::system::error_code ec;
     const auto bytes = boost::filesystem::file_size(into_path(path), ec);
     if (ec || bytes > 64u * 1024u * 1024u) {
-        show_error(this, _L("This picture is too large to send. Choose one under 64 MB."));
+        show_error(shown_on, _L("This picture is too large to send. Choose one under 64 MB."));
         return false;
     }
     // Its pixel size from the file's header first: a picture that would take gigabytes once decoded is refused before.
     int w = 0, h = 0;
     if (!FailureDiagnosis::picture_size_of_file(into_u8(path), w, h)) {
-        show_error(this, _L("This file could not be read as a picture."));
+        show_error(shown_on, _L("This file could not be read as a picture."));
         return false;
     }
     if (int64_t(w) * h > 100 * 1000 * 1000) {
-        show_error(this, _L("This picture has too many pixels to send. Choose one under 100 megapixels."));
+        show_error(shown_on, _L("This picture has too many pixels to send. Choose one under 100 megapixels."));
         return false;
     }
     wxImage image;
     if (!image.LoadFile(path) || !image.IsOk()) {
-        show_error(this, _L("This file could not be read as a picture."));
+        show_error(shown_on, _L("This file could not be read as a picture."));
         return false;
     }
     // What is sent: the picture at most 1568 pixels a side, as PNG; what is shown is the same picture, smaller.
@@ -291,7 +292,7 @@ bool SettingsAdviceDialog::use_photo(const wxString &path, const wxString &shown
     if (!ready || !image.SaveFile(from_u8(png), wxBITMAP_TYPE_PNG)) {
         remove_photo_file(png);
         boost::filesystem::remove(folder, ec);
-        show_error(this, _L("The photo could not be prepared for sending."));
+        show_error(shown_on, _L("The photo could not be prepared for sending."));
         return false;
     }
     remove_photo_file(m_photo_png);

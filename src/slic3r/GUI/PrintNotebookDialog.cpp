@@ -169,6 +169,8 @@ std::string printer_camera_still(const std::string &host, const std::shared_ptr<
 bool keep_first_layer_photo(const U1Jobs::Job &job, const std::shared_ptr<std::atomic<bool>> &alive)
 {
     const std::string bytes = printer_camera_still(job.printer, alive);
+    if (!alive->load())
+        return false;
     // Kept as the camera sent it when it is a JPEG (starts FF D8 FF): no decoding on this thread.
     if (bytes.size() < 4 || static_cast<unsigned char>(bytes[0]) != 0xFF || static_cast<unsigned char>(bytes[1]) != 0xD8 ||
         static_cast<unsigned char>(bytes[2]) != 0xFF) {
@@ -187,23 +189,36 @@ bool keep_first_layer_photo(const U1Jobs::Job &job, const std::shared_ptr<std::a
     }
     const std::string name = std::string(U1Jobs::kFirstLayerPrefix) + std::to_string(U1Jobs::now_ms()) + ".jpg";
     boost::system::error_code status_ec;
-    if (ec || fs::symlink_status(dir / name, status_ec).type() != fs::file_not_found) {
+    // The job's folder must be a real folder (not a link to elsewhere), and the name free.
+    if (ec || fs::symlink_status(dir, status_ec).type() != fs::directory_file ||
+        fs::symlink_status(dir / name, status_ec).type() != fs::file_not_found ||
+        fs::symlink_status(dir / (name + ".part"), status_ec).type() != fs::file_not_found) {
         BOOST_LOG_TRIVIAL(error) << "first layer: job " << job.id << ": no place for the photo (" << ec.message() << ")";
         return false;
     }
+    // Written whole under a temporary name, then renamed: a file under the photo's name is always complete.
+    const fs::path part = dir / (name + ".part");
     {
-        boost::nowide::ofstream out((dir / name).string(), std::ios::binary);
+        boost::nowide::ofstream out(part.string(), std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), std::streamsize(bytes.size()));
-        if (!out) {
-            out.close();
-            fs::remove(dir / name, ec);
+        out.close();
+        if (!out || !alive->load()) {
+            fs::remove(part, ec);
             BOOST_LOG_TRIVIAL(error) << "first layer: job " << job.id << ": the photo could not be written";
             return false;
         }
     }
+    fs::rename(part, dir / name, ec);
+    if (ec) {
+        fs::remove(part, status_ec);
+        BOOST_LOG_TRIVIAL(error) << "first layer: job " << job.id << ": the photo could not be put in place (" << ec.message() << ")";
+        return false;
+    }
     if (!U1Jobs::add_photo(job.id, name)) {
         fs::remove(dir / name, ec);
-        BOOST_LOG_TRIVIAL(info) << "first layer: job " << job.id << ": not added (the job keeps " << U1Jobs::kMaxPhotos << " photos at most)";
+        if (ec)
+            BOOST_LOG_TRIVIAL(error) << "first layer: job " << job.id << ": " << name << " not named in the record and not removed (" << ec.message() << ")";
+        BOOST_LOG_TRIVIAL(info) << "first layer: job " << job.id << ": not added to the record (it could not be read or written, or it keeps " << U1Jobs::kMaxPhotos << " photos already)";
         return false;
     }
     BOOST_LOG_TRIVIAL(info) << "first layer: job " << job.id << ": photo kept, " << bytes.size() << " bytes";
@@ -538,7 +553,10 @@ void PrintNotesDialog::review_first_layer(const std::string &photo)
             BOOST_LOG_TRIVIAL(error) << "first layer: job " << id << ": the observation could not be kept";
     };
     SettingsAdviceDialog dlg(this, c.plate, review);
-    const int            result = dlg.ShowModal();
+    // A photo that cannot be read (removed, damaged) opens nothing: the error is shown on this window instead.
+    if (!dlg.has_photo())
+        return;
+    const int result = dlg.ShowModal();
     if (const std::optional<U1Jobs::Job> after = U1Jobs::get(m_job.id); after && m_observation != nullptr && !after->observation.empty()) {
         m_job.observation = after->observation;
         m_observation->SetLabel(format_wxstr(_L("Your AI service's observation: %1%"), from_u8(after->observation)));

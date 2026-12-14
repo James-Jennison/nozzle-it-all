@@ -139,16 +139,19 @@ static int least_share(bool sublayer) { return sublayer ? 5 : 20; }
 
 static const std::vector<std::vector<int>>& share_grid(size_t n, bool sublayer)
 {
-    const auto make = [](size_t count, int least) {
-        std::vector<std::vector<int>> o;
-        std::vector<int>              v;
-        if (count >= 2)
-            share_grid(count, least, 100, v, o);
-        return o;
-    };
-    static const std::vector<std::vector<int>> whole[5] = {{}, {}, make(2, least_share(false)), make(3, least_share(false)), make(4, least_share(false))};
-    static const std::vector<std::vector<int>> sub[5]   = {{}, {}, make(2, least_share(true)), make(3, least_share(true)), make(4, least_share(true))};
-    return (sublayer ? sub : whole)[std::min<size_t>(n, 4)];
+    // Both rules' grids for 2-4 filaments, made once: [0..4] when whole layers alternate, [5..9] with sub-layers.
+    // (Two static arrays picked between with ?: read back empty for whole layers when built with g++ 13.3 at -O2;
+    // the cause was not found. One vector made by one lambda does not show it; tested in the builder image.)
+    static const std::vector<std::vector<std::vector<int>>> grids = [] {
+        std::vector<std::vector<std::vector<int>>> g(10);
+        for (const bool sub : {false, true})
+            for (size_t count = 2; count <= 4; ++count) {
+                std::vector<int> v;
+                share_grid(count, least_share(sub), 100, v, g[(sub ? 5 : 0) + count]);
+            }
+        return g;
+    }();
+    return grids[(sublayer ? 5 : 0) + std::min<size_t>(n, 4)];
 }
 
 // A mix of the loaded filaments as it prints: which filaments (1-based), their shares and their colours, and what it

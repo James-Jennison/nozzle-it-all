@@ -91,8 +91,8 @@ wxBitmap orientation_picture(const TriangleMesh &mesh, const Matrix3d &rotation,
     const double w = std::max(box.size().x(), 1e-6), h = std::max(box.size().z(), 1e-6);
     const double k = (size * 0.84) / std::max(w, h);
     const double ox = size * 0.5 - (box.min.x() + w * 0.5) * k, oy = size * 0.5 + (box.min.z() + h * 0.5) * k;
-    // At most about 60,000 triangles drawn, far ones first.
-    const size_t       step = std::max<size_t>(1, its.indices.size() / 60000);
+    // Every triangle drawn (past 400,000 every other one), far ones first.
+    const size_t       step = std::max<size_t>(1, its.indices.size() / 400000);
     std::vector<std::pair<double, size_t>> order;
     order.reserve(its.indices.size() / step + 1);
     for (size_t f = 0; f < its.indices.size(); f += step) {
@@ -161,8 +161,8 @@ OrientCompareDialog::OrientCompareDialog(wxWindow *parent)
                                          from_u8(object.name)),
                     Role::Body, kWidth),
                0, wxBOTTOM, FromDIP(kSmall));
-        b->Add(text(m_body, _L("Times and weights are the slicer's own estimates. Turning an object can move it past the edge of the plate or "
-                               "onto another; such a copy is not sliced, and says so."),
+        b->Add(text(m_body, _L("Times and weights are the slicer's own estimates for the whole plate, with only this object turned. Turning "
+                               "an object can move it past the edge of the plate or onto another; such a copy is not sliced, and says so."),
                     Role::Note, kWidth),
                0, wxBOTTOM, FromDIP(kGap));
 
@@ -208,7 +208,7 @@ OrientCompareDialog::OrientCompareDialog(wxWindow *parent)
             card.chip_light = chip(box, _L("Least material"));
             for (StaticBox *c : {card.chip_now, card.chip_fast, card.chip_light})
                 chips->Add(c, 0, wxRIGHT, FromDIP(kSmall));
-            chips->AddSpacer(chip_height(box)); // keeps the row when no chip shows
+            chips->Add(0, chip_height(box)); // a row whose chips are all hidden counts as hidden; this keeps it
             content->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
             card.time          = figure(box, content, _L("Print time"));
             card.material      = figure(box, content, _L("Material"));
@@ -367,6 +367,8 @@ void OrientCompareDialog::start()
             m_running = false;
             m_compare->Enable(true);
             m_supports->Enable(true);
+            for (size_t i = 0; i < m_cards.size(); ++i)
+                show(i); // the buttons again
             m_status->SetLabel(_L("Done. Choose one to turn the object; Edit > Undo takes it back."));
             NIALook::fit_window(this, m_body);
         });

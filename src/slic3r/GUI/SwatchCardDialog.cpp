@@ -1,6 +1,7 @@
 #include "SwatchCardDialog.hpp"
 
 #include <algorithm>
+#include <string>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -519,6 +520,8 @@ SwatchPhotoDialog::SwatchPhotoDialog(wxWindow *parent)
     SetFont(Label::Body_14);
     SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
     m_cards = load_swatch_cards(swatch_cards_dir());
+    // Newest first: a card's id is made from the time it was made ("card-YYYYMMDD-HHMMSS"), so it sorts by time.
+    std::sort(m_cards.begin(), m_cards.end(), [](const SwatchCard &a, const SwatchCard &b) { return a.id > b.id; });
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_body      = scroll_body(this);
@@ -531,9 +534,15 @@ SwatchPhotoDialog::SwatchPhotoDialog(wxWindow *parent)
         auto *row = new wxBoxSizer(wxHORIZONTAL);
         row->Add(text(m_body, _L("Card"), Role::Body), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
         m_card_choice = new ::ComboBox(m_body, wxID_ANY, wxEmptyString, wxDefaultPosition, FromDIP(wxSize(360, -1)), 0, nullptr, wxCB_READONLY);
-        for (const SwatchCard &c : m_cards)
-            // TRN %1% kit name, %2% number of tiles, %3% the card's id (made from its date)
-            m_card_choice->Append(format_wxstr(_L("%1% (%2% tiles, %3%)"), from_u8(c.kit_name), c.tiles.size(), from_u8(c.id)));
+        for (const SwatchCard &c : m_cards) {
+            // When it was made comes first, so cards of one kit can be told apart in a narrow list.
+            std::string made = c.id;
+            if (c.id.size() == 20 && c.id.rfind("card-", 0) == 0 && c.id[13] == '-')
+                made = c.id.substr(5, 4) + "-" + c.id.substr(9, 2) + "-" + c.id.substr(11, 2) + " " + c.id.substr(14, 2) + ":" +
+                       c.id.substr(16, 2) + ":" + c.id.substr(18, 2);
+            // TRN %1% when the card was made (date and time), %2% number of tiles, %3% kit name
+            m_card_choice->Append(format_wxstr(_L("%1% · %2% tiles · %3%"), from_u8(made), c.tiles.size(), from_u8(c.kit_name)));
+        }
         m_card_choice->SetSelection(0);
         row->Add(m_card_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
         m_open = button(m_body, _L("Open photo..."), true);

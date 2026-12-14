@@ -13,6 +13,7 @@
 #include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
+#include <wx/wrapsizer.h>
 
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -209,13 +210,14 @@ OrientCompareDialog::OrientCompareDialog(wxWindow *parent)
             StaticBox  *box     = m_row->add(kCardWidth, content);
             card.picture        = new wxStaticBitmap(box, wxID_ANY, wxNullBitmap);
             content->Add(card.picture, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, FromDIP(kGap));
-            auto *chips     = new wxBoxSizer(wxHORIZONTAL);
+            // Both chips can fall on one card; with large text they then take two lines rather than being cut.
+            auto *chips     = new wxWrapSizer(wxHORIZONTAL);
             card.chip_fast  = chip(box, _L("Fastest"));
             card.chip_light = chip(box, _L("Least material"));
             for (StaticBox *c : {card.chip_fast, card.chip_light})
-                chips->Add(c, 0, wxRIGHT, FromDIP(kSmall));
+                chips->Add(c, 0, wxRIGHT | wxBOTTOM, FromDIP(kSmall));
             chips->Add(0, chip_height(box)); // a row whose chips are all hidden counts as hidden; this keeps it
-            content->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
+            content->Add(chips, 0, wxEXPAND | wxBOTTOM, FromDIP(kSmall));
             card.time          = figure(box, content, _L("Print time"));
             card.material      = figure(box, content, _L("Material"));
             card.height_figure = figure(box, content, _L("Height"));

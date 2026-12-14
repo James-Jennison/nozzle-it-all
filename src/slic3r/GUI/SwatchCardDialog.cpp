@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <ctime>
 
 #include <wx/dcbuffer.h>
@@ -45,8 +46,15 @@ constexpr double kMaxSavedFitError = 10.;  ///< mean dE76 past which a fit is sh
 std::string now_id()
 {
     const std::time_t t = std::time(nullptr);
+    std::tm           local{};
+#ifdef _WIN32
+    const bool ok = localtime_s(&local, &t) == 0;
+#else
+    const bool ok = localtime_r(&t, &local) != nullptr;
+#endif
     char buf[32];
-    std::strftime(buf, sizeof(buf), "card-%Y%m%d-%H%M%S", std::localtime(&t));
+    if (!ok || std::strftime(buf, sizeof(buf), "card-%Y%m%d-%H%M%S", &local) == 0)
+        std::snprintf(buf, sizeof(buf), "card-%lld", static_cast<long long>(t));
     return buf;
 }
 
@@ -237,7 +245,9 @@ void SwatchCardDialog::add_card()
         show_outcome(_L("The card's layout could not be saved, so nothing was added: a photo of it could not be measured."), false);
         return;
     }
-    // Each tile's filament: a plain one, or a mixed one made (or found) for it. The plan left room for every one.
+    // Each tile's filament: a plain one, or a mixed one made (or found) for it. The plan left room for every one; should
+    // one still fail, the mixed filaments this attempt made are removed again, so a refused card changes nothing.
+    const size_t     slots_before = wxGetApp().preset_bundle->filament_presets.size();
     std::vector<int> extruders;
     for (const SwatchTile &t : card.tiles) {
         if (t.filaments.size() == 1) {
@@ -251,10 +261,18 @@ void SwatchCardDialog::add_card()
         extruders.push_back(idx >= 0 ? idx + 1 : 0);
     }
     if (std::find(extruders.begin(), extruders.end(), 0) != extruders.end()) {
-        remove_swatch_card(card.id, swatch_cards_dir()); // no card on the plate, so no layout to measure
         // Not expected after the plan; the card is not added rather than printed with tiles on the wrong filament.
-        show_outcome(_L("A mixed filament for the card could not be made, so the card was not added. Mixed filaments made for it stay in the "
-                        "project; remove them in the filament list if you do not want them."),
+        std::vector<int> made;
+        for (int e : extruders)
+            if (e > int(slots_before))
+                made.push_back(e - 1);
+        std::sort(made.begin(), made.end());
+        made.erase(std::unique(made.begin(), made.end()), made.end());
+        for (auto it = made.rbegin(); it != made.rend(); ++it) // newest first, so the others keep their numbers
+            plater->sidebar().delete_filament(size_t(*it), -1);
+        remove_swatch_card(card.id, swatch_cards_dir()); // no card on the plate, so no layout to measure
+        show_outcome(_L("A mixed filament for the card could not be made, so nothing was added and the mixed filaments made for it were "
+                        "removed again."),
                      false);
         return;
     }

@@ -198,9 +198,15 @@ bool save_filament_kit(const FilamentKit &kit, const std::string &dir)
         }
     }
     // A kit saved under a name already used replaces it; the one replaced is kept beside it as <id>.json.previous.
+    // If it cannot be kept, nothing is replaced: the old kit stays and the save is reported as failed.
     if (fs::exists(path, ec)) {
         boost::system::error_code copy_ec;
         fs::copy_file(path, fs::path(dir) / (kit.id + ".json.previous"), fs::copy_options::overwrite_existing, copy_ec);
+        if (copy_ec) {
+            boost::system::error_code ignored;
+            fs::remove(temp, ignored);
+            return false;
+        }
     }
     fs::rename(temp, path, ec);
     if (ec) {
@@ -265,32 +271,32 @@ std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vec
     // Two kits of the same kind holding every colour of the mix (e.g. two translucent CMY sets whose spools carry the
     // same hexes) cannot be told apart: neither is used, and the mix keeps the general mixer, as it would with no kit.
     for (const bool users : {true, false}) {
-    std::string found;
-    int         holding = 0;
-    for (const FilamentKit &kit : kits) {
-        if (!kit.fitted() || kit.user != users)
-            continue;
-        std::vector<size_t> indices;
-        std::vector<double> w;
-        bool all = true;
-        for (size_t i = 0; i < hex_colors.size() && all; ++i) {
-            if (weights[i] <= 0)
+        std::string found;
+        int         holding = 0;
+        for (const FilamentKit &kit : kits) {
+            if (!kit.fitted() || kit.user != users)
                 continue;
-            const int idx = kit.find(hex_colors[i]);
-            all = idx >= 0;
-            if (all) {
-                indices.push_back(size_t(idx));
-                w.push_back(double(weights[i]));
+            std::vector<size_t> indices;
+            std::vector<double> w;
+            bool all = true;
+            for (size_t i = 0; i < hex_colors.size() && all; ++i) {
+                if (weights[i] <= 0)
+                    continue;
+                const int idx = kit.find(hex_colors[i]);
+                all = idx >= 0;
+                if (all) {
+                    indices.push_back(size_t(idx));
+                    w.push_back(double(weights[i]));
+                }
+            }
+            if (all && !indices.empty()) {
+                if (++holding > 1)
+                    return {};
+                found = kit_mix_color(kit, indices, w);
             }
         }
-        if (all && !indices.empty()) {
-            if (++holding > 1)
-                return {};
-            found = kit_mix_color(kit, indices, w);
-        }
-    }
-    if (holding == 1)
-        return found;
+        if (holding == 1)
+            return found;
     }
     return {};
 }

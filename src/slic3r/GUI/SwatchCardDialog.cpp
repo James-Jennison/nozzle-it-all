@@ -416,9 +416,10 @@ SwatchPhotoDialog::SwatchPhotoDialog(wxWindow *parent)
     m_body->SetSizer(b);
     sizer->Add(m_body, 1, wxEXPAND | wxALL, FromDIP(kPad));
     // Fit and Save in the bottom row, so they stay in view however small the screen.
-    auto *buttons = new DialogButtons(this, {"Apply", "Confirm", "Cancel"}, "Confirm");
+    // (Apply and Confirm are one button in DialogButtons; Yes is another and, like Apply, does not close the window.)
+    auto *buttons = new DialogButtons(this, {"Apply", "Yes", "Cancel"}, "Yes");
     m_fit_button  = buttons->GetAPPLY();
-    m_save        = buttons->GetCONFIRM();
+    m_save        = buttons->GetYES();
     m_fit_button->SetLabel(_L("Fit the kit"));
     m_save->SetLabel(_L("Save the kit"));
     m_fit_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { fit(); });

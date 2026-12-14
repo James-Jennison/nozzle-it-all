@@ -11411,7 +11411,11 @@ void Plater::find_new_position(const ModelInstancePtrs &instances)
         fixed.emplace_back(*wt);
     }
 
-    arrangement::arrange(movable, fixed, this->build_volume().polygon(), arr_params);
+    // The spacing a manual Arrange keeps (ArrangeJob::process): items inflated by the object distance, the bed shrunk.
+    arrangement::update_arrange_params(arr_params, config(), movable);
+    arrangement::update_selected_items_inflation(movable, config(), arr_params);
+    arrangement::update_unselected_items_inflation(fixed, config(), arr_params);
+    arrangement::arrange(movable, fixed, arrangement::get_shrink_bedpts(config(), arr_params), arr_params);
 
     for (auto & m : movable)
         m.apply();

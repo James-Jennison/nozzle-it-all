@@ -124,6 +124,21 @@ void orient(ModelInstance* instance);
 // rotate z axis for cooling
 void orient_for_cooling(TriangleMesh& mesh, const FanDirection& fan_dir);
 
+/// An orientation auto-orient weighs: the direction in the mesh's own frame that would point up, and its unprintability
+/// (lower is better; -1 when not weighed).
+struct OrientCandidate
+{
+    Vec3d orientation{0, 0, 1};
+    float unprintability{-1.f};
+};
+
+/// The orientations to compare for *mesh*: the one it lies in now first, then auto-orient's best others, best first,
+/// none within about 3 degrees of another; at most *count*.
+std::vector<OrientCandidate> orient_candidates(const TriangleMesh &mesh, size_t count, const OrientParams &params = {});
+
+/// The rotation that turns *orientation* (as in OrientCandidate) to point up.
+Matrix3d orient_rotation(const Vec3d &orientation);
+
 }} // namespace Slic3r::orientment
 
 #endif // MODELORIENT_HPP

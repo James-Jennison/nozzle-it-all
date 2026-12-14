@@ -1,6 +1,7 @@
 #include "MainFrame.hpp"
 #include "CalibrationResultDialog.hpp"
 #include "SetupCompareDialog.hpp"
+#include "OrientCompareDialog.hpp"
 #include "ProjectHistoryDialog.hpp"
 #include "ProjectLibraryHome.hpp"
 #include "PrintGoalDialog.hpp"
@@ -4010,6 +4011,10 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(
+        top_menu, wxID_ANY, _L("Compare orientations") + dots, _L("Slice the selected object turned the ways auto-orient rates best, with the supports you choose, and compare"),
+        [this](wxCommandEvent &) { OrientCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
         top_menu, wxID_ANY, _L("Project history") + dots, _L("Saved versions of this project, what became of their prints, and this session's Undo steps"),
         [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr; }, this);
@@ -4149,6 +4154,10 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(
         fileMenu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
         [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
+        [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Compare orientations") + dots, _L("Slice the selected object turned the ways auto-orient rates best, with the supports you choose, and compare"),
+        [this](wxCommandEvent &) { OrientCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Project history") + dots, _L("Saved versions of this project, what became of their prints, and this session's Undo steps"),

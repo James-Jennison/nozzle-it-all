@@ -132,7 +132,9 @@ public:
         return Vec3f(floor(n1(0) * 1000) / 1000, floor(n1(1) * 1000) / 1000, floor(n1(2) * 1000) / 1000);
     }
 
-    Vec3d process()
+    // Every orientation weighed, with its costs, best (least unprintable) first. process() takes the best of these;
+    // orient_candidates() offers several.
+    std::vector<std::pair<Vec3f, CostItems>> rank()
     {
         orientations = { { 0,0,-1 } }; // original orientation
 
@@ -173,6 +175,12 @@ public:
         typedef std::pair<Vec3f, CostItems> PAIR;
         std::vector<PAIR> results_vector(results.begin(), results.end());
         sort(results_vector.begin(), results_vector.end(), [](const PAIR& p1, const PAIR& p2) {return p1.second.unprintability < p2.second.unprintability; });
+        return results_vector;
+    }
+
+    Vec3d process()
+    {
+        std::vector<std::pair<Vec3f, CostItems>> results_vector = rank();
 
         if (progressind)
             progressind(80);
@@ -645,6 +653,45 @@ void orient(ModelInstance* instance)
     Matrix3d rotation_matrix;
     Geometry::rotation_from_two_vectors(orientation, { 0,0,1 }, axis, angle, &rotation_matrix);
     instance->rotate(rotation_matrix);
+}
+
+std::vector<OrientCandidate> orient_candidates(const TriangleMesh &mesh, size_t count, const OrientParams &params)
+{
+    std::vector<OrientCandidate> out;
+    if (count == 0 || mesh.facets_count() == 0)
+        return out;
+    OrientMesh om;
+    om.mesh = mesh;
+    om.overhang_angle = params.overhang_angle;
+    AutoOrienter orienter(&om, params, {}, {});
+    // The orientation it lies in now is always offered, first; then the best others, none within a few degrees of one taken.
+    const Vec3d now(0., 0., 1.);
+    float now_cost = -1.f;
+    std::vector<OrientCandidate> ranked;
+    for (const auto &[orientation, costs] : orienter.rank()) {
+        const Vec3d o = orientation.cast<double>().normalized();
+        if (o.dot(now) > 0.9986) // within about 3 degrees of how it lies
+            now_cost = costs.unprintability;
+        else
+            ranked.push_back({o, costs.unprintability});
+    }
+    out.push_back({now, now_cost});
+    for (const OrientCandidate &c : ranked) {
+        if (out.size() >= count)
+            break;
+        if (std::none_of(out.begin(), out.end(), [&c](const OrientCandidate &t) { return t.orientation.dot(c.orientation) > 0.9986; }))
+            out.push_back(c);
+    }
+    return out;
+}
+
+Matrix3d orient_rotation(const Vec3d &orientation)
+{
+    Vec3d    axis;
+    double   angle;
+    Matrix3d rotation = Matrix3d::Identity();
+    Geometry::rotation_from_two_vectors(orientation, {0, 0, 1}, axis, angle, &rotation);
+    return rotation;
 }
 
 void orient_for_cooling(TriangleMesh& mesh, const FanDirection& fan_dir)

@@ -1,0 +1,30 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+#include "libslic3r/Orient.hpp"
+#include "libslic3r/TriangleMesh.hpp"
+
+using namespace Slic3r;
+
+TEST_CASE("Orientation candidates list the current one first and a flat one for a slab on its edge", "[Orient]")
+{
+    // A slab 2 mm thick standing 30 mm tall: lying it on a broad face is what auto-orient prefers.
+    const TriangleMesh slab = make_cube(2., 20., 30.);
+    const auto         candidates = orientation::orient_candidates(slab, 4);
+    REQUIRE(candidates.size() >= 2);
+    REQUIRE(candidates.size() <= 4);
+    CHECK(candidates.front().orientation.z() > 0.999);
+    // Some candidate turns the thin X axis up: the slab lying flat.
+    const bool flat = std::any_of(candidates.begin(), candidates.end(), [](const orientation::OrientCandidate &c) { return std::abs(c.orientation.x()) > 0.999; });
+    CHECK(flat);
+    // No two candidates within a few degrees of each other.
+    for (size_t i = 0; i < candidates.size(); ++i)
+        for (size_t j = i + 1; j < candidates.size(); ++j)
+            CHECK(candidates[i].orientation.dot(candidates[j].orientation) < 0.9986);
+    // The rotation for a candidate turns it to point up.
+    for (const auto &c : candidates)
+        CHECK((orientation::orient_rotation(c.orientation) * c.orientation).z() > 0.999);
+    CHECK(orientation::orient_candidates(slab, 0).empty());
+}

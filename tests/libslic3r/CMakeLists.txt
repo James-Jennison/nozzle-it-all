@@ -7,6 +7,7 @@ target_sources(libslic3r_cgal PRIVATE texture_import_cgal.cpp)
 add_executable(${_TEST_NAME}_tests
     ${_TEST_NAME}_tests.cpp
     test_semantic_paint.cpp
+    test_orient.cpp
     test_u1_print_task.cpp
     test_gcode_tool_remap.cpp
     test_spool_inventory.cpp

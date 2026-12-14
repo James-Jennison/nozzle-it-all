@@ -219,7 +219,7 @@ bool swatch_card_from_json(const std::string &json_text, SwatchCard &out)
         card.id       = root.value("id", "");
         card.kit_name = root.value("kit_name", "");
         card.sublayer = root.value("sublayer", false);
-        card.columns  = std::max(1, root.value("columns", 6));
+        card.columns  = root.value("columns", 6); // range-checked below: a bad file is refused, not repaired
         card.tile     = root.value("tile", 14.);
         card.pitch    = root.value("pitch", 18.);
         card.height   = root.value("height", 3.);

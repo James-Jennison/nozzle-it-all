@@ -319,7 +319,14 @@ void SwatchCardDialog::add_card()
         parts.emplace_back(&meshes[i], names[i]);
     if (ObjectList *list = wxGetApp().obj_list()) {
         Plater::TakeSnapshot snapshot(plater, _u8L("Add swatch card")); // one Undo step for the card on the plate
+        const size_t         before = plater->model().objects.size();
         list->load_mesh_object(parts, format_wxstr(_L("Swatch card %1%"), from_u8(card.kit_name)), true, part_extruders);
+        // load_mesh_object puts it in the gap nearest the plate's centre, which a card this size can overlap; Orca's own
+        // placement for new objects moves it to free space, every other object and the prime tower staying where they are.
+        if (plater->model().objects.size() == before + 1) {
+            plater->find_new_position(plater->model().objects.back()->instances);
+            plater->changed_object(int(before));
+        }
     }
     show_outcome(format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph its face straight on in even light, tile 1 at "
                                  "the top left (the small block on top marks it), and open the photo in Measure a swatch card photo."),

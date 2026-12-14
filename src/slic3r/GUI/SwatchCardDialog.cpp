@@ -317,6 +317,15 @@ void SwatchCardDialog::add_card()
         names.push_back(_L("Foot"));
         part_extruders.push_back(card.slots.back()); // the kit's last filament: it shows in no tile's face
     }
+    if (const int last_row = int(card.tiles.size()) % card.columns; last_row != 0) {
+        // The bottom row is short: a plain block fills the rest of it, so the full rows above stand on something and do
+        // not hang out over nothing (Orca's "floating cantilever"). It is not a tile; the photo is read at tile centres.
+        TriangleMesh m(its_make_cube((card.columns - last_row) * card.tile, card.height, card.tile));
+        m.translate(float(last_row * card.tile), 0.f, float(foot));
+        meshes.push_back(std::move(m));
+        names.push_back(_L("Filler"));
+        part_extruders.push_back(card.slots.back());
+    }
     {
         const double mark = 5.;
         TriangleMesh m(its_make_cube(mark, card.height, mark));

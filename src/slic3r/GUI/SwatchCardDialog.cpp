@@ -39,6 +39,8 @@ constexpr int    kWidth       = 600;  ///< DIP, the text width
 constexpr size_t kSlotLimit   = 32;   ///< filaments a project can hold
 constexpr int    kPhotoWidth  = 560;
 constexpr int    kPhotoHeight = 220;
+constexpr double kMinSampleRadius  = 3.;   ///< px; smaller circles mean the clicks are not a row's two ends
+constexpr double kMaxSavedFitError = 10.;  ///< mean dE76 past which a fit is shown but not saved
 
 std::string now_id()
 {
@@ -533,6 +535,9 @@ void SwatchPhotoDialog::update_step()
     } else {
         centres = swatch_tile_centres(*c, m_clicks[0], m_clicks[1]);
         radius  = swatch_sample_radius(*c, m_clicks[0], m_clicks[1]);
+        // Clicks this close cannot be the two ends of a row: the circles would be a few pixels wide.
+        if (radius < kMinSampleRadius)
+            centres.clear();
         const wxImage &img = m_image;
         std::string white;
         if (m_clicks.size() == 3)
@@ -546,7 +551,9 @@ void SwatchPhotoDialog::update_step()
             }
             m_measured.push_back(hex);
         }
-        if (read < centres.size())
+        if (centres.empty())
+            step = _L("The two clicks are too close together to place the tiles. Start the clicks again: tile 1, then the last tile in its row.");
+        else if (read < centres.size())
             step = format_wxstr(_L("Only %1% of %2% tiles could be read: some circles fall outside the photo. Every tile must be read to fit the "
                                    "kit; start the clicks again, or take a photo that shows the whole card."),
                                 read, centres.size());
@@ -592,7 +599,17 @@ void SwatchPhotoDialog::fit()
                                            "worst %2$.1f on tile %3%. A large worst often means a circle off its tile, glare or a shadow."),
                                         m_fit.mean_error, m_fit.max_error, worst + 1));
         NIALook::set_role(m_result, m_fit.mean_error < 6. ? NIALook::Role::Good : NIALook::Role::Warn);
-        m_save->Enable(true);
+        // A fit this far from its own tiles is not a measurement of the kit (circles off their tiles, glare, the wrong
+        // card): it is shown but cannot be saved.
+        const bool trusted = m_fit.mean_error <= kMaxSavedFitError;
+        if (!trusted) {
+            m_result->SetLabel(m_result->GetLabel() + " " +
+                               format_wxstr(_L("That is too far from the tiles to save (more than %1$.0f on average): check the circles, the light and "
+                                               "that the card chosen is the one photographed."),
+                                            kMaxSavedFitError));
+            NIALook::set_role(m_result, NIALook::Role::Warn);
+        }
+        m_save->Enable(trusted);
     }
     m_result->Wrap(-1);
     m_result->Wrap(FromDIP(kWidth));

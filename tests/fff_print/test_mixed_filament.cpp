@@ -496,7 +496,7 @@ TEST_CASE("Whole layers give each component the share the colour matcher judges 
         Model model;
         init_print({cube(20)}, print, model, config);
         print.process();
-        const ToolOrdering &to = print.tool_ordering();
+        ToolOrdering &to = const_cast<ToolOrdering &>(print.tool_ordering());
         size_t layers = 0, first = 0;
         for (const LayerTools &lt : to.layer_tools()) {
             auto it = lt.mixed_filament_resolution.find(2);

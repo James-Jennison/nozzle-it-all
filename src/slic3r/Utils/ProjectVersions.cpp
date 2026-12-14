@@ -107,7 +107,9 @@ Version find(const std::string &data_dir, const std::string &id, std::string &fo
             continue;
         for (const Version &v : load(it->path().string()))
             if (v.id == id) {
-                if (v.file.empty() || !fs::is_regular_file(it->path() / v.file, ec))
+                // A plain file in the folder itself: a link, or a name with a separator, is not a kept copy.
+                if (v.file.empty() || v.file.find_first_of("/\\") != std::string::npos || v.file == "." || v.file == ".." ||
+                    fs::symlink_status(it->path() / v.file, ec).type() != fs::regular_file)
                     return Version();
                 found_folder = it->path().string();
                 return v;

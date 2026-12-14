@@ -364,6 +364,10 @@ bool PrintNotesDialog::save()
         if (!t.IsEmpty())
             tags.push_back(into_u8(t));
     }
+    if (tags.size() > U1Jobs::kMaxTags) {
+        show_error(this, format_wxstr(_L("A print keeps at most %1% tags."), U1Jobs::kMaxTags));
+        return false;
+    }
     const std::string notes = into_u8(m_notes->GetValue());
     if (notes.size() > U1Jobs::kMaxNoteChars) {
         show_error(this, _L("The notes are too long to keep. Shorten them and save again."));
@@ -388,18 +392,21 @@ bool PrintNotesDialog::save()
         if (!fs::exists(dir, ec)) {
             fs::create_directories(dir, ec);
             if (!ec)
+                fs::permissions(dir.parent_path(), fs::owner_all, ec); // photos/: every job's photos, this user's only
+            if (!ec)
                 fs::permissions(dir, fs::owner_all, ec);
         }
         if (ec)
             BOOST_LOG_TRIVIAL(error) << "print notebook: photo folder " << dir.string() << ": " << ec.message();
-        std::string name;
-        for (int k = 0; k < 1000; ++k) {
-            name = "photo-" + std::to_string(U1Jobs::now_ms()) + "-" + std::to_string(k) + ".jpg";
+        std::string     name;
+        const long long stamp = U1Jobs::now_ms();
+        for (int k = 0; k < 1000 && name.empty(); ++k) {
+            const std::string candidate = "photo-" + std::to_string(stamp) + "-" + std::to_string(k) + ".jpg";
             boost::system::error_code exists_ec;
-            if (!fs::exists(dir / name, exists_ec))
-                break;
+            if (!fs::exists(dir / candidate, exists_ec) && !exists_ec)
+                name = candidate;
         }
-        const bool written_ok = !ec && p.image.SaveFile(from_path(dir / name), wxBITMAP_TYPE_JPEG);
+        const bool written_ok = !ec && !name.empty() && p.image.SaveFile(from_path(dir / name), wxBITMAP_TYPE_JPEG);
         if (!written_ok)
             BOOST_LOG_TRIVIAL(error) << "print notebook: photo " << (dir / name).string() << " not written (" << p.image.GetWidth() << "x"
                                      << p.image.GetHeight() << ", alpha " << p.image.HasAlpha() << ", folder error '" << ec.message() << "')";
@@ -413,15 +420,21 @@ bool PrintNotesDialog::save()
         names.push_back(name);
         written.push_back(name);
     }
-    const std::optional<U1Jobs::Job> after = U1Jobs::set_notebook(m_job.id, notes, tags, names);
+    // Changed, not replaced: a photo another window added meanwhile is kept.
+    std::vector<std::string> removed;
+    for (const std::string &old : m_job.photos)
+        if (std::find(names.begin(), names.end(), old) == names.end())
+            removed.push_back(old);
+    const std::optional<U1Jobs::Job> after = U1Jobs::update_notebook(m_job.id, notes, tags, removed, written);
     if (!after) {
         for (const std::string &w : written)
             fs::remove(dir / w, ec);
         show_error(this, _L("The notes could not be saved."));
         return false;
     }
-    for (const std::string &old : m_job.photos)
-        if (std::find(names.begin(), names.end(), old) == names.end() && U1Jobs::is_photo_name(old))
+    // A removed photo's file goes once the record no longer names it.
+    for (const std::string &old : removed)
+        if (U1Jobs::is_photo_name(old) && std::find(after->photos.begin(), after->photos.end(), old) == after->photos.end())
             fs::remove(dir / old, ec);
     BOOST_LOG_TRIVIAL(info) << "print notebook: job " << m_job.id << " saved, " << tags.size() << " tags, " << names.size() << " photos, "
                             << notes.size() << " bytes of notes";
@@ -497,6 +510,34 @@ void PrintNotebookDialog::reload()
     std::stable_sort(m_jobs.begin(), m_jobs.end(), [](const U1Jobs::Job &a, const U1Jobs::Job &b) {
         return (a.started_ms > 0 ? a.started_ms : a.created_ms) > (b.started_ms > 0 ? b.started_ms : b.created_ms);
     });
+    // Read once here, not at every keystroke: each job's first photo (made small) and the copy of the version it was
+    // sent from, the versions' folders scanned once.
+    m_thumbs.clear();
+    m_versions.clear();
+    std::map<std::string, std::pair<std::string, std::string>> by_id;
+    boost::system::error_code ec;
+    for (fs::directory_iterator it(fs::path(data_dir()) / "nia" / "versions", ec), end; !ec && it != end; it.increment(ec))
+        if (fs::is_directory(it->status()))
+            for (const ProjectVersions::Version &v : ProjectVersions::load(it->path().string())) {
+                const fs::path copy = it->path() / v.file;
+                boost::system::error_code file_ec;
+                if (!v.id.empty() && !v.file.empty() && v.file.find_first_of("/\\") == std::string::npos &&
+                    fs::symlink_status(copy, file_ec).type() == fs::regular_file)
+                    by_id[v.id] = {copy.string(), into_u8(when(v.created_ms))};
+            }
+    for (const U1Jobs::Job &job : m_jobs) {
+        if (const auto v = by_id.find(job.origin.version); !job.origin.version.empty() && v != by_id.end())
+            m_versions[job.id] = v->second;
+        for (const std::string &name : job.photos)
+            if (wxImage photo = load_photo(job.id, name); photo.IsOk()) {
+                const int longest = std::max(photo.GetWidth(), photo.GetHeight());
+                const int side    = FromDIP(kRowThumb) * 2;
+                if (longest > side)
+                    photo.Rescale(std::max(1, int(int64_t(photo.GetWidth()) * side / longest)), std::max(1, int(int64_t(photo.GetHeight()) * side / longest)));
+                m_thumbs[job.id] = photo;
+                break;
+            }
+    }
     fill_filters();
     show_rows();
 }
@@ -566,12 +607,8 @@ void PrintNotebookDialog::show_rows()
         StaticBox *row  = card(m_body);
         wxBoxSizer *in  = body(row);
         auto       *top = new wxBoxSizer(wxHORIZONTAL);
-        wxImage     first;
-        for (const std::string &name : job.photos)
-            if ((first = load_photo(job.id, name)).IsOk())
-                break;
-        if (first.IsOk())
-            top->Add(new wxStaticBitmap(row, wxID_ANY, thumbnail(first, FromDIP(kRowThumb))), 0, wxRIGHT, FromDIP(kGap));
+        if (const auto thumb = m_thumbs.find(job.id); thumb != m_thumbs.end() && thumb->second.IsOk())
+            top->Add(new wxStaticBitmap(row, wxID_ANY, thumbnail(thumb->second, FromDIP(kRowThumb))), 0, wxRIGHT, FromDIP(kGap));
         auto *texts = new wxBoxSizer(wxVERTICAL);
         wxString title = job_name(job);
         for (const std::string &t : job.tags)
@@ -605,13 +642,11 @@ void PrintNotebookDialog::show_rows()
             });
         });
         actions->Add(notes, 0, wxRIGHT | wxBOTTOM, FromDIP(kGap));
-        std::string folder;
-        const ProjectVersions::Version version = ProjectVersions::find(data_dir(), job.origin.version, folder);
-        if (!version.id.empty()) {
+        if (const auto version = m_versions.find(job.id); version != m_versions.end()) {
             ::Button *open = button(row, _L("Open version"));
             open->SetToolTip(_L("Opens the project as it was when this print was sent, as a copy."));
-            const wxString path = from_path(fs::path(folder) / version.file);
-            const wxString name = format_wxstr(_L("%1% (version sent %2%)"), job_name(job), when(version.created_ms));
+            const wxString path = from_u8(version->second.first);
+            const wxString name = format_wxstr(_L("%1% (version sent %2%)"), job_name(job), from_u8(version->second.second));
             open->Bind(wxEVT_BUTTON, [this, path, name](wxCommandEvent &) {
                 EndModal(wxID_OK);
                 wxGetApp().CallAfter([path, name] {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -75,6 +76,9 @@ protected:
 
 private:
     std::vector<U1Jobs::Job> m_jobs;
+    /// Read once per reload(), not at every keystroke: each job's first photo, and the version it was sent from.
+    std::map<std::string, wxImage>                         m_thumbs;
+    std::map<std::string, std::pair<std::string, std::string>> m_versions; ///< job id -> (copy's path, version's date)
     ::TextInput             *m_search{nullptr};
     ::ComboBox              *m_printer{nullptr}, *m_filament{nullptr}, *m_tag{nullptr};
     std::vector<std::string> m_printers, m_filaments, m_tags; ///< the filters' choices after "All"

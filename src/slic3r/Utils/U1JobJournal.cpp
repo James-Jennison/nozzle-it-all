@@ -192,7 +192,7 @@ std::optional<Job> from_json(const json &doc)
         job.assessment              = doc.value("assessment", std::string());
         // The notebook informs, it never decides anything: a malformed entry is left out, not the whole record.
         if (const auto it = doc.find("notes"); it != doc.end() && it->is_string())
-            job.notes = it->get<std::string>().substr(0, kMaxNoteChars);
+            job.notes = utf8_prefix(it->get<std::string>(), kMaxNoteChars);
         for (const char *key : {"tags", "photos"})
             if (const auto it = doc.find(key); it != doc.end() && it->is_array())
                 for (const auto &entry : *it)
@@ -620,10 +620,22 @@ bool is_photo_name(const std::string &name)
     return ends(".jpg") || ends(".jpeg") || ends(".png");
 }
 
-std::optional<Job> set_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
-                                const std::vector<std::string> &photos)
+std::string utf8_prefix(const std::string &text, size_t bytes)
 {
-    if (notes.size() > kMaxNoteChars || photos.size() > kMaxPhotos)
+    if (text.size() <= bytes)
+        return text;
+    size_t end = bytes;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) // a continuation byte: back to the character's start
+        --end;
+    return text.substr(0, end);
+}
+
+namespace {
+// The notebook written under the journal's lock: *photos_of* gives the new photo list from the one the record has now.
+std::optional<Job> write_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
+                                  const std::function<std::vector<std::string>(const std::vector<std::string> &)> &photos_of)
+{
+    if (notes.size() > kMaxNoteChars)
         return std::nullopt;
     std::vector<std::string> kept;
     for (std::string tag : tags) {
@@ -637,12 +649,12 @@ std::optional<Job> set_notebook(const std::string &id, const std::string &notes,
     }
     if (kept.size() > kMaxTags)
         return std::nullopt;
-    for (const std::string &photo : photos)
-        if (!is_photo_name(photo))
-            return std::nullopt;
     std::lock_guard<std::mutex> lock(s_mutex);
     std::optional<Job> job = is_job_id(id) ? read_record(journal_dir() / (id + ".json")) : std::nullopt;
     if (!job)
+        return std::nullopt;
+    const std::vector<std::string> photos = photos_of(job->photos);
+    if (photos.size() > kMaxPhotos || !std::all_of(photos.begin(), photos.end(), [](const std::string &p) { return is_photo_name(p); }))
         return std::nullopt;
     if (job->notes == notes && job->tags == kept && job->photos == photos)
         return job;
@@ -652,6 +664,28 @@ std::optional<Job> set_notebook(const std::string &id, const std::string &notes,
     if (!save_locked(*job, job->state, job->message, "notebook"))
         return std::nullopt;
     return job;
+}
+} // namespace
+
+std::optional<Job> set_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
+                                const std::vector<std::string> &photos)
+{
+    return write_notebook(id, notes, tags, [&photos](const std::vector<std::string> &) { return photos; });
+}
+
+std::optional<Job> update_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
+                                   const std::vector<std::string> &removed, const std::vector<std::string> &added)
+{
+    return write_notebook(id, notes, tags, [&removed, &added](const std::vector<std::string> &now) {
+        std::vector<std::string> photos;
+        for (const std::string &p : now)
+            if (std::find(removed.begin(), removed.end(), p) == removed.end())
+                photos.push_back(p);
+        for (const std::string &p : added)
+            if (std::find(photos.begin(), photos.end(), p) == photos.end())
+                photos.push_back(p);
+        return photos;
+    });
 }
 
 std::vector<Job> history(const std::string &printer)

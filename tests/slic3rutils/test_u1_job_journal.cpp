@@ -1259,3 +1259,31 @@ TEST_CASE("A record written before the notebook, or with a malformed notebook, s
     CHECK(back->tags == std::vector<std::string>{"ok"});
     CHECK(back->photos == std::vector<std::string>{"fine.jpg"});
 }
+
+TEST_CASE("Changing a notebook's photos keeps those another window added", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    U1Jobs::Job    job = new_job();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Completed));
+    REQUIRE(U1Jobs::set_notebook(job.id, "", {}, {"a.jpg", "b.jpg"}));
+    // One window opened with a and b; meanwhile another added c.
+    REQUIRE(U1Jobs::update_notebook(job.id, "", {}, {}, {"c.jpg"}));
+    // The first window removes a and adds d: c is kept.
+    const auto after = U1Jobs::update_notebook(job.id, "note", {}, {"a.jpg"}, {"d.jpg"});
+    REQUIRE(after);
+    CHECK(after->photos == std::vector<std::string>{"b.jpg", "c.jpg", "d.jpg"});
+    // More than a print keeps is refused, and the record stays as it was.
+    CHECK_FALSE(U1Jobs::update_notebook(job.id, "", {}, {}, {"e.jpg", "f.jpg", "g.jpg", "h.jpg", "i.jpg", "j.jpg"}));
+    CHECK(U1Jobs::get(job.id)->photos.size() == 3);
+}
+
+TEST_CASE("Notes too long are cut at a whole character", "[U1Jobs]")
+{
+    const std::string two_byte = "\xC3\xA9"; // é
+    std::string       text;
+    for (int i = 0; i < 10; ++i)
+        text += two_byte;
+    CHECK(U1Jobs::utf8_prefix(text, 5) == text.substr(0, 4)); // not 5: that would split the third character
+    CHECK(U1Jobs::utf8_prefix(text, 6) == text.substr(0, 6));
+    CHECK(U1Jobs::utf8_prefix("plain", 99) == "plain");
+}

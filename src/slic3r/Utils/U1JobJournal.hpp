@@ -243,6 +243,13 @@ bool is_photo_name(const std::string &name);
 /// refused (nullopt), as is a job that cannot be read or written.
 std::optional<Job> set_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
                                 const std::vector<std::string> &photos);
+/// As set_notebook, but the photos are changed rather than replaced, under the journal's lock: *removed* taken out and
+/// *added* put at the end of the list the record has now, so photos another window added meanwhile are kept. Refused
+/// (nullopt) as set_notebook, or when the result would hold more than kMaxPhotos.
+std::optional<Job> update_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
+                                   const std::vector<std::string> &removed, const std::vector<std::string> &added);
+/// *text* cut to at most *bytes* bytes of UTF-8 at a whole character, as the companion app cuts it.
+std::string utf8_prefix(const std::string &text, size_t bytes);
 /// Every job sent to *printer*, newest first.
 std::vector<Job> history(const std::string &printer);
 

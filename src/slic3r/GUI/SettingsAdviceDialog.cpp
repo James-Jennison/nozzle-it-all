@@ -260,7 +260,11 @@ bool SettingsAdviceDialog::use_photo(const wxString &path, const wxString &shown
     // A photo from a phone or camera is a few megabytes; a file far larger is not decoded on the UI thread.
     boost::system::error_code ec;
     const auto bytes = boost::filesystem::file_size(into_path(path), ec);
-    if (ec || bytes > 64u * 1024u * 1024u) {
+    if (ec) {
+        show_error(shown_on, _L("This picture could not be found or read."));
+        return false;
+    }
+    if (bytes > 64u * 1024u * 1024u) {
         show_error(shown_on, _L("This picture is too large to send. Choose one under 64 MB."));
         return false;
     }

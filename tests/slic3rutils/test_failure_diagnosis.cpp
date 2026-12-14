@@ -161,4 +161,7 @@ TEST_CASE("The first-layer review asks for an observation of the photo, not a fa
     CHECK(text.find("Snapmaker PLA Full Spectrum") != std::string::npos);
     CHECK(text.find("Printer reported") == std::string::npos); // nothing about how the print ended: it is still running
     CHECK(text.find("Settings: not known") != std::string::npos);
+    CHECK(text.find("own words: nothing written") != std::string::npos);
+    c.words = "one corner\nlifted";
+    CHECK(FailureDiagnosis::prompt(c).find("own words: one corner lifted") != std::string::npos);
 }

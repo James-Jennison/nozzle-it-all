@@ -102,16 +102,24 @@ void SettingsAdviceDialog::build()
                     Role::Note, width),
                0, wxBOTTOM, FromDIP(kPad));
     } else {
-        r->Add(text(review, _L("Say what you saw, add a photo if you have one, check what will be sent, then press Send."), Role::Body, width), 0,
-               wxBOTTOM, FromDIP(kSmall));
-        r->Add(text(review, _L("Sent: the text below and the photo shown, nothing else. The text holds what the printer reported, your result "
-                               "and words, the preset names and the settings the print's file was sliced with. No model or print file is sent. "
-                               "Nothing changes until you apply a change yourself."),
+        const bool first_layer = !m_diagnosis->photo_file.empty();
+        r->Add(text(review, first_layer ? _L("Check what will be sent: the first-layer photo and the text below. Add your own words if you like, then press Send.") :
+                                          _L("Say what you saw, add a photo if you have one, check what will be sent, then press Send."),
+                    Role::Body, width),
+               0, wxBOTTOM, FromDIP(kSmall));
+        r->Add(text(review, first_layer ? _L("Sent: the text below and the photo shown, nothing else. The text holds the print's name, the preset "
+                                             "names and the settings its file was sliced with. No model or print file is sent. The answer is kept "
+                                             "with the print as an observation; nothing changes until you apply a change yourself.") :
+                                          _L("Sent: the text below and the photo shown, nothing else. The text holds what the printer reported, your result "
+                                             "and words, the preset names and the settings the print's file was sliced with. No model or print file is sent. "
+                                             "Nothing changes until you apply a change yourself."),
                     Role::Note, width),
                0, wxBOTTOM, FromDIP(kPad));
         wxBoxSizer *c    = nullptr;
-        StaticBox  *what = card(review, _L("What you saw"), c);
-        c->Add(text(what, _L("In your words, if you like: what went wrong, and where."), Role::Note), 0, wxBOTTOM, FromDIP(kSmall));
+        StaticBox  *what = card(review, first_layer ? _L("The first layer") : _L("What you saw"), c);
+        c->Add(text(what, first_layer ? _L("In your words, if you like: anything you noticed yourself.") : _L("In your words, if you like: what went wrong, and where."),
+                    Role::Note),
+               0, wxBOTTOM, FromDIP(kSmall));
         m_words = new wxTextCtrl(what, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(width - 2 * kPad), FromDIP(54)), wxTE_MULTILINE);
         text_box(m_words);
         m_words->Bind(wxEVT_TEXT, [this](wxCommandEvent &e) {
@@ -296,7 +304,7 @@ bool SettingsAdviceDialog::use_photo(const wxString &path, const wxString &shown
     m_photo_view->Show();
     // TRN %1% is a file name, %2% and %3% the width and height in pixels of the picture that will be sent.
     m_photo_text->SetLabel(format_wxstr(_L("Photo: %1%, sent as %2% × %3% pixels."), shown_name, image.GetWidth(), image.GetHeight()));
-    m_photo_text->Wrap(FromDIP(440));
+    m_photo_text->Wrap(FromDIP(340)); // beside the photo, in the card
     m_photo_remove->Show();
     m_photo_button->SetLabel(_L("Another photo") + dots);
     BOOST_LOG_TRIVIAL(info) << "Failure diagnosis: photo added, " << image.GetWidth() << " x " << image.GetHeight();
@@ -335,6 +343,9 @@ void SettingsAdviceDialog::update_review()
     m_settings       = semantic_paint_load_settings(*wxGetApp().app_config); // they may have just changed
     const bool ready = semantic_paint_not_ready(m_settings).empty();
     m_not_ready->SetLabel(ready         ? wxString() :
+                          m_diagnosis && !m_diagnosis->photo_file.empty() ?
+                                        _L("The review needs an AI service, and none is set up yet. Choose one under AI settings. The photo is "
+                                           "kept with the print without one.") :
                           m_diagnosis ? _L("Diagnosis needs an AI service, and none is set up yet. Choose one under AI settings. Your "
                                            "result and the print's record work without one.") :
                                         _L("Advice needs an AI service, and none is set up yet. Choose one under AI settings. The "

@@ -179,6 +179,7 @@ std::string prompt(const Case &c)
              "valid answer. Answer with one JSON object and nothing else, in this form:\n"
              "{\"summary\": \"...\", \"suggestions\": [{\"key\": \"setting key\", \"value\": \"new value\", \"reason\": \"...\"}]}\n\n";
         o << "Print: " << (c.file_name.empty() ? std::string("no name") : one_line(c.file_name)) << "\n";
+        o << "The person's own words: " << (c.words.empty() ? std::string("nothing written") : one_line(c.words)) << "\n";
         o << "Printer preset: " << (c.plate.printer.empty() ? std::string("not known") : c.plate.printer) << ", nozzle " << number(c.plate.nozzle) << " mm\n";
         o << "Process preset: " << (c.plate.process.empty() ? std::string("not known") : c.plate.process) << "\n";
         o << "Filaments used:\n";

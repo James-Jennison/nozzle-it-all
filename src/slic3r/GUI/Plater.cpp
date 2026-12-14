@@ -11415,10 +11415,6 @@ void Plater::find_new_position(const ModelInstancePtrs &instances)
     arrangement::update_arrange_params(arr_params, config(), movable);
     arrangement::update_selected_items_inflation(movable, config(), arr_params);
     arrangement::update_unselected_items_inflation(fixed, config(), arr_params);
-    // At least 5 mm from everything else: with the object distance at its default the new instance was placed flush
-    // against another (measured: a second swatch card touching the first), which Orca then warns is too close.
-    for (auto &m : movable)
-        m.inflation = std::max(m.inflation, coord_t(scaled(5.)));
     arrangement::arrange(movable, fixed, arrangement::get_shrink_bedpts(config(), arr_params), arr_params);
 
     for (auto &m : movable) {

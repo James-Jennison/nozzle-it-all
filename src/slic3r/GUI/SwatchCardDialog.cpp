@@ -15,6 +15,7 @@
 #include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
@@ -24,6 +25,7 @@
 #include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
+#include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/CheckBox.hpp"
@@ -328,6 +330,24 @@ void SwatchCardDialog::add_card()
         parts.emplace_back(&meshes[i], names[i]);
     if (ObjectList *list = wxGetApp().obj_list()) {
         Plater::TakeSnapshot snapshot(plater, _u8L("Add swatch card")); // one Undo step for the card on the plate
+        // The prime tower to the plate's front right corner, before the card is placed so the card keeps clear of it.
+        // A card changes filament many times a layer, and with "Mixed color sublayer" its tower came out about twice
+        // as deep as Orca's estimate (53 mm against 27 mm at 0.1 mm layers on the Owner's U1), so a tower placed by
+        // the estimate near the back edge ran off the plate and the slice failed. From the front it grows into the
+        // plate.
+        if (PartPlate *plate = plater->get_partplate_list().get_curr_plate()) {
+            const DynamicPrintConfig &full  = wxGetApp().preset_bundle->full_config();
+            const BoundingBoxf        bed   = plater->build_volume().bounding_volume2d();
+            const double              width = full.has("prime_tower_width") ? full.opt_float("prime_tower_width") : 35.;
+            const double              brim  = std::max(0., plate->estimate_wipe_tower_footprint(full, 0, false).brim_width);
+            const double              edge  = 10.;
+            const int                 index = plater->get_partplate_list().get_curr_plate_index();
+            DynamicConfig            &proj  = wxGetApp().preset_bundle->project_config;
+            ConfigOptionFloat         x(bed.max.x() - edge - brim - width), y(bed.min.y() + edge + brim);
+            proj.option<ConfigOptionFloats>("wipe_tower_x", true)->set_at(&x, index, 0);
+            proj.option<ConfigOptionFloats>("wipe_tower_y", true)->set_at(&y, index, 0);
+            BOOST_LOG_TRIVIAL(info) << "swatch card: prime tower placed at " << x.value << ", " << y.value;
+        }
         const size_t         before = plater->model().objects.size();
         list->load_mesh_object(parts, format_wxstr(_L("Swatch card %1%"), from_u8(card.kit_name)), true, part_extruders);
         // load_mesh_object puts it in the gap nearest the plate's centre, which a card this size can overlap; Orca's own

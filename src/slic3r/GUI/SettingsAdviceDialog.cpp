@@ -279,7 +279,7 @@ bool SettingsAdviceDialog::use_photo(const wxString &path, const wxString &shown
         return false;
     }
     wxImage image;
-    if (!image.LoadFile(path) || !image.IsOk()) {
+    if (!NIALook::load_photo_upright(image, path)) {
         show_error(shown_on, _L("This file could not be read as a picture."));
         return false;
     }

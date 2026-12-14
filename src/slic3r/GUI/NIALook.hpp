@@ -4,6 +4,7 @@
 #include <vector>
 
 #include <wx/colour.h>
+#include <wx/image.h>
 #include <wx/event.h>
 #include <wx/scrolwin.h>
 #include <wx/string.h>
@@ -108,6 +109,12 @@ wxScrolledWindow *check_list(wxWindow *parent, const std::vector<std::pair<wxStr
 void retheme(wxWindow *root);
 /// A multi-line text box (what is sent, an answer) in the raised colours, tagged for retheme().
 void text_box(wxTextCtrl *box);
+
+/// Turns *image* upright for an EXIF orientation 1 to 8 (Slic3r::jpeg_exif_orientation); wxWidgets reads no EXIF.
+void make_upright(wxImage &image, int orientation);
+/// Loads a photo file and turns it upright by its EXIF orientation, as a phone means it to be seen. False when the file
+/// cannot be read as a picture.
+bool load_photo_upright(wxImage &image, const wxString &path);
 
 } // namespace NIALook
 }} // namespace Slic3r::GUI

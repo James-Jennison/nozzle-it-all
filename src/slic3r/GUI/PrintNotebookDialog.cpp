@@ -28,6 +28,7 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
+#include "libslic3r/ImageOrientation.hpp"
 #include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -132,7 +133,7 @@ wxImage load_photo(const std::string &id, const std::string &name)
     if (!FailureDiagnosis::picture_size_of_file(path.string(), w, h) || int64_t(w) * h > 100 * 1000 * 1000)
         return wxImage();
     wxImage image;
-    return image.LoadFile(from_path(path)) && image.IsOk() ? image : wxImage();
+    return NIALook::load_photo_upright(image, from_path(path)) ? image : wxImage();
 }
 
 // The printer's camera's still picture, or none. One request for the list, one for the picture; on the worker thread.
@@ -403,7 +404,7 @@ void PrintNotesDialog::add_from_file()
         return;
     }
     wxImage image;
-    if (!image.LoadFile(dlg.GetPath()) || !image.IsOk()) {
+    if (!NIALook::load_photo_upright(image, dlg.GetPath())) {
         show_error(this, _L("This file could not be read as a picture."));
         return;
     }
@@ -425,7 +426,8 @@ void PrintNotesDialog::add_from_camera()
             wxImage image;
             if (!bytes.empty()) {
                 wxMemoryInputStream in(bytes.data(), bytes.size());
-                image.LoadFile(in, wxBITMAP_TYPE_ANY);
+                if (image.LoadFile(in, wxBITMAP_TYPE_ANY))
+                    NIALook::make_upright(image, jpeg_exif_orientation(reinterpret_cast<const unsigned char *>(bytes.data()), bytes.size()));
             }
             if (!image.IsOk()) {
                 m_photo_status->SetLabel(_L("The printer's camera gave no picture. Check that the printer is on and has a camera."));

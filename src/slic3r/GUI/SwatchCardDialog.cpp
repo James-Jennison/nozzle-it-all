@@ -633,7 +633,7 @@ void SwatchPhotoDialog::open_photo()
     if (dlg.ShowModal() != wxID_OK)
         return;
     wxImage image;
-    if (!image.LoadFile(dlg.GetPath()) || !image.IsOk()) {
+    if (!NIALook::load_photo_upright(image, dlg.GetPath())) {
         MessageDialog(this, _L("The photo could not be read."), _L("Swatch card"), wxOK | wxICON_WARNING).ShowModal();
         return;
     }

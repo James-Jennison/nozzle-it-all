@@ -7,12 +7,15 @@
 #include <wx/bitmap.h>
 #include <wx/dcmemory.h>
 #include <wx/gdicmn.h>
+#include <wx/image.h>
 #include <wx/statbmp.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
 #include <wx/window.h>
 
+#include "libslic3r/ImageOrientation.hpp"
+#include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
@@ -363,6 +366,30 @@ void text_box(wxTextCtrl *box)
     const bool dark = wxGetApp().dark_mode();
     box->SetBackgroundColour(NIATheme::surface_sunken(dark));
     box->SetForegroundColour(NIATheme::text(dark));
+}
+
+void make_upright(wxImage &image, int orientation)
+{
+    if (!image.IsOk())
+        return;
+    switch (orientation) {
+    case 2: image = image.Mirror(true); break;
+    case 3: image = image.Rotate180(); break;
+    case 4: image = image.Mirror(false); break;
+    case 5: image = image.Mirror(true).Rotate90(false); break; // transposed
+    case 6: image = image.Rotate90(true); break;
+    case 7: image = image.Mirror(true).Rotate90(true); break;  // transversed
+    case 8: image = image.Rotate90(false); break;
+    default: break;
+    }
+}
+
+bool load_photo_upright(wxImage &image, const wxString &path)
+{
+    if (!image.LoadFile(path) || !image.IsOk())
+        return false;
+    make_upright(image, Slic3r::file_exif_orientation(into_u8(path)));
+    return true;
 }
 
 }}} // namespace Slic3r::GUI::NIALook

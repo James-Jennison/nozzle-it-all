@@ -200,6 +200,8 @@ set(lisbslic3r_sources
     Fill/Lightning/TreeNode.cpp
     Fill/Lightning/TreeNode.hpp
     FilamentKit.cpp
+    ImageOrientation.cpp
+    ImageOrientation.hpp
     FilamentKit.hpp
     SwatchCard.cpp
     SwatchCard.hpp

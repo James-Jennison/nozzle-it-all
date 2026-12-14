@@ -409,7 +409,7 @@ void GLGizmoAiPaint::make_mixes(const std::vector<std::string> &wanted)
         ColorDecomposeRgb target;
         if (m_draft->suggested[i] != 0 || wanted[i].empty() || !color_decompose_hex_to_rgb(wanted[i], target))
             continue;
-        const ColorDecomposeChoice choice = choose_loaded_filament_or_mix(wanted[i], physical);
+        const ColorDecomposeChoice choice = choose_loaded_filament_or_mix(wanted[i], physical, wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("enable_mixed_color_sublayer"));
         if (!choice.decided)
             continue;
         if (choice.is_far)

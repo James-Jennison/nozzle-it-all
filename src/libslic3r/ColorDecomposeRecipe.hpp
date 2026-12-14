@@ -43,10 +43,23 @@ struct ColorDecomposeRecipeResult {
 std::string color_decompose_rgb_to_hex(const ColorDecomposeRgb& rgb);
 bool color_decompose_hex_to_rgb(const std::string& hex, ColorDecomposeRgb& out);
 
+// The share of one filament in a mix as the layers print it. Without "Mixed color sublayer" a mix alternates whole
+// layers, so each share is taken as the nearest fraction with a denominator up to 10 (a 5 % share prints as none, 15 %
+// as 1/7); with it the shares print as given. ToolOrdering::resolve_mixed_filaments() uses this, and the colour
+// matcher judges a mix by it.
+double snap_mixed_share(double share);
+// Shares in percent as they print (see snap_mixed_share), summing to 100; a share that prints as none is 0.
+std::vector<int> mixed_shares_as_printed(const std::vector<int>& ratios, bool sublayer);
+
+// The mix of the loaded filaments nearest a colour: 2, 3 or 4 of them (4 among the six nearest), every share from 5 %
+// in 5 % steps, each mix judged by its shares as they print (see snap_mixed_share; *sublayer* is the
+// enable_mixed_color_sublayer setting) and returned with those shares. A colour one filament already has comes back as
+// that filament at 100 %.
 ColorDecomposeRecipeResult recommend_from_physical_filaments(
     const ColorDecomposeRgb& target,
     const std::vector<ColorDecomposePhysicalFilament>& physical_filaments,
-    const std::string& preferred_material_type);
+    const std::string& preferred_material_type,
+    bool sublayer = false);
 
 ColorDecomposeRecipeResult lookup_standard_recipe(
     const ColorDecomposeRgb& target,
@@ -80,7 +93,8 @@ constexpr double kColorDecomposeLooksRight = 18.; // the right-looking range mea
 // The rule above for one loaded filament and one mix, by their CIE76 distances to the colour wanted.
 bool loaded_filament_preferred(double loaded_distance, double mix_distance);
 ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex,
-                                                   const std::vector<ColorDecomposePhysicalFilament>& loaded);
+                                                   const std::vector<ColorDecomposePhysicalFilament>& loaded,
+                                                   bool sublayer = false);
 
 std::string lookup_measured_blend_color(const std::vector<std::string>& component_hexes,
                                        const std::vector<int>& ratios);

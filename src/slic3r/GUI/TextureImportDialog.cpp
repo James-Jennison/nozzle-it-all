@@ -2784,7 +2784,7 @@ int TextureImportDialog::loaded_filament_or_mix(const std::array<std::size_t, 3>
         f.filament_index = unsigned(entry.dialog_index + 1);
         loaded.push_back(f);
     }
-    const Slic3r::ColorDecomposeChoice choice = Slic3r::choose_loaded_filament_or_mix(rgb_to_hex(color).ToStdString(), loaded);
+    const Slic3r::ColorDecomposeChoice choice = Slic3r::choose_loaded_filament_or_mix(rgb_to_hex(color).ToStdString(), loaded, wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("enable_mixed_color_sublayer"));
     if (!choice.decided)
         return -1;
     if (choice.components.empty())

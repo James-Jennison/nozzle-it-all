@@ -11,6 +11,7 @@
 #include <boost/nowide/fstream.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -215,4 +216,55 @@ TEST_CASE("A mix wins over a loaded filament only where it is clearly closer", "
     CHECK_FALSE(loaded_filament_preferred(10.0, 4.9));
     CHECK_FALSE(loaded_filament_preferred(Slic3r::kColorDecomposeLooksRight + 0.1, 10.0));
     CHECK_FALSE(loaded_filament_preferred(40.0, 14.1)); // skin from a mix where the nearest loaded filament is far
+}
+
+TEST_CASE("A mix's shares are judged as the layers print them", "[TextureImport][Regression]")
+{
+    using Slic3r::mixed_shares_as_printed;
+    using Slic3r::snap_mixed_share;
+    // Whole layers alternate without "Mixed color sublayer": a share is the nearest fraction up to tenths.
+    CHECK(snap_mixed_share(0.05) == 0.);       // a 5 % share prints as none
+    CHECK(snap_mixed_share(0.10) == 0.1);
+    CHECK(std::abs(snap_mixed_share(0.15) - 1. / 7.) < 1e-12);
+    CHECK(snap_mixed_share(0.5) == 0.5);
+    const std::vector<int> printed = mixed_shares_as_printed({40, 5, 15, 40}, false);
+    REQUIRE(printed.size() == 4);
+    CHECK(printed[1] == 0);
+    CHECK(printed[0] + printed[1] + printed[2] + printed[3] == 100);
+    // With sub-layers the shares print as given.
+    CHECK(mixed_shares_as_printed({40, 5, 15, 40}, true) == std::vector<int>({40, 5, 15, 40}));
+}
+
+TEST_CASE("The colour matcher reaches pale and grey colours with up to four filaments and small shares", "[TextureImport][Regression]")
+{
+    // The U1's CMYW (Panchroma C, M, Y and white), and colours from the Golden Girls statues' textures.
+    auto slot = [](const char* hex, unsigned index) {
+        Slic3r::ColorDecomposePhysicalFilament f;
+        f.color_hex      = hex;
+        f.type           = "PLA";
+        f.filament_index = index;
+        return f;
+    };
+    const std::vector<Slic3r::ColorDecomposePhysicalFilament> cmyw{slot("#08ABFB", 1), slot("#D93B90", 2), slot("#F9ED3D", 3), slot("#E7E7E7", 4)};
+    Slic3r::ColorDecomposeRgb aqua, lilac;
+    REQUIRE(Slic3r::color_decompose_hex_to_rgb("#89CFC9", aqua));
+    REQUIRE(Slic3r::color_decompose_hex_to_rgb("#B8B7B8", lilac));
+    for (const bool sublayer : {false, true}) {
+        const auto a = Slic3r::recommend_from_physical_filaments(aqua, cmyw, "PLA", sublayer);
+        const auto l = Slic3r::recommend_from_physical_filaments(lilac, cmyw, "PLA", sublayer);
+        REQUIRE(a.valid);
+        REQUIRE(l.valid);
+        // The old rule (2-3 filaments, shares 20-80 %) came 14.9 from the aqua and 16.0 from the grey-lilac.
+        CHECK(Slic3r::color_decompose_lab_distance(a.matched_color_hex, "#89CFC9") < 10.);
+        CHECK(Slic3r::color_decompose_lab_distance(l.matched_color_hex, "#B8B7B8") < 10.);
+        // What is stored is what prints: the shares are already as the layers print them.
+        for (const auto* r : {&a, &l}) {
+            std::vector<int> ratios;
+            for (const auto& c : r->components)
+                ratios.push_back(c.ratio);
+            CHECK(Slic3r::mixed_shares_as_printed(ratios, sublayer) == ratios);
+            CHECK(r->components.size() >= 2);
+            CHECK(r->components.size() <= 4);
+        }
+    }
 }

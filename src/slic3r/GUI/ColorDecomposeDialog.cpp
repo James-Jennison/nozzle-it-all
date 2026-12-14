@@ -908,7 +908,7 @@ void ColorDecomposeDialog::compute_decomposition()
 
     const ColorDecomposeRgb target_rgb = wx_colour_to_recipe_rgb(m_target_color);
 
-    auto material_recipe = recommend_from_physical_filaments(target_rgb, physical_filaments, m_preferred_type);
+    auto material_recipe = recommend_from_physical_filaments(target_rgb, physical_filaments, m_preferred_type, wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("enable_mixed_color_sublayer"));
     if (material_recipe.valid) {
         m_mode_results[mode_index(DecomposeMode::MaterialList)] =
             to_dialog_result(material_recipe, m_target_color);

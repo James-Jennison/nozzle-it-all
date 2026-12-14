@@ -6,6 +6,7 @@
 #include "libslic3r/FilamentGroup.hpp"
 #include "Print.hpp"
 #include "ToolOrdering.hpp"
+#include "../ColorDecomposeRecipe.hpp"
 #include "Layer.hpp"
 #include "ClipperUtils.hpp"
 #include "ParameterUtils.hpp"
@@ -2237,23 +2238,6 @@ MultiNozzleUtils::LayeredNozzleGroupResult ToolOrdering::build_sequential_group_
     return result ? *result : MultiNozzleUtils::LayeredNozzleGroupResult();
 }
 
-static double snap_to_simple_fraction(double r, int max_denom = 10)
-{
-    double best_r = r;
-    double best_err = 1.0;
-    for (int q = 1; q <= max_denom; ++q) {
-        int p = (int)std::round(r * q);
-        if (p < 0) p = 0;
-        if (p > q) p = q;
-        double candidate = (double)p / q;
-        double err = std::abs(candidate - r);
-        if (err < best_err) {
-            best_err = err;
-            best_r = candidate;
-        }
-    }
-    return best_r;
-}
 
 void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
 {
@@ -2305,7 +2289,7 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
             i < ratio_strs.size() ? ratio_strs[i] : "", slots[i].components.size());
         if (!sublayer_enabled) {
             for (double &r : slots[i].ratios)
-                r = snap_to_simple_fraction(r);
+                r = snap_mixed_share(r); // shared with the colour matcher, which judges a mix as it prints
             double sum = 0;
             for (double r : slots[i].ratios) sum += r;
             if (sum > 0)

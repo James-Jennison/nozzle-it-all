@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <fstream>
 #include <limits>
+#include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -111,22 +114,42 @@ static bool material_matches(const std::string& a, const std::string& b)
     return a == b || a == b + " Basic" || b == a + " Basic";
 }
 
-static std::vector<std::vector<int>> ratio_grid(size_t n)
+// Every way of sharing 100 % among *n* filaments in 5 % steps, each share at least 5 %.
+static void share_grid(size_t n, int left, std::vector<int>& now, std::vector<std::vector<int>>& out)
 {
-    std::vector<std::vector<int>> out;
-    if (n == 2) {
-        for (int a = 20; a <= 80; a += 5)
-            out.push_back({a, 100 - a});
-    } else if (n == 3) {
-        for (int a = 20; a <= 60; a += 5)
-            for (int b = 20; b <= 80 - a; b += 5) {
-                const int c = 100 - a - b;
-                if (c >= 20)
-                    out.push_back({a, b, c});
-            }
+    if (now.size() + 1 == n) {
+        if (left >= 5) {
+            now.push_back(left);
+            out.push_back(now);
+            now.pop_back();
+        }
+        return;
     }
-    return out;
+    for (int s = 5; s <= left - 5 * int(n - now.size() - 1); s += 5) {
+        now.push_back(s);
+        share_grid(n, left - s, now, out);
+        now.pop_back();
+    }
 }
+
+static const std::vector<std::vector<int>>& share_grid(size_t n)
+{
+    static const std::vector<std::vector<int>> grids[5] = {{}, {}, [] { std::vector<std::vector<int>> o; std::vector<int> v; share_grid(2, 100, v, o); return o; }(),
+                                                           [] { std::vector<std::vector<int>> o; std::vector<int> v; share_grid(3, 100, v, o); return o; }(),
+                                                           [] { std::vector<std::vector<int>> o; std::vector<int> v; share_grid(4, 100, v, o); return o; }()};
+    return grids[std::min<size_t>(n, 4)];
+}
+
+// A mix of the loaded filaments as it prints: which filaments (1-based), their shares and their colours, and what it
+// makes.
+struct PrintedMix {
+    std::vector<unsigned int> indices;
+    std::vector<std::string>  hexes;
+    std::vector<int>          ratios;
+    std::string               made_hex;
+    LabColor                  made_lab;
+};
+
 
 static ColorDecomposeRecipeMode parse_mode(const std::string& s)
 {
@@ -196,36 +219,6 @@ static const std::vector<StandardRecipeEntry>& standard_entries()
     return entries;
 }
 
-static void evaluate_candidate(const ColorDecomposeRgb& target,
-                               const std::vector<std::string>& hexes,
-                               const std::vector<int>& ratios,
-                               const std::vector<unsigned int>& indices,
-                               ColorDecomposeRecipeMode mode,
-                               double& best_score,
-                               ColorDecomposeRecipeResult& best)
-{
-    const std::string mixed = blend_color_multi(hexes, ratios);
-    ColorDecomposeRgb mixed_rgb;
-    if (!color_decompose_hex_to_rgb(mixed, mixed_rgb))
-        return;
-
-    const double score = delta_e76(rgb_to_lab(target), rgb_to_lab(mixed_rgb));
-    if (score >= best_score)
-        return;
-
-    best_score = score;
-    best.valid = true;
-    best.mode = mode;
-    best.matched_color_hex = mixed;
-    best.components.clear();
-    for (size_t i = 0; i < hexes.size(); ++i) {
-        ColorDecomposeRecipeComponent comp;
-        comp.color_hex = hexes[i];
-        comp.ratio = ratios[i];
-        comp.filament_index = i < indices.size() ? indices[i] : 0;
-        best.components.push_back(comp);
-    }
-}
 
 } // namespace
 
@@ -247,10 +240,129 @@ bool color_decompose_hex_to_rgb(const std::string& hex, ColorDecomposeRgb& out)
     return true;
 }
 
+double snap_mixed_share(double r)
+{
+    // The nearest fraction p/q with q up to 10; on a tie the smaller denominator (as it always was in ToolOrdering).
+    double best_r   = r;
+    double best_err = 1.0;
+    for (int q = 1; q <= 10; ++q) {
+        int p = (int) std::round(r * q);
+        if (p < 0)
+            p = 0;
+        if (p > q)
+            p = q;
+        const double candidate = (double) p / q;
+        const double err       = std::abs(candidate - r);
+        if (err < best_err) {
+            best_err = err;
+            best_r   = candidate;
+        }
+    }
+    return best_r;
+}
+
+std::vector<int> mixed_shares_as_printed(const std::vector<int>& ratios, bool sublayer)
+{
+    std::vector<double> shares;
+    double              total = 0.;
+    for (int r : ratios)
+        total += std::max(0, r);
+    for (int r : ratios)
+        shares.push_back(total > 0. ? std::max(0, r) / total : 0.);
+    if (!sublayer) {
+        double sum = 0.;
+        for (double& s : shares) {
+            s = snap_mixed_share(s);
+            sum += s;
+        }
+        if (sum > 0.)
+            for (double& s : shares)
+                s /= sum;
+    }
+    // Whole percent summing to 100, the largest remainders rounded up.
+    std::vector<int>                    out(shares.size(), 0);
+    std::vector<std::pair<double, size_t>> rest;
+    int                                 given = 0;
+    for (size_t i = 0; i < shares.size(); ++i) {
+        out[i] = int(std::floor(shares[i] * 100. + 1e-9));
+        given += out[i];
+        rest.emplace_back(shares[i] * 100. - out[i], i);
+    }
+    std::sort(rest.begin(), rest.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t k = 0; given < 100 && k < rest.size(); ++k)
+        if (shares[rest[k].second] > 0.) {
+            ++out[rest[k].second];
+            ++given;
+        }
+    return out;
+}
+
+// Every mix of these filaments, made once per set of filaments and mode: an import asks for many colours of the same
+// filaments. Bounded: past 16 sets the oldest are forgotten.
+static std::shared_ptr<const std::vector<PrintedMix>> printed_mixes(const std::vector<ColorDecomposePhysicalFilament>& filaments, bool sublayer)
+{
+    static std::mutex                                                              lock;
+    static std::vector<std::pair<std::string, std::shared_ptr<const std::vector<PrintedMix>>>> made;
+    std::string key = sublayer ? "s" : "a";
+    for (const auto& f : filaments)
+        key += "|" + std::to_string(f.filament_index) + f.color_hex;
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        for (const auto& [k, mixes] : made)
+            if (k == key)
+                return mixes;
+    }
+    auto       mixes = std::make_shared<std::vector<PrintedMix>>();
+    std::set<std::string> seen;
+    const size_t n = filaments.size();
+    // 2 and 3 of all of them; 4 of the first six (they come nearest first when there are more than eight).
+    const auto add = [&](const std::vector<size_t>& pick) {
+        for (const std::vector<int>& grid : share_grid(pick.size())) {
+            const std::vector<int> printed = mixed_shares_as_printed(grid, sublayer);
+            PrintedMix             mix;
+            for (size_t i = 0; i < pick.size(); ++i)
+                if (printed[i] > 0) {
+                    mix.indices.push_back(filaments[pick[i]].filament_index);
+                    mix.hexes.push_back(filaments[pick[i]].color_hex);
+                    mix.ratios.push_back(printed[i]);
+                }
+            if (mix.indices.size() < 2)
+                continue;
+            std::string id;
+            for (size_t i = 0; i < mix.indices.size(); ++i)
+                id += std::to_string(mix.indices[i]) + ":" + std::to_string(mix.ratios[i]) + ",";
+            if (!seen.insert(id).second)
+                continue;
+            mix.made_hex = blend_color_multi(mix.hexes, mix.ratios);
+            ColorDecomposeRgb rgb;
+            if (!color_decompose_hex_to_rgb(mix.made_hex, rgb))
+                continue;
+            mix.made_lab = rgb_to_lab(rgb);
+            mixes->push_back(std::move(mix));
+        }
+    };
+    for (size_t i = 0; i < n; ++i)
+        for (size_t j = i + 1; j < n; ++j) {
+            add({i, j});
+            for (size_t k = j + 1; k < n; ++k) {
+                add({i, j, k});
+                if (k < 6)
+                    for (size_t l = k + 1; l < std::min<size_t>(n, 6); ++l)
+                        add({i, j, k, l});
+            }
+        }
+    std::lock_guard<std::mutex> guard(lock);
+    if (made.size() >= 16)
+        made.erase(made.begin());
+    made.emplace_back(key, mixes);
+    return mixes;
+}
+
 ColorDecomposeRecipeResult recommend_from_physical_filaments(
     const ColorDecomposeRgb& target,
     const std::vector<ColorDecomposePhysicalFilament>& physical_filaments,
-    const std::string& preferred_material_type)
+    const std::string& preferred_material_type,
+    bool sublayer)
 {
     std::vector<ColorDecomposePhysicalFilament> candidates;
     for (const auto& filament : physical_filaments) {
@@ -309,24 +421,27 @@ ColorDecomposeRecipeResult recommend_from_physical_filaments(
     }
 
     ColorDecomposeRecipeResult best;
-    double best_score = std::numeric_limits<double>::max();
-
-    for (size_t i = 0; i < candidates.size(); ++i) {
-        for (size_t j = i + 1; j < candidates.size(); ++j) {
-            const std::vector<std::string> hexes = {candidates[i].color_hex, candidates[j].color_hex};
-            const std::vector<unsigned int> indices = {candidates[i].filament_index, candidates[j].filament_index};
-            for (const auto& ratios : ratio_grid(2))
-                evaluate_candidate(target, hexes, ratios, indices, ColorDecomposeRecipeMode::MaterialList, best_score, best);
-
-            for (size_t k = j + 1; k < candidates.size(); ++k) {
-                const std::vector<std::string> hexes3 = {candidates[i].color_hex, candidates[j].color_hex, candidates[k].color_hex};
-                const std::vector<unsigned int> indices3 = {candidates[i].filament_index, candidates[j].filament_index, candidates[k].filament_index};
-                for (const auto& ratios : ratio_grid(3))
-                    evaluate_candidate(target, hexes3, ratios, indices3, ColorDecomposeRecipeMode::MaterialList, best_score, best);
-            }
+    double                     best_score = std::numeric_limits<double>::max();
+    const LabColor             target_lab = rgb_to_lab(target);
+    const PrintedMix*          nearest    = nullptr;
+    const auto                 mixes      = printed_mixes(candidates, sublayer);
+    for (const PrintedMix& mix : *mixes)
+        if (const double d = delta_e76(target_lab, mix.made_lab); d < best_score) {
+            best_score = d;
+            nearest    = &mix;
         }
+    if (nearest == nullptr)
+        return best;
+    best.valid             = true;
+    best.mode              = ColorDecomposeRecipeMode::MaterialList;
+    best.matched_color_hex = nearest->made_hex;
+    for (size_t i = 0; i < nearest->indices.size(); ++i) {
+        ColorDecomposeRecipeComponent comp;
+        comp.color_hex      = nearest->hexes[i];
+        comp.ratio          = nearest->ratios[i];
+        comp.filament_index = nearest->indices[i];
+        best.components.push_back(comp);
     }
-
     return best;
 }
 
@@ -561,13 +676,14 @@ bool loaded_filament_preferred(double loaded_distance, double mix_distance)
 }
 
 ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex,
-                                                   const std::vector<ColorDecomposePhysicalFilament>& loaded)
+                                                   const std::vector<ColorDecomposePhysicalFilament>& loaded,
+                                                   bool sublayer)
 {
     ColorDecomposeChoice out;
     ColorDecomposeRgb    target;
     if (!color_decompose_hex_to_rgb(wanted_hex, target))
         return out;
-    const ColorDecomposeRecipeResult recipe = recommend_from_physical_filaments(target, loaded, std::string());
+    const ColorDecomposeRecipeResult recipe = recommend_from_physical_filaments(target, loaded, std::string(), sublayer);
     // A loaded filament at least about as close as the mix is taken instead: a mix only where it is clearly closer
     // (measured: a near-white was given green and white 20/80 although a white filament was loaded).
     double      single_d = 1e9;

@@ -9690,7 +9690,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 if (!used.count(int(k) + 1))
                                     continue; // only what the file uses
                                 const std::string wanted = file_colours->values[k].substr(0, 7);
-                                const ColorDecomposeChoice choice = choose_loaded_filament_or_mix(wanted, loaded);
+                                const ColorDecomposeChoice choice = choose_loaded_filament_or_mix(wanted, loaded, wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("enable_mixed_color_sublayer"));
                                 int to = int(choice.filament_index) - 1;
                                 if (!choice.components.empty()) {
                                     // A mix of the loaded filaments: an existing one of the same recipe, or a new one.

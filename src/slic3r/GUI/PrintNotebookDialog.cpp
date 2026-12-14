@@ -22,6 +22,7 @@
 
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/FleetPanel.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
@@ -83,6 +84,15 @@ wxString when(long long ms)
     if (ms <= 0)
         return wxString();
     return wxDateTime(wxLongLong(ms)).Format("%d %b %Y, %H:%M");
+}
+
+// The printer's name from the printer presets (the Printers side's list), its address when none has it.
+wxString printer_name(const std::string &host)
+{
+    for (const FleetPanel::Printer &p : FleetPanel::printers())
+        if (!p.host.empty() && U1Jobs::same_printer(p.host, host))
+            return from_u8(p.name);
+    return from_u8(host);
 }
 
 wxString job_name(const U1Jobs::Job &job)
@@ -166,7 +176,7 @@ PrintNotesDialog::PrintNotesDialog(wxWindow *parent, const U1Jobs::Job &job)
     auto *b     = new wxBoxSizer(wxVERTICAL);
 
     b->Add(text(m_body, job_name(job), Role::Title, kWidth), 0, wxBOTTOM, FromDIP(kSmall));
-    wxString about = from_u8(job.printer);
+    wxString about = printer_name(job.printer);
     if (const long long at = job.started_ms > 0 ? job.started_ms : job.created_ms; at > 0)
         about += wxString::FromUTF8(" · ") + when(at);
     about += wxString::FromUTF8(" · ") + format_wxstr(_L("Your result: %1%"), verdict_label(job.assessment));
@@ -516,7 +526,7 @@ void PrintNotebookDialog::fill_filters()
         }
         box->SetSelection(select);
     };
-    fill(m_printer, m_printers, printers, _L("All printers"), [](const std::string &s) { return from_u8(s); });
+    fill(m_printer, m_printers, printers, _L("All printers"), [](const std::string &s) { return printer_name(s); });
     fill(m_filament, m_filaments, filaments, _L("All filaments"), [](const std::string &s) { return from_u8(s); });
     fill(m_tag, m_tags, tags, _L("All tags"), [](const std::string &s) { return tag_label(s); });
 }
@@ -542,7 +552,7 @@ void PrintNotebookDialog::show_rows()
         if (!tag.empty() && std::find(job.tags.begin(), job.tags.end(), tag) == job.tags.end())
             continue;
         if (!words.empty()) {
-            std::string hay = lower(into_u8(job_name(job)) + " " + job.notes + " " + job.printer);
+            std::string hay = lower(into_u8(job_name(job)) + " " + job.notes + " " + job.printer + " " + into_u8(printer_name(job.printer)));
             for (const std::string &t : job.tags)
                 hay += " " + lower(t) + " " + lower(into_u8(tag_label(t)));
             if (hay.find(words) == std::string::npos)
@@ -567,7 +577,7 @@ void PrintNotebookDialog::show_rows()
         for (const std::string &t : job.tags)
             title += wxString::FromUTF8("  ·  ") + tag_label(t);
         texts->Add(text(row, title, Role::Heading, kWidth - kRowThumb - 2 * kPad), 0, wxBOTTOM, FromDIP(kSmall));
-        wxString line = from_u8(job.printer) + wxString::FromUTF8(" · ") + when(job.started_ms > 0 ? job.started_ms : job.created_ms) +
+        wxString line = printer_name(job.printer) + wxString::FromUTF8(" · ") + when(job.started_ms > 0 ? job.started_ms : job.created_ms) +
                         wxString::FromUTF8(" · ") + verdict_label(job.assessment);
         if (!job.notes.empty()) {
             wxString note = from_u8(job.notes);

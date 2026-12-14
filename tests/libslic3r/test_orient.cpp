@@ -63,8 +63,14 @@ TEST_CASE("A candidate turns an instance that is already turned the way its pict
     as_it_lies.transform(instance->get_matrix_no_offset());
     const auto candidates = orientation::orient_candidates(as_it_lies, 4);
     REQUIRE(candidates.size() >= 2);
+    const BoundingBoxf3 lies_box = as_it_lies.bounding_box();
+    CAPTURE(lies_box.size().x(), lies_box.size().y(), lies_box.size().z());
+    for (const auto &c : candidates)
+        UNSCOPED_INFO("candidate " << c.orientation.x() << " " << c.orientation.y() << " " << c.orientation.z() << " cost " << c.unprintability);
     CHECK(std::abs(candidates[1].orientation.y()) > 0.999);
     instance->rotate(orientation::orient_rotation(candidates[1].orientation));
     object->invalidate_bounding_box();
-    CHECK(std::abs(object->instance_bounding_box(0).size().z() - 2.) < 1e-3);
+    const Vec3d turned = object->instance_bounding_box(0).size();
+    CAPTURE(turned.x(), turned.y(), turned.z());
+    CHECK(std::abs(turned.z() - 2.) < 1e-3);
 }

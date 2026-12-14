@@ -380,10 +380,20 @@ bool PrintNotesDialog::save()
             if (!ec)
                 fs::permissions(dir, fs::owner_all, ec);
         }
+        if (ec)
+            BOOST_LOG_TRIVIAL(error) << "print notebook: photo folder " << dir.string() << ": " << ec.message();
         std::string name;
-        for (int k = 0; k < 1000 && (name.empty() || fs::exists(dir / name, ec)); ++k)
+        for (int k = 0; k < 1000; ++k) {
             name = "photo-" + std::to_string(U1Jobs::now_ms()) + "-" + std::to_string(k) + ".jpg";
-        if (ec || !p.image.SaveFile(from_path(dir / name), wxBITMAP_TYPE_JPEG)) {
+            boost::system::error_code exists_ec;
+            if (!fs::exists(dir / name, exists_ec))
+                break;
+        }
+        const bool written_ok = !ec && p.image.SaveFile(from_path(dir / name), wxBITMAP_TYPE_JPEG);
+        if (!written_ok)
+            BOOST_LOG_TRIVIAL(error) << "print notebook: photo " << (dir / name).string() << " not written (" << p.image.GetWidth() << "x"
+                                     << p.image.GetHeight() << ", alpha " << p.image.HasAlpha() << ", folder error '" << ec.message() << "')";
+        if (!written_ok) {
             for (const std::string &w : written)
                 fs::remove(dir / w, ec);
             show_error(this, _L("A photo could not be kept on this computer, so nothing was saved."));

@@ -1,0 +1,6 @@
+// Generated from libslic3r_build_id.cpp.in: the build's id, kept out of libslic3r_version.h (see there).
+#include "libslic3r_version.h"
+
+namespace Slic3r {
+const char *build_id() { return "@SLIC3R_BUILD_ID@"; }
+} // namespace Slic3r

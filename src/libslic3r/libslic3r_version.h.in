@@ -7,7 +7,10 @@
 #define SLIC3R_VERSION "@SLIC3R_VERSION@"
 #define SoftFever_VERSION "@SoftFever_VERSION@"
 #define NIA_DESKTOP_VERSION "@NIA_DESKTOP_VERSION@"
-#define SLIC3R_BUILD_ID "@SLIC3R_BUILD_ID@"
+// The build's id is in a generated source (libslic3r_build_id.cpp), not here: this header is in the precompiled header,
+// so an id written here made every build after a new commit recompile every file.
+namespace Slic3r { const char *build_id(); }
+#define SLIC3R_BUILD_ID (::Slic3r::build_id())
 //#define SLIC3R_RC_VERSION "@SLIC3R_VERSION@"
 #define BBL_INTERNAL_TESTING @BBL_INTERNAL_TESTING@
 #define ORCA_CHECK_GCODE_PLACEHOLDERS @ORCA_CHECK_GCODE_PLACEHOLDERS@

@@ -11373,7 +11373,7 @@ void Plater::priv::mirror(Axis axis)
     view3D->mirror_selection(axis);
 }
 
-void Plater::find_new_position(const ModelInstancePtrs &instances)
+bool Plater::find_new_position(const ModelInstancePtrs &instances)
 {
     arrangement::ArrangePolygons movable, fixed;
     arrangement::ArrangeParams arr_params = init_arrange_params(this);
@@ -11417,11 +11417,14 @@ void Plater::find_new_position(const ModelInstancePtrs &instances)
     arrangement::update_unselected_items_inflation(fixed, config(), arr_params);
     arrangement::arrange(movable, fixed, arrangement::get_shrink_bedpts(config(), arr_params), arr_params);
 
+    bool placed = true;
     for (auto &m : movable) {
         BOOST_LOG_TRIVIAL(info) << "find_new_position: " << fixed.size() << " fixed, result bed " << m.bed_idx << " at "
                                 << unscale<double>(m.translation.x()) << ", " << unscale<double>(m.translation.y());
+        placed = placed && m.is_arranged() && m.bed_idx == 0;
         m.apply();
     }
+    return placed;
 }
 
 // split selected object into multiple objects by its volumes

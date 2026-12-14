@@ -1761,7 +1761,12 @@ void MainFrame::init_tabpanel() {
                 if (slot.joinable()) // an earlier try's worker, finished (its answer cleared busy)
                     slot.join();
                 slot = std::thread([this, job = one.job, alive] {
-                    const bool kept = keep_first_layer_photo(job, alive);
+                    bool kept = false;
+                    try {
+                        kept = keep_first_layer_photo(job, alive);
+                    } catch (const std::exception &e) {
+                        BOOST_LOG_TRIVIAL(error) << "first layer: job " << job.id << ": " << e.what();
+                    }
                     if (!alive->load())
                         return;
                     // The answer goes to the main thread, which joins this worker; at shutdown it is joined there.

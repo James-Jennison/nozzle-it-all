@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <vector>
 
 #include <wx/dcbuffer.h>
 #include <wx/filedlg.h>
@@ -11,6 +12,7 @@
 #include <wx/textctrl.h>
 #include <wx/utils.h>
 
+#include "libslic3r/Config.hpp"
 #include "libslic3r/FilamentKit.hpp"
 #include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/Model.hpp"
@@ -344,6 +346,10 @@ void SwatchCardDialog::add_card()
         // as deep as Orca's estimate (53 mm against 27 mm at 0.1 mm layers on the Owner's U1), so a tower placed by
         // the estimate near the back edge ran off the plate and the slice failed. From the front it grows into the
         // plate.
+        // Kept to put back if the card does not load: the tower is moved for the card only.
+        DynamicConfig &proj = wxGetApp().preset_bundle->project_config;
+        const auto     was_x = proj.has("wipe_tower_x") ? proj.option<ConfigOptionFloats>("wipe_tower_x")->values : std::vector<double>();
+        const auto     was_y = proj.has("wipe_tower_y") ? proj.option<ConfigOptionFloats>("wipe_tower_y")->values : std::vector<double>();
         if (PartPlate *plate = plater->get_partplate_list().get_curr_plate()) {
             const DynamicPrintConfig &full  = wxGetApp().preset_bundle->full_config();
             const BoundingBoxf        bed   = plater->build_volume().bounding_volume2d();
@@ -351,7 +357,6 @@ void SwatchCardDialog::add_card()
             const double              brim  = std::max(0., plate->estimate_wipe_tower_footprint(full, 0, false).brim_width);
             const double              edge  = 10.;
             const int                 index = plater->get_partplate_list().get_curr_plate_index();
-            DynamicConfig            &proj  = wxGetApp().preset_bundle->project_config;
             ConfigOptionFloat         x(bed.max.x() - edge - brim - width), y(bed.min.y() + edge + brim);
             proj.option<ConfigOptionFloats>("wipe_tower_x", true)->set_at(&x, index, 0);
             proj.option<ConfigOptionFloats>("wipe_tower_y", true)->set_at(&y, index, 0);
@@ -361,13 +366,29 @@ void SwatchCardDialog::add_card()
         list->load_mesh_object(parts, format_wxstr(_L("Swatch card %1%"), from_u8(card.kit_name)), true, part_extruders);
         // load_mesh_object puts it in the gap nearest the plate's centre, which a card this size can overlap; Orca's own
         // placement for new objects moves it to free space, every other object and the prime tower staying where they are.
-        if (plater->model().objects.size() == before + 1) {
-            plater->find_new_position(plater->model().objects.back()->instances);
-            plater->changed_object(int(before));
+        if (plater->model().objects.size() != before + 1) {
+            if (proj.has("wipe_tower_x"))
+                proj.option<ConfigOptionFloats>("wipe_tower_x")->values = was_x;
+            if (proj.has("wipe_tower_y"))
+                proj.option<ConfigOptionFloats>("wipe_tower_y")->values = was_y;
+            show_outcome(_L("The card could not be put on the plate. Nothing was changed."), false);
+            return;
+        }
+        const bool placed = plater->find_new_position(plater->model().objects.back()->instances);
+        plater->changed_object(int(before));
+        if (!placed) {
+            show_outcome(format_wxstr(_L("The card (%1% tiles) is on the plate, but no free space was found for it beside the other objects: it "
+                                         "may overlap them. Use Arrange, or make room, before slicing. The prime tower was moved to the "
+                                         "plate's front right corner."),
+                                      card.tiles.size()),
+                         false);
+            m_add->Enable(false);
+            return;
         }
     }
-    show_outcome(format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph its face straight on in even light, tile 1 at "
-                                 "the top left (the small block on top marks it), and open the photo in Measure a swatch card photo."),
+    show_outcome(format_wxstr(_L("The card (%1% tiles) is on the plate, and the prime tower at the plate's front right corner. Print it, then "
+                                 "photograph its face straight on in even light, tile 1 at the top left (the small block on top marks it), "
+                                 "and open the photo in Measure a swatch card photo."),
                               card.tiles.size()),
                  true);
     m_add->Enable(false);

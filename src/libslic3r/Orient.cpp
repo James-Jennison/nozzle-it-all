@@ -693,6 +693,17 @@ TriangleMesh mesh_as_it_lies(const ModelObject &object)
     return mesh;
 }
 
+void turn_instances(ModelObject &object, const Matrix3d &rotation)
+{
+    if (object.instances.empty())
+        return;
+    const Matrix3d target = rotation * object.instances.front()->get_transformation().get_rotation_matrix().linear();
+    for (ModelInstance *instance : object.instances) {
+        const Matrix3d own = instance->get_transformation().get_rotation_matrix().linear();
+        instance->rotate(Matrix3d(target * own.transpose())); // its rotation becomes target
+    }
+}
+
 Matrix3d orient_rotation(const Vec3d &orientation)
 {
     Vec3d    axis;

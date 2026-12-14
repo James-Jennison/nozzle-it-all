@@ -140,6 +140,11 @@ std::vector<OrientCandidate> orient_candidates(const TriangleMesh &mesh, size_t 
 /// orientations of that object are weighed and drawn from. Not ModelObject::mesh(), which holds every instance placed.
 TriangleMesh mesh_as_it_lies(const ModelObject &object);
 
+/// Turns every instance of *object* to lie as its first instance does after *rotation* (in the world's frame): the
+/// orientation weighed and drawn (mesh_as_it_lies) is the first instance's, so instances that lay at other angles are
+/// brought to that same orientation. Places are kept; the caller puts the object on the bed.
+void turn_instances(ModelObject &object, const Matrix3d &rotation);
+
 /// The rotation that turns *orientation* (as in OrientCandidate) to point up.
 Matrix3d orient_rotation(const Vec3d &orientation);
 

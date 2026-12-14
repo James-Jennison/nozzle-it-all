@@ -76,3 +76,23 @@ TEST_CASE("A candidate turns an instance that is already turned the way its pict
     CAPTURE(turned.x(), turned.y(), turned.z());
     CHECK(std::abs(turned.z() - 2.) < 1e-3);
 }
+
+TEST_CASE("Turning an object lays every instance as its first one is compared", "[Orient]")
+{
+    // Two instances of a slab on its edge, the second a quarter turn about Z from the first: the orientation weighed is
+    // the first instance's, and turning the object must lay both flat (2 mm high), not just the first.
+    Model        model;
+    ModelObject *object = model.add_object();
+    object->add_volume(make_cube(2., 20., 30.));
+    object->add_instance();
+    ModelInstance *second = object->add_instance();
+    second->set_rotation(Vec3d(0., 0., 0.5 * PI));
+    second->set_offset(Vec3d(100., 0., 0.));
+    const auto candidates = orientation::orient_candidates(orientation::mesh_as_it_lies(*object), 4);
+    REQUIRE(candidates.size() >= 2);
+    orientation::turn_instances(*object, orientation::orient_rotation(candidates[1].orientation));
+    object->invalidate_bounding_box();
+    CHECK(std::abs(object->instance_bounding_box(0).size().z() - 2.) < 1e-3);
+    CHECK(std::abs(object->instance_bounding_box(1).size().z() - 2.) < 1e-3);
+    CHECK((second->get_offset() - Vec3d(100., 0., 0.)).norm() < 1e-9); // its place kept
+}

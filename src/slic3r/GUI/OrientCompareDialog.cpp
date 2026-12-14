@@ -317,8 +317,7 @@ void OrientCompareDialog::start()
             back.kept.push_back(inst->get_transformation());
         try {
             ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
-            for (ModelInstance *inst : object.instances)
-                inst->rotate(m_cards[i].rotation);
+            orientation::turn_instances(object, m_cards[i].rotation);
             object.invalidate_bounding_box();
             object.ensure_on_bed();
             for (const auto &[key, value] : changes)
@@ -412,6 +411,7 @@ void OrientCompareDialog::show(size_t i)
     Card &card = m_cards[i];
     if (!card.done) {
         card.time.value->SetLabel(m_running ? _L("Waiting") : wxString::FromUTF8("—"));
+        card.time.line->SetLabel(wxEmptyString);
         card.material.value->SetLabel(wxString::FromUTF8("—"));
         card.state->SetLabel(m_running ? wxString() : _L("Not sliced yet: press Compare."));
     } else if (!card.estimate.ok) {
@@ -503,8 +503,7 @@ void OrientCompareDialog::apply(size_t i)
         Plater::TakeSnapshot      snapshot(plater, _u8L("Orientation"));
         ModelObject              &object = *plater->model().objects[size_t(m_object)];
         ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
-        for (ModelInstance *inst : object.instances)
-            inst->rotate(m_cards[i].rotation);
+        orientation::turn_instances(object, m_cards[i].rotation);
         object.invalidate_bounding_box();
         object.ensure_on_bed();
         for (const auto &[key, value] : support_changes())

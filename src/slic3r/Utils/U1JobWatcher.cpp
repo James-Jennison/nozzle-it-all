@@ -232,6 +232,11 @@ void U1JobWatcher::look_once(const ChangeFn &on_change, const ActiveFn &on_activ
         if (own) {
             entry.paused   = status["print_stats"].value("state", std::string()) == "paused";
             entry.progress = shown;
+            // Klipper's print_stats.info.current_layer, set by the slicer's layer-change G-code; absent or null otherwise.
+            const nlohmann::json &stats = status["print_stats"];
+            if (const auto info = stats.find("info"); info != stats.end() && info->is_object())
+                if (const auto layer = info->find("current_layer"); layer != info->end() && layer->is_number_integer())
+                    entry.layer = layer->get<int>();
         }
         if (last_progress != nullptr && entry.progress >= 0.)
             (*last_progress)[job.id] = entry.progress;

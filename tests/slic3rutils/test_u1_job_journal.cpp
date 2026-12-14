@@ -1287,3 +1287,24 @@ TEST_CASE("Notes too long are cut at a whole character", "[U1Jobs]")
     CHECK(U1Jobs::utf8_prefix(text, 6) == text.substr(0, 6));
     CHECK(U1Jobs::utf8_prefix("plain", 99) == "plain");
 }
+
+TEST_CASE("A first-layer photo is added without touching the notebook, and its observation kept apart", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    U1Jobs::Job    job = new_job();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Printing));
+    REQUIRE(U1Jobs::set_notebook(job.id, "my words", {"first layer"}, {"a.jpg"}));
+    const std::string name = std::string(U1Jobs::kFirstLayerPrefix) + "1.jpg";
+    const auto added = U1Jobs::add_photo(job.id, name);
+    REQUIRE(added);
+    CHECK(added->photos == std::vector<std::string>{"a.jpg", name});
+    CHECK(added->notes == "my words");
+    CHECK(added->state == U1Jobs::State::Printing);
+    CHECK_FALSE(U1Jobs::add_photo(job.id, "../x.jpg"));
+    REQUIRE(U1Jobs::set_observation(job.id, "The first layer is even; one corner looks lifted."));
+    const auto back = U1Jobs::get(job.id);
+    REQUIRE(back);
+    CHECK(back->observation == "The first layer is even; one corner looks lifted.");
+    CHECK(back->notes == "my words"); // the person's words are not touched
+    CHECK(back->events.back().first == "first layer observed");
+}

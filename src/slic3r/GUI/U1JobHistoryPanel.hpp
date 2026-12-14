@@ -10,11 +10,18 @@
 #include <wx/scrolwin.h>
 #include <wx/timer.h>
 
+#include "slic3r/Utils/FailureDiagnosis.hpp"
+#include "slic3r/Utils/U1JobJournal.hpp"
+
 class ComboBox;
 class wxBoxSizer;
 class wxStaticText;
 
 namespace Slic3r::GUI {
+
+/// What failure diagnosis (item 2) and the first-layer review (item 8) know about one job: what the printer reported,
+/// the person's verdict, and the settings read from the job's kept file.
+FailureDiagnosis::Case diagnosis_case(const U1Jobs::Job &job);
 
 /// History side of the Printer tab: every job this app sent to the selected printer, newest first,
 /// read from the job journal, together with the prints the printer's own history lists that were

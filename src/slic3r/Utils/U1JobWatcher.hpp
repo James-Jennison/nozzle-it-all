@@ -38,6 +38,7 @@ public:
         bool        reachable = false; ///< the printer answered
         bool        paused    = false;
         double      progress  = -1.;   ///< 0..1; negative when the printer did not give one for this job's file
+        int         layer     = -1;    ///< the layer the printer reports printing (1 the first); -1 when it gives none for this file
     };
     /// Runs on the watcher's thread after every pass, with the jobs still printing (empty when none).
     using ActiveFn = std::function<void(const std::vector<Active> &)>;

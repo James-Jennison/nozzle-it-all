@@ -22,6 +22,13 @@ class wxWrapSizer;
 
 namespace Slic3r { namespace GUI {
 
+/// One still from the printer's camera (Moonraker's first enabled camera), as the bytes it sent; empty when none. Two
+/// read requests; for a worker thread. *alive* turned false cancels it.
+std::string printer_camera_still(const std::string &host, const std::shared_ptr<std::atomic<bool>> &alive);
+/// First-layer photo (NIA Phase 9 item 8): a still from the job's printer kept with the job as
+/// "first-layer-<time>.jpg". For a worker thread; true when it was kept. Nothing is sent anywhere.
+bool keep_first_layer_photo(const U1Jobs::Job &job, const std::shared_ptr<std::atomic<bool>> &alive);
+
 // The print notebook (NIA Phase 9 item 7): what was learned from each print, kept with the print. A job's notes, tags
 // and photos are written in its record (U1JobJournal), so the companion app shows the notes and tags and knows the
 // photos exist; the photos stay on this computer, under U1Jobs::photos_dir().
@@ -51,6 +58,7 @@ private:
     wxWrapSizer                      *m_photo_row{nullptr};
     wxWindow                         *m_photo_parent{nullptr};
     ::Label                          *m_photo_status{nullptr};
+    ::Label                          *m_observation{nullptr};
     wxScrolledWindow                 *m_body{nullptr};
     std::vector<Photo>                m_photos;
     std::shared_ptr<std::atomic<bool>> m_alive;
@@ -62,6 +70,7 @@ private:
     void add_from_file();
     void add_from_camera();
     bool save();
+    void review_first_layer(const std::string &photo);
 };
 
 /// Every job's notebook across printers: search, filters, and from each print its notes, the project version it was

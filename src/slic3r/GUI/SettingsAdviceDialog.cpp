@@ -67,13 +67,16 @@ SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Pla
 }
 
 SettingsAdviceDialog::SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Plate plate, Diagnosis diagnosis)
-    : DPIDialog(parent, wxID_ANY, _L("Failure diagnosis"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
+    : DPIDialog(parent, wxID_ANY, diagnosis.title.empty() ? _L("Failure diagnosis") : diagnosis.title, wxDefaultPosition, wxDefaultSize,
+                wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER)
     , m_plate(std::move(plate))
     , m_diagnosis(std::move(diagnosis))
     , m_alive(std::make_shared<std::atomic<bool>>(true))
     , m_stop(std::make_shared<std::atomic<bool>>(false))
 {
     build();
+    if (m_diagnosis && !m_diagnosis->photo_file.empty())
+        use_photo(from_u8(m_diagnosis->photo_file), from_u8(boost::filesystem::path(m_diagnosis->photo_file).filename().string()));
 }
 
 void SettingsAdviceDialog::build()
@@ -236,27 +239,32 @@ void SettingsAdviceDialog::choose_photo()
                      wxFD_OPEN | wxFD_FILE_MUST_EXIST);
     if (dlg.ShowModal() != wxID_OK)
         return;
+    use_photo(dlg.GetPath(), dlg.GetFilename());
+}
+
+bool SettingsAdviceDialog::use_photo(const wxString &path, const wxString &shown_name)
+{
     // A photo from a phone or camera is a few megabytes; a file far larger is not decoded on the UI thread.
     boost::system::error_code ec;
-    const auto bytes = boost::filesystem::file_size(into_path(dlg.GetPath()), ec);
+    const auto bytes = boost::filesystem::file_size(into_path(path), ec);
     if (ec || bytes > 64u * 1024u * 1024u) {
         show_error(this, _L("This picture is too large to send. Choose one under 64 MB."));
-        return;
+        return false;
     }
     // Its pixel size from the file's header first: a picture that would take gigabytes once decoded is refused before.
     int w = 0, h = 0;
-    if (!FailureDiagnosis::picture_size_of_file(into_u8(dlg.GetPath()), w, h)) {
+    if (!FailureDiagnosis::picture_size_of_file(into_u8(path), w, h)) {
         show_error(this, _L("This file could not be read as a picture."));
-        return;
+        return false;
     }
     if (int64_t(w) * h > 100 * 1000 * 1000) {
         show_error(this, _L("This picture has too many pixels to send. Choose one under 100 megapixels."));
-        return;
+        return false;
     }
     wxImage image;
-    if (!image.LoadFile(dlg.GetPath()) || !image.IsOk()) {
+    if (!image.LoadFile(path) || !image.IsOk()) {
         show_error(this, _L("This file could not be read as a picture."));
-        return;
+        return false;
     }
     // What is sent: the picture at most 1568 pixels a side, as PNG; what is shown is the same picture, smaller.
     const int longest = std::max(image.GetWidth(), image.GetHeight());
@@ -276,7 +284,7 @@ void SettingsAdviceDialog::choose_photo()
         remove_photo_file(png);
         boost::filesystem::remove(folder, ec);
         show_error(this, _L("The photo could not be prepared for sending."));
-        return;
+        return false;
     }
     remove_photo_file(m_photo_png);
     m_photo_png = png;
@@ -287,13 +295,14 @@ void SettingsAdviceDialog::choose_photo()
     m_photo_view->SetBitmap(wxBitmap(thumb));
     m_photo_view->Show();
     // TRN %1% is a file name, %2% and %3% the width and height in pixels of the picture that will be sent.
-    m_photo_text->SetLabel(format_wxstr(_L("Photo: %1%, sent as %2% × %3% pixels."), dlg.GetFilename(), image.GetWidth(), image.GetHeight()));
+    m_photo_text->SetLabel(format_wxstr(_L("Photo: %1%, sent as %2% × %3% pixels."), shown_name, image.GetWidth(), image.GetHeight()));
     m_photo_text->Wrap(FromDIP(440));
     m_photo_remove->Show();
     m_photo_button->SetLabel(_L("Another photo") + dots);
     BOOST_LOG_TRIVIAL(info) << "Failure diagnosis: photo added, " << image.GetWidth() << " x " << image.GetHeight();
     update_prompt();
     show_page(Review); // the page grew or shrank: the window is measured again
+    return true;
 }
 
 void SettingsAdviceDialog::remove_photo()
@@ -395,7 +404,10 @@ void SettingsAdviceDialog::send()
                 const int   inner = 600 - 2 * kPad - 20;
                 wxBoxSizer *list  = static_cast<wxBoxSizer *>(m_answer_cards->GetSizer());
                 wxBoxSizer *c     = nullptr;
-                StaticBox  *sum   = card(m_answer_cards, m_diagnosis ? _L("Likely causes") : _L("What matters most"), c);
+                StaticBox  *sum   = card(m_answer_cards, m_diagnosis ? (m_diagnosis->summary_heading.empty() ? _L("Likely causes") : m_diagnosis->summary_heading) :
+                                                                       _L("What matters most"), c);
+                if (m_diagnosis && m_diagnosis->on_summary && !m_advice.summary.empty())
+                    m_diagnosis->on_summary(m_advice.summary);
                 c->Add(text(sum, from_u8(m_advice.summary), Role::Body, inner), 0);
                 list->Add(sum, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
                 for (const SettingsAdvice::Change &ch : m_advice.changes) {

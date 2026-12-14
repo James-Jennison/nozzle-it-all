@@ -97,6 +97,9 @@ struct Job
     std::string              notes;
     std::vector<std::string> tags;
     std::vector<std::string> photos;
+    /// The AI service's observation of the first-layer photo (item 8), when the person asked for one; kept apart from
+    /// the person's own notes. At most kMaxNoteChars bytes.
+    std::string              observation;
     State       state = State::Uploading;
     std::vector<int> toolhead_map;
     /// Per filament, the number of the spool the person had recorded in the toolhead or slot the filament was
@@ -248,6 +251,13 @@ std::optional<Job> set_notebook(const std::string &id, const std::string &notes,
 /// (nullopt) as set_notebook, or when the result would hold more than kMaxPhotos.
 std::optional<Job> update_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
                                    const std::vector<std::string> &removed, const std::vector<std::string> &added);
+/// Adds one photo to the job's notebook under the journal's lock, its notes and tags untouched. Refused when the name is
+/// not is_photo_name(), the record holds kMaxPhotos already, or it cannot be read or written.
+std::optional<Job> add_photo(const std::string &id, const std::string &name);
+/// Keeps the AI service's observation of the job's first-layer photo (cut to kMaxNoteChars at a whole character).
+std::optional<Job> set_observation(const std::string &id, const std::string &observation);
+/// The first-layer photo's name prefix: a photo whose name starts so was taken by the app as the second layer began.
+constexpr const char *kFirstLayerPrefix = "first-layer-";
 /// *text* cut to at most *bytes* bytes of UTF-8 at a whole character, as the companion app cuts it.
 std::string utf8_prefix(const std::string &text, size_t bytes);
 /// Every job sent to *printer*, newest first.

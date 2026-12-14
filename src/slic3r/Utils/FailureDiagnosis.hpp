@@ -45,6 +45,7 @@ struct Case
     std::string           words;          ///< what the person wrote about it; may be empty
     bool                  photo = false;  ///< a photo of the print goes with the text
     bool                  settings_known = false; ///< the file the job sent was kept and its settings read
+    bool                  first_layer = false; ///< the photo is of the first layer, taken by the printer's camera as the second began (item 8)
     SettingsAdvice::Plate plate;          ///< printer, process, filaments in use, settings as sliced
 };
 

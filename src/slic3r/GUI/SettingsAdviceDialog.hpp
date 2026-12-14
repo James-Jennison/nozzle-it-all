@@ -36,6 +36,12 @@ public:
     {
         /// The prompt for the person's words and whether a photo goes with it.
         std::function<std::string(const std::string &words, bool photo)> prompt;
+        /// First-layer photo review (item 8): the window's title, the heading of the answer, a photo given at the start
+        /// (its path; shown and sent as a chosen one is) and what to do with the answer's summary once it came.
+        wxString                                       title;
+        wxString                                       summary_heading;
+        std::string                                    photo_file;
+        std::function<void(const std::string &summary)> on_summary;
     };
     SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Plate plate);
     SettingsAdviceDialog(wxWindow *parent, SettingsAdvice::Plate plate, Diagnosis diagnosis);
@@ -85,6 +91,7 @@ private:
     void     build();
     void     update_prompt();
     void     choose_photo();
+    bool     use_photo(const wxString &path, const wxString &shown_name);
     void     remove_photo();
     void     update_review();
     void     show_page(Page page);

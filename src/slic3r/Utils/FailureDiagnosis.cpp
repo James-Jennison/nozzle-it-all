@@ -166,6 +166,32 @@ SettingsAdvice::Plate plate_of(const DynamicPrintConfig &config)
 std::string prompt(const Case &c)
 {
     std::ostringstream o;
+    if (c.first_layer) {
+        // First-layer photo review (NIA Phase 9 item 8): an observation of the attached photo, said as one.
+        o << "You look at a photo of the first layer of a 3D print, in the app Nozzle It All. The printer's own camera took "
+             "it when the second layer began, so the print was still running. Say what you observe about the first layer "
+             "in one to five short sentences, each saying where in the photo you see it (adhesion to the bed, lines too far "
+             "apart or squashed, gaps, lifting corners, blobs, stringing); say what the photo does not show clearly enough "
+             "to judge. Describe; do not guess at what you cannot see. Then propose at most "
+          << SettingsAdvice::kMaxChanges
+          << " changes to the listed settings for the next print, only where something you observed calls for it, each "
+             "with a one-sentence reason. Use only the listed settings and values each allows. Proposing no change is a "
+             "valid answer. Answer with one JSON object and nothing else, in this form:\n"
+             "{\"summary\": \"...\", \"suggestions\": [{\"key\": \"setting key\", \"value\": \"new value\", \"reason\": \"...\"}]}\n\n";
+        o << "Print: " << (c.file_name.empty() ? std::string("no name") : one_line(c.file_name)) << "\n";
+        o << "Printer preset: " << (c.plate.printer.empty() ? std::string("not known") : c.plate.printer) << ", nozzle " << number(c.plate.nozzle) << " mm\n";
+        o << "Process preset: " << (c.plate.process.empty() ? std::string("not known") : c.plate.process) << "\n";
+        o << "Filaments used:\n";
+        if (c.plate.filaments.empty())
+            o << "- not known\n";
+        for (const std::string &f : c.plate.filaments)
+            o << "- " << f << "\n";
+        if (!c.settings_known)
+            o << "Settings: not known (the file this print was sent from was not kept)\n";
+        else
+            o << SettingsAdvice::settings_section(c.plate);
+        return o.str();
+    }
     o << "You help find out why a 3D print did not come out as wanted, in the app Nozzle It All. Below is what is known "
          "about one print: what the printer reported, the person's own verdict and words"
       << (c.photo ? ", a photo of the print (attached)" : "")

@@ -144,3 +144,21 @@ TEST_CASE("Failure diagnosis reads a photo's pixel size from its header before d
     CHECK_FALSE(FailureDiagnosis::picture_size(png.substr(0, 20), w, h));
     CHECK_FALSE(FailureDiagnosis::picture_size_of_file("/nonexistent/photo.png", w, h));
 }
+
+TEST_CASE("The first-layer review asks for an observation of the photo, not a failure's causes", "[FailureDiagnosis]")
+{
+    FailureDiagnosis::Case c;
+    c.file_name   = "Swatch card";
+    c.first_layer = true;
+    c.photo       = true;
+    c.plate.printer  = "Snapmaker U1";
+    c.plate.filaments = {"Filament 1: Snapmaker PLA Full Spectrum (PLA)"};
+    const std::string text = FailureDiagnosis::prompt(c);
+    CHECK(text.find("first layer") != std::string::npos);
+    CHECK(text.find("second layer began") != std::string::npos);
+    CHECK(text.find("do not guess") != std::string::npos);
+    CHECK(text.find("Swatch card") != std::string::npos);
+    CHECK(text.find("Snapmaker PLA Full Spectrum") != std::string::npos);
+    CHECK(text.find("Printer reported") == std::string::npos); // nothing about how the print ended: it is still running
+    CHECK(text.find("Settings: not known") != std::string::npos);
+}

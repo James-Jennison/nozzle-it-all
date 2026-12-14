@@ -151,6 +151,7 @@ json to_json(const Job &job)
             {"notes", job.notes},
             {"tags", job.tags},
             {"photos", job.photos},
+            {"observation", job.observation},
             {"origin", origin_json(job.origin)},
             {"events", events}};
 }
@@ -193,6 +194,8 @@ std::optional<Job> from_json(const json &doc)
         // The notebook informs, it never decides anything: a malformed entry is left out, not the whole record.
         if (const auto it = doc.find("notes"); it != doc.end() && it->is_string())
             job.notes = utf8_prefix(it->get<std::string>(), kMaxNoteChars);
+        if (const auto it = doc.find("observation"); it != doc.end() && it->is_string())
+            job.observation = utf8_prefix(it->get<std::string>(), kMaxNoteChars);
         for (const char *key : {"tags", "photos"})
             if (const auto it = doc.find(key); it != doc.end() && it->is_array())
                 for (const auto &entry : *it)
@@ -666,6 +669,37 @@ std::optional<Job> write_notebook(const std::string &id, const std::string &note
     return job;
 }
 } // namespace
+
+std::optional<Job> add_photo(const std::string &id, const std::string &name)
+{
+    if (!is_photo_name(name))
+        return std::nullopt;
+    std::lock_guard<std::mutex> lock(s_mutex);
+    std::optional<Job> job = is_job_id(id) ? read_record(journal_dir() / (id + ".json")) : std::nullopt;
+    if (!job || job->photos.size() >= kMaxPhotos)
+        return std::nullopt;
+    if (std::find(job->photos.begin(), job->photos.end(), name) != job->photos.end())
+        return job;
+    job->photos.push_back(name);
+    if (!save_locked(*job, job->state, job->message, "photo kept"))
+        return std::nullopt;
+    return job;
+}
+
+std::optional<Job> set_observation(const std::string &id, const std::string &observation)
+{
+    const std::string kept = utf8_prefix(observation, kMaxNoteChars);
+    std::lock_guard<std::mutex> lock(s_mutex);
+    std::optional<Job> job = is_job_id(id) ? read_record(journal_dir() / (id + ".json")) : std::nullopt;
+    if (!job)
+        return std::nullopt;
+    if (job->observation == kept)
+        return job;
+    job->observation = kept;
+    if (!save_locked(*job, job->state, job->message, "first layer observed"))
+        return std::nullopt;
+    return job;
+}
 
 std::optional<Job> set_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
                                 const std::vector<std::string> &photos)

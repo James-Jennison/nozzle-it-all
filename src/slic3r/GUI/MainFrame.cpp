@@ -52,6 +52,8 @@
 #include "libslic3r/libslic3r.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <wx/dirdlg.h>
 #include <exception>
 #include <wx/filedlg.h>
@@ -1726,6 +1728,30 @@ void MainFrame::init_tabpanel() {
                         notify_u1_job(one.job, true);
                 }
             m_u1_paused = std::move(paused);
+            // First-layer photo (item 8): once the printer reports the second layer, one still from its camera is kept
+            // with the job, once per job and run, never for a job that has one. Nothing is sent anywhere.
+            for (const U1JobWatcher::Active& one : active) {
+                if (!one.reachable || one.layer < 2 || m_u1_first_layer.count(one.job.id) != 0)
+                    continue;
+                m_u1_first_layer.insert(one.job.id);
+                if (std::any_of(one.job.photos.begin(), one.job.photos.end(),
+                                [](const std::string& p) { return p.rfind(U1Jobs::kFirstLayerPrefix, 0) == 0; }))
+                    continue;
+                std::thread([job = one.job] {
+                    if (!keep_first_layer_photo(job, std::make_shared<std::atomic<bool>>(true)))
+                        return;
+                    wxGetApp().CallAfter([job] {
+                        if (wxGetApp().is_closing() || wxGetApp().plater() == nullptr)
+                            return;
+                        const std::string name = job.origin.file_name.empty() ? job.remote_path : job.origin.file_name;
+                        wxGetApp().plater()->get_notification_manager()->push_notification(
+                            NotificationType::CustomNotification, NotificationManager::NotificationLevel::RegularNotificationLevel,
+                            // TRN %1% is the name of a print.
+                            format(_u8L("The first layer of %1% was photographed by the printer's camera. It is kept with the print: "
+                                        "History or the print notebook, Notes."), name));
+                    });
+                }).detach();
+            }
         });
     }, [this](const U1Jobs::Job& job) {
         // On the watcher's thread: a job that had ended has been given how much of its filament was fed, or its

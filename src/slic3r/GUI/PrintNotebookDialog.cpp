@@ -9,6 +9,7 @@
 
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
 #include <wx/bitmap.h>
 #include <wx/datetime.h>
@@ -30,6 +31,9 @@
 #include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/PrintGoalDialog.hpp"
+#include "slic3r/GUI/SettingsAdviceDialog.hpp"
+#include "slic3r/GUI/U1JobHistoryPanel.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/CheckBox.hpp"
 #include "slic3r/GUI/Widgets/ComboBox.hpp"
@@ -132,7 +136,7 @@ wxImage load_photo(const std::string &id, const std::string &name)
 }
 
 // The printer's camera's still picture, or none. One request for the list, one for the picture; on the worker thread.
-std::string camera_still(const std::string &host, const std::shared_ptr<std::atomic<bool>> &alive)
+std::string camera_still_impl(const std::string &host, const std::shared_ptr<std::atomic<bool>> &alive)
 {
     std::string snapshot;
     Http::get("http://" + host + "/server/webcams/list")
@@ -159,6 +163,52 @@ std::string camera_still(const std::string &host, const std::shared_ptr<std::ato
     return bytes;
 }
 } // namespace
+
+std::string printer_camera_still(const std::string &host, const std::shared_ptr<std::atomic<bool>> &alive) { return camera_still_impl(host, alive); }
+
+bool keep_first_layer_photo(const U1Jobs::Job &job, const std::shared_ptr<std::atomic<bool>> &alive)
+{
+    const std::string bytes = printer_camera_still(job.printer, alive);
+    // Kept as the camera sent it when it is a JPEG (starts FF D8 FF): no decoding on this thread.
+    if (bytes.size() < 4 || static_cast<unsigned char>(bytes[0]) != 0xFF || static_cast<unsigned char>(bytes[1]) != 0xD8 ||
+        static_cast<unsigned char>(bytes[2]) != 0xFF) {
+        BOOST_LOG_TRIVIAL(info) << "first layer: job " << job.id << ": the printer's camera gave no JPEG picture";
+        return false;
+    }
+    const fs::path            dir = U1Jobs::photos_dir(job.id);
+    boost::system::error_code ec;
+    if (fs::symlink_status(dir, ec).type() == fs::file_not_found) {
+        ec.clear();
+        fs::create_directories(dir, ec);
+        if (!ec)
+            fs::permissions(dir.parent_path(), fs::owner_all, ec);
+        if (!ec)
+            fs::permissions(dir, fs::owner_all, ec);
+    }
+    const std::string name = std::string(U1Jobs::kFirstLayerPrefix) + std::to_string(U1Jobs::now_ms()) + ".jpg";
+    boost::system::error_code status_ec;
+    if (ec || fs::symlink_status(dir / name, status_ec).type() != fs::file_not_found) {
+        BOOST_LOG_TRIVIAL(error) << "first layer: job " << job.id << ": no place for the photo (" << ec.message() << ")";
+        return false;
+    }
+    {
+        boost::nowide::ofstream out((dir / name).string(), std::ios::binary);
+        out.write(bytes.data(), std::streamsize(bytes.size()));
+        if (!out) {
+            out.close();
+            fs::remove(dir / name, ec);
+            BOOST_LOG_TRIVIAL(error) << "first layer: job " << job.id << ": the photo could not be written";
+            return false;
+        }
+    }
+    if (!U1Jobs::add_photo(job.id, name)) {
+        fs::remove(dir / name, ec);
+        BOOST_LOG_TRIVIAL(info) << "first layer: job " << job.id << ": not added (the job keeps " << U1Jobs::kMaxPhotos << " photos at most)";
+        return false;
+    }
+    BOOST_LOG_TRIVIAL(info) << "first layer: job " << job.id << ": photo kept, " << bytes.size() << " bytes";
+    return true;
+}
 
 // ---- One job's notes -----------------------------------------------------------------------------------------------
 
@@ -238,6 +288,25 @@ PrintNotesDialog::PrintNotesDialog(wxWindow *parent, const U1Jobs::Job &job)
     b->Add(photo_buttons, 0, wxTOP | wxBOTTOM, FromDIP(kGap));
     m_photo_status = text(m_body, wxEmptyString, Role::Note, kWidth);
     b->Add(m_photo_status, 0, wxEXPAND);
+
+    // First-layer photo review (item 8): only on request, and the review window shows what is sent before Send.
+    std::string first_layer;
+    for (const std::string &p : job.photos)
+        if (p.rfind(U1Jobs::kFirstLayerPrefix, 0) == 0)
+            first_layer = p;
+    if (!first_layer.empty() || !job.observation.empty()) {
+        b->Add(text(m_body, _L("First layer"), Role::Heading), 0, wxTOP | wxBOTTOM, FromDIP(kSmall));
+        m_observation = text(m_body, job.observation.empty() ? _L("Photographed by the printer's camera as the second layer began. Nothing has been sent.") :
+                                                               format_wxstr(_L("Your AI service's observation: %1%"), from_u8(job.observation)),
+                             Role::Note, kWidth);
+        b->Add(m_observation, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+        if (!first_layer.empty()) {
+            ::Button *ask = button(m_body, _L("Ask your AI service about the first layer") + dots);
+            ask->SetToolTip(_L("Shows exactly what would be sent, the text and this photo, before anything is sent."));
+            ask->Bind(wxEVT_BUTTON, [this, first_layer](wxCommandEvent &) { CallAfter([this, first_layer] { review_first_layer(first_layer); }); });
+            b->Add(ask, 0, wxBOTTOM, FromDIP(kGap));
+        }
+    }
 
     for (const std::string &name : job.photos)
         m_photos.push_back({name, load_photo(job.id, name)});
@@ -333,7 +402,7 @@ void PrintNotesDialog::add_from_camera()
     m_fetching = true;
     m_photo_status->SetLabel(_L("Taking a picture from the printer's camera…"));
     std::thread([this, alive = m_alive, host = m_job.printer]() {
-        const std::string bytes = camera_still(host, alive);
+        const std::string bytes = printer_camera_still(host, alive);
         wxGetApp().CallAfter([this, alive, bytes]() {
             if (!alive->load())
                 return;
@@ -444,6 +513,43 @@ bool PrintNotesDialog::save()
     m_job   = *after;
     m_saved = true;
     return true;
+}
+
+void PrintNotesDialog::review_first_layer(const std::string &photo)
+{
+    const std::optional<U1Jobs::Job> now = U1Jobs::get(m_job.id);
+    if (!now)
+        return;
+    FailureDiagnosis::Case c = diagnosis_case(*now);
+    c.first_layer            = true;
+    SettingsAdviceDialog::Diagnosis review;
+    review.prompt = [c](const std::string &words, bool with_photo) {
+        FailureDiagnosis::Case k = c;
+        k.words                  = words;
+        k.photo                  = with_photo;
+        return FailureDiagnosis::prompt(k);
+    };
+    review.title           = _L("First layer review");
+    review.summary_heading = _L("What the photo shows");
+    review.photo_file      = (U1Jobs::photos_dir(m_job.id) / photo).string();
+    const std::string id   = m_job.id;
+    review.on_summary      = [id](const std::string &summary) {
+        if (!U1Jobs::set_observation(id, summary))
+            BOOST_LOG_TRIVIAL(error) << "first layer: job " << id << ": the observation could not be kept";
+    };
+    SettingsAdviceDialog dlg(this, c.plate, review);
+    const int            result = dlg.ShowModal();
+    if (const std::optional<U1Jobs::Job> after = U1Jobs::get(m_job.id); after && m_observation != nullptr && !after->observation.empty()) {
+        m_job.observation = after->observation;
+        m_observation->SetLabel(format_wxstr(_L("Your AI service's observation: %1%"), from_u8(after->observation)));
+        m_observation->Wrap(FromDIP(kWidth));
+        NIALook::fit_window(this, m_body);
+    }
+    if (result == wxID_OK && !dlg.changes().empty()) {
+        PrintGoalDialog goals(wxGetApp().mainframe);
+        goals.take_advice(dlg.changes(), dlg.summary());
+        goals.ShowModal();
+    }
 }
 
 void PrintNotesDialog::on_dpi_changed(const wxRect &)

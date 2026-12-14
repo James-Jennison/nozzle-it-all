@@ -109,7 +109,24 @@ void diagnose(wxWindow *parent, const std::string &id)
     const std::optional<U1Jobs::Job> found = U1Jobs::get(id);
     if (!found)
         return;
-    const U1Jobs::Job &job = *found;
+    const FailureDiagnosis::Case c = diagnosis_case(*found);
+    SettingsAdviceDialog dlg(parent, c.plate, {[c](const std::string &words, bool photo) {
+                                 FailureDiagnosis::Case k = c;
+                                 k.words                  = words;
+                                 k.photo                  = photo;
+                                 return FailureDiagnosis::prompt(k);
+                             }});
+    if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
+        return;
+    PrintGoalDialog goals(wxGetApp().mainframe);
+    goals.take_advice(dlg.changes(), dlg.summary());
+    goals.ShowModal();
+}
+
+} // namespace
+
+FailureDiagnosis::Case diagnosis_case(const U1Jobs::Job &job)
+{
     FailureDiagnosis::Case c;
     c.file_name = job.origin.file_name.empty() ? boost::filesystem::path(job.remote_path).filename().string() : job.origin.file_name;
     c.reported  = job.state == U1Jobs::State::Completed ? "finished" : job.state == U1Jobs::State::Cancelled ? "cancelled" : "failed";
@@ -133,20 +150,8 @@ void diagnose(wxWindow *parent, const std::string &id)
                                         (f.grams > 0. ? ", " + float_to_string_decimal_point(std::round(f.grams * 10.) / 10.) + " g planned" : ""));
     }
     BOOST_LOG_TRIVIAL(info) << "Failure diagnosis: job " << job.id.substr(0, 8) << ", settings " << (c.settings_known ? "read from its file" : "not known");
-    SettingsAdviceDialog dlg(parent, c.plate, {[c](const std::string &words, bool photo) {
-                                 FailureDiagnosis::Case k = c;
-                                 k.words                  = words;
-                                 k.photo                  = photo;
-                                 return FailureDiagnosis::prompt(k);
-                             }});
-    if (dlg.ShowModal() != wxID_OK || dlg.changes().empty())
-        return;
-    PrintGoalDialog goals(wxGetApp().mainframe);
-    goals.take_advice(dlg.changes(), dlg.summary());
-    goals.ShowModal();
+    return c;
 }
-
-} // namespace
 
 U1JobHistoryPanel::U1JobHistoryPanel(wxWindow *parent)
     : wxScrolledWindow(parent, wxID_ANY)
@@ -269,7 +274,8 @@ void U1JobHistoryPanel::rebuild(bool force)
     for (const U1Jobs::Job &job : jobs)
         shown += "|" + job.id + ":" + U1Jobs::state_name(job.state) + ":" + job.assessment + ":" + std::to_string(job.started_ms) + ":" +
                  std::to_string(job.ended_ms) + (can_print_again(job) ? ":kept" : "") + ":" + std::to_string(std::hash<std::string>()(job.notes)) +
-                 ":" + std::to_string(job.tags.size()) + ":" + std::to_string(job.photos.size());
+                 ":" + std::to_string(job.tags.size()) + ":" + std::to_string(job.photos.size()) + ":" +
+                 std::to_string(std::hash<std::string>()(job.observation));
     const std::vector<U1Jobs::Queued> waiting = host.empty() ? std::vector<U1Jobs::Queued>() : U1Jobs::queue(host);
     for (const U1Jobs::Queued &entry : waiting)
         shown += "|q" + entry.id;
@@ -445,6 +451,14 @@ void U1JobHistoryPanel::rebuild(bool force)
                 said += (said.empty() ? wxString() : wxString::FromUTF8(" · ")) + note;
             }
             add_note(row, body, said, Role::Note, 0);
+        }
+        if (!job.observation.empty()) {
+            wxString seen = from_u8(job.observation);
+            seen.Replace("\n", " ");
+            if (seen.length() > 140)
+                seen = seen.Left(140) + wxString::FromUTF8("…");
+            // TRN %1% is what the person's AI service said it saw in the photo of a print's first layer.
+            add_note(row, body, format_wxstr(_L("First layer, your AI service: %1%"), seen), Role::Note, 0);
         }
         if (actions->GetItemCount() > 0)
             body->Add(actions, 0, wxEXPAND | wxTOP, FromDIP(NIALook::kGap));

@@ -563,6 +563,7 @@ public:
     void record_u1_job_use(const U1Jobs::Job &job);
     std::set<std::string> m_u1_notified; ///< jobs whose end was already told in this run
     std::set<std::string> m_u1_paused;   ///< jobs paused at the watcher's last pass
+    std::set<std::string> m_u1_first_layer; ///< jobs whose first-layer photo was tried in this run (item 8)
     U1JobBar* m_u1_job_bar{nullptr};
     void update_native_device_tab();
     // The selected printer has a native view (NativeDevicePage).

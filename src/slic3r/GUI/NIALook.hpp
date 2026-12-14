@@ -3,6 +3,7 @@
 #include <utility>
 #include <vector>
 
+#include <wx/event.h>
 #include <wx/scrolwin.h>
 #include <wx/string.h>
 
@@ -84,6 +85,11 @@ public:
 
 private:
     wxBoxSizer *m_row{nullptr};
+    int         m_wheel{0}; ///< wheel rotation not yet turned into whole lines
+
+    /// An up-and-down wheel over the cards scrolls the window around the row: the row only scrolls sideways, and wxGTK
+    /// reports a wheel over it as handled even though it moves nothing, so without this the cards trap the wheel.
+    void on_wheel(wxMouseEvent &evt);
 };
 
 /// A window's content area: it scrolls up and down when the window is held to the screen's height, so the bottom row of

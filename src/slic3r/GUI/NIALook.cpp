@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 
+#include <wx/event.h>
 #include <wx/gdicmn.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
@@ -229,6 +230,32 @@ CardRow::CardRow(wxWindow *parent) : wxScrolledWindow(parent, wxID_ANY, wxDefaul
     SetScrollRate(FromDIP(10), 0);
     m_row = new wxBoxSizer(wxHORIZONTAL);
     SetSizer(m_row);
+    Bind(wxEVT_MOUSEWHEEL, &CardRow::on_wheel, this);
+}
+
+void CardRow::on_wheel(wxMouseEvent &evt)
+{
+    if (evt.GetWheelAxis() != wxMOUSE_WHEEL_VERTICAL || evt.ShiftDown() || evt.GetWheelDelta() <= 0) {
+        evt.Skip();
+        return;
+    }
+    for (wxWindow *w = GetParent(); w != nullptr && !w->IsTopLevel(); w = w->GetParent()) {
+        auto *scrolled = dynamic_cast<wxScrolledWindow *>(w);
+        int   unit_x = 0, unit_y = 0;
+        if (scrolled == nullptr)
+            continue;
+        scrolled->GetScrollPixelsPerUnit(&unit_x, &unit_y);
+        if (unit_y <= 0)
+            continue;
+        m_wheel += evt.GetWheelRotation();
+        const int lines = m_wheel / evt.GetWheelDelta();
+        m_wheel -= lines * evt.GetWheelDelta();
+        int x = 0, y = 0;
+        scrolled->GetViewStart(&x, &y);
+        scrolled->Scroll(x, std::max(0, y - lines * std::max(1, evt.GetLinesPerAction())));
+        return;
+    }
+    evt.Skip();
 }
 
 StaticBox *CardRow::add(int width, wxBoxSizer *&content)

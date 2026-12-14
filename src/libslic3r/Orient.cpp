@@ -685,6 +685,14 @@ std::vector<OrientCandidate> orient_candidates(const TriangleMesh &mesh, size_t 
     return out;
 }
 
+TriangleMesh mesh_as_it_lies(const ModelObject &object)
+{
+    TriangleMesh mesh = object.raw_mesh();
+    if (!object.instances.empty())
+        mesh.transform(object.instances.front()->get_matrix_no_offset());
+    return mesh;
+}
+
 Matrix3d orient_rotation(const Vec3d &orientation)
 {
     Vec3d    axis;

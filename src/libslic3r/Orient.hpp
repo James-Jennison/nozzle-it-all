@@ -136,6 +136,10 @@ struct OrientCandidate
 /// none within about 3 degrees of another; at most *count*.
 std::vector<OrientCandidate> orient_candidates(const TriangleMesh &mesh, size_t count, const OrientParams &params = {});
 
+/// The parts of *object* as its first instance lies now (turned and scaled, without its place on the bed): what the
+/// orientations of that object are weighed and drawn from. Not ModelObject::mesh(), which holds every instance placed.
+TriangleMesh mesh_as_it_lies(const ModelObject &object);
+
 /// The rotation that turns *orientation* (as in OrientCandidate) to point up.
 Matrix3d orient_rotation(const Vec3d &orientation);
 

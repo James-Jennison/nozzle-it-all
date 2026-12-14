@@ -46,15 +46,6 @@ constexpr size_t kCandidates = 4;
 constexpr int    kCardWidth  = 230; // DIP
 constexpr int    kPicture    = 180; // DIP
 
-// The mesh of *object* as its first instance lies now, without its place on the bed.
-TriangleMesh mesh_as_it_lies(const ModelObject &object)
-{
-    TriangleMesh mesh = object.mesh();
-    if (!object.instances.empty())
-        mesh.transform(object.instances.front()->get_matrix_no_offset());
-    return mesh;
-}
-
 wxString duration(double secs)
 {
     const long long s = std::llround(secs);
@@ -191,7 +182,7 @@ OrientCompareDialog::OrientCompareDialog(wxWindow *parent)
         b->Add(m_status, 0, wxBOTTOM, FromDIP(kGap));
 
         // A card per orientation.
-        const TriangleMesh now = mesh_as_it_lies(object);
+        const TriangleMesh now = orientation::mesh_as_it_lies(object);
         for (const orientation::OrientCandidate &c : orientation::orient_candidates(now, kCandidates)) {
             Card card;
             card.candidate = c;
@@ -257,7 +248,7 @@ void OrientCompareDialog::draw_pictures()
     Plater *plater = wxGetApp().plater();
     if (m_object < 0 || plater == nullptr || size_t(m_object) >= plater->model().objects.size())
         return;
-    const TriangleMesh now  = mesh_as_it_lies(*plater->model().objects[size_t(m_object)]);
+    const TriangleMesh now  = orientation::mesh_as_it_lies(*plater->model().objects[size_t(m_object)]);
     const bool         dark = wxGetApp().dark_mode();
     for (Card &card : m_cards)
         card.picture->SetBitmap(orientation_picture(now, card.rotation, FromDIP(kPicture), dark));

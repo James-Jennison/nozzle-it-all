@@ -59,12 +59,14 @@ TEST_CASE("A candidate turns an instance that is already turned the way its pict
     object->add_volume(make_cube(2., 20., 30.));
     ModelInstance *instance = object->add_instance();
     instance->set_rotation(Vec3d(0., 0., 0.5 * PI));
-    TriangleMesh as_it_lies = object->mesh();
-    as_it_lies.transform(instance->get_matrix_no_offset());
+    // A second instance placed elsewhere must not change what is weighed.
+    object->add_instance()->set_offset(Vec3d(100., 0., 0.));
+    const TriangleMesh as_it_lies = orientation::mesh_as_it_lies(*object);
     const auto candidates = orientation::orient_candidates(as_it_lies, 4);
     REQUIRE(candidates.size() >= 2);
     const BoundingBoxf3 lies_box = as_it_lies.bounding_box();
     CAPTURE(lies_box.size().x(), lies_box.size().y(), lies_box.size().z());
+    CHECK(std::abs(lies_box.size().y() - 2.) < 1e-3); // the quarter turn is in the mesh weighed, once
     for (const auto &c : candidates)
         UNSCOPED_INFO("candidate " << c.orientation.x() << " " << c.orientation.y() << " " << c.orientation.z() << " cost " << c.unprintability);
     CHECK(std::abs(candidates[1].orientation.y()) > 0.999);

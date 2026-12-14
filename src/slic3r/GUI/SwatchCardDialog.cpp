@@ -189,9 +189,10 @@ void SwatchCardDialog::update_summary()
         const size_t tiles = p.tiles.size();
         const int    cols  = int(std::max<size_t>(1, std::min<size_t>(6, tiles)));
         const int    rows  = int((tiles + cols - 1) / cols);
-        // TRN %1% tiles, %2% x %3% card size in mm, %4% mixed filaments added
-        wxString s = format_wxstr(_L("%1% tiles on a card about %2% x %3% mm; %4% mixed filaments are added to the project."), tiles,
-                                  int(std::lround(cols * 18. - 4.)), int(std::lround(rows * 18. - 4.)), p.new_mixes);
+        // A standing card (add_card): 14 mm tiles touching, on a 2 mm foot, with a 5 mm block on top.
+        // TRN %1% tiles, %2% the card's width and %3% its height in mm, %4% mixed filaments added
+        wxString s = format_wxstr(_L("%1% tiles on a standing card about %2% mm wide and %3% mm tall; %4% mixed filaments are added to the project."),
+                                  tiles, cols * 14, rows * 14 + 2 + 5, p.new_mixes);
         // A kit tells its filaments apart by colour: two chosen with the same colour cannot be fitted.
         bool same_colour = false;
         for (size_t i = 0; i < pick.size(); ++i)

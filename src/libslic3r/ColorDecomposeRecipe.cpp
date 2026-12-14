@@ -3,6 +3,7 @@
 #include "FilamentMixer.hpp"
 #include "Utils.hpp"
 #include "nlohmann/json.hpp"
+#include "FilamentKit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -317,7 +318,8 @@ static std::shared_ptr<const std::vector<PrintedMix>> printed_mixes(const std::v
 {
     static std::mutex                                                              lock;
     static std::vector<std::pair<std::string, std::shared_ptr<const std::vector<PrintedMix>>>> made;
-    std::string key = sublayer ? "s" : "a";
+    // The kits' generation too: a newly fitted kit changes the predicted colours.
+    std::string key = (sublayer ? "s" : "a") + std::to_string(filament_kits_generation());
     for (const auto& f : filaments)
         key += "|" + std::to_string(f.filament_index) + f.color_hex;
     {

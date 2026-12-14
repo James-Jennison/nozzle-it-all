@@ -345,6 +345,7 @@ src/slic3r/GUI/SettingOverridesPanel.cpp
 src/slic3r/GUI/CalibrationResultDialog.cpp
 src/slic3r/GUI/SetupCompareDialog.cpp
 src/slic3r/GUI/OrientCompareDialog.cpp
+src/slic3r/GUI/SwatchCardDialog.cpp
 src/slic3r/GUI/SettingsQuestionDialog.cpp
 src/slic3r/GUI/ProjectHistoryDialog.cpp
 src/slic3r/GUI/ProjectLibraryHome.cpp

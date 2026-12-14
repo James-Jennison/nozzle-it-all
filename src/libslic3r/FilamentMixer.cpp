@@ -130,7 +130,7 @@ std::string blend_color_multi(const std::vector<std::string> &hex_colors,
         if (!measured.empty())
             return measured;
         // NIA: a mix of one fitted kit's filaments is predicted from that kit's measured optics (FilamentKit.hpp).
-        std::string from_kit = kit_blend_color(filament_kits(), hex_colors, weights);
+        std::string from_kit = kit_blend_color(*filament_kits(), hex_colors, weights);
         if (!from_kit.empty())
             return from_kit;
     }

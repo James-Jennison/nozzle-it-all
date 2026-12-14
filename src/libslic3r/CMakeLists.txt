@@ -200,6 +200,8 @@ set(lisbslic3r_sources
     Fill/Lightning/TreeNode.hpp
     FilamentKit.cpp
     FilamentKit.hpp
+    SwatchCard.cpp
+    SwatchCard.hpp
     FilamentMixer.cpp
     FilamentMixer.hpp
     FilamentMixerModel.hpp

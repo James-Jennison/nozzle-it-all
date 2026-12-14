@@ -2,6 +2,7 @@
 #include "CalibrationResultDialog.hpp"
 #include "SetupCompareDialog.hpp"
 #include "OrientCompareDialog.hpp"
+#include "SwatchCardDialog.hpp"
 #include "ProjectHistoryDialog.hpp"
 #include "ProjectLibraryHome.hpp"
 #include "PrintGoalDialog.hpp"
@@ -4015,6 +4016,12 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent &) { OrientCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(
+        top_menu, wxID_ANY, _L("Make a colour kit swatch card") + dots, _L("A card of tiles from this project's filaments, alone and mixed, to print and photograph so NIA predicts the kit's mixes"),
+        [this](wxCommandEvent &) { SwatchCardDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Measure a swatch card photo") + dots, _L("Read a photo of a printed swatch card and fit the kit's colours from it"),
+        [this](wxCommandEvent &) { SwatchPhotoDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
+    append_menu_item(
         top_menu, wxID_ANY, _L("Project history") + dots, _L("Saved versions of this project, what became of their prints, and this session's Undo steps"),
         [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr; }, this);
@@ -4159,6 +4166,12 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, wxID_ANY, _L("Compare orientations") + dots, _L("Slice the selected object turned the ways auto-orient rates best, with the supports you choose, and compare"),
         [this](wxCommandEvent &) { OrientCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Make a colour kit swatch card") + dots, _L("A card of tiles from this project's filaments, alone and mixed, to print and photograph so NIA predicts the kit's mixes"),
+        [this](wxCommandEvent &) { SwatchCardDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("Measure a swatch card photo") + dots, _L("Read a photo of a printed swatch card and fit the kit's colours from it"),
+        [this](wxCommandEvent &) { SwatchPhotoDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
     append_menu_item(
         fileMenu, wxID_ANY, _L("Project history") + dots, _L("Saved versions of this project, what became of their prints, and this session's Undo steps"),
         [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,

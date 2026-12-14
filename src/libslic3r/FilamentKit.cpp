@@ -1,6 +1,8 @@
 #include "FilamentKit.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -112,10 +114,101 @@ std::vector<FilamentKit> load_filament_kits(const std::string &dir)
     return kits;
 }
 
-const std::vector<FilamentKit> &filament_kits()
+namespace {
+std::mutex                                       g_kits_lock;
+std::shared_ptr<const std::vector<FilamentKit>>  g_kits;
+std::atomic<unsigned>                            g_kits_generation{0};
+
+std::shared_ptr<const std::vector<FilamentKit>> read_all_kits()
 {
-    static const std::vector<FilamentKit> kits = load_filament_kits(resources_dir() + "/filament_mixing/kits");
-    return kits;
+    std::vector<FilamentKit> kits;
+    if (const std::string user = user_filament_kits_dir(); !user.empty())
+        kits = load_filament_kits(user);
+    if (!resources_dir().empty())
+        for (FilamentKit &k : load_filament_kits(resources_dir() + "/filament_mixing/kits"))
+            kits.push_back(std::move(k));
+    return std::make_shared<const std::vector<FilamentKit>>(std::move(kits));
+}
+} // namespace
+
+std::string user_filament_kits_dir()
+{
+    return data_dir().empty() ? std::string() : data_dir() + "/filament_mixing/kits";
+}
+
+std::shared_ptr<const std::vector<FilamentKit>> filament_kits()
+{
+    std::lock_guard<std::mutex> guard(g_kits_lock);
+    if (!g_kits)
+        g_kits = read_all_kits();
+    return g_kits;
+}
+
+void reload_filament_kits()
+{
+    auto kits = read_all_kits();
+    std::lock_guard<std::mutex> guard(g_kits_lock);
+    g_kits = std::move(kits);
+    ++g_kits_generation;
+}
+
+unsigned filament_kits_generation() { return g_kits_generation.load(); }
+
+std::string filament_kit_to_json(const FilamentKit &kit)
+{
+    nlohmann::json root;
+    root["kit"]    = kit.name;
+    root["source"] = kit.source;
+    root["filaments"] = nlohmann::json::array();
+    for (const KitFilament &f : kit.filaments) {
+        nlohmann::json item;
+        item["name"] = f.name;
+        item["hex"]  = f.hex;
+        if (f.td > 0.)
+            item["td"] = f.td;
+        if (f.fitted) {
+            item["K"] = {f.K[0], f.K[1], f.K[2]};
+            item["S"] = f.S;
+        }
+        root["filaments"].push_back(item);
+    }
+    return root.dump(1);
+}
+
+bool save_filament_kit(const FilamentKit &kit, const std::string &dir)
+{
+    namespace fs = boost::filesystem;
+    if (dir.empty() || kit.id.empty())
+        return false;
+    boost::system::error_code ec;
+    fs::create_directories(dir, ec);
+    const fs::path path = fs::path(dir) / (kit.id + ".json");
+    const fs::path temp = fs::path(dir) / (kit.id + ".json.tmp");
+    {
+        std::ofstream ofs(temp.string(), std::ios::binary | std::ios::trunc);
+        if (!ofs)
+            return false;
+        ofs << filament_kit_to_json(kit);
+        if (!ofs.good())
+            return false;
+    }
+    fs::rename(temp, path, ec);
+    return !ec;
+}
+
+std::string filament_kit_id(const std::string &name)
+{
+    std::string id;
+    for (const char ch : name) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (std::isalnum(c) && c < 128)
+            id += static_cast<char>(std::tolower(c));
+        else if (!id.empty() && id.back() != '-')
+            id += '-';
+    }
+    while (!id.empty() && id.back() == '-')
+        id.pop_back();
+    return id.empty() ? std::string("kit") : id.substr(0, 64);
 }
 
 std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -41,8 +42,23 @@ bool parse_filament_kit(const std::string &json_text, const std::string &id, Fil
 /// Every readable kit in *dir* (files *.json), sorted by id. Unreadable files are skipped.
 std::vector<FilamentKit> load_filament_kits(const std::string &dir);
 
-/// The kits shipped in resources_dir()/filament_mixing/kits, loaded once.
-const std::vector<FilamentKit> &filament_kits();
+/// The kits NIA predicts with: the user's own (data_dir()/filament_mixing/kits, fitted from swatch-card photos) first,
+/// then those shipped in resources_dir()/filament_mixing/kits. Loaded on first use; a snapshot, safe to keep while
+/// reload_filament_kits() replaces it.
+std::shared_ptr<const std::vector<FilamentKit>> filament_kits();
+/// Reads both folders again (after a kit was saved) and counts a new generation.
+void reload_filament_kits();
+/// Changes whenever the kits are reloaded, for caches of predicted mixes.
+unsigned filament_kits_generation();
+/// The folder the user's own kits are saved in, "" when NIA has no data folder.
+std::string user_filament_kits_dir();
+
+/// The kit as JSON text, in the form parse_filament_kit() reads.
+std::string filament_kit_to_json(const FilamentKit &kit);
+/// Writes the kit to *dir*/<kit.id>.json (the folder made when missing). False when it cannot be written.
+bool save_filament_kit(const FilamentKit &kit, const std::string &dir);
+/// A file-name-safe id from a kit's name: lower case letters, digits and dashes.
+std::string filament_kit_id(const std::string &name);
 
 /// The two-constant Kubelka-Munk mix of the kit's filaments *indices* at *weights* (any positive scale):
 /// K = sum w K_i, S = sum w S_i, R = 1 + K/S - sqrt((K/S)^2 + 2 K/S) per linear channel. "#RRGGBB"; "" when the kit

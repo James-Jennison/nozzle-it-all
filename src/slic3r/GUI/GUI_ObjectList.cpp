@@ -2784,7 +2784,8 @@ void ObjectList::load_mesh_object(const TriangleMesh &mesh, const wxString &name
     load_mesh_object(std::vector<std::pair<const TriangleMesh*, wxString>>{{&mesh, name}}, name, center);
 }
 
-void ObjectList::load_mesh_object(const std::vector<std::pair<const TriangleMesh*, wxString>> &parts, const wxString &name, bool center)
+void ObjectList::load_mesh_object(const std::vector<std::pair<const TriangleMesh*, wxString>> &parts, const wxString &name, bool center,
+                                  const std::vector<int> &part_extruders)
 {
     // Add mesh to model as a new object
     Model& model = wxGetApp().plater()->model();
@@ -2801,10 +2802,13 @@ void ObjectList::load_mesh_object(const std::vector<std::pair<const TriangleMesh
 
     // add_volume() centres each part on its own geometry, so the part offsets carry the
     // meshes' placement relative to each other.
-    for (const auto& [mesh, part_name] : parts) {
+    for (size_t i = 0; i < parts.size(); ++i) {
+        const auto& [mesh, part_name] = parts[i];
         bb.merge(mesh->bounding_box());
         ModelVolume* new_volume = new_object->add_volume(*mesh);
         new_volume->name = into_u8(part_name);
+        if (i < part_extruders.size() && part_extruders[i] > 0)
+            new_volume->config.set_key_value("extruder", new ConfigOptionInt(part_extruders[i]));
     }
     new_object->sort_volumes(true);
     // set a default extruder value, since user can't add it manually

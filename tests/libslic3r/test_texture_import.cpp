@@ -254,9 +254,18 @@ TEST_CASE("The colour matcher reaches pale and grey colours with up to four fila
         const auto l = Slic3r::recommend_from_physical_filaments(lilac, cmyw, "PLA", sublayer);
         REQUIRE(a.valid);
         REQUIRE(l.valid);
-        // The old rule (2-3 filaments, shares 20-80 %) came 14.9 from the aqua and 16.0 from the grey-lilac.
-        CHECK(Slic3r::color_decompose_lab_distance(a.matched_color_hex, "#89CFC9") < 10.);
-        CHECK(Slic3r::color_decompose_lab_distance(l.matched_color_hex, "#B8B7B8") < 10.);
+        // The old rule (2-3 filaments, shares 20-80 %) came 14.9 from the aqua and 16.0 from the grey-lilac. With sub-layers
+        // (shares from 5 %) the new one comes 3.1 and 2.9 from them; when whole layers alternate (shares from 20 %, four
+        // filaments allowed) 13.2 and 8.4 (measured with mixcalc2, review/colour-matcher/RECORD.md).
+        const double a_d = Slic3r::color_decompose_lab_distance(a.matched_color_hex, "#89CFC9");
+        const double l_d = Slic3r::color_decompose_lab_distance(l.matched_color_hex, "#B8B7B8");
+        CHECK(a_d < (sublayer ? 4. : 14.));
+        CHECK(l_d < (sublayer ? 4. : 9.));
+        // Without sub-layers no small share: shares start at 20 % (as printed they may come out a point lower after rounding).
+        if (!sublayer)
+            for (const auto* r : {&a, &l})
+                for (const auto& c : r->components)
+                    CHECK(c.ratio >= 15);
         // What is stored is what prints: the shares are already as the layers print them.
         for (const auto* r : {&a, &l}) {
             std::vector<int> ratios;

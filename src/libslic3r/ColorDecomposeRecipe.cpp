@@ -114,30 +114,41 @@ static bool material_matches(const std::string& a, const std::string& b)
     return a == b || a == b + " Basic" || b == a + " Basic";
 }
 
-// Every way of sharing 100 % among *n* filaments in 5 % steps, each share at least 5 %.
-static void share_grid(size_t n, int left, std::vector<int>& now, std::vector<std::vector<int>>& out)
+// Every way of sharing 100 % among *n* filaments in 5 % steps, each share at least *least* %.
+static void share_grid(size_t n, int least, int left, std::vector<int>& now, std::vector<std::vector<int>>& out)
 {
     if (now.size() + 1 == n) {
-        if (left >= 5) {
+        if (left >= least) {
             now.push_back(left);
             out.push_back(now);
             now.pop_back();
         }
         return;
     }
-    for (int s = 5; s <= left - 5 * int(n - now.size() - 1); s += 5) {
+    for (int s = least; s <= left - least * int(n - now.size() - 1); s += 5) {
         now.push_back(s);
-        share_grid(n, left - s, now, out);
+        share_grid(n, least, left - s, now, out);
         now.pop_back();
     }
 }
 
-static const std::vector<std::vector<int>>& share_grid(size_t n)
+// The smallest share a mix may have. With sub-layers a share prints as given, so 5 %. When whole layers alternate a
+// small share is one layer in many of a colour that may show as stripes rather than a blend; until the Owner's
+// swatch card is printed and measured, 20 % there (Owner, 2026-12-13: "Small shares only with sub-layers").
+static int least_share(bool sublayer) { return sublayer ? 5 : 20; }
+
+static const std::vector<std::vector<int>>& share_grid(size_t n, bool sublayer)
 {
-    static const std::vector<std::vector<int>> grids[5] = {{}, {}, [] { std::vector<std::vector<int>> o; std::vector<int> v; share_grid(2, 100, v, o); return o; }(),
-                                                           [] { std::vector<std::vector<int>> o; std::vector<int> v; share_grid(3, 100, v, o); return o; }(),
-                                                           [] { std::vector<std::vector<int>> o; std::vector<int> v; share_grid(4, 100, v, o); return o; }()};
-    return grids[std::min<size_t>(n, 4)];
+    const auto make = [](size_t count, int least) {
+        std::vector<std::vector<int>> o;
+        std::vector<int>              v;
+        if (count >= 2)
+            share_grid(count, least, 100, v, o);
+        return o;
+    };
+    static const std::vector<std::vector<int>> whole[5] = {{}, {}, make(2, least_share(false)), make(3, least_share(false)), make(4, least_share(false))};
+    static const std::vector<std::vector<int>> sub[5]   = {{}, {}, make(2, least_share(true)), make(3, least_share(true)), make(4, least_share(true))};
+    return (sublayer ? sub : whole)[std::min<size_t>(n, 4)];
 }
 
 // A mix of the loaded filaments as it prints: which filaments (1-based), their shares and their colours, and what it
@@ -317,7 +328,7 @@ static std::shared_ptr<const std::vector<PrintedMix>> printed_mixes(const std::v
     const size_t n = filaments.size();
     // 2 and 3 of all of them; 4 of the first six (they come nearest first when there are more than eight).
     const auto add = [&](const std::vector<size_t>& pick) {
-        for (const std::vector<int>& grid : share_grid(pick.size())) {
+        for (const std::vector<int>& grid : share_grid(pick.size(), sublayer)) {
             const std::vector<int> printed = mixed_shares_as_printed(grid, sublayer);
             PrintedMix             mix;
             for (size_t i = 0; i < pick.size(); ++i)

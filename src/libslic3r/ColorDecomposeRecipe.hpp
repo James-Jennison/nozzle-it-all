@@ -51,10 +51,10 @@ double snap_mixed_share(double share);
 // Shares in percent as they print (see snap_mixed_share), summing to 100; a share that prints as none is 0.
 std::vector<int> mixed_shares_as_printed(const std::vector<int>& ratios, bool sublayer);
 
-// The mix of the loaded filaments nearest a colour: 2, 3 or 4 of them (4 among the six nearest), every share from 5 %
-// in 5 % steps, each mix judged by its shares as they print (see snap_mixed_share; *sublayer* is the
-// enable_mixed_color_sublayer setting) and returned with those shares. A colour one filament already has comes back as
-// that filament at 100 %.
+// The mix of the loaded filaments nearest a colour: 2, 3 or 4 of them (4 among the six nearest), shares in 5 % steps,
+// each mix judged by its shares as they print (see snap_mixed_share) and returned with those shares. *sublayer* is the
+// enable_mixed_color_sublayer setting: with it shares from 5 %; without it (whole layers alternate) from 20 %, since a
+// smaller share may print as stripes. A colour one filament already has comes back as that filament at 100 %.
 ColorDecomposeRecipeResult recommend_from_physical_filaments(
     const ColorDecomposeRgb& target,
     const std::vector<ColorDecomposePhysicalFilament>& physical_filaments,

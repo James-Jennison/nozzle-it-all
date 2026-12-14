@@ -11443,12 +11443,27 @@ bool Plater::find_new_position(const ModelInstancePtrs &instances)
     for (const auto &m : movable)
         BOOST_LOG_TRIVIAL(info) << "find_new_position: placed " << box_of(m) << ", min distance " << arr_params.min_obj_distance / 1e6;
 
+    // The arranger can report an item it could not fit as arranged on bed 0, at the plate's centre (measured on the rig
+    // with a full plate), so whether it found free space is read from the result: its outline must meet no other.
+    auto outline = [](const arrangement::ArrangePolygon &a) {
+        ExPolygon p = a.poly;
+        p.rotate(a.rotation);
+        p.translate(a.translation.x(), a.translation.y());
+        return p;
+    };
+    ExPolygons others;
+    for (const auto &f : fixed)
+        if (!f.is_virt_object || f.is_wipe_tower)
+            others.push_back(outline(f));
     bool placed = true;
     for (auto &m : movable) {
+        const bool free = m.is_arranged() && m.bed_idx == 0 && intersection_ex(ExPolygons{outline(m)}, others).empty();
         BOOST_LOG_TRIVIAL(info) << "find_new_position: " << fixed.size() << " fixed, result bed " << m.bed_idx << " at "
-                                << unscale<double>(m.translation.x()) << ", " << unscale<double>(m.translation.y());
-        placed = placed && m.is_arranged() && m.bed_idx == 0;
-        m.apply();
+                                << unscale<double>(m.translation.x()) << ", " << unscale<double>(m.translation.y())
+                                << (free ? "" : ": no free space, not moved");
+        if (free)
+            m.apply();
+        placed = placed && free;
     }
     return placed;
 }

@@ -11415,6 +11415,18 @@ bool Plater::find_new_position(const ModelInstancePtrs &instances)
     arrangement::update_arrange_params(arr_params, config(), movable);
     arrangement::update_selected_items_inflation(movable, config(), arr_params);
     arrangement::update_unselected_items_inflation(fixed, config(), arr_params);
+    // With Arrange's spacing on auto and no brim, both sides are inflated by nothing and the new instance was placed
+    // with its outline touching another's (measured on the rig: card back edge and the terriers' front edge both at
+    // y 97.3), which the slicer then reports as too close. Each side keeps half of the outer nozzle's width, as Orca
+    // keeps between short objects printed one at a time.
+    if (arr_params.min_obj_distance == 0) {
+        const coord_t half_gap = scaled(MAX_OUTER_NOZZLE_DIAMETER / 2.);
+        for (auto &m : movable)
+            m.inflation = std::max(m.inflation, half_gap);
+        for (auto &f : fixed)
+            if (!f.is_virt_object)
+                f.inflation = std::max(f.inflation, half_gap);
+    }
     arrangement::arrange(movable, fixed, arrangement::get_shrink_bedpts(config(), arr_params), arr_params);
 
     // Where everything lies, as the arranger saw it: each outline's box in the plate's frame and its spacing.

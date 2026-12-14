@@ -156,6 +156,39 @@ TEST_CASE("A mixed slot is purged as its physical components", "[WipeTowerEstima
     CHECK_THAT(estimate_wipe_tower_footprint(config, type, {3}, 0.2, 5.).depth, WithinAbs(estimate(config, 2, 0.2, 5., type).depth, 1e-9));
 }
 
+TEST_CASE("With colour sublayers a mixed slot purges once per physical filament a layer", "[WipeTowerEstimate]") {
+    // Three physical filaments and two mixed slots; 100 mm3 a purge on a 50 mm tower at 0.2 mm is 10 mm of depth. Whole
+    // layers change tool twice a layer; sublayer passes change three times, once per physical filament.
+    DynamicPrintConfig config = make_config();
+    config.set_key_value("filament_prime_volume", new ConfigOptionFloats({100., 100., 100., 100., 100.}));
+    config.set_key_value("filament_adhesiveness_category", new ConfigOptionInts({0, 0, 0, 0, 0}));
+    config.set_key_value("filament_is_mixed", new ConfigOptionBools(std::vector<unsigned char>{0, 0, 0, 1, 1}));
+    config.set_key_value("filament_mixed_components", new ConfigOptionStrings({"", "", "", "1,2", "1,3"}));
+    config.set_key_value("enable_mixed_color_sublayer", new ConfigOptionBool(false));
+    CHECK_THAT(estimate(config, 5, 0.2, 5.).depth, WithinAbs(20., 1e-9));
+    config.set_key_value("enable_mixed_color_sublayer", new ConfigOptionBool(true));
+    CHECK_THAT(estimate(config, 5, 0.2, 5.).depth, WithinAbs(30., 1e-9));
+    // No mixed slot printed: sublayers change nothing.
+    CHECK_THAT(estimate(config, 3, 0.2, 5.).depth, WithinAbs(20., 1e-9));
+}
+
+TEST_CASE("A multi-tool Type2 tower reserves the ramming before each change", "[WipeTowerEstimate]") {
+    // Three filaments change tool twice a layer: 2 x 100 mm3 is 20 mm of depth on a 50 mm tower at 0.2 mm. Ramming 10 mm3
+    // before each change adds 2 x 10 mm3, 2 mm of depth; Type1 does not ram this way.
+    DynamicPrintConfig config = make_config();
+    config.set_key_value("filament_prime_volume", new ConfigOptionFloats({100., 100., 100.}));
+    config.set_key_value("filament_adhesiveness_category", new ConfigOptionInts({0, 0, 0}));
+    const double type1 = estimate(config, 3, 0.2, 5., WipeTowerType::Type1).depth;
+    config.set_key_value("filament_multitool_ramming", new ConfigOptionBools(std::vector<unsigned char>{1, 1, 1}));
+    config.set_key_value("filament_multitool_ramming_volume", new ConfigOptionFloats({10., 10., 10.}));
+    config.set_key_value("filament_multitool_ramming_flow", new ConfigOptionFloats({10., 10., 10.}));
+    CHECK_THAT(estimate(config, 3, 0.2, 5.).depth, WithinAbs(22., 1e-9));
+    CHECK_THAT(estimate(config, 3, 0.2, 5., WipeTowerType::Type1).depth, WithinAbs(type1, 1e-9));
+    // Ramming switched off, or with no flow, reserves nothing.
+    config.set_key_value("filament_multitool_ramming_flow", new ConfigOptionFloats({0., 0., 0.}));
+    CHECK_THAT(estimate(config, 3, 0.2, 5.).depth, WithinAbs(20., 1e-9));
+}
+
 TEST_CASE("A second nozzle adds the ramming of one nozzle change per layer", "[WipeTowerEstimate]") {
     // Two filaments on two nozzles: the tool order crosses once per layer, and Type1 rams 10 mm
     // of filament as three 1.0 mm nozzle-change lines (see the WipeTower case).

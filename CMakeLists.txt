@@ -85,7 +85,7 @@ include("version.inc")
 # NOZZLE_BRANDING: independent "Nozzle It All Desktop" identity (name, data dir, executable,
 # DBus names, desktop file, icons). OFF = upstream OrcaSlicer values.
 option(NOZZLE_BRANDING "Build the Nozzle It All Desktop identity" OFF)
-set(NIA_DESKTOP_VERSION "0.1.0" CACHE STRING "Nozzle It All Desktop product version")
+set(NIA_DESKTOP_VERSION "1.0.0" CACHE STRING "Nozzle It All Desktop product version")
 if (NOZZLE_BRANDING)
     add_compile_definitions(NOZZLE_BRANDING=1)
     # Orca Cloud and the Orca wiki are OrcaSlicer's own services: not offered, and not contacted.

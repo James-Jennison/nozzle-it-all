@@ -253,6 +253,25 @@ void SwatchCardDialog::add_card()
         show_outcome(_L("The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again."), false);
         return;
     }
+    // The card must fit this printer: its width and foot on the bed, kept 10 mm from the edges as the prime tower is,
+    // and its height under the printable height. Checked before anything changes.
+    {
+        const int    cols   = int(std::min<size_t>(kStandingColumns, p.tiles.size()));
+        const int    rows   = int((p.tiles.size() + size_t(cols) - 1) / size_t(cols));
+        const double width  = double(cols * kStandingTile);
+        const double depth  = 24.;                                 // the foot, front to back
+        const double height = double(rows * kStandingTile) + 2. + 5.; // foot, tiles, the mark on top
+        const BoundingBoxf bed = plater->build_volume().bounding_volume2d();
+        const DynamicPrintConfig &full = wxGetApp().preset_bundle->full_config();
+        const double              top  = full.has("printable_height") ? full.opt_float("printable_height") : 0.;
+        if (width > bed.size().x() - 20. || depth > bed.size().y() - 20. || (top > 0. && height > top)) {
+            show_outcome(format_wxstr(_L("This card (%1% x %2% x %3% mm) does not fit this printer (bed %4% x %5% mm, %6% mm high). "
+                                         "Nothing was added."),
+                                      width, depth, height, bed.size().x(), bed.size().y(), top),
+                         false);
+            return;
+        }
+    }
     card.tiles    = p.tiles;
     card.columns  = int(std::min<size_t>(kStandingColumns, card.tiles.size()));
     card.tile     = kStandingTile;

@@ -96,6 +96,11 @@ WipeTowerFootprint estimate_wipe_tower_footprint(const ConfigBase &config, WipeT
     const auto *components_opt = dynamic_cast<const ConfigOptionStrings *>(option_of(config, "filament_mixed_components"));
     if (is_mixed_opt != nullptr && components_opt != nullptr && has_any_mixed_filament(is_mixed_opt->values))
         filament_ids = expand_mixed_filaments(filament_slots, is_mixed_opt->values, components_opt->values);
+    // Whether a slot printed is mixed: with colour sublayers each layer is split into passes that change tool again.
+    const bool prints_mixed = is_mixed_opt != nullptr &&
+                              std::any_of(filament_slots.begin(), filament_slots.end(), [is_mixed_opt](unsigned int slot) {
+                                  return slot < is_mixed_opt->values.size() && is_mixed_opt->values[slot];
+                              });
     const size_t filaments_cnt = filament_ids.size();
     if (filaments_cnt == 0 || layer_height < EPSILON)
         return footprint;
@@ -159,11 +164,27 @@ WipeTowerFootprint estimate_wipe_tower_footprint(const ConfigBase &config, WipeT
 
     // A tower printed for one of the reasons above has no tool change to purge for; both
     // planners give it the idle depth below and nothing more.
-    const size_t purge_count = filaments_cnt > 1 ? (dual_nozzle ? filaments_cnt : filaments_cnt - 1) : 0;
+    // With colour sublayers a mixed slot's layer is printed in passes, and the passes change tool again: a layer then
+    // makes one change per physical filament, not one fewer (a 4-filament swatch card sliced at 0.1 mm: at most 4 changes
+    // a layer, 3.99 on average, against 3 without sublayers).
+    const bool   sublayer_passes = prints_mixed && opt_bool("enable_mixed_color_sublayer");
+    const size_t purge_count = filaments_cnt > 1 ? ((dual_nozzle || sublayer_passes) ? filaments_cnt : filaments_cnt - 1) : 0;
 
     // Type2 purges one volume per tool change. Type1 plans per filament below; here the volume
     // only decides whether a tower exists.
     double volume = prime_volume * double(purge_count);
+    // A multi-tool Type2 tower also rams the old filament before each change (WipeTower2::set_toolchange reserves the
+    // depth for it when filament_multitool_ramming is on): the largest ramming volume of the filaments, per change.
+    if (!type1 && !opt_bool("single_extruder_multi_material")) {
+        const auto *ramming = dynamic_cast<const ConfigOptionBools *>(option_of(config, "filament_multitool_ramming"));
+        double      rammed  = 0.;
+        for (const unsigned int id : filament_ids) {
+            const bool on = ramming != nullptr && !ramming->values.empty() && ramming->get_at(id);
+            if (on && float_at("filament_multitool_ramming_flow", id, 0.) > 0.)
+                rammed = std::max(rammed, float_at("filament_multitool_ramming_volume", id, 0.));
+        }
+        volume += rammed * double(purge_count);
+    }
     if (dual_nozzle) {
         // Dual-nozzle printers also purge the filament change length on the tower.
         const double length   = max_of("filament_change_length", 0.);

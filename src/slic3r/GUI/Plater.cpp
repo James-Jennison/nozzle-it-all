@@ -11417,6 +11417,20 @@ bool Plater::find_new_position(const ModelInstancePtrs &instances)
     arrangement::update_unselected_items_inflation(fixed, config(), arr_params);
     arrangement::arrange(movable, fixed, arrangement::get_shrink_bedpts(config(), arr_params), arr_params);
 
+    // Where everything lies, as the arranger saw it: each outline's box in the plate's frame and its spacing.
+    auto box_of = [](const arrangement::ArrangePolygon &a) {
+        ExPolygon p = a.poly;
+        p.rotate(a.rotation);
+        p.translate(a.translation.x(), a.translation.y());
+        const BoundingBox b = get_extents(p);
+        return (boost::format("%.1f..%.1f x %.1f..%.1f, inflation %.1f") % unscale<double>(b.min.x()) % unscale<double>(b.max.x()) %
+                unscale<double>(b.min.y()) % unscale<double>(b.max.y()) % unscale<double>(a.inflation)).str();
+    };
+    for (const auto &f : fixed)
+        BOOST_LOG_TRIVIAL(info) << "find_new_position: fixed " << box_of(f);
+    for (const auto &m : movable)
+        BOOST_LOG_TRIVIAL(info) << "find_new_position: placed " << box_of(m) << ", min distance " << arr_params.min_obj_distance / 1e6;
+
     bool placed = true;
     for (auto &m : movable) {
         BOOST_LOG_TRIVIAL(info) << "find_new_position: " << fixed.size() << " fixed, result bed " << m.bed_idx << " at "

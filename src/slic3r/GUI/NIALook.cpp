@@ -4,7 +4,10 @@
 #include <string>
 
 #include <wx/event.h>
+#include <wx/bitmap.h>
+#include <wx/dcmemory.h>
 #include <wx/gdicmn.h>
+#include <wx/statbmp.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
@@ -308,17 +311,30 @@ void fit_window(wxWindow *window, wxScrolledWindow *body)
     window->Layout();
 }
 
-wxScrolledWindow *check_list(wxWindow *parent, const std::vector<std::pair<wxString, bool>> &items, std::vector<::CheckBox *> &checks, size_t visible)
+wxScrolledWindow *check_list(wxWindow *parent, const std::vector<std::pair<wxString, bool>> &items, std::vector<::CheckBox *> &checks, size_t visible,
+                             const std::vector<wxColour> &swatches)
 {
     auto *list = new wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
     list->SetBackgroundColour(behind_children(parent, wxGetApp().dark_mode()));
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     int   row_h = 0;
-    for (const auto &[label, on] : items) {
+    for (size_t i = 0; i < items.size(); ++i) {
+        const auto &[label, on] = items[i];
         auto *row   = new wxBoxSizer(wxHORIZONTAL);
         auto *check = new ::CheckBox(list);
         check->SetValue(on);
         row->Add(check, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, parent->FromDIP(kGap));
+        if (i < swatches.size() && swatches[i].IsOk()) {
+            // A drawn square, not a coloured panel: the dark theme recolours panels, never a bitmap's pixels.
+            const int  side = parent->FromDIP(18);
+            wxBitmap   square(side, side);
+            wxMemoryDC dc(square);
+            dc.SetBrush(wxBrush(swatches[i]));
+            dc.SetPen(wxPen(NIATheme::text_muted(wxGetApp().dark_mode()), 1));
+            dc.DrawRectangle(0, 0, side, side);
+            dc.SelectObject(wxNullBitmap);
+            row->Add(new wxStaticBitmap(list, wxID_ANY, square), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, parent->FromDIP(kSmall));
+        }
         row->Add(text(list, label, Role::Body), 1, wxALIGN_CENTER_VERTICAL);
         sizer->Add(row, 0, wxEXPAND | wxBOTTOM, parent->FromDIP(kSmall));
         checks.push_back(check);

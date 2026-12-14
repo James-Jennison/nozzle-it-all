@@ -3,6 +3,7 @@
 #include <utility>
 #include <vector>
 
+#include <wx/colour.h>
 #include <wx/event.h>
 #include <wx/scrolwin.h>
 #include <wx/string.h>
@@ -97,9 +98,10 @@ private:
 wxScrolledWindow *scroll_body(wxWindow *window);
 /// Fits *window* to its content, held to 90 % of the screen; past that *body* scrolls. Call after content changes.
 void fit_window(wxWindow *window, wxScrolledWindow *body);
-/// A list of checkboxes, each with its text, in a scrolling area as tall as its rows up to *visible* rows.
+/// A list of checkboxes, each with its text, in a scrolling area as tall as its rows up to *visible* rows. With
+/// *swatches* (one per item; an invalid colour gives none), each row shows its colour as a small square before the text.
 wxScrolledWindow *check_list(wxWindow *parent, const std::vector<std::pair<wxString, bool>> &items, std::vector<::CheckBox *> &checks,
-                             size_t visible = 6);
+                             size_t visible = 6, const std::vector<wxColour> &swatches = {});
 
 /// A window's own colours: its background, and every tagged piece in it. Call last in a constructor (after
 /// UpdateDlgDarkUI) and from on_sys_color_changed().

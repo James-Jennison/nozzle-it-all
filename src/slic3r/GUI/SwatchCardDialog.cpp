@@ -100,7 +100,10 @@ SwatchCardDialog::SwatchCardDialog(wxWindow *parent)
         std::vector<std::pair<wxString, bool>> items;
         for (size_t i = 0; i < m_physical.size(); ++i)
             items.emplace_back(format_wxstr("%1%  %2%  %3%", m_physical[i].config_index + 1, from_u8(m_physical[i].name), from_u8(m_physical[i].hex)), i < 4);
-        b->Add(check_list(m_body, items, m_checks, 5), 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+        std::vector<wxColour> colours;
+        for (const Physical &p : m_physical)
+            colours.emplace_back(from_u8(p.hex));
+        b->Add(check_list(m_body, items, m_checks, 5, colours), 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
         for (::CheckBox *c : m_checks)
             c->Bind(wxEVT_TOGGLEBUTTON, [this](wxCommandEvent &e) { e.Skip(); CallAfter([this] { update_summary(); }); });
 

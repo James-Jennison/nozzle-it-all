@@ -403,8 +403,10 @@ bool PrintNotesDialog::save()
         const long long stamp = U1Jobs::now_ms();
         for (int k = 0; k < 1000 && name.empty(); ++k) {
             const std::string candidate = "photo-" + std::to_string(stamp) + "-" + std::to_string(k) + ".jpg";
-            boost::system::error_code exists_ec;
-            if (!fs::exists(dir / candidate, exists_ec) && !exists_ec)
+            // Free when nothing is there: "not found" is the answer, whatever the error code says about it (this boost sets
+            // one for a missing file, measured on the rig).
+            boost::system::error_code status_ec;
+            if (fs::symlink_status(dir / candidate, status_ec).type() == fs::file_not_found)
                 name = candidate;
         }
         const bool written_ok = !ec && !name.empty() && p.image.SaveFile(from_path(dir / name), wxBITMAP_TYPE_JPEG);

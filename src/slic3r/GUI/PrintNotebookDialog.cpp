@@ -191,11 +191,12 @@ PrintNotesDialog::PrintNotesDialog(wxWindow *parent, const U1Jobs::Job &job)
     // Tags: the common ones as ticks, any others typed.
     b->Add(text(m_body, _L("Tags"), Role::Heading), 0, wxBOTTOM, FromDIP(kSmall));
     auto *ticks = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
-    std::vector<std::string> others;
+    const std::vector<CommonTag> common = common_tags(); // one list: begin() and end() must be of the same one
+    std::vector<std::string>     others;
     for (const std::string &t : job.tags)
-        if (std::none_of(common_tags().begin(), common_tags().end(), [&t](const CommonTag &c) { return t == c.key; }))
+        if (std::none_of(common.begin(), common.end(), [&t](const CommonTag &c) { return t == c.key; }))
             others.push_back(t);
-    for (const CommonTag &t : common_tags()) {
+    for (const CommonTag &t : common) {
         auto *pair  = new wxBoxSizer(wxHORIZONTAL);
         auto *check = new ::CheckBox(m_body);
         check->SetValue(std::find(job.tags.begin(), job.tags.end(), std::string(t.key)) != job.tags.end());

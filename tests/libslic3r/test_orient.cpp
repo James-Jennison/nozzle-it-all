@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "libslic3r/Model.hpp"
 #include "libslic3r/Orient.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 
@@ -27,4 +28,23 @@ TEST_CASE("Orientation candidates list the current one first and a flat one for 
     for (const auto &c : candidates)
         CHECK((orientation::orient_rotation(c.orientation) * c.orientation).z() > 0.999);
     CHECK(orientation::orient_candidates(slab, 0).empty());
+}
+
+TEST_CASE("Auto-orient still chooses what the comparison ranks best: a slab on its edge is laid flat", "[Orient]")
+{
+    // process() now takes its choice from rank(); auto-orient's own result must stay the flat slab it always was, and
+    // the comparison's best orientation after "as it lies" must be that same one.
+    Model        model;
+    ModelObject *object = model.add_object();
+    object->add_volume(make_cube(2., 20., 30.));
+    object->add_instance();
+    const auto candidates = orientation::orient_candidates(object->mesh(), 4);
+    REQUIRE(candidates.size() >= 2);
+    CHECK(std::abs(candidates[1].orientation.x()) > 0.999);
+    orientation::orient(object);
+    CHECK(std::abs(object->instance_bounding_box(0).size().z() - 2.) < 1e-3);
+    // One asked for: only the orientation it lies in now.
+    const auto one = orientation::orient_candidates(make_cube(2., 20., 30.), 1);
+    REQUIRE(one.size() == 1);
+    CHECK(one.front().orientation.z() > 0.999);
 }

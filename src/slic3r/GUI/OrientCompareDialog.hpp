@@ -74,6 +74,8 @@ private:
     void start();
     void show(size_t card);
     void show_best();
+    /// Forgets the estimates (another supports choice was made): the cards ask for Compare again.
+    void clear_results();
     void apply(size_t card);
     void draw_pictures();
 };

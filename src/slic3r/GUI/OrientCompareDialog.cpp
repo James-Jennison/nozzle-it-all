@@ -18,6 +18,7 @@
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
@@ -175,6 +176,12 @@ OrientCompareDialog::OrientCompareDialog(wxWindow *parent)
         m_supports->Append(_L("Normal, where needed"));
         m_supports->Append(_L("Tree, where needed"));
         m_supports->SetSelection(0);
+        // Estimates belong to the supports they were sliced with: another choice clears them, so Use this never applies
+        // supports other than the ones the cards show.
+        m_supports->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent &evt) {
+            evt.Skip();
+            clear_results();
+        });
         choice->Add(m_supports, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kPad));
         m_compare = button(m_body, _L("Compare"), true);
         choice->Add(m_compare, 0, wxALIGN_CENTER_VERTICAL);
@@ -275,6 +282,8 @@ void OrientCompareDialog::start()
     const fs::path work   = fs::temp_directory_path() / fs::unique_path("nia-orient-%%%%-%%%%-%%%%");
     boost::system::error_code ec;
     fs::create_directories(work / "data", ec);
+    if (!ec) // the copies hold the whole project: only this user may read them
+        fs::permissions(work, fs::owner_all, ec);
     bool ok = !ec && SetupCompare::write_config(bundle.printers.get_edited_preset().config, bundle.printers.get_edited_preset().name, "machine",
                                                 (work / "machine.json").string()) &&
               SetupCompare::write_config(bundle.prints.get_edited_preset().config, bundle.prints.get_edited_preset().name, "process",
@@ -286,26 +295,44 @@ void OrientCompareDialog::start()
         ok = f != nullptr && SetupCompare::write_config(f->config, f->name, "filament", filaments.back());
     }
     // A copy of the project per orientation: the object turned (and its supports set) only while the copy is written,
-    // then put back exactly as it was, before anything is drawn again.
-    for (size_t i = 0; ok && i < m_cards.size(); ++i) {
+    // then put back exactly as it was, before anything is drawn again. Put back also when writing throws.
+    struct PutBack
+    {
+        ModelObject                          &object;
         std::vector<Geometry::Transformation> kept;
+        DynamicPrintConfig                    config;
+        bool                                  config_touched = false;
+        ~PutBack()
+        {
+            for (size_t k = 0; k < object.instances.size() && k < kept.size(); ++k)
+                object.instances[k]->set_transformation(kept[k]);
+            try {
+                if (config_touched)
+                    object.config.assign_config(config);
+            } catch (...) {
+                BOOST_LOG_TRIVIAL(error) << "orientations: the object's settings could not be put back";
+            }
+            object.invalidate_bounding_box();
+        }
+    };
+    for (size_t i = 0; ok && i < m_cards.size(); ++i) {
+        PutBack back{object, {}, object.config.get(), !changes.empty()};
         for (const ModelInstance *inst : object.instances)
-            kept.push_back(inst->get_transformation());
-        const DynamicPrintConfig  kept_config = object.config.get();
-        ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
-        for (ModelInstance *inst : object.instances)
-            inst->rotate(m_cards[i].rotation);
-        object.invalidate_bounding_box();
-        object.ensure_on_bed();
-        for (const auto &[key, value] : changes)
-            object.config.set_deserialize(key, value, ctx);
-        fs::create_directories(work / ("v" + std::to_string(i)), ec);
-        ok = !ec && plater->export_3mf_copy(work / ("v" + std::to_string(i) + ".3mf"));
-        for (size_t k = 0; k < object.instances.size() && k < kept.size(); ++k)
-            object.instances[k]->set_transformation(kept[k]);
-        if (!changes.empty()) // only touched when supports were chosen
-            object.config.assign_config(kept_config);
-        object.invalidate_bounding_box();
+            back.kept.push_back(inst->get_transformation());
+        try {
+            ConfigSubstitutionContext ctx{ForwardCompatibilitySubstitutionRule::Enable};
+            for (ModelInstance *inst : object.instances)
+                inst->rotate(m_cards[i].rotation);
+            object.invalidate_bounding_box();
+            object.ensure_on_bed();
+            for (const auto &[key, value] : changes)
+                object.config.set_deserialize(key, value, ctx);
+            fs::create_directories(work / ("v" + std::to_string(i)), ec);
+            ok = !ec && plater->export_3mf_copy(work / ("v" + std::to_string(i) + ".3mf"));
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(error) << "orientations: copy " << i << " not written: " << e.what();
+            ok = false;
+        }
     }
     if (!ok) {
         fs::remove_all(work, ec);
@@ -330,32 +357,41 @@ void OrientCompareDialog::start()
     const size_t      count = m_cards.size();
     const int         plate = m_plate;
     std::thread([this, alive = m_alive, work, exe, filaments, count, plate]() {
-        for (size_t v = 0; v < count && alive->load(); ++v) {
-            const fs::path out  = work / ("v" + std::to_string(v));
-            auto           args = SetupCompare::slicer_arguments((work / ("v" + std::to_string(v) + ".3mf")).string(), out.string(),
-                                                                 (work / "data").string(), (work / "machine.json").string(),
-                                                                 (work / "process.json").string(), filaments);
-            args[3]             = std::to_string(plate); // --slice <plate>
-            const auto run      = ProcessRunner::run_sync(exe, args, alive.get()); // stopped when the window closes
-            SetupCompare::Estimate    e;
-            boost::system::error_code ec;
-            for (fs::directory_iterator it(out, ec), end; !ec && it != end; it.increment(ec))
-                if (it->path().extension() == ".gcode") {
-                    e = SetupCompare::read_gcode(it->path().string());
-                    break;
-                }
-            const int code = run.exit_code;
-            wxGetApp().CallAfter([this, alive, v, e, code]() {
-                if (!alive->load() || v >= m_cards.size())
-                    return;
-                m_cards[v].estimate  = e;
-                m_cards[v].done      = true;
-                m_cards[v].ran       = true;
-                m_cards[v].exit_code = code;
-                BOOST_LOG_TRIVIAL(info) << "orientations: " << v << ": " << (e.ok ? e.time + ", " + std::to_string(e.total_g) + " g" : "no estimate, exit " + std::to_string(code));
-                show(v);
-                show_best();
-            });
+        // Whatever happens to one slice, the copies are removed and the window is told the run ended.
+        try {
+            for (size_t v = 0; v < count && alive->load(); ++v) {
+                const fs::path out  = work / ("v" + std::to_string(v));
+                auto           args = SetupCompare::slicer_arguments((work / ("v" + std::to_string(v) + ".3mf")).string(), out.string(),
+                                                                     (work / "data").string(), (work / "machine.json").string(),
+                                                                     (work / "process.json").string(), filaments);
+                const auto slice    = std::find(args.begin(), args.end(), std::string("--slice"));
+                if (slice != args.end() && slice + 1 != args.end())
+                    *(slice + 1) = std::to_string(plate);
+                const auto run      = ProcessRunner::run_sync(exe, args, alive.get()); // stopped when the window closes
+                SetupCompare::Estimate    e;
+                boost::system::error_code ec;
+                for (fs::directory_iterator it(out, ec), end; !ec && it != end; it.increment(ec))
+                    if (it->path().extension() == ".gcode") {
+                        e = SetupCompare::read_gcode(it->path().string());
+                        break;
+                    }
+                const int code = run.exit_code;
+                wxGetApp().CallAfter([this, alive, v, e, code]() {
+                    if (!alive->load() || v >= m_cards.size())
+                        return;
+                    m_cards[v].estimate  = e;
+                    m_cards[v].done      = true;
+                    m_cards[v].ran       = true;
+                    m_cards[v].exit_code = code;
+                    BOOST_LOG_TRIVIAL(info) << "orientations: " << v << ": " << (e.ok ? e.time + ", " + std::to_string(e.total_g) + " g" : "no estimate, exit " + std::to_string(code));
+                    show(v);
+                    show_best();
+                });
+            }
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(error) << "orientations: slicing stopped: " << e.what();
+        } catch (...) {
+            BOOST_LOG_TRIVIAL(error) << "orientations: slicing stopped";
         }
         boost::system::error_code ec;
         fs::remove_all(work, ec);
@@ -385,8 +421,16 @@ void OrientCompareDialog::show(size_t i)
     } else if (!card.estimate.ok) {
         card.time.value->SetLabel(_L("No estimate"));
         card.material.value->SetLabel(wxString::FromUTF8("—"));
-        card.state->SetLabel(format_wxstr(_L("Not sliced: the slicer ended with code %1%. Turned this way the object may not fit on the plate."),
-                                          card.exit_code));
+        // The command line's exit codes are negative (Utils.hpp); a process reports them modulo 256.
+        const auto is = [&card](int cli_code) { return card.exit_code == cli_code || card.exit_code == (cli_code & 0xFF); };
+        if (is(CLI_OBJECTS_PARTLY_INSIDE))
+            card.state->SetLabel(format_wxstr(_L("Not sliced: turned this way the object goes past the edge of the plate (slicer code %1%)."),
+                                              card.exit_code));
+        else if (is(CLI_OBJECT_COLLISION_IN_LAYER_PRINT) || is(CLI_OBJECT_COLLISION_IN_SEQ_PRINT))
+            card.state->SetLabel(format_wxstr(_L("Not sliced: turned this way the object runs into another object (slicer code %1%)."),
+                                              card.exit_code));
+        else
+            card.state->SetLabel(format_wxstr(_L("Not sliced: the slicer ended with code %1%."), card.exit_code));
         NIALook::set_role(card.state, NIALook::Role::Warn);
     } else {
         card.time.value->SetLabel(from_u8(card.estimate.time));
@@ -408,6 +452,25 @@ void OrientCompareDialog::show(size_t i)
     card.state->Wrap(FromDIP(kCardWidth - 2 * NIALook::kPad));
     if (i > 0)
         card.use->Enable(!m_running);
+}
+
+void OrientCompareDialog::clear_results()
+{
+    if (m_running)
+        return;
+    for (Card &card : m_cards) {
+        card.done = card.ran = false;
+        card.estimate        = SetupCompare::Estimate();
+        card.exit_code       = 0;
+        card.time.line->SetLabel(wxEmptyString);
+        NIALook::set_role(card.state, NIALook::Role::Note);
+    }
+    for (size_t i = 0; i < m_cards.size(); ++i)
+        show(i);
+    if (m_status != nullptr)
+        m_status->SetLabel(wxEmptyString);
+    if (m_row != nullptr)
+        show_best();
 }
 
 void OrientCompareDialog::show_best()

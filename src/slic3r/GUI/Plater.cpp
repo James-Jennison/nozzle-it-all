@@ -11378,18 +11378,27 @@ void Plater::find_new_position(const ModelInstancePtrs &instances)
     arrangement::ArrangePolygons movable, fixed;
     arrangement::ArrangeParams arr_params = init_arrange_params(this);
 
+    // Arranged in the current plate's own frame, on bed 0: the arranger counts a fixed item only on the bed it is marked
+    // for (Arrange.cpp, preload: markAsFixedInBin(binId())), and get_arrange_polygon() leaves that unset, so without
+    // this the objects already on the plate were not in the way. Plates other than the first lie away from the origin.
+    PartPlate  *plate  = p->partplate_list.get_curr_plate();
+    const Vec2d origin = plate != nullptr ? Vec2d(plate->get_origin().head<2>()) : Vec2d::Zero();
+    const Vec2crd shift(scaled(origin.x()), scaled(origin.y()));
+
     for (const ModelObject *mo : p->model.objects)
         for (ModelInstance *inst : mo->instances) {
             auto it = std::find(instances.begin(), instances.end(), inst);
             arrangement::ArrangePolygon arrpoly;
             inst->get_arrange_polygon(&arrpoly);
+            arrpoly.translation -= shift;
+            arrpoly.bed_idx = 0;
 
             if (it == instances.end())
                 fixed.emplace_back(std::move(arrpoly));
             else {
-                arrpoly.setter = [it](const arrangement::ArrangePolygon &p) {
+                arrpoly.setter = [it, shift](const arrangement::ArrangePolygon &p) {
                     if (p.is_arranged() && p.bed_idx == 0) {
-                        Vec2d t = p.translation.cast<double>();
+                        Vec2d t = (p.translation + shift).cast<double>();
                         (*it)->apply_arrange_result(t, p.rotation);
                     }
                 };
@@ -11397,8 +11406,10 @@ void Plater::find_new_position(const ModelInstancePtrs &instances)
             }
         }
 
-    if (auto wt = get_wipe_tower_arrangepoly(*this))
+    if (auto wt = get_wipe_tower_arrangepoly(*this)) { // its place is a per-plate setting, already in the plate's frame
+        wt->bed_idx = 0;
         fixed.emplace_back(*wt);
+    }
 
     arrangement::arrange(movable, fixed, this->build_volume().polygon(), arr_params);
 

@@ -36,6 +36,11 @@
 namespace Slic3r { namespace GUI {
 
 namespace {
+// A standing card: tiles kStandingTile mm square, kStandingColumns to a row. Short and wide, as its height sets the
+// layers and so the tool changes and the prime tower (a 77 mm card of 14 mm tiles in rows of six sliced to 10 h 55 min,
+// 73 g of it prime tower, on the Owner's U1).
+constexpr int kStandingColumns = 9;
+constexpr int kStandingTile    = 10;
 constexpr int    kWidth       = 600;  ///< DIP, the text width
 constexpr size_t kSlotLimit   = 32;   ///< filaments a project can hold
 constexpr int    kPhotoWidth  = 560;
@@ -187,12 +192,12 @@ void SwatchCardDialog::update_summary()
     } else {
         const Plan   p     = plan(pick);
         const size_t tiles = p.tiles.size();
-        const int    cols  = int(std::max<size_t>(1, std::min<size_t>(6, tiles)));
+        const int    cols  = int(std::max<size_t>(1, std::min<size_t>(kStandingColumns, tiles)));
         const int    rows  = int((tiles + cols - 1) / cols);
-        // A standing card (add_card): 14 mm tiles touching, on a 2 mm foot, with a 5 mm block on top.
+        // A standing card (add_card): tiles touching, on a 2 mm foot, with a 5 mm block on top.
         // TRN %1% tiles, %2% the card's width and %3% its height in mm, %4% mixed filaments added
         wxString s = format_wxstr(_L("%1% tiles on a standing card about %2% mm wide and %3% mm tall; %4% mixed filaments are added to the project."),
-                                  tiles, cols * 14, rows * 14 + 2 + 5, p.new_mixes);
+                                  tiles, cols * kStandingTile, rows * kStandingTile + 2 + 5, p.new_mixes);
         // A kit tells its filaments apart by colour: two chosen with the same colour cannot be fitted.
         bool same_colour = false;
         for (size_t i = 0; i < pick.size(); ++i)
@@ -241,7 +246,8 @@ void SwatchCardDialog::add_card()
         return;
     }
     card.tiles    = p.tiles;
-    card.columns  = int(std::min<size_t>(6, card.tiles.size()));
+    card.columns  = int(std::min<size_t>(kStandingColumns, card.tiles.size()));
+    card.tile     = kStandingTile;
     // Standing: a mix alternates layers, so it shows on a printed wall; a top surface is only the last layer's filament.
     card.standing = true;
     card.pitch    = card.tile; // the tiles touch, one wall

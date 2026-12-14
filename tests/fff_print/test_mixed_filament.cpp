@@ -13,6 +13,9 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include "libslic3r/ColorDecomposeRecipe.hpp"
+#include "libslic3r/FilamentMixer.hpp"
+#include <cmath>
 #include "libslic3r/GCode/ToolOrdering.hpp"
 #include "libslic3r/MultiNozzleUtils.hpp"
 #include "libslic3r/Print.hpp"
@@ -481,3 +484,31 @@ TEST_CASE("A gradient mixed slot shifts from the first component to the second u
     CHECK(high_first < 0.4);
 }
 
+
+// NIA: the colour matcher judges a mix by mixed_shares_as_printed(); with whole layers the layers the slicer gives each
+// component must match those shares, including a share that snaps to none and the renormalising that follows.
+TEST_CASE("Whole layers give each component the share the colour matcher judges it by", "[MixedFilament]")
+{
+    for (const char *ratios : {"0.6,0.4", "0.75,0.25", "0.85,0.15", "0.9,0.1", "0.95,0.05", "0.67,0.33"}) {
+        DynamicPrintConfig config = mixed_config(false, ratios);
+        config.set_deserialize_strict({{"layer_height", "0.2"}, {"initial_layer_print_height", "0.2"}});
+        Print print;
+        Model model;
+        init_print({cube(20)}, print, model, config);
+        print.process();
+        const ToolOrdering &to = print.tool_ordering();
+        size_t layers = 0, first = 0;
+        for (const LayerTools &lt : to.layer_tools()) {
+            auto it = lt.mixed_filament_resolution.find(2);
+            if (it == lt.mixed_filament_resolution.end())
+                continue;
+            ++layers;
+            first += it->second == 0;
+        }
+        const std::vector<double> r     = parse_mixed_ratios(std::string(ratios), 2);
+        const std::vector<int>    judged = mixed_shares_as_printed({int(std::lround(r[0] * 100.)), int(std::lround(r[1] * 100.))}, false);
+        INFO("ratios " << ratios << ": " << first << " of " << layers << " layers on component 1, the matcher judges " << judged[0] << " %");
+        REQUIRE(layers >= 90);
+        CHECK(std::abs(double(first) / double(layers) - judged[0] / 100.) <= 1. / double(layers) + 0.006);
+    }
+}

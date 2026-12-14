@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <functional>
+#include <limits>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -193,4 +195,60 @@ TEST_CASE("A fitted kit is saved, read back and named safely", "[SwatchCard][Fil
     REQUIRE(back.filaments.size() == 4);
     CHECK(std::abs(back.filaments[1].K[1] - 5.6781) < 1e-9);
     CHECK(kit_mix_color(back, {0, 3}, {1., 1.}) == kit_mix_color(kit, {0, 3}, {1., 1.}));
+}
+
+TEST_CASE("A card file that is malformed or out of range is refused", "[SwatchCard]")
+{
+    const SwatchCard good = swatch_test_card(false);
+    SwatchCard back;
+    REQUIRE(swatch_card_from_json(swatch_card_to_json(good), back));
+    auto refused = [&](const std::function<void(SwatchCard &)> &spoil) {
+        SwatchCard c = good;
+        spoil(c);
+        SwatchCard out;
+        return !swatch_card_from_json(swatch_card_to_json(c), out);
+    };
+    CHECK(refused([](SwatchCard &c) { c.tiles[5].ratios = {0, 100}; }));
+    CHECK(refused([](SwatchCard &c) { c.tiles[5].ratios = {50, 40}; }));
+    CHECK(refused([](SwatchCard &c) { c.tiles[5].ratios = {-10, 110}; }));
+    CHECK(refused([](SwatchCard &c) { c.id = "../outside"; }));
+    CHECK(refused([](SwatchCard &c) { c.id = "a/b"; }));
+    CHECK(refused([](SwatchCard &c) { c.tile = 0.; }));
+    CHECK(refused([](SwatchCard &c) { c.pitch = c.tile - 1.; }));
+    CHECK(refused([](SwatchCard &c) { c.height = 1000.; }));
+    CHECK(refused([](SwatchCard &c) { c.columns = 0; }));
+    CHECK(refused([](SwatchCard &c) { c.filaments.push_back(c.filaments[0]); c.filaments.push_back(c.filaments[0]); }));
+    CHECK(swatch_card_id_is_safe("card-20261213-142233"));
+    CHECK_FALSE(swatch_card_id_is_safe(""));
+    CHECK_FALSE(swatch_card_id_is_safe(".."));
+}
+
+TEST_CASE("Sampling and balancing refuse what they cannot use", "[SwatchCard]")
+{
+    std::vector<unsigned char> img(size_t(10 * 10 * 3), 200);
+    CHECK(sample_photo_color(img.data(), 10, 10, {std::nan(""), 5.}, 2.).empty());
+    CHECK(sample_photo_color(img.data(), 10, 10, {5., 5.}, std::numeric_limits<double>::infinity()).empty());
+    CHECK(sample_photo_color(img.data(), 10, 10, {5., 5.}, 2.) == "#C8C8C8");
+    // A near-black "white paper" is not used to balance.
+    CHECK(white_balanced("#806040", "#0A0805") == "#806040");
+}
+
+TEST_CASE("A fit's reported errors are those of the kit it returns", "[SwatchCard]")
+{
+    const FilamentKit truth = swatch_test_truth();
+    const SwatchCard  card  = swatch_test_card(false);
+    std::vector<std::string> photo = swatch_test_photo(card, truth);
+    photo[9] = "#7F7F7F"; // one tile off, so the errors are not all near zero
+    const SwatchFit fit = fit_swatch_card(card, photo);
+    REQUIRE(fit.ok);
+    double sum = 0., worst = 0.;
+    for (size_t i = 0; i < card.tiles.size(); ++i) {
+        std::vector<int> shares = card.tiles[i].filaments.size() == 1 ? std::vector<int>{100} : mixed_shares_as_printed(card.tiles[i].ratios, false);
+        const double e = swatch_test_de(kit_mix_color(fit.kit, card.tiles[i].filaments, std::vector<double>(shares.begin(), shares.end())), photo[i]);
+        CHECK(std::abs(e - fit.tile_error[i]) < 1.); // 8-bit rounding of the predicted colour
+        sum += fit.tile_error[i];
+        worst = std::max(worst, fit.tile_error[i]);
+    }
+    CHECK(std::abs(fit.mean_error - sum / double(card.tiles.size())) < 1e-9);
+    CHECK(fit.max_error == worst);
 }

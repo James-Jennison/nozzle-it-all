@@ -189,11 +189,19 @@ bool save_filament_kit(const FilamentKit &kit, const std::string &dir)
         if (!ofs)
             return false;
         ofs << filament_kit_to_json(kit);
-        if (!ofs.good())
+        if (!ofs.good()) {
+            ofs.close();
+            fs::remove(temp, ec);
             return false;
+        }
     }
     fs::rename(temp, path, ec);
-    return !ec;
+    if (ec) {
+        boost::system::error_code ignored;
+        fs::remove(temp, ignored);
+        return false;
+    }
+    return true;
 }
 
 std::string filament_kit_id(const std::string &name)
@@ -245,6 +253,11 @@ std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vec
 {
     if (hex_colors.size() < 2 || hex_colors.size() != weights.size())
         return {};
+    // A filament is known by its colour only, so two fitted kits holding every colour of the mix (e.g. two translucent
+    // CMY sets whose spools carry the same hexes) cannot be told apart: neither kit's optics is used, and the mix keeps
+    // the general mixer, as it would with no kit.
+    std::string found;
+    int         holding = 0;
     for (const FilamentKit &kit : kits) {
         if (!kit.fitted())
             continue;
@@ -261,10 +274,13 @@ std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vec
                 w.push_back(double(weights[i]));
             }
         }
-        if (all && !indices.empty())
-            return kit_mix_color(kit, indices, w);
+        if (all && !indices.empty()) {
+            if (++holding > 1)
+                return {};
+            found = kit_mix_color(kit, indices, w);
+        }
     }
-    return {};
+    return found;
 }
 
 } // namespace Slic3r

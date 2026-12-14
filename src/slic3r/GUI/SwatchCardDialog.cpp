@@ -11,6 +11,7 @@
 #include <wx/utils.h>
 
 #include "libslic3r/FilamentKit.hpp"
+#include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -133,6 +134,37 @@ std::vector<size_t> SwatchCardDialog::chosen() const
     return out;
 }
 
+SwatchCardDialog::Plan SwatchCardDialog::plan(const std::vector<size_t> &pick) const
+{
+    // Which tiles fit, decided before the project is touched: a tile whose mix is in the project already needs no new
+    // filament; the others are taken, most useful first, while the project has room for them.
+    Plan out;
+    const DynamicPrintConfig &project = wxGetApp().preset_bundle->project_config;
+    const size_t used = wxGetApp().preset_bundle->filament_presets.size();
+    size_t       room = used < kSlotLimit ? kSlotLimit - used : 0;
+    std::vector<std::pair<std::vector<unsigned int>, std::vector<int>>> planned; // new mixes already counted
+    for (const SwatchTile &t : swatch_card_tiles(pick.size(), m_sublayer, kMaxSwatchTiles)) {
+        if (t.filaments.size() > 1) {
+            std::vector<unsigned int> components;
+            for (size_t f : t.filaments)
+                components.push_back(unsigned(m_physical[pick[f]].config_index + 1));
+            const bool there = find_fixed_mixed_filament(project, components, t.ratios) >= 0 ||
+                               std::find(planned.begin(), planned.end(), std::make_pair(components, t.ratios)) != planned.end();
+            if (!there) {
+                if (room == 0) {
+                    out.cut = true;
+                    break;
+                }
+                --room;
+                ++out.new_mixes;
+                planned.emplace_back(components, t.ratios);
+            }
+        }
+        out.tiles.push_back(t);
+    }
+    return out;
+}
+
 void SwatchCardDialog::update_summary()
 {
     if (m_summary == nullptr || m_add == nullptr)
@@ -143,22 +175,21 @@ void SwatchCardDialog::update_summary()
         NIALook::set_role(m_summary, NIALook::Role::Warn);
         m_add->Enable(false);
     } else {
-        const size_t used  = wxGetApp().preset_bundle->filament_presets.size();
-        const size_t all   = swatch_card_tiles(pick.size(), m_sublayer, 1000).size();
-        const size_t mixes = all - pick.size();
-        const size_t room  = used < kSlotLimit ? kSlotLimit - used : 0;
-        const size_t tiles = pick.size() + std::min(mixes, room);
-        const int    cols  = int(std::min<size_t>(6, tiles));
+        const Plan   p     = plan(pick);
+        const size_t tiles = p.tiles.size();
+        const int    cols  = int(std::max<size_t>(1, std::min<size_t>(6, tiles)));
         const int    rows  = int((tiles + cols - 1) / cols);
         // TRN %1% tiles, %2% x %3% card size in mm, %4% mixed filaments added
-        wxString s = format_wxstr(_L("%1% tiles on a card about %2% x %3% mm; %4% mixed filaments are added to the project (fewer where the "
-                                     "same mix is there already)."),
-                                  tiles, int(std::lround(cols * 18. - 4.)), int(std::lround(rows * 18. - 4.)), std::min(mixes, room));
-        if (std::min(mixes, room) < mixes)
+        wxString s = format_wxstr(_L("%1% tiles on a card about %2% x %3% mm; %4% mixed filaments are added to the project."), tiles,
+                                  int(std::lround(cols * 18. - 4.)), int(std::lround(rows * 18. - 4.)), p.new_mixes);
+        const bool enough = tiles >= pick.size() + 3;
+        if (!enough)
+            s = _L("The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again.");
+        else if (p.cut)
             s += " " + _L("The project has room for only that many more filaments, so the least useful tiles are left out.");
         m_summary->SetLabel(s);
-        NIALook::set_role(m_summary, NIALook::Role::Note);
-        m_add->Enable(tiles >= pick.size() + 3);
+        NIALook::set_role(m_summary, enough ? NIALook::Role::Note : NIALook::Role::Warn);
+        m_add->Enable(enough);
     }
     m_summary->Wrap(-1);
     m_summary->Wrap(FromDIP(kWidth));
@@ -183,29 +214,39 @@ void SwatchCardDialog::add_card()
         card.filaments.push_back(f);
         card.slots.push_back(int(m_physical[i].config_index) + 1);
     }
-    // Each tile's filament: a plain one, or a mixed one made (or found) for it. Stops where the project is full.
-    std::vector<int> extruders;
-    for (const SwatchTile &t : swatch_card_tiles(pick.size(), m_sublayer, 1000)) {
-        int extruder = 0;
-        if (t.filaments.size() == 1) {
-            extruder = card.slots[t.filaments[0]];
-        } else {
-            std::vector<unsigned int> components;
-            for (size_t f : t.filaments)
-                components.push_back(unsigned(card.slots[f]));
-            const int idx = plater->sidebar().ensure_mixed_filament(components, t.ratios);
-            if (idx < 0)
-                break;
-            extruder = idx + 1;
-        }
-        card.tiles.push_back(t);
-        extruders.push_back(extruder);
-    }
-    if (card.tiles.size() < card.filaments.size() + 3) {
+    // The tiles that fit, planned before anything changes; the card's layout is kept first, so a card is only put on the
+    // plate when a photo of it can be measured.
+    const Plan p = plan(pick);
+    if (p.tiles.size() < card.filaments.size() + 3) {
         show_outcome(_L("The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again."), false);
         return;
     }
+    card.tiles   = p.tiles;
     card.columns = int(std::min<size_t>(6, card.tiles.size()));
+    if (!save_swatch_card(card, swatch_cards_dir())) {
+        show_outcome(_L("The card's layout could not be saved, so nothing was added: a photo of it could not be measured."), false);
+        return;
+    }
+    // Each tile's filament: a plain one, or a mixed one made (or found) for it. The plan left room for every one.
+    std::vector<int> extruders;
+    for (const SwatchTile &t : card.tiles) {
+        if (t.filaments.size() == 1) {
+            extruders.push_back(card.slots[t.filaments[0]]);
+            continue;
+        }
+        std::vector<unsigned int> components;
+        for (size_t f : t.filaments)
+            components.push_back(unsigned(card.slots[f]));
+        const int idx = plater->sidebar().ensure_mixed_filament(components, t.ratios);
+        extruders.push_back(idx >= 0 ? idx + 1 : 0);
+    }
+    if (std::find(extruders.begin(), extruders.end(), 0) != extruders.end()) {
+        // Not expected after the plan; the card is not added rather than printed with tiles on the wrong filament.
+        show_outcome(_L("A mixed filament for the card could not be made, so the card was not added. Mixed filaments made for it stay in the "
+                        "project; remove them in the filament list if you do not want them."),
+                     false);
+        return;
+    }
 
     // The tiles, row by row from the back left, and a small mark beside tile 1 (on its filament) to show which tile it is.
     std::vector<TriangleMesh> meshes;
@@ -230,14 +271,14 @@ void SwatchCardDialog::add_card()
     std::vector<std::pair<const TriangleMesh *, wxString>> parts;
     for (size_t i = 0; i < meshes.size(); ++i)
         parts.emplace_back(&meshes[i], names[i]);
-    const bool saved = save_swatch_card(card, swatch_cards_dir());
-    if (ObjectList *list = wxGetApp().obj_list())
+    if (ObjectList *list = wxGetApp().obj_list()) {
+        Plater::TakeSnapshot snapshot(plater, _u8L("Add swatch card")); // one Undo step for the card on the plate
         list->load_mesh_object(parts, format_wxstr(_L("Swatch card %1%"), from_u8(card.kit_name)), true, part_extruders);
-    show_outcome(saved ? format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph it from above in even light, tile 1 at the "
-                                         "top left (the small square marks it), and open the photo in Measure a swatch card photo."),
-                                      card.tiles.size())
-                       : _L("The card is on the plate, but its layout could not be saved, so a photo of it cannot be measured."),
-                 saved);
+    }
+    show_outcome(format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph it from above in even light, tile 1 at the "
+                                 "top left (the small square marks it), and open the photo in Measure a swatch card photo."),
+                              card.tiles.size()),
+                 true);
     m_add->Enable(false);
 }
 
@@ -505,6 +546,11 @@ void SwatchPhotoDialog::update_step()
             }
             m_measured.push_back(hex);
         }
+        if (read < centres.size())
+            step = format_wxstr(_L("Only %1% of %2% tiles could be read: some circles fall outside the photo. Every tile must be read to fit the "
+                                   "kit; start the clicks again, or take a photo that shows the whole card."),
+                                read, centres.size());
+        else
         step = m_clicks.size() == 2
                    ? format_wxstr(_L("Each circle should sit inside its tile; if not, start the clicks again. %1% of %2% tiles read. You may click a white "
                                      "paper in the photo to balance its colours, then fit the kit."),
@@ -515,7 +561,8 @@ void SwatchPhotoDialog::update_step()
     m_step->Wrap(-1);
     m_step->Wrap(FromDIP(kWidth));
     m_photo->set_marks(centres, radius, m_clicks);
-    m_fit_button->Enable(!m_measured.empty());
+    // Fit only from a whole card: every tile read.
+    m_fit_button->Enable(!m_measured.empty() && std::none_of(m_measured.begin(), m_measured.end(), [](const std::string &h) { return h.empty(); }));
     m_save->Enable(false);
     m_body->Layout();
     m_body->FitInside();

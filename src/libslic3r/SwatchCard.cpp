@@ -1,6 +1,7 @@
 #include "SwatchCard.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -126,7 +127,21 @@ std::vector<double> nelder_mead(const std::function<double(const std::vector<dou
     return pts[size_t(std::min_element(val.begin(), val.end()) - val.begin())];
 }
 
+bool in_range(double v, double lo, double hi) { return std::isfinite(v) && v >= lo && v <= hi; }
+
 } // namespace
+
+bool swatch_card_id_is_safe(const std::string &id)
+{
+    if (id.empty() || id.size() > 64)
+        return false;
+    for (const char ch : id) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (!(c < 128 && (std::isalnum(c) || c == '-' || c == '_')))
+            return false;
+    }
+    return true;
+}
 
 std::vector<SwatchTile> swatch_card_tiles(size_t n, bool sublayer, size_t max_tiles)
 {
@@ -223,18 +238,29 @@ bool swatch_card_from_json(const std::string &json_text, SwatchCard &out)
             SwatchTile tile;
             tile.filaments = t.at("filaments").get<std::vector<size_t>>();
             tile.ratios    = t.at("ratios").get<std::vector<int>>();
-            if (tile.filaments.empty() || tile.filaments.size() != tile.ratios.size())
+            if (tile.filaments.empty() || tile.filaments.size() > 4 || tile.filaments.size() != tile.ratios.size())
                 return false;
-            for (size_t f : tile.filaments)
-                if (f >= card.filaments.size())
+            int sum = 0;
+            for (size_t k = 0; k < tile.filaments.size(); ++k) {
+                if (tile.filaments[k] >= card.filaments.size() || tile.ratios[k] <= 0 || tile.ratios[k] > 100)
                     return false;
+                sum += tile.ratios[k];
+            }
+            if (sum != 100 || card.tiles.size() >= kMaxSwatchTiles)
+                return false;
             card.tiles.push_back(tile);
         }
     } catch (const std::exception &) {
         return false;
     }
-    if (card.id.empty() || card.filaments.size() < 2 || card.tiles.empty() || card.pitch <= 0.)
+    // The file is the user's to edit: everything that sizes or places a tile must be finite and within reason.
+    if (!swatch_card_id_is_safe(card.id) || card.filaments.size() < 2 || card.filaments.size() > 4 || card.tiles.empty() ||
+        card.columns < 1 || card.columns > 12 || !in_range(card.tile, 2., 50.) || !in_range(card.pitch, card.tile, 100.) ||
+        !in_range(card.height, 0.4, 20.))
         return false;
+    for (const KitFilament &f : card.filaments)
+        if (!in_range(f.td, 0., 1000.))
+            return false;
     out = std::move(card);
     return true;
 }
@@ -244,7 +270,7 @@ std::string swatch_cards_dir() { return data_dir().empty() ? std::string() : dat
 bool save_swatch_card(const SwatchCard &card, const std::string &dir)
 {
     namespace fs = boost::filesystem;
-    if (dir.empty() || card.id.empty())
+    if (dir.empty() || !swatch_card_id_is_safe(card.id))
         return false;
     boost::system::error_code ec;
     fs::create_directories(dir, ec);
@@ -263,7 +289,9 @@ std::vector<SwatchCard> load_swatch_cards(const std::string &dir)
     if (dir.empty() || !fs::is_directory(dir, ec))
         return cards;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        if (it->path().extension() != ".json")
+        // Plain files only: not a link, a folder or a device that happens to end in .json.
+        boost::system::error_code entry_ec; // not the iteration's own: a failed status must not end the listing
+        if (it->path().extension() != ".json" || fs::symlink_status(it->path(), entry_ec).type() != fs::regular_file)
             continue;
         std::ifstream ifs(it->path().string());
         std::stringstream ss;
@@ -307,7 +335,8 @@ double swatch_sample_radius(const SwatchCard &card, const std::array<double, 2> 
 
 std::string sample_photo_color(const unsigned char *rgb, int width, int height, const std::array<double, 2> &centre, double radius)
 {
-    if (rgb == nullptr || width <= 0 || height <= 0 || radius < 0.5)
+    if (rgb == nullptr || width <= 0 || height <= 0 || !std::isfinite(centre[0]) || !std::isfinite(centre[1]) || !std::isfinite(radius) ||
+        radius < 0.5 || radius > double(std::max(width, height)))
         return {};
     const int x0 = std::max(0, int(std::floor(centre[0] - radius))), x1 = std::min(width - 1, int(std::ceil(centre[0] + radius)));
     const int y0 = std::max(0, int(std::floor(centre[1] - radius))), y1 = std::min(height - 1, int(std::ceil(centre[1] + radius)));
@@ -340,6 +369,9 @@ std::string white_balanced(const std::string &hex, const std::string &white_hex)
         return hex;
     const Rgb lc = linear_of(c), lw = linear_of(w);
     const double grey = 0.2126 * lw[0] + 0.7152 * lw[1] + 0.0722 * lw[2];
+    // A "white" this dark is not a paper in good light: balancing on it would amplify noise, so it is not used.
+    if (grey < kMinWhiteLuminance)
+        return hex;
     std::array<int, 3> out;
     for (size_t i = 0; i < 3; ++i) {
         const double gain = lw[i] > 1e-4 ? grey / lw[i] : 1.;
@@ -352,7 +384,7 @@ SwatchFit fit_swatch_card(const SwatchCard &card, const std::vector<std::string>
 {
     SwatchFit fit;
     const size_t n = card.filaments.size();
-    struct Read { const SwatchTile *tile; std::vector<double> w; Rgb lab; };
+    struct Read { size_t index; const SwatchTile *tile; std::vector<double> w; Rgb lab; };
     std::vector<Read> reads;
     std::vector<bool> seen(n, false);
     std::vector<int>  alone(n, -1);
@@ -362,7 +394,7 @@ SwatchFit fit_swatch_card(const SwatchCard &card, const std::vector<std::string>
             continue;
         const SwatchTile &t = card.tiles[i];
         std::vector<int> shares = t.filaments.size() == 1 ? std::vector<int>{100} : mixed_shares_as_printed(t.ratios, card.sublayer);
-        Read r{&t, {}, lab_of_linear(linear_of(c))};
+        Read r{i, &t, {}, lab_of_linear(linear_of(c))};
         for (size_t k = 0; k < t.filaments.size(); ++k) {
             r.w.push_back(k < shares.size() ? shares[k] / 100. : 0.);
             if (r.w.back() > 0.)
@@ -445,16 +477,15 @@ SwatchFit fit_swatch_card(const SwatchCard &card, const std::vector<std::string>
     }
     for (size_t i = 0; i < card.tiles.size(); ++i)
         fit.tile_error.push_back(-1.);
-    size_t ri = 0;
-    for (size_t i = 0; i < card.tiles.size() && i < measured.size(); ++i) {
-        std::array<int, 3> c;
-        if (!hex_to_rgb8(measured[i], c))
-            continue;
-        const double e   = distance(lab_of_linear(predict(reads[ri++], K, S)), lab_of_linear(linear_of(c)));
-        fit.tile_error[i] = e;
-        fit.max_error     = std::max(fit.max_error, e);
+    // The errors reported are those of the kit returned, tile by tile; the mean is theirs.
+    double sum = 0.;
+    for (const Read &r : reads) {
+        const double e         = distance(lab_of_linear(predict(r, K, S)), r.lab);
+        fit.tile_error[r.index] = e;
+        fit.max_error          = std::max(fit.max_error, e);
+        sum += e;
     }
-    fit.mean_error = best;
+    fit.mean_error = sum / double(reads.size());
     char buf[160];
     std::snprintf(buf, sizeof(buf), "Fitted from swatch card %s: %zu tiles, mean dE76 %.1f, worst %.1f", card.id.c_str(), reads.size(),
                   fit.mean_error, fit.max_error);

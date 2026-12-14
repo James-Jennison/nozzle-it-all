@@ -426,3 +426,22 @@ TEST_CASE("The shipped Bambu PLA Basic kit predicts the measured mixes it was fi
     CHECK(total / n < 5.6);
     CHECK(kit_better > n * 3 / 4);
 }
+
+TEST_CASE("Two fitted kits holding the same colours cannot be told apart, so neither predicts their mix", "[FilamentMixer][FilamentKit]")
+{
+    const char *json_a = R"({"kit": "A", "filaments": [{"name": "C", "hex": "#08ABFB", "K": [4.0, 0.4, 0.1], "S": 0.7},
+        {"name": "M", "hex": "#D93B90", "K": [0.3, 5.0, 1.0], "S": 1.8}, {"name": "W", "hex": "#E2DEDB", "K": [0.06, 0.07, 0.08], "S": 1.0}]})";
+    const char *json_b = R"({"kit": "B", "filaments": [{"name": "C", "hex": "#08ABFB", "K": [2.0, 0.2, 0.05], "S": 0.4},
+        {"name": "M", "hex": "#D93B90", "K": [0.2, 3.0, 0.6], "S": 0.9}, {"name": "N", "hex": "#E8E6D0", "K": [0.01, 0.01, 0.03], "S": 0.2}]})";
+    FilamentKit a, b;
+    REQUIRE(parse_filament_kit(json_a, "a", a));
+    REQUIRE(parse_filament_kit(json_b, "b", b));
+    const std::vector<FilamentKit> both{a, b};
+    // C and M are in both kits: no kit's optics, the general mixer decides.
+    CHECK(kit_blend_color(both, {"#08ABFB", "#D93B90"}, {50, 50}).empty());
+    // With a colour only kit A holds, the mix is kit A's.
+    CHECK(kit_blend_color(both, {"#08ABFB", "#E2DEDB"}, {30, 70}) == kit_mix_color(a, {0, 2}, {30., 70.}));
+    CHECK(kit_blend_color(both, {"#D93B90", "#E8E6D0"}, {30, 70}) == kit_mix_color(b, {1, 2}, {30., 70.}));
+    // One kit alone still predicts the shared colours.
+    CHECK(kit_blend_color({a}, {"#08ABFB", "#D93B90"}, {50, 50}) == kit_mix_color(a, {0, 1}, {50., 50.}));
+}

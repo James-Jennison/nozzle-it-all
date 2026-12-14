@@ -49,7 +49,14 @@ private:
     wxScrolledWindow       *m_body{nullptr};
     bool                    m_sublayer{false};
 
+    struct Plan
+    {
+        std::vector<SwatchTile> tiles;        ///< the tiles that fit, most useful first
+        size_t                  new_mixes = 0; ///< mixed filaments they add to the project
+        bool                    cut       = false; ///< tiles were left out for want of room
+    };
     std::vector<size_t> chosen() const;
+    Plan                plan(const std::vector<size_t> &pick) const;
     void                update_summary();
     void                add_card();
     void                show_outcome(const wxString &s, bool good);

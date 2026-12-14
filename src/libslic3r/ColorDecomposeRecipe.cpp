@@ -321,7 +321,7 @@ static std::shared_ptr<const std::vector<PrintedMix>> printed_mixes(const std::v
     // The kits' generation too: a newly fitted kit changes the predicted colours.
     std::string key = (sublayer ? "s" : "a") + std::to_string(filament_kits_generation());
     for (const auto& f : filaments)
-        key += "|" + std::to_string(f.filament_index) + f.color_hex;
+        key += "|" + std::to_string(f.filament_index) + f.color_hex + "/" + f.type;
     {
         std::lock_guard<std::mutex> guard(lock);
         for (const auto& [k, mixes] : made)
@@ -331,7 +331,8 @@ static std::shared_ptr<const std::vector<PrintedMix>> printed_mixes(const std::v
     auto       mixes = std::make_shared<std::vector<PrintedMix>>();
     std::set<std::string> seen;
     const size_t n = filaments.size();
-    // 2 and 3 of all of them; 4 of the first six (they come nearest first when there are more than eight).
+    // 2 and 3 of all of them; 4 of the first six as given: the project's order with up to eight loaded, the nearest
+    // first past eight (sorting by nearness for seven or eight would key the cache per colour and defeat it).
     const auto add = [&](const std::vector<size_t>& pick) {
         for (const std::vector<int>& grid : share_grid(pick.size(), sublayer)) {
             const std::vector<int> printed = mixed_shares_as_printed(grid, sublayer);

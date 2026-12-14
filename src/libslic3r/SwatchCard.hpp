@@ -11,6 +11,12 @@ namespace Slic3r {
 // A colour-kit swatch card (NIA): flat square tiles laid out in rows, each printed with one filament of the kit or one
 // mix of them, photographed from above and read back to fit the kit's Kubelka-Munk optics (FilamentKit.hpp). The card
 // is kept as JSON in data_dir()/filament_mixing/cards so a photo taken later is read against the layout it was made with.
+constexpr size_t kMaxSwatchTiles    = 64;    ///< a card file with more is refused
+constexpr double kMinWhiteLuminance = 0.05;  ///< linear; a darker "white paper" is not used to balance
+
+/// A card id that is safe as a file name: 1-64 ASCII letters, digits, '-' or '_'.
+bool swatch_card_id_is_safe(const std::string &id);
+
 struct SwatchTile
 {
     std::vector<size_t> filaments; ///< indices into the card's filaments
@@ -59,7 +65,7 @@ double swatch_sample_radius(const SwatchCard &card, const std::array<double, 2> 
 /// as "#RRGGBB"; "" when the circle lies outside the image.
 std::string sample_photo_color(const unsigned char *rgb, int width, int height, const std::array<double, 2> &centre, double radius);
 /// *hex* with each channel scaled so that *white_hex* (a white paper in the same photo) would read neutral at its own
-/// lightness: a white balance. *hex* unchanged when *white_hex* is empty or unreadable.
+/// lightness: a white balance. *hex* unchanged when *white_hex* is empty, unreadable or too dark (kMinWhiteLuminance).
 std::string white_balanced(const std::string &hex, const std::string &white_hex);
 
 struct SwatchFit

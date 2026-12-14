@@ -65,8 +65,8 @@ std::string filament_kit_id(const std::string &name);
 /// is not fitted, an index is out of range or the weights do not sum to a positive value.
 std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights);
 
-/// The colour of a mix of *hex_colors* at *weights* when every colour with a positive weight is a filament of one
-/// fitted kit in *kits* (the first such kit), else "".
+/// The colour of a mix of *hex_colors* at *weights* when every colour with a positive weight is a filament of exactly
+/// one fitted kit in *kits*, else "" (no kit holds them all, or more than one does and they cannot be told apart).
 std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vector<std::string> &hex_colors,
                             const std::vector<int> &weights);
 

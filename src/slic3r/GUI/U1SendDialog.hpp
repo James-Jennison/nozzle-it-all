@@ -94,7 +94,9 @@ public:
     /// toolheads each mixed color is printed from, shown as plain text under the filaments; *wrong* is a
     /// combination the printer cannot mix, shown with the mapping's other notes. Neither disables a button.
     /// Set before the dialog is shown.
-    struct MixNote { wxString said, wrong; };
+    /// What the dialog says about the plate's mixed filaments: *said* in a line or two (a summary, and any mix that needs
+    /// attention), *wrong* with the mapping problems, *each* one line per mix, behind "Show each mixed filament".
+    struct MixNote { wxString said, wrong, each; };
     void set_mix_note(std::function<MixNote(const std::vector<int> &)> note) { m_mix_note = std::move(note); }
     /// The Care side's reminder for this printer (care overdue or due soon), shown under the printer's status. It
     /// only informs: it never disables a button. Empty hides it.
@@ -142,6 +144,9 @@ private:
     wxString                           m_checked_at;
     ::Label                           *m_mapping_note      = nullptr;
     ::Label                           *m_mix_said          = nullptr;
+    ::Label                           *m_mix_each          = nullptr; ///< one line per mixed filament, shown on request
+    ::Label                           *m_mix_each_link     = nullptr;
+    bool                               m_mix_each_open     = false;
     ::Label                           *m_status            = nullptr;
     ::Label                           *m_care_note         = nullptr;
     std::vector<std::pair<wxString, int>> m_events;                 ///< as last read

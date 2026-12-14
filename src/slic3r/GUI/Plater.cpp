@@ -22029,10 +22029,17 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
             dlg.set_mix_note([mixes, sublayers, layer_height, thinnest](const std::vector<int> &map) {
                 U1SendDialog::MixNote note;
                 const auto            add = [](wxString &to, const wxString &line) { to += (to.IsEmpty() ? wxString() : "\n") + line; };
+                // One line for every mix whose filaments are all on toolheads; a mix one of whose filaments has no
+                // toolhead keeps its own line. Each mix's own line is in "each", behind a link.
+                std::map<int, int> on;           // filament -> toolhead, of the mixes said in the summary
+                size_t             summarised = 0;
+                wxString           attention;
                 for (const U1MixCheck::Mix &mix : mixes) {
                     wxString from;
+                    bool     all_on = true;
                     for (const int component : mix.components) {
                         const int toolhead = size_t(component - 1) < map.size() ? map[size_t(component - 1)] : -1;
+                        all_on             = all_on && toolhead >= 0;
                         // TRN One of the filaments a mixed color is printed from: %1% is the filament's number, %2% its toolhead's.
                         const wxString one = toolhead >= 0 ? format_wxstr(_L("filament %1% on toolhead %2%"), component, toolhead + 1) :
                                                              // TRN One of the filaments a mixed color is printed from, which no toolhead has.
@@ -22040,8 +22047,33 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                         from += (from.IsEmpty() ? wxString() : ", ") + one;
                     }
                     // TRN %1% is a mixed filament's number, %2% a list such as "filament 1 on toolhead 1, filament 3 on toolhead 3".
-                    add(note.said, format_wxstr(sublayers ? _L("Mixed filament %1% is printed within each layer from: %2%.") :
-                                                            _L("Mixed filament %1% is printed in whole layers, in turns, from: %2%."), mix.filament, from));
+                    const wxString line = format_wxstr(sublayers ? _L("Mixed filament %1% is printed within each layer from: %2%.") :
+                                                                   _L("Mixed filament %1% is printed in whole layers, in turns, from: %2%."), mix.filament, from);
+                    add(note.each, line);
+                    if (!all_on) {
+                        add(attention, line);
+                        continue;
+                    }
+                    ++summarised;
+                    for (const int component : mix.components)
+                        on[component] = map[size_t(component - 1)];
+                }
+                if (summarised > 0) {
+                    wxString from;
+                    for (const auto &[filament, toolhead] : on)
+                        from += (from.IsEmpty() ? wxString() : ", ") + format_wxstr(_L("filament %1% on toolhead %2%"), filament, toolhead + 1);
+                    // TRN %1% is a number of mixed filaments, %2% a list such as "filament 1 on toolhead 1, filament 2 on toolhead 2".
+                    add(note.said, format_wxstr(sublayers ? _L_PLURAL("%1% mixed filament is printed within each layer from: %2%.",
+                                                                      "%1% mixed filaments are printed within each layer from: %2%.", summarised) :
+                                                            _L_PLURAL("%1% mixed filament is printed in whole layers, in turns, from: %2%.",
+                                                                      "%1% mixed filaments are printed in whole layers, in turns, from: %2%.", summarised),
+                                                summarised, from));
+                }
+                if (!attention.IsEmpty())
+                    add(note.said, attention);
+                if (mixes.size() < 2) { // one mix: its own line says it all, with its number
+                    note.said = note.each;
+                    note.each.clear();
                 }
                 for (const U1MixCheck::Finding &finding : U1MixCheck::check(mixes, map, sublayers, layer_height, thinnest)) {
                     if (finding.kind == U1MixCheck::Finding::Kind::SameToolhead)

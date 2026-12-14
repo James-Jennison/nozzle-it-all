@@ -245,8 +245,9 @@ void CardRow::on_wheel(wxMouseEvent &evt)
         if (scrolled == nullptr)
             continue;
         scrolled->GetScrollPixelsPerUnit(&unit_x, &unit_y);
-        if (unit_y <= 0)
-            continue;
+        if (unit_y <= 0 || scrolled->GetVirtualSize().y <= scrolled->GetClientSize().y)
+            continue; // nothing to scroll up and down here
+
         m_wheel += evt.GetWheelRotation();
         const int lines = m_wheel / evt.GetWheelDelta();
         m_wheel -= lines * evt.GetWheelDelta();

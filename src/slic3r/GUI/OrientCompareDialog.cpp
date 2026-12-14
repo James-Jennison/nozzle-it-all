@@ -283,9 +283,12 @@ void OrientCompareDialog::start()
     const auto    changes = support_changes();
     const fs::path work   = fs::temp_directory_path() / fs::unique_path("nia-orient-%%%%-%%%%-%%%%");
     boost::system::error_code ec;
-    fs::create_directories(work / "data", ec);
-    if (!ec) // the copies hold the whole project: only this user may read them
+    // The copies hold the whole project: the folder is this user's only before anything is put in it.
+    fs::create_directories(work, ec);
+    if (!ec)
         fs::permissions(work, fs::owner_all, ec);
+    if (!ec)
+        fs::create_directories(work / "data", ec);
     bool ok = !ec && SetupCompare::write_config(bundle.printers.get_edited_preset().config, bundle.printers.get_edited_preset().name, "machine",
                                                 (work / "machine.json").string()) &&
               SetupCompare::write_config(bundle.prints.get_edited_preset().config, bundle.prints.get_edited_preset().name, "process",

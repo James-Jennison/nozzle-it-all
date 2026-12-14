@@ -87,7 +87,7 @@ private:
     wxBoxSizer *m_row{nullptr};
     int         m_wheel{0}; ///< wheel rotation not yet turned into whole lines
 
-    /// An up-and-down wheel over the cards scrolls the window around the row: the row only scrolls sideways, and wxGTK
+    /// An up-and-down wheel over the cards scrolls the nearest window around the row that can scroll up and down: the row only scrolls sideways, and wxGTK
     /// reports a wheel over it as handled even though it moves nothing, so without this the cards trap the wheel.
     void on_wheel(wxMouseEvent &evt);
 };

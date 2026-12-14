@@ -48,3 +48,23 @@ TEST_CASE("Auto-orient still chooses what the comparison ranks best: a slab on i
     REQUIRE(one.size() == 1);
     CHECK(one.front().orientation.z() > 0.999);
 }
+
+TEST_CASE("A candidate turns an instance that is already turned the way its picture shows", "[Orient]")
+{
+    // The comparison weighs the mesh as the instance lies and turns the instance by the candidate's rotation in the
+    // world's frame (ModelInstance::rotate puts it before the instance's own rotation). A slab turned a quarter about Z
+    // has its thin side along world Y; the flat candidate must lay it down, not stand its 20 mm side up.
+    Model          model;
+    ModelObject   *object   = model.add_object();
+    object->add_volume(make_cube(2., 20., 30.));
+    ModelInstance *instance = object->add_instance();
+    instance->set_rotation(Vec3d(0., 0., 0.5 * PI));
+    TriangleMesh as_it_lies = object->mesh();
+    as_it_lies.transform(instance->get_matrix_no_offset());
+    const auto candidates = orientation::orient_candidates(as_it_lies, 4);
+    REQUIRE(candidates.size() >= 2);
+    CHECK(std::abs(candidates[1].orientation.y()) > 0.999);
+    instance->rotate(orientation::orient_rotation(candidates[1].orientation));
+    object->invalidate_bounding_box();
+    CHECK(std::abs(object->instance_bounding_box(0).size().z() - 2.) < 1e-3);
+}

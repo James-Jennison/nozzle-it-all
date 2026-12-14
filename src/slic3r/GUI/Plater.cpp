@@ -11417,8 +11417,11 @@ void Plater::find_new_position(const ModelInstancePtrs &instances)
     arrangement::update_unselected_items_inflation(fixed, config(), arr_params);
     arrangement::arrange(movable, fixed, arrangement::get_shrink_bedpts(config(), arr_params), arr_params);
 
-    for (auto & m : movable)
+    for (auto &m : movable) {
+        BOOST_LOG_TRIVIAL(info) << "find_new_position: " << fixed.size() << " fixed, result bed " << m.bed_idx << " at "
+                                << unscale<double>(m.translation.x()) << ", " << unscale<double>(m.translation.y());
         m.apply();
+    }
 }
 
 // split selected object into multiple objects by its volumes

@@ -52,7 +52,7 @@ private:
         int                          exit_code = 0;
 
         wxStaticBitmap *picture{nullptr};
-        StaticBox      *chip_now{nullptr}, *chip_fast{nullptr}, *chip_light{nullptr};
+        StaticBox      *chip_fast{nullptr}, *chip_light{nullptr}; ///< the first card is marked by its "Keep as it lies" button
         NIALook::Figure time, material, height_figure;
         ::Label        *state{nullptr};
         ::Button       *use{nullptr};

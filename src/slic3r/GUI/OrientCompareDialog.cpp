@@ -203,10 +203,9 @@ OrientCompareDialog::OrientCompareDialog(wxWindow *parent)
             card.picture        = new wxStaticBitmap(box, wxID_ANY, wxNullBitmap);
             content->Add(card.picture, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, FromDIP(kGap));
             auto *chips     = new wxBoxSizer(wxHORIZONTAL);
-            card.chip_now   = chip(box, _L("As it lies"));
             card.chip_fast  = chip(box, _L("Fastest"));
             card.chip_light = chip(box, _L("Least material"));
-            for (StaticBox *c : {card.chip_now, card.chip_fast, card.chip_light})
+            for (StaticBox *c : {card.chip_fast, card.chip_light})
                 chips->Add(c, 0, wxRIGHT, FromDIP(kSmall));
             chips->Add(0, chip_height(box)); // a row whose chips are all hidden counts as hidden; this keeps it
             content->Add(chips, 0, wxBOTTOM, FromDIP(kSmall));
@@ -220,7 +219,6 @@ OrientCompareDialog::OrientCompareDialog(wxWindow *parent)
             card.use->Enable(i != 0);
             card.use->Bind(wxEVT_BUTTON, [this, i](wxCommandEvent &) { apply(i); });
             content->Add(card.use, 0);
-            card.chip_now->Show(i == 0);
         }
         b->Add(m_row, 0, wxEXPAND);
         m_compare->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { start(); });

@@ -551,6 +551,7 @@ void SwatchPhotoDialog::fit()
     m_result->Wrap(FromDIP(kWidth));
     m_body->Layout();
     m_body->FitInside();
+    m_body->Scroll(0, m_body->GetVirtualSize().y); // the result in view
 }
 
 void SwatchPhotoDialog::save()
@@ -576,6 +577,7 @@ void SwatchPhotoDialog::save()
     m_result->Wrap(FromDIP(kWidth));
     m_body->Layout();
     m_body->FitInside();
+    m_body->Scroll(0, m_body->GetVirtualSize().y); // the result in view
     m_save->Enable(!saved);
 }
 

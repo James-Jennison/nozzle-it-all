@@ -445,3 +445,21 @@ TEST_CASE("Two fitted kits holding the same colours cannot be told apart, so nei
     // One kit alone still predicts the shared colours.
     CHECK(kit_blend_color({a}, {"#08ABFB", "#D93B90"}, {50, 50}) == kit_mix_color(a, {0, 1}, {50., 50.}));
 }
+
+TEST_CASE("A kit refitted from the user's own card replaces the shipped kit of the same filaments", "[FilamentMixer][FilamentKit]")
+{
+    const char *shipped = R"({"kit": "Shipped", "filaments": [{"name": "C", "hex": "#0086D6", "K": [5.0, 0.6, 0.1], "S": 0.6},
+        {"name": "W", "hex": "#FFFFFF", "K": [0.05, 0.03, 0.01], "S": 1.0}]})";
+    const char *mine = R"({"kit": "Mine", "filaments": [{"name": "C", "hex": "#0086D6", "K": [3.0, 0.4, 0.2], "S": 0.9},
+        {"name": "W", "hex": "#FFFFFF", "K": [0.08, 0.06, 0.04], "S": 1.1}]})";
+    FilamentKit s, u, u2;
+    REQUIRE(parse_filament_kit(shipped, "shipped", s));
+    REQUIRE(parse_filament_kit(mine, "mine", u));
+    u.user = true;
+    u2 = u;
+    u2.id = "mine-too";
+    CHECK(kit_blend_color({u, s}, {"#0086D6", "#FFFFFF"}, {40, 60}) == kit_mix_color(u, {0, 1}, {40., 60.}));
+    CHECK(kit_blend_color({s, u}, {"#0086D6", "#FFFFFF"}, {40, 60}) == kit_mix_color(u, {0, 1}, {40., 60.}));
+    // Two of the user's own kits holding the same colours cannot be told apart.
+    CHECK(kit_blend_color({u, u2, s}, {"#0086D6", "#FFFFFF"}, {40, 60}).empty());
+}

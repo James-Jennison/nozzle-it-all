@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include <boost/filesystem.hpp>
+
 #include "libslic3r/ColorDecomposeRecipe.hpp"
 #include "libslic3r/FilamentKit.hpp"
 #include "libslic3r/SwatchCard.hpp"
@@ -251,4 +253,34 @@ TEST_CASE("A fit's reported errors are those of the kit it returns", "[SwatchCar
     }
     CHECK(std::abs(fit.mean_error - sum / double(card.tiles.size())) < 1e-9);
     CHECK(fit.max_error == worst);
+}
+
+TEST_CASE("A kit saved under a name in use keeps the one it replaces, and cards are saved and removed whole", "[SwatchCard][FilamentKit]")
+{
+    namespace fs = boost::filesystem;
+    const fs::path dir = fs::temp_directory_path() / fs::unique_path("nia-kits-%%%%-%%%%");
+    FilamentKit kit = swatch_test_truth();
+    kit.name = "Mine";
+    kit.id   = "mine";
+    REQUIRE(save_filament_kit(kit, dir.string()));
+    kit.filaments[0].S = 0.5;
+    REQUIRE(save_filament_kit(kit, dir.string()));
+    CHECK(fs::exists(dir / "mine.json.previous"));
+    CHECK_FALSE(fs::exists(dir / "mine.json.tmp"));
+    const std::vector<FilamentKit> loaded = load_filament_kits(dir.string());
+    REQUIRE(loaded.size() == 1); // the previous one is kept, not loaded
+    CHECK(loaded[0].filaments[0].S == 0.5);
+
+    SwatchCard card = swatch_test_card(false);
+    REQUIRE(save_swatch_card(card, dir.string()));
+    CHECK(load_swatch_cards(dir.string()).size() == 1);
+    CHECK(remove_swatch_card(card.id, dir.string()));
+    CHECK(load_swatch_cards(dir.string()).empty());
+    CHECK_FALSE(remove_swatch_card("../x", dir.string()));
+    // Two filaments of one colour cannot make a card: a kit tells its filaments apart by colour.
+    card.filaments[1].hex = "#0086d6";
+    SwatchCard back;
+    CHECK_FALSE(swatch_card_from_json(swatch_card_to_json(card), back));
+    boost::system::error_code ec;
+    fs::remove_all(dir, ec);
 }

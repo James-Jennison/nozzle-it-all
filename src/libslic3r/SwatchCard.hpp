@@ -50,6 +50,8 @@ bool        swatch_card_from_json(const std::string &json_text, SwatchCard &out)
 /// data_dir()/filament_mixing/cards, "" when NIA has no data folder.
 std::string swatch_cards_dir();
 bool        save_swatch_card(const SwatchCard &card, const std::string &dir);
+/// Removes a saved card (a card whose making failed). False when there was none or it could not be removed.
+bool        remove_swatch_card(const std::string &id, const std::string &dir);
 /// Every readable card in *dir*, newest id first.
 std::vector<SwatchCard> load_swatch_cards(const std::string &dir);
 

@@ -124,6 +124,8 @@ std::shared_ptr<const std::vector<FilamentKit>> read_all_kits()
     std::vector<FilamentKit> kits;
     if (const std::string user = user_filament_kits_dir(); !user.empty())
         kits = load_filament_kits(user);
+    for (FilamentKit &k : kits)
+        k.user = true;
     if (!resources_dir().empty())
         for (FilamentKit &k : load_filament_kits(resources_dir() + "/filament_mixing/kits"))
             kits.push_back(std::move(k));
@@ -195,6 +197,11 @@ bool save_filament_kit(const FilamentKit &kit, const std::string &dir)
             return false;
         }
     }
+    // A kit saved under a name already used replaces it; the one replaced is kept beside it as <id>.json.previous.
+    if (fs::exists(path, ec)) {
+        boost::system::error_code copy_ec;
+        fs::copy_file(path, fs::path(dir) / (kit.id + ".json.previous"), fs::copy_options::overwrite_existing, copy_ec);
+    }
     fs::rename(temp, path, ec);
     if (ec) {
         boost::system::error_code ignored;
@@ -253,13 +260,15 @@ std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vec
 {
     if (hex_colors.size() < 2 || hex_colors.size() != weights.size())
         return {};
-    // A filament is known by its colour only, so two fitted kits holding every colour of the mix (e.g. two translucent
-    // CMY sets whose spools carry the same hexes) cannot be told apart: neither kit's optics is used, and the mix keeps
-    // the general mixer, as it would with no kit.
+    // A filament is known by its colour only. The user's own kits come first: a kit fitted from the user's card for
+    // filaments NIA also ships (Bambu PLA Basic refitted) is what their printer made, so it replaces the shipped one.
+    // Two kits of the same kind holding every colour of the mix (e.g. two translucent CMY sets whose spools carry the
+    // same hexes) cannot be told apart: neither is used, and the mix keeps the general mixer, as it would with no kit.
+    for (const bool users : {true, false}) {
     std::string found;
     int         holding = 0;
     for (const FilamentKit &kit : kits) {
-        if (!kit.fitted())
+        if (!kit.fitted() || kit.user != users)
             continue;
         std::vector<size_t> indices;
         std::vector<double> w;
@@ -280,7 +289,10 @@ std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vec
             found = kit_mix_color(kit, indices, w);
         }
     }
-    return found;
+    if (holding == 1)
+        return found;
+    }
+    return {};
 }
 
 } // namespace Slic3r

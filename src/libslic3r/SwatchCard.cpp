@@ -231,6 +231,7 @@ bool swatch_card_from_json(const std::string &json_text, SwatchCard &out)
             std::array<int, 3> rgb;
             if (!hex_to_rgb8(k.hex, rgb))
                 return false;
+            k.hex = rgb8_to_hex(rgb[0], rgb[1], rgb[2]); // one spelling, so colours compare
             card.filaments.push_back(k);
             card.slots.push_back(f.value("slot", 0));
         }
@@ -258,9 +259,13 @@ bool swatch_card_from_json(const std::string &json_text, SwatchCard &out)
         card.columns < 1 || card.columns > 12 || !in_range(card.tile, 2., 50.) || !in_range(card.pitch, card.tile, 100.) ||
         !in_range(card.height, 0.4, 20.))
         return false;
-    for (const KitFilament &f : card.filaments)
-        if (!in_range(f.td, 0., 1000.))
+    for (size_t i = 0; i < card.filaments.size(); ++i) {
+        if (!in_range(card.filaments[i].td, 0., 1000.))
             return false;
+        for (size_t j = 0; j < i; ++j)
+            if (card.filaments[j].hex == card.filaments[i].hex) // a kit tells its filaments apart by colour
+                return false;
+    }
     out = std::move(card);
     return true;
 }
@@ -274,11 +279,35 @@ bool save_swatch_card(const SwatchCard &card, const std::string &dir)
         return false;
     boost::system::error_code ec;
     fs::create_directories(dir, ec);
-    std::ofstream ofs((fs::path(dir) / (card.id + ".json")).string(), std::ios::binary | std::ios::trunc);
-    if (!ofs)
+    // Written beside and renamed over, so a reader never sees half a card.
+    const fs::path path = fs::path(dir) / (card.id + ".json"), temp = fs::path(dir) / (card.id + ".json.tmp");
+    {
+        std::ofstream ofs(temp.string(), std::ios::binary | std::ios::trunc);
+        if (!ofs)
+            return false;
+        ofs << swatch_card_to_json(card);
+        if (!ofs.good()) {
+            ofs.close();
+            fs::remove(temp, ec);
+            return false;
+        }
+    }
+    fs::rename(temp, path, ec);
+    if (ec) {
+        boost::system::error_code ignored;
+        fs::remove(temp, ignored);
         return false;
-    ofs << swatch_card_to_json(card);
-    return ofs.good();
+    }
+    return true;
+}
+
+bool remove_swatch_card(const std::string &id, const std::string &dir)
+{
+    namespace fs = boost::filesystem;
+    if (dir.empty() || !swatch_card_id_is_safe(id))
+        return false;
+    boost::system::error_code ec;
+    return fs::remove(fs::path(dir) / (id + ".json"), ec) && !ec;
 }
 
 std::vector<SwatchCard> load_swatch_cards(const std::string &dir)

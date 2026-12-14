@@ -184,8 +184,16 @@ void SwatchCardDialog::update_summary()
         // TRN %1% tiles, %2% x %3% card size in mm, %4% mixed filaments added
         wxString s = format_wxstr(_L("%1% tiles on a card about %2% x %3% mm; %4% mixed filaments are added to the project."), tiles,
                                   int(std::lround(cols * 18. - 4.)), int(std::lround(rows * 18. - 4.)), p.new_mixes);
-        const bool enough = tiles >= pick.size() + 3;
-        if (!enough)
+        // A kit tells its filaments apart by colour: two chosen with the same colour cannot be fitted.
+        bool same_colour = false;
+        for (size_t i = 0; i < pick.size(); ++i)
+            for (size_t j = 0; j < i; ++j)
+                same_colour = same_colour || wxColour(from_u8(m_physical[pick[i]].hex)) == wxColour(from_u8(m_physical[pick[j]].hex));
+        const bool enough = tiles >= pick.size() + 3 && !same_colour;
+        if (same_colour)
+            s = _L("Two of the chosen filaments have the same colour. A kit tells its filaments apart by colour, so choose filaments of "
+                   "different colours, or set each filament's colour first.");
+        else if (!enough)
             s = _L("The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again.");
         else if (p.cut)
             s += " " + _L("The project has room for only that many more filaments, so the least useful tiles are left out.");
@@ -243,6 +251,7 @@ void SwatchCardDialog::add_card()
         extruders.push_back(idx >= 0 ? idx + 1 : 0);
     }
     if (std::find(extruders.begin(), extruders.end(), 0) != extruders.end()) {
+        remove_swatch_card(card.id, swatch_cards_dir()); // no card on the plate, so no layout to measure
         // Not expected after the plan; the card is not added rather than printed with tiles on the wrong filament.
         show_outcome(_L("A mixed filament for the card could not be made, so the card was not added. Mixed filaments made for it stay in the "
                         "project; remove them in the filament list if you do not want them."),

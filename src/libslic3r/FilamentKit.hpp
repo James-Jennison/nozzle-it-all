@@ -29,6 +29,7 @@ struct FilamentKit
     std::string              name;
     std::string              source;  ///< where the values come from, shown to the user
     std::vector<KitFilament> filaments;
+    bool                     user = false; ///< the user's own (fitted from their swatch card), not shipped with NIA
 
     bool fitted() const;
     /// The index of the filament with this hex ("#RRGGBB", any case), or -1.
@@ -65,8 +66,9 @@ std::string filament_kit_id(const std::string &name);
 /// is not fitted, an index is out of range or the weights do not sum to a positive value.
 std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights);
 
-/// The colour of a mix of *hex_colors* at *weights* when every colour with a positive weight is a filament of exactly
-/// one fitted kit in *kits*, else "" (no kit holds them all, or more than one does and they cannot be told apart).
+/// The colour of a mix of *hex_colors* at *weights* from the fitted kit that holds every colour with a positive weight:
+/// the user's own kits are asked first (one refitted from the user's card replaces a shipped one), then the shipped
+/// ones. "" when no kit holds them all, or when two kits of the same kind do (they cannot be told apart by colour).
 std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vector<std::string> &hex_colors,
                             const std::vector<int> &weights);
 

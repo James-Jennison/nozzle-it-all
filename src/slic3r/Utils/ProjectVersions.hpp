@@ -37,6 +37,10 @@ constexpr size_t kKeepSaved = 30;
 Version keep(const std::string &folder, const std::string &copy, const std::string &kind, const std::string &label, const std::string &project,
              long long now_ms);
 
+// The version *id* of any project, searched in every folder under *data_dir*/nia/versions; its folder in *found_folder*.
+// One with an empty id when there is none, or when its copy is no longer kept.
+Version find(const std::string &data_dir, const std::string &id, std::string &found_folder);
+
 // A path in *folder* for a copy to be written before keep() takes it.
 std::string new_copy_path(const std::string &folder);
 

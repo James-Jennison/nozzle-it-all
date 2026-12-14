@@ -87,3 +87,31 @@ TEST_CASE("A record that cannot be read is moved aside, not written over", "[Pro
     REQUIRE(ProjectVersions::load(a).size() == 1);
     fs::remove_all(data);
 }
+
+TEST_CASE("A version is found by its id in any project's folder, only while its copy is kept", "[ProjectVersions]")
+{
+    const fs::path data  = fs::temp_directory_path() / fs::unique_path("versions-find-%%%%-%%%%");
+    auto           write = [](const std::string &path, const std::string &text) { boost::nowide::ofstream(path, std::ios::binary) << text; };
+    const std::string one = ProjectVersions::folder(data.string(), "/p/one.3mf", "one");
+    const std::string two = ProjectVersions::folder(data.string(), "", "unsaved");
+    std::string       copy = ProjectVersions::new_copy_path(one);
+    write(copy, "one");
+    const auto v1 = ProjectVersions::keep(one, copy, "sent", "Sent", "/p/one.3mf", 1000);
+    copy = ProjectVersions::new_copy_path(two);
+    write(copy, "two");
+    const auto v2 = ProjectVersions::keep(two, copy, "sent", "Sent", "", 2000);
+    REQUIRE_FALSE(v1.id.empty());
+    REQUIRE_FALSE(v2.id.empty());
+
+    std::string folder;
+    CHECK(ProjectVersions::find(data.string(), v2.id, folder).id == v2.id);
+    CHECK(folder == two);
+    CHECK(ProjectVersions::find(data.string(), v1.id, folder).file == v1.file);
+    CHECK(folder == one);
+    CHECK(ProjectVersions::find(data.string(), "no-such-id", folder).id.empty());
+    CHECK(folder.empty());
+    fs::remove(fs::path(one) / v1.file);
+    CHECK(ProjectVersions::find(data.string(), v1.id, folder).id.empty()); // its copy is gone
+    boost::system::error_code ec;
+    fs::remove_all(data, ec);
+}

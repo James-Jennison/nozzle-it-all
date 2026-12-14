@@ -91,6 +91,12 @@ struct Job
     /// The person's own verdict on the print, apart from what the machine reported:
     /// "success", "partial", "failed", or empty while not judged.
     std::string assessment;
+    /// The print notebook (NIA Phase 9 item 7): the person's notes, tags such as "stringing" or "perfect", and the file
+    /// names of photos kept on this computer under photos_dir(). Shared with the companion app through the record; the
+    /// photos themselves stay here. Bounded by kMaxNoteChars, kMaxTags (kMaxTagChars each) and kMaxPhotos.
+    std::string              notes;
+    std::vector<std::string> tags;
+    std::vector<std::string> photos;
     State       state = State::Uploading;
     std::vector<int> toolhead_map;
     /// Per filament, the number of the spool the person had recorded in the toolhead or slot the filament was
@@ -222,6 +228,21 @@ std::optional<Job> record_outcome(const std::string &id, const PrinterRecord &re
 /// Records the person's verdict ("success", "partial", "failed", or empty to clear it) on job *id*.
 /// The job's state, which is the machine's, is not touched. Any other text is refused.
 std::optional<Job> set_assessment(const std::string &id, const std::string &assessment);
+
+constexpr size_t kMaxNoteChars = 4000; ///< bytes of UTF-8
+constexpr size_t kMaxTags      = 16;
+constexpr size_t kMaxTagChars  = 40;
+constexpr size_t kMaxPhotos    = 8;
+/// Where a job's notebook photos are kept: <journal>/photos/<job id>.
+boost::filesystem::path photos_dir(const std::string &id);
+/// A photo file name the notebook accepts: 1-64 letters, digits, '-', '_' or '.', ending .jpg, .jpeg or .png, not
+/// starting with a dot.
+bool is_photo_name(const std::string &name);
+/// Writes the job's notebook. Tags are trimmed, empty and repeated ones dropped; notes longer than kMaxNoteChars, more
+/// than kMaxTags tags or kMaxPhotos photos, a tag longer than kMaxTagChars or a photo name not is_photo_name() are
+/// refused (nullopt), as is a job that cannot be read or written.
+std::optional<Job> set_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
+                                const std::vector<std::string> &photos);
 /// Every job sent to *printer*, newest first.
 std::vector<Job> history(const std::string &printer);
 

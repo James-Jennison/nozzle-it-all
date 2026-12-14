@@ -104,6 +104,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CalibrationResultDialog.cpp
     GUI/SetupCompareDialog.cpp
     GUI/OrientCompareDialog.cpp
+    GUI/PrintNotebookDialog.cpp
+    GUI/PrintNotebookDialog.hpp
     GUI/SwatchCardDialog.cpp
     GUI/SettingsQuestionDialog.cpp
     GUI/ProjectHistoryDialog.cpp

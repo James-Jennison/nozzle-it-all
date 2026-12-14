@@ -95,6 +95,27 @@ bool read_index(const std::string &folder, std::vector<Version> &out)
 }
 } // namespace
 
+Version find(const std::string &data_dir, const std::string &id, std::string &found_folder)
+{
+    found_folder.clear();
+    if (id.empty())
+        return Version();
+    boost::system::error_code ec;
+    const fs::path            root = fs::path(data_dir) / "nia" / "versions";
+    for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!fs::is_directory(it->status()))
+            continue;
+        for (const Version &v : load(it->path().string()))
+            if (v.id == id) {
+                if (v.file.empty() || !fs::is_regular_file(it->path() / v.file, ec))
+                    return Version();
+                found_folder = it->path().string();
+                return v;
+            }
+    }
+    return Version();
+}
+
 std::vector<Version> load(const std::string &folder)
 {
     std::vector<Version> out;

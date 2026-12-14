@@ -1198,3 +1198,64 @@ TEST_CASE("A nozzle size too small to hold is left out whatever the C library do
     scratch.write("zero.gcode", "; nozzle_diameter = 0,0.0,0e5,0x0p3,-0.0e9,0.4\n");
     CHECK(U1Jobs::read_gcode_facts(scratch.dir / "zero.gcode").nozzles == std::vector<double>{0., 0., 0., 0., -0., 0.4});
 }
+
+TEST_CASE("A job's notebook is kept in its record and read back", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    U1Jobs::Job    job = new_job();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Completed));
+    const auto written = U1Jobs::set_notebook(job.id, "Tiles blended evenly.", {" perfect ", "first layer", "perfect", ""}, {"1.jpg", "camera-2.png"});
+    REQUIRE(written);
+    CHECK(written->tags == std::vector<std::string>{"perfect", "first layer"}); // trimmed, repeats and empties dropped
+    const auto back = U1Jobs::get(job.id);
+    REQUIRE(back);
+    CHECK(back->notes == "Tiles blended evenly.");
+    CHECK(back->tags == std::vector<std::string>{"perfect", "first layer"});
+    CHECK(back->photos == std::vector<std::string>{"1.jpg", "camera-2.png"});
+    CHECK(back->state == U1Jobs::State::Completed); // the notebook changes nothing else
+    CHECK(back->events.back().first == "notebook"); // logged as a verdict is ("judged: ...")
+}
+
+TEST_CASE("A notebook outside its bounds is refused and the record is left as it was", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    U1Jobs::Job    job = new_job();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Completed));
+    REQUIRE(U1Jobs::set_notebook(job.id, "kept", {"tag"}, {}));
+    CHECK_FALSE(U1Jobs::set_notebook(job.id, std::string(U1Jobs::kMaxNoteChars + 1, 'x'), {}, {}));
+    CHECK_FALSE(U1Jobs::set_notebook(job.id, "", {std::string(U1Jobs::kMaxTagChars + 1, 't')}, {}));
+    std::vector<std::string> many;
+    for (size_t i = 0; i <= U1Jobs::kMaxTags; ++i)
+        many.push_back("t" + std::to_string(i));
+    CHECK_FALSE(U1Jobs::set_notebook(job.id, "", many, {}));
+    CHECK_FALSE(U1Jobs::set_notebook(job.id, "", {}, {"../escape.jpg"}));
+    CHECK_FALSE(U1Jobs::set_notebook(job.id, "", {}, {".hidden.jpg"}));
+    CHECK_FALSE(U1Jobs::set_notebook(job.id, "", {}, {"photo.exe"}));
+    CHECK_FALSE(U1Jobs::set_notebook("not-a-job", "", {}, {}));
+    const auto back = U1Jobs::get(job.id);
+    REQUIRE(back);
+    CHECK(back->notes == "kept");
+    CHECK(back->tags == std::vector<std::string>{"tag"});
+}
+
+TEST_CASE("A record written before the notebook, or with a malformed notebook, still reads", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    U1Jobs::Job    job = new_job();
+    REQUIRE(U1Jobs::save(job, U1Jobs::State::Completed));
+    const fs::path path = scratch.dir / (job.id + ".json");
+    nlohmann::json doc;
+    {
+        boost::nowide::ifstream in(path.string());
+        in >> doc;
+    }
+    doc.erase("notes");
+    doc["tags"]   = {"ok", 7, std::string(U1Jobs::kMaxTagChars + 1, 'x')};
+    doc["photos"] = {"fine.jpg", "../bad.jpg"};
+    scratch.write(job.id + ".json", doc.dump());
+    const auto back = U1Jobs::get(job.id);
+    REQUIRE(back);
+    CHECK(back->notes.empty());
+    CHECK(back->tags == std::vector<std::string>{"ok"});
+    CHECK(back->photos == std::vector<std::string>{"fine.jpg"});
+}

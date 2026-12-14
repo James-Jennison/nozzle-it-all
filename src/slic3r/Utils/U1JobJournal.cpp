@@ -148,6 +148,9 @@ json to_json(const Job &job)
             {"startedAt", job.started_ms},
             {"endedAt", job.ended_ms},
             {"assessment", job.assessment},
+            {"notes", job.notes},
+            {"tags", job.tags},
+            {"photos", job.photos},
             {"origin", origin_json(job.origin)},
             {"events", events}};
 }
@@ -187,6 +190,19 @@ std::optional<Job> from_json(const json &doc)
         job.started_ms              = doc.value("startedAt", 0LL);
         job.ended_ms                = doc.value("endedAt", 0LL);
         job.assessment              = doc.value("assessment", std::string());
+        // The notebook informs, it never decides anything: a malformed entry is left out, not the whole record.
+        if (const auto it = doc.find("notes"); it != doc.end() && it->is_string())
+            job.notes = it->get<std::string>().substr(0, kMaxNoteChars);
+        for (const char *key : {"tags", "photos"})
+            if (const auto it = doc.find(key); it != doc.end() && it->is_array())
+                for (const auto &entry : *it)
+                    if (entry.is_string()) {
+                        const std::string text = entry.get<std::string>();
+                        if (key[0] == 't' && !text.empty() && text.size() <= kMaxTagChars && job.tags.size() < kMaxTags)
+                            job.tags.push_back(text);
+                        else if (key[0] == 'p' && is_photo_name(text) && job.photos.size() < kMaxPhotos)
+                            job.photos.push_back(text);
+                    }
         if (doc.contains("origin"))
             job.origin = origin_of(doc["origin"]);
         for (const auto &event : doc.value("events", json::array()))
@@ -584,6 +600,56 @@ std::optional<Job> set_assessment(const std::string &id, const std::string &asse
         return job;
     job->assessment = assessment;
     if (!save_locked(*job, job->state, job->message, "judged: " + (assessment.empty() ? std::string("not judged") : assessment)))
+        return std::nullopt;
+    return job;
+}
+
+fs::path photos_dir(const std::string &id) { return journal_dir() / "photos" / id; }
+
+bool is_photo_name(const std::string &name)
+{
+    if (name.empty() || name.size() > 64 || name.front() == '.')
+        return false;
+    for (const char c : name)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'))
+            return false;
+    const auto ends = [&name](const std::string &end) {
+        return name.size() > end.size() && std::equal(end.rbegin(), end.rend(), name.rbegin(),
+                                                       [](char a, char b) { return a == char(std::tolower((unsigned char) b)); });
+    };
+    return ends(".jpg") || ends(".jpeg") || ends(".png");
+}
+
+std::optional<Job> set_notebook(const std::string &id, const std::string &notes, const std::vector<std::string> &tags,
+                                const std::vector<std::string> &photos)
+{
+    if (notes.size() > kMaxNoteChars || photos.size() > kMaxPhotos)
+        return std::nullopt;
+    std::vector<std::string> kept;
+    for (std::string tag : tags) {
+        const size_t first = tag.find_first_not_of(" \t\r\n");
+        const size_t last  = tag.find_last_not_of(" \t\r\n");
+        tag                = first == std::string::npos ? std::string() : tag.substr(first, last - first + 1);
+        if (tag.size() > kMaxTagChars)
+            return std::nullopt;
+        if (!tag.empty() && std::find(kept.begin(), kept.end(), tag) == kept.end())
+            kept.push_back(tag);
+    }
+    if (kept.size() > kMaxTags)
+        return std::nullopt;
+    for (const std::string &photo : photos)
+        if (!is_photo_name(photo))
+            return std::nullopt;
+    std::lock_guard<std::mutex> lock(s_mutex);
+    std::optional<Job> job = is_job_id(id) ? read_record(journal_dir() / (id + ".json")) : std::nullopt;
+    if (!job)
+        return std::nullopt;
+    if (job->notes == notes && job->tags == kept && job->photos == photos)
+        return job;
+    job->notes  = notes;
+    job->tags   = kept;
+    job->photos = photos;
+    if (!save_locked(*job, job->state, job->message, "notebook"))
         return std::nullopt;
     return job;
 }

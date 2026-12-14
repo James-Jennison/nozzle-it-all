@@ -2,6 +2,7 @@
 #include "CalibrationResultDialog.hpp"
 #include "SetupCompareDialog.hpp"
 #include "OrientCompareDialog.hpp"
+#include "PrintNotebookDialog.hpp"
 #include "SwatchCardDialog.hpp"
 #include "ProjectHistoryDialog.hpp"
 #include "ProjectLibraryHome.hpp"
@@ -4015,6 +4016,9 @@ void MainFrame::init_menubar_as_editor()
         top_menu, wxID_ANY, _L("Compare orientations") + dots, _L("Slice the selected object turned the ways auto-orient rates best, with the supports you choose, and compare"),
         [this](wxCommandEvent &) { OrientCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Print notebook") + dots, _L("What you learned from each print: notes, tags, photos, the version it was sent from"),
+        [this](wxCommandEvent &) { PrintNotebookDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
     append_menu_item(
         top_menu, wxID_ANY, _L("Make a colour kit swatch card") + dots, _L("A card of tiles from this project's filaments, alone and mixed, to print and photograph so NIA predicts the kit's mixes"),
         [this](wxCommandEvent &) { SwatchCardDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);

@@ -10,6 +10,7 @@
 #include "NIALook.hpp"
 #include "Plater.hpp"
 #include "PrintGoalDialog.hpp"
+#include "PrintNotebookDialog.hpp"
 #include "SettingsAdviceDialog.hpp"
 #include "Widgets/Button.hpp"
 #include "Widgets/ComboBox.hpp"
@@ -267,7 +268,8 @@ void U1JobHistoryPanel::rebuild(bool force)
     std::string shown = host + "|" + viewed_printer_name() + (dark ? "|dark" : "|light");
     for (const U1Jobs::Job &job : jobs)
         shown += "|" + job.id + ":" + U1Jobs::state_name(job.state) + ":" + job.assessment + ":" + std::to_string(job.started_ms) + ":" +
-                 std::to_string(job.ended_ms) + (can_print_again(job) ? ":kept" : "");
+                 std::to_string(job.ended_ms) + (can_print_again(job) ? ":kept" : "") + ":" + std::to_string(std::hash<std::string>()(job.notes)) +
+                 ":" + std::to_string(job.tags.size()) + ":" + std::to_string(job.photos.size());
     const std::vector<U1Jobs::Queued> waiting = host.empty() ? std::vector<U1Jobs::Queued>() : U1Jobs::queue(host);
     for (const U1Jobs::Queued &entry : waiting)
         shown += "|q" + entry.id;
@@ -412,6 +414,37 @@ void U1JobHistoryPanel::rebuild(bool force)
                 });
             });
             actions->Add(diagnose_button, 0, wxRIGHT | wxBOTTOM, FromDIP(NIALook::kGap));
+        }
+        // The print notebook: notes, tags and photos kept with this job.
+        {
+            const bool has_notes = !job.notes.empty() || !job.tags.empty() || !job.photos.empty();
+            auto *notes_button   = NIALook::button(row, (has_notes ? _L("Notes") : _L("Add notes")) + dots);
+            notes_button->Bind(wxEVT_BUTTON, [this, id](wxCommandEvent &) {
+                // Not on the stack of the click: the window is modal and the list may be rebuilt under it.
+                wxGetApp().CallAfter([weak = wxWeakRef<wxWindow>(this), id] {
+                    if (wxGetApp().is_closing() || !weak)
+                        return;
+                    const std::optional<U1Jobs::Job> current = U1Jobs::get(id);
+                    if (!current)
+                        return;
+                    PrintNotesDialog dlg(weak.get(), *current);
+                    dlg.ShowModal();
+                });
+            });
+            actions->Add(notes_button, 0, wxRIGHT | wxBOTTOM, FromDIP(NIALook::kGap));
+        }
+        if (!job.notes.empty() || !job.tags.empty()) {
+            wxString said;
+            for (const std::string &t : job.tags)
+                said += (said.empty() ? wxString() : wxString::FromUTF8(" · ")) + from_u8(t);
+            if (!job.notes.empty()) {
+                wxString note = from_u8(job.notes);
+                note.Replace("\n", " ");
+                if (note.length() > 140)
+                    note = note.Left(140) + wxString::FromUTF8("…");
+                said += (said.empty() ? wxString() : wxString::FromUTF8(" · ")) + note;
+            }
+            add_note(row, body, said, Role::Note, 0);
         }
         if (actions->GetItemCount() > 0)
             body->Add(actions, 0, wxEXPAND | wxTOP, FromDIP(NIALook::kGap));

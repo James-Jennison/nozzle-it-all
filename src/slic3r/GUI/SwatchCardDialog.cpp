@@ -37,7 +37,7 @@ namespace {
 constexpr int    kWidth       = 600;  ///< DIP, the text width
 constexpr size_t kSlotLimit   = 32;   ///< filaments a project can hold
 constexpr int    kPhotoWidth  = 560;
-constexpr int    kPhotoHeight = 300;
+constexpr int    kPhotoHeight = 220;
 
 std::string now_id()
 {
@@ -96,19 +96,23 @@ SwatchCardDialog::SwatchCardDialog(wxWindow *parent)
         b->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
         m_summary = text(m_body, wxEmptyString, Role::Note, kWidth);
         b->Add(m_summary, 0, wxBOTTOM, FromDIP(kGap));
-        b->Add(text(m_body, m_sublayer ? _L("Mixed color sublayer is on in this process, so the card also holds 10 % shares. Print the card with the "
+        b->Add(text(m_body, m_sublayer ? _L("Mixed color sublayer is on in this process, so the card also holds 10 % shares. Print the card with the "
                                             "same setting you print your models with.")
-                                       : _L("Mixed color sublayer is off in this process, so no share is under 20 % (whole layers alternate). Turn it "
+                                       : _L("Mixed color sublayer is off in this process, so no share is under 20 % (whole layers alternate). Turn it "
                                             "on before making the card if you print models with it."),
                     Role::Note, kWidth),
                0, wxBOTTOM, FromDIP(kGap));
-        m_add = button(m_body, _L("Add the card to the plate"), true);
-        m_add->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { add_card(); });
-        b->Add(m_add, 0);
+        m_outcome = text(m_body, wxEmptyString, Role::Good, kWidth);
+        b->Add(m_outcome, 0, wxBOTTOM, FromDIP(kGap));
     }
     m_body->SetSizer(b);
     sizer->Add(m_body, 1, wxEXPAND | wxALL, FromDIP(kPad));
-    auto *buttons = new DialogButtons(this, {"Cancel"});
+    // The action in the bottom row, so it stays in view however small the screen.
+    auto *buttons = new DialogButtons(this, {"Confirm", "Cancel"}, "Confirm");
+    m_add         = buttons->GetCONFIRM();
+    m_add->SetLabel(_L("Add the card to the plate"));
+    m_add->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { add_card(); });
+    m_add->Enable(m_physical.size() >= 2);
     buttons->GetCANCEL()->SetLabel(_L("Close"));
     buttons->GetCANCEL()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CANCEL); });
     sizer->Add(buttons, 0, wxEXPAND);
@@ -131,7 +135,7 @@ std::vector<size_t> SwatchCardDialog::chosen() const
 
 void SwatchCardDialog::update_summary()
 {
-    if (m_summary == nullptr)
+    if (m_summary == nullptr || m_add == nullptr)
         return;
     const std::vector<size_t> pick = chosen();
     if (pick.size() < 2 || pick.size() > 4) {
@@ -198,9 +202,7 @@ void SwatchCardDialog::add_card()
         extruders.push_back(extruder);
     }
     if (card.tiles.size() < card.filaments.size() + 3) {
-        MessageDialog(this, _L("The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again."),
-                      _L("Swatch card"), wxOK | wxICON_WARNING)
-            .ShowModal();
+        show_outcome(_L("The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again."), false);
         return;
     }
     card.columns = int(std::min<size_t>(6, card.tiles.size()));
@@ -231,14 +233,25 @@ void SwatchCardDialog::add_card()
     const bool saved = save_swatch_card(card, swatch_cards_dir());
     if (ObjectList *list = wxGetApp().obj_list())
         list->load_mesh_object(parts, format_wxstr(_L("Swatch card %1%"), from_u8(card.kit_name)), true, part_extruders);
-    MessageDialog(this,
-                  saved ? format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph it from above in even light, tile 1 at the top "
-                                          "left (the small square marks it), and open the photo in Measure a swatch card photo."),
-                                       card.tiles.size())
-                        : _L("The card is on the plate, but its layout could not be saved, so a photo of it cannot be measured."),
-                  _L("Swatch card"), wxOK | (saved ? wxICON_INFORMATION : wxICON_WARNING))
-        .ShowModal();
-    EndModal(wxID_OK);
+    show_outcome(saved ? format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph it from above in even light, tile 1 at the "
+                                         "top left (the small square marks it), and open the photo in Measure a swatch card photo."),
+                                      card.tiles.size())
+                       : _L("The card is on the plate, but its layout could not be saved, so a photo of it cannot be measured."),
+                 saved);
+    m_add->Enable(false);
+}
+
+void SwatchCardDialog::show_outcome(const wxString &s, bool good)
+{
+    if (m_outcome == nullptr)
+        return;
+    m_outcome->SetLabel(s);
+    NIALook::set_role(m_outcome, good ? NIALook::Role::Good : NIALook::Role::Warn);
+    m_outcome->Wrap(-1);
+    m_outcome->Wrap(FromDIP(kWidth));
+    m_body->Layout();
+    m_body->FitInside();
+    m_body->Scroll(0, m_body->GetVirtualSize().y);
 }
 
 void SwatchCardDialog::on_dpi_changed(const wxRect &)
@@ -379,22 +392,16 @@ SwatchPhotoDialog::SwatchPhotoDialog(wxWindow *parent)
         m_step = text(m_body, wxEmptyString, Role::Body, kWidth);
         b->Add(m_step, 0, wxBOTTOM, FromDIP(kSmall));
 
-        auto *actions = new wxBoxSizer(wxHORIZONTAL);
         m_restart = button(m_body, _L("Start the clicks again"));
-        m_fit_button = button(m_body, _L("Fit the kit"), true);
-        actions->Add(m_restart, 0, wxRIGHT, FromDIP(kGap));
-        actions->Add(m_fit_button, 0);
-        b->Add(actions, 0, wxBOTTOM, FromDIP(kGap));
+        b->Add(m_restart, 0, wxBOTTOM, FromDIP(kGap));
 
         m_result = text(m_body, wxEmptyString, Role::Note, kWidth);
         b->Add(m_result, 0, wxBOTTOM, FromDIP(kSmall));
         auto *save_row = new wxBoxSizer(wxHORIZONTAL);
         save_row->Add(text(m_body, _L("Kit name"), Role::Body), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
         m_name = new ::TextInput(m_body, from_u8(m_cards.front().kit_name), "", "", wxDefaultPosition, FromDIP(wxSize(260, -1)));
-        save_row->Add(m_name, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(kGap));
-        m_save = button(m_body, _L("Save the kit"), true);
-        save_row->Add(m_save, 0, wxALIGN_CENTER_VERTICAL);
-        b->Add(save_row, 0);
+        save_row->Add(m_name, 1, wxALIGN_CENTER_VERTICAL);
+        b->Add(save_row, 0, wxEXPAND);
 
         m_card_choice->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent &) {
             m_clicks.clear();
@@ -404,13 +411,20 @@ SwatchPhotoDialog::SwatchPhotoDialog(wxWindow *parent)
         });
         m_open->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { open_photo(); });
         m_restart->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { m_clicks.clear(); update_step(); });
-        m_fit_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { fit(); });
-        m_save->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { save(); });
         m_photo->on_click = [this](double x, double y) { clicked(x, y); };
     }
     m_body->SetSizer(b);
     sizer->Add(m_body, 1, wxEXPAND | wxALL, FromDIP(kPad));
-    auto *buttons = new DialogButtons(this, {"Cancel"});
+    // Fit and Save in the bottom row, so they stay in view however small the screen.
+    auto *buttons = new DialogButtons(this, {"Apply", "Confirm", "Cancel"}, "Confirm");
+    m_fit_button  = buttons->GetAPPLY();
+    m_save        = buttons->GetCONFIRM();
+    m_fit_button->SetLabel(_L("Fit the kit"));
+    m_save->SetLabel(_L("Save the kit"));
+    m_fit_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { fit(); });
+    m_save->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { save(); });
+    m_fit_button->Enable(false);
+    m_save->Enable(false);
     buttons->GetCANCEL()->SetLabel(_L("Close"));
     buttons->GetCANCEL()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CANCEL); });
     sizer->Add(buttons, 0, wxEXPAND);
@@ -459,7 +473,7 @@ void SwatchPhotoDialog::clicked(double x, double y)
 
 void SwatchPhotoDialog::update_step()
 {
-    if (m_step == nullptr)
+    if (m_step == nullptr || m_fit_button == nullptr)
         return;
     const SwatchCard *c = card();
     m_measured.clear();
@@ -549,18 +563,19 @@ void SwatchPhotoDialog::save()
         kit.id   = filament_kit_id(name);
     }
     const std::string dir = user_filament_kits_dir();
-    if (!save_filament_kit(kit, dir)) {
-        MessageDialog(this, _L("The kit could not be saved."), _L("Swatch card"), wxOK | wxICON_WARNING).ShowModal();
-        return;
-    }
-    reload_filament_kits();
-    MessageDialog(this,
-                  format_wxstr(_L("Saved as \"%1%\". Colour matching, imports and new mixed filaments of these filaments now use what your printer made. "
-                                  "Mixed filaments already in a project keep the colour they were given."),
-                               from_u8(kit.name)),
-                  _L("Swatch card"), wxOK | wxICON_INFORMATION)
-        .ShowModal();
-    m_save->Enable(false);
+    const bool saved = save_filament_kit(kit, dir);
+    if (saved)
+        reload_filament_kits();
+    m_result->SetLabel(saved ? format_wxstr(_L("Saved as \"%1%\". Colour matching, imports and new mixed filaments of these filaments now use what your "
+                                              "printer made. Mixed filaments already in a project keep the colour they were given."),
+                                           from_u8(kit.name))
+                             : _L("The kit could not be saved."));
+    NIALook::set_role(m_result, saved ? NIALook::Role::Good : NIALook::Role::Warn);
+    m_result->Wrap(-1);
+    m_result->Wrap(FromDIP(kWidth));
+    m_body->Layout();
+    m_body->FitInside();
+    m_save->Enable(!saved);
 }
 
 void SwatchPhotoDialog::on_dpi_changed(const wxRect &)

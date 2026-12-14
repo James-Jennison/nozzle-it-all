@@ -44,6 +44,7 @@ private:
     std::vector<::CheckBox *> m_checks;
     ::TextInput            *m_name{nullptr};
     ::Label                *m_summary{nullptr};
+    ::Label                *m_outcome{nullptr};
     ::Button               *m_add{nullptr};
     wxScrolledWindow       *m_body{nullptr};
     bool                    m_sublayer{false};
@@ -51,6 +52,7 @@ private:
     std::vector<size_t> chosen() const;
     void                update_summary();
     void                add_card();
+    void                show_outcome(const wxString &s, bool good);
 };
 
 /// The photo of a card, scaled to fit, with the tiles' sampling circles drawn over it; reports clicks in image pixels.

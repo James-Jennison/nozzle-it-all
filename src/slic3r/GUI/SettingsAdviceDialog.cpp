@@ -11,12 +11,14 @@
 #include <boost/log/trivial.hpp>
 #include <wx/bitmap.h>
 #include <wx/filedlg.h>
+#include <wx/gdicmn.h>
 #include <wx/image.h>
 #include <wx/panel.h>
 #include <wx/scrolwin.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
+#include <wx/settings.h>
 #include <wx/textctrl.h>
 
 #include "libslic3r/AppConfig.hpp"
@@ -91,7 +93,9 @@ void SettingsAdviceDialog::build()
     m_book      = new wxSimplebook(this);
 
     // --- Review: what goes with it, where it goes, and the whole text ---------------------------------------------------
-    auto *review = new wxPanel(m_book);
+    // Scrolls when the screen is too short for it (960x640 at 150 % text): see show_page.
+    auto *review = new wxScrolledWindow(m_book, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+    review->SetScrollRate(0, FromDIP(10));
     m_pages.push_back(review);
     auto *r = new wxBoxSizer(wxVERTICAL);
     if (!m_diagnosis) {
@@ -364,7 +368,20 @@ void SettingsAdviceDialog::show_page(Page page)
     m_book->SetSelection(page);
     // The window fits the page shown, not the tallest of the three.
     m_pages[page]->Layout();
-    m_book->SetMinSize(m_pages[page]->GetSizer()->GetMinSize());
+    wxSize need = m_pages[page]->GetSizer()->GetMinSize();
+    if (auto *scrolled = dynamic_cast<wxScrolledWindow *>(m_pages[page]); scrolled != nullptr) {
+        // At most what the screen leaves beside the rest of the window; the page scrolls for the remainder.
+        scrolled->FitInside();
+        m_book->SetMinSize(wxSize(need.x, 0));
+        const int others = GetSizer() != nullptr ? GetSizer()->CalcMin().y : 0;
+        const int frame  = IsShown() ? GetSize().y - GetClientSize().y : FromDIP(40);
+        const int room   = std::max(FromDIP(200), wxGetDisplaySize().y * 9 / 10 - others - frame);
+        if (need.y > room) {
+            need.y = room;
+            need.x += wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, this);
+        }
+    }
+    m_book->SetMinSize(need);
     m_settings_button->Show(page == Review);
     m_send->Show(page == Review);
     m_stop_button->Show(page == Wait);

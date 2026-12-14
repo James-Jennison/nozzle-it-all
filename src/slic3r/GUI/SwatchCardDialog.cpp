@@ -83,9 +83,9 @@ SwatchCardDialog::SwatchCardDialog(wxWindow *parent)
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     m_body      = scroll_body(this);
     auto *b     = new wxBoxSizer(wxVERTICAL);
-    b->Add(text(m_body, _L("A card of flat tiles: each filament alone and mixed with the others, every tile on its own mixed filament. Print it, "
-                           "photograph it from above in even light and measure the photo (Measure a swatch card photo); NIA then predicts "
-                           "this kit's mixes from what your printer made."),
+    b->Add(text(m_body, _L("A standing card of tiles: each filament alone and mixed with the others, every tile on its own mixed filament. A "
+                           "mix alternates layers, so it shows on the card's face. Print it, photograph the face straight on in even light and "
+                           "measure the photo (Measure a swatch card photo); NIA then predicts this kit's mixes from what your printer made."),
                 Role::Body, kWidth),
            0, wxBOTTOM, FromDIP(kGap));
     if (m_physical.size() < 2) {
@@ -239,8 +239,12 @@ void SwatchCardDialog::add_card()
         show_outcome(_L("The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again."), false);
         return;
     }
-    card.tiles   = p.tiles;
-    card.columns = int(std::min<size_t>(6, card.tiles.size()));
+    card.tiles    = p.tiles;
+    card.columns  = int(std::min<size_t>(6, card.tiles.size()));
+    // Standing: a mix alternates layers, so it shows on a printed wall; a top surface is only the last layer's filament.
+    card.standing = true;
+    card.pitch    = card.tile; // the tiles touch, one wall
+    card.height   = 4.;        // the wall's thickness
     if (!save_swatch_card(card, swatch_cards_dir())) {
         show_outcome(_L("The card's layout could not be saved, so nothing was added: a photo of it could not be measured."), false);
         return;
@@ -277,22 +281,34 @@ void SwatchCardDialog::add_card()
         return;
     }
 
-    // The tiles, row by row from the back left, and a small mark beside tile 1 (on its filament) to show which tile it is.
+    // One wall of touching tiles seen from the front (-Y): tile 1 at the top left, rows going down, on a foot so it stands;
+    // a small block on top of the wall above tile 1 (on its filament) shows which tile it is.
     std::vector<TriangleMesh> meshes;
     std::vector<wxString>     names;
     std::vector<int>          part_extruders;
+    const int    rows  = int((card.tiles.size() + size_t(card.columns) - 1) / size_t(card.columns));
+    const double foot  = 2.;  // mm, the foot's height
+    const double depth = 24.; // mm, the foot's depth, front to back
+    const double width = card.columns * card.tile;
     for (size_t i = 0; i < card.tiles.size(); ++i) {
-        TriangleMesh m(its_make_cube(card.tile, card.tile, card.height));
-        const auto   o = swatch_tile_offset(card, i);
-        m.translate(float(o[0] - card.tile / 2.), float(-o[1] - card.tile / 2.), 0.f);
+        TriangleMesh m(its_make_cube(card.tile, card.height, card.tile));
+        const int    col = int(i) % card.columns, row = int(i) / card.columns;
+        m.translate(float(col * card.tile), 0.f, float(foot + (rows - 1 - row) * card.tile));
         meshes.push_back(std::move(m));
         names.push_back(format_wxstr(_L("Tile %1%"), i + 1));
         part_extruders.push_back(extruders[i]);
     }
     {
+        TriangleMesh m(its_make_cube(width, depth, foot));
+        m.translate(0.f, float(card.height / 2. - depth / 2.), 0.f);
+        meshes.push_back(std::move(m));
+        names.push_back(_L("Foot"));
+        part_extruders.push_back(card.slots.back()); // the kit's last filament: it shows in no tile's face
+    }
+    {
         const double mark = 5.;
-        TriangleMesh m(its_make_cube(mark, mark, card.height));
-        m.translate(float(-card.tile / 2. - mark - 2.), float(card.tile / 2. + 2.), 0.f);
+        TriangleMesh m(its_make_cube(mark, card.height, mark));
+        m.translate(float(card.tile / 2. - mark / 2.), 0.f, float(foot + rows * card.tile));
         meshes.push_back(std::move(m));
         names.push_back(_L("Tile 1 mark"));
         part_extruders.push_back(extruders[0]);
@@ -304,8 +320,8 @@ void SwatchCardDialog::add_card()
         Plater::TakeSnapshot snapshot(plater, _u8L("Add swatch card")); // one Undo step for the card on the plate
         list->load_mesh_object(parts, format_wxstr(_L("Swatch card %1%"), from_u8(card.kit_name)), true, part_extruders);
     }
-    show_outcome(format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph it from above in even light, tile 1 at the "
-                                 "top left (the small square marks it), and open the photo in Measure a swatch card photo."),
+    show_outcome(format_wxstr(_L("The card (%1% tiles) is on the plate. Print it, then photograph its face straight on in even light, tile 1 at "
+                                 "the top left (the small block on top marks it), and open the photo in Measure a swatch card photo."),
                               card.tiles.size()),
                  true);
     m_add->Enable(false);
@@ -554,9 +570,12 @@ void SwatchPhotoDialog::update_step()
     double radius = 0.;
     wxString step;
     if (!m_image.IsOk() || c == nullptr) {
-        step = _L("Open a photo of the printed card, taken from above in even light with tile 1 (beside the small square) at the top left.");
+        step = c != nullptr && c->standing
+                   ? _L("Open a photo of the printed card's face, taken straight on in even light with tile 1 (under the small block) at the top left.")
+                   : _L("Open a photo of the printed card, taken from above in even light with tile 1 (beside the small square) at the top left.");
     } else if (m_clicks.empty()) {
-        step = _L("Click the middle of tile 1, beside the small square.");
+        step = c != nullptr && c->standing ? _L("Click the middle of tile 1, under the small block.")
+                                           : _L("Click the middle of tile 1, beside the small square.");
     } else if (m_clicks.size() == 1) {
         step = format_wxstr(_L("Click the middle of tile %1%, the last tile in tile 1's row."), std::min<size_t>(c->columns, c->tiles.size()));
     } else {

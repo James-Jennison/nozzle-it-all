@@ -1,4 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <nlohmann/json.hpp>
 
 #include <array>
 #include <functional>
@@ -107,6 +109,7 @@ TEST_CASE("A swatch card is kept and read back as it was made", "[SwatchCard]")
     CHECK(back.id == card.id);
     CHECK(back.kit_name == card.kit_name);
     CHECK(back.sublayer);
+    CHECK_FALSE(back.standing);
     CHECK(back.slots == card.slots);
     REQUIRE(back.tiles.size() == card.tiles.size());
     CHECK(back.tiles[7].filaments == card.tiles[7].filaments);
@@ -283,4 +286,20 @@ TEST_CASE("A kit saved under a name in use keeps the one it replaces, and cards 
     CHECK_FALSE(swatch_card_from_json(swatch_card_to_json(card), back));
     boost::system::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+TEST_CASE("A standing card is read back standing, and a card saved before standing cards reads as flat", "[SwatchCard]")
+{
+    SwatchCard card = swatch_test_card(false);
+    card.standing   = true;
+    card.pitch      = card.tile; // standing tiles touch
+    SwatchCard back;
+    REQUIRE(swatch_card_from_json(swatch_card_to_json(card), back));
+    CHECK(back.standing);
+    CHECK_THAT(back.pitch, Catch::Matchers::WithinAbs(card.tile, 1e-9));
+    nlohmann::json old = nlohmann::json::parse(swatch_card_to_json(card));
+    old.erase("standing");
+    SwatchCard older;
+    REQUIRE(swatch_card_from_json(old.dump(), older));
+    CHECK_FALSE(older.standing);
 }

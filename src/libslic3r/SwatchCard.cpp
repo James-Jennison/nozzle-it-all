@@ -187,6 +187,7 @@ std::string swatch_card_to_json(const SwatchCard &card)
     root["id"]       = card.id;
     root["kit_name"] = card.kit_name;
     root["sublayer"] = card.sublayer;
+    root["standing"] = card.standing;
     root["columns"]  = card.columns;
     root["tile"]     = card.tile;
     root["pitch"]    = card.pitch;
@@ -219,6 +220,7 @@ bool swatch_card_from_json(const std::string &json_text, SwatchCard &out)
         card.id       = root.value("id", "");
         card.kit_name = root.value("kit_name", "");
         card.sublayer = root.value("sublayer", false);
+        card.standing = root.value("standing", false); // a card saved before standing cards is flat
         card.columns  = root.value("columns", 6); // range-checked below: a bad file is refused, not repaired
         card.tile     = root.value("tile", 14.);
         card.pitch    = root.value("pitch", 18.);

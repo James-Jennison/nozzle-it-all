@@ -8,8 +8,10 @@
 
 namespace Slic3r {
 
-// A colour-kit swatch card (NIA): flat square tiles laid out in rows, each printed with one filament of the kit or one
-// mix of them, photographed from above and read back to fit the kit's Kubelka-Munk optics (FilamentKit.hpp). The card
+// A colour-kit swatch card (NIA): square tiles laid out in rows, each printed with one filament of the kit or one mix of
+// them, photographed and read back to fit the kit's Kubelka-Munk optics (FilamentKit.hpp). A mix alternates layers, so
+// it shows on a printed wall, not on a top surface (the last layer's filament): cards are made standing, one wall of
+// touching tiles photographed from the front. Cards saved before that are flat tiles photographed from above. The card
 // is kept as JSON in data_dir()/filament_mixing/cards so a photo taken later is read against the layout it was made with.
 constexpr size_t kMaxSwatchTiles    = 64;    ///< a card file with more is refused
 constexpr double kMinWhiteLuminance = 0.05;  ///< linear; a darker "white paper" is not used to balance
@@ -30,10 +32,11 @@ struct SwatchCard
     std::vector<KitFilament> filaments;   ///< the kit's filaments (name and hex) in the project's order
     std::vector<int>         slots;       ///< the project's 1-based filament number for each filament, when made
     bool                     sublayer = false; ///< "Mixed color sublayer" when the card was made
+    bool                     standing = false; ///< one wall of tiles, rows going down, seen from the front (else flat)
     int                      columns  = 6;
     double                   tile     = 14.;   ///< tile side, mm
     double                   pitch    = 18.;   ///< distance between tile centres, mm
-    double                   height   = 3.;    ///< tile thickness, mm
+    double                   height   = 3.;    ///< tile thickness, mm (the wall's, standing)
     std::vector<SwatchTile>  tiles;            ///< row by row from tile 1 (back left as it lies on the plate)
 };
 

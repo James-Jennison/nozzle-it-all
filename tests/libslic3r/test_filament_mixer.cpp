@@ -10,6 +10,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "libslic3r/FilamentKit.hpp"
 #include "libslic3r/FilamentMixer.hpp"
+#include "libslic3r/ColorDecomposeRecipe.hpp"
 #include <array>
 #include <cstdio>
 #include <cmath>
@@ -458,8 +459,33 @@ TEST_CASE("A kit refitted from the user's own card replaces the shipped kit of t
     u.user = true;
     u2 = u;
     u2.id = "mine-too";
-    CHECK(kit_blend_color({u, s}, {"#0086D6", "#FFFFFF"}, {40, 60}) == kit_mix_color(u, {0, 1}, {40., 60.}));
-    CHECK(kit_blend_color({s, u}, {"#0086D6", "#FFFFFF"}, {40, 60}) == kit_mix_color(u, {0, 1}, {40., 60.}));
+    CHECK(kit_blend_color({u, s}, {"#0086D6", "#FFFFFF"}, {40, 60}) == kit_mix_color(u, {0, 1}, {40., 60.}, /*balanced=*/true));
+    CHECK(kit_blend_color({s, u}, {"#0086D6", "#FFFFFF"}, {40, 60}) == kit_mix_color(u, {0, 1}, {40., 60.}, /*balanced=*/true));
     // Two of the user's own kits holding the same colours cannot be told apart.
     CHECK(kit_blend_color({u, u2, s}, {"#0086D6", "#FFFFFF"}, {40, 60}).empty());
+}
+
+TEST_CASE("A kit fitted from a photo predicts in the light of its filaments' own colours", "[FilamentMixer][FilamentKit]")
+{
+    // As a camera saw a card: the white tile darker and warmer than the white spool's own colour.
+    const char *photo = R"({"kit": "Photo", "filaments": [{"name": "C", "hex": "#08ABFB", "K": [29.4, 10.9, 6.0], "S": 1.0},
+        {"name": "W", "hex": "#E2DEDB", "K": [2.19, 2.94, 3.63], "S": 5.38}]})";
+    FilamentKit kit;
+    REQUIRE(parse_filament_kit(photo, "photo", kit));
+    kit.user = true;
+    // Unbalanced, the white predicts as the photo showed it, darker than its spool.
+    const std::string raw_white = kit_mix_color(kit, {1}, {1.});
+    CHECK(color_decompose_lab_distance(raw_white, "#E2DEDB") > 10.);
+    // Balanced, the lightest filament (the white) predicts as its own colour, and a mix with it is lighter than unbalanced.
+    CHECK(kit_mix_color(kit, {1}, {1.}, true) == "#E2DEDB");
+    const std::array<double, 3> gain = kit_white_balance(kit);
+    for (double g : gain)
+        CHECK(g > 1.);
+    CHECK(kit_blend_color({kit}, {"#08ABFB", "#E2DEDB"}, {20, 80}) == kit_mix_color(kit, {0, 1}, {20., 80.}, true));
+    CHECK(kit_blend_color({kit}, {"#08ABFB", "#E2DEDB"}, {20, 80}) != kit_mix_color(kit, {0, 1}, {20., 80.}));
+    // A kit shipped with NIA is fitted to measured colours, not a photo: no balance.
+    kit.user = false;
+    for (double g : kit_white_balance(kit))
+        CHECK_THAT(g, Catch::Matchers::WithinAbs(1., 1e-12));
+    CHECK(kit_blend_color({kit}, {"#08ABFB", "#E2DEDB"}, {20, 80}) == kit_mix_color(kit, {0, 1}, {20., 80.}));
 }

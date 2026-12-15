@@ -64,10 +64,20 @@ std::string filament_kit_id(const std::string &name);
 /// The two-constant Kubelka-Munk mix of the kit's filaments *indices* at *weights* (any positive scale):
 /// K = sum w K_i, S = sum w S_i, R = 1 + K/S - sqrt((K/S)^2 + 2 K/S) per linear channel. "#RRGGBB"; "" when the kit
 /// is not fitted, an index is out of range or the weights do not sum to a positive value.
-std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights);
+/// With *balanced*, each linear channel is first multiplied by kit_white_balance(kit).
+std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights,
+                          bool balanced = false);
 
-/// The colour of a mix of *hex_colors* at *weights* from the fitted kit that holds every colour with a positive weight:
-/// the user's own kits are asked first (one refitted from the user's card replaces a shipped one), then the shipped
+/// The per-channel gains (linear R, G, B) that put a kit's predictions in the light its filaments' colours are given in.
+/// A kit the user fitted from a photo of a printed swatch card predicts colours as that camera saw the card: a lighter or
+/// darker exposure, a colour cast. Its lightest filament (by predicted luminance), on its own, is then scaled to read as
+/// that filament's own colour, so a white spool predicts as its white and every mix is compared with wanted colours in
+/// the same light. Each gain within 0.2-5. {1, 1, 1} for a kit shipped with NIA (fitted to measured colours, not a
+/// photo) and for a kit that is not fitted.
+std::array<double, 3> kit_white_balance(const FilamentKit &kit);
+
+/// The colour of a mix of *hex_colors* at *weights* from the fitted kit that holds every colour with a positive weight,
+/// white balanced (kit_white_balance): the user's own kits are asked first (one refitted from the user's card replaces a shipped one), then the shipped
 /// ones. "" when no kit holds them all, or when two kits of the same kind do (they cannot be told apart by colour).
 std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vector<std::string> &hex_colors,
                             const std::vector<int> &weights);

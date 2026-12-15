@@ -232,15 +232,19 @@ std::string filament_kit_id(const std::string &name)
     return id.empty() ? std::string("kit") : id.substr(0, 64);
 }
 
-std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights)
+namespace {
+
+// The two-constant Kubelka-Munk reflectance of the mix per linear channel; false when it cannot be predicted.
+bool kit_mix_linear(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights,
+                    std::array<double, 3> &out)
 {
     if (indices.empty() || indices.size() != weights.size())
-        return {};
+        return false;
     std::array<double, 3> K{};
     double S = 0., total = 0.;
     for (size_t i = 0; i < indices.size(); ++i) {
         if (indices[i] >= kit.filaments.size() || !kit.filaments[indices[i]].fitted)
-            return {};
+            return false;
         const double w = std::max(0., weights[i]);
         const KitFilament &f = kit.filaments[indices[i]];
         for (size_t c = 0; c < 3; ++c)
@@ -249,14 +253,60 @@ std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &ind
         total += w;
     }
     if (total <= 0. || S <= 0.)
-        return {};
-    char buf[8];
-    int  rgb[3];
+        return false;
     for (size_t c = 0; c < 3; ++c) {
         const double ks = K[c] / S;
-        const double R  = 1. + ks - std::sqrt(ks * ks + 2. * ks);
-        rgb[c]          = int(std::lround(linear_to_srgb(R) * 255.));
+        out[c]          = 1. + ks - std::sqrt(ks * ks + 2. * ks);
     }
+    return true;
+}
+
+double srgb_to_linear(double x) { return x > 0.04045 ? std::pow((x + 0.055) / 1.055, 2.4) : x / 12.92; }
+
+} // namespace
+
+std::array<double, 3> kit_white_balance(const FilamentKit &kit)
+{
+    std::array<double, 3> gain{1., 1., 1.};
+    if (!kit.user || !kit.fitted())
+        return gain;
+    // The lightest filament as the kit predicts it on its own.
+    int                   lightest = -1;
+    double                best     = -1.;
+    std::array<double, 3> lightest_r{};
+    for (size_t i = 0; i < kit.filaments.size(); ++i) {
+        std::array<double, 3> r{};
+        if (!kit_mix_linear(kit, {i}, {1.}, r))
+            continue;
+        const double y = 0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2];
+        if (y > best) {
+            best       = y;
+            lightest   = int(i);
+            lightest_r = r;
+        }
+    }
+    const std::string hex = lightest >= 0 ? canonical_hex(kit.filaments[size_t(lightest)].hex) : std::string();
+    if (hex.empty())
+        return gain;
+    for (size_t c = 0; c < 3; ++c) {
+        const double own = srgb_to_linear(std::stoi(hex.substr(1 + 2 * c, 2), nullptr, 16) / 255.);
+        if (lightest_r[c] > 1e-4)
+            gain[c] = std::clamp(own / lightest_r[c], 0.2, 5.);
+    }
+    return gain;
+}
+
+std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &indices, const std::vector<double> &weights,
+                          bool balanced)
+{
+    std::array<double, 3> R{};
+    if (!kit_mix_linear(kit, indices, weights, R))
+        return {};
+    const std::array<double, 3> gain = balanced ? kit_white_balance(kit) : std::array<double, 3>{1., 1., 1.};
+    char buf[8];
+    int  rgb[3];
+    for (size_t c = 0; c < 3; ++c)
+        rgb[c] = int(std::lround(linear_to_srgb(R[c] * gain[c]) * 255.));
     std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", rgb[0], rgb[1], rgb[2]);
     return buf;
 }
@@ -292,7 +342,7 @@ std::string kit_blend_color(const std::vector<FilamentKit> &kits, const std::vec
             if (all && !indices.empty()) {
                 if (++holding > 1)
                     return {};
-                found = kit_mix_color(kit, indices, w);
+                found = kit_mix_color(kit, indices, w, /*balanced=*/true);
             }
         }
         if (holding == 1)

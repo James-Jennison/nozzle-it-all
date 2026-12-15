@@ -91,6 +91,8 @@ private:
     void connect();
     void disconnect();
     void set_compact(bool compact);
+    /// Live essentials' five figures on one row when the column is wide enough, else heaters over the rest.
+    void set_stats_one_row(bool one_row);
     void fit_camera();
 
     void on_link(MoonrakerLiveClient::Link link, const std::string &detail);
@@ -132,6 +134,10 @@ private:
     std::atomic<std::uint64_t>           m_client_generation{0};
     bool                                 m_active            = false;
     bool                                 m_compact           = false;
+    bool                                 m_stats_one_row     = false;
+    wxBoxSizer                          *m_essentials_body   = nullptr;
+    wxBoxSizer                          *m_heat_row          = nullptr;
+    wxBoxSizer                          *m_rest_row          = nullptr;
     bool                                 m_camera_running    = false;
     std::string                          m_host;
     std::string                          m_identity_file;       ///< file the identity line describes

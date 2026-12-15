@@ -189,7 +189,15 @@ NativePrinterPanel::NativePrinterPanel(wxWindow *parent, CameraFn camera_fn)
     apply_colors();
     Bind(wxEVT_SIZE, [this](wxSizeEvent &e) {
         // One column below 900 DIP, more at a larger text size (Preferences), whose columns need more room.
-        set_compact(e.GetSize().GetWidth() < FromDIP(int(900 * NIATextSize::scale())));
+        const int width = e.GetSize().GetWidth();
+        set_compact(width < FromDIP(int(900 * NIATextSize::scale())));
+        // The right column has two fifths of the width beside the camera, all of it in one column. Five figures fit
+        // a row when each has room for the widest, a heater's "888° / 888°".
+        if (m_nozzle_value != nullptr) {
+            const int column = m_compact ? width - FromDIP(2 * NIALook::kPad) : (width - FromDIP(3 * NIALook::kPad)) * 2 / 5;
+            const int figure = m_nozzle_value->GetTextExtent(wxString::FromUTF8("888° / 888°")).x + FromDIP(NIALook::kGap + NIALook::kSmall);
+            set_stats_one_row(column - FromDIP(2 * NIALook::kPad) >= 5 * figure);
+        }
         e.Skip();
         CallAfter([this] { fit_camera(); }); // after the sizers have placed the cards at the new size
     });
@@ -382,6 +390,9 @@ void NativePrinterPanel::build()
     add_stat(4, rest_row, _L("Chamber"), m_chamber_value);
     essentials_body->Add(heat_row, 0, wxEXPAND);
     essentials_body->Add(rest_row, 0, wxEXPAND | wxTOP, FromDIP(kGap));
+    m_essentials_body = essentials_body;
+    m_heat_row        = heat_row;
+    m_rest_row        = rest_row;
     m_right->Add(essentials, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
     // The material loaded comes second: what the printer holds matters more than its controls, and stays above the fold.
@@ -445,6 +456,23 @@ void NativePrinterPanel::set_compact(bool compact)
     m_left->Add(m_camera_card, 0, wxEXPAND);
     if (auto *item = m_columns->GetItem(m_left))
         item->SetFlag(compact ? (wxEXPAND | wxBOTTOM) : (wxEXPAND | wxRIGHT));
+    Layout();
+    CallAfter([this] { fit_camera(); });
+}
+
+void NativePrinterPanel::set_stats_one_row(bool one_row)
+{
+    if (one_row == m_stats_one_row || m_essentials_body == nullptr)
+        return;
+    m_stats_one_row = one_row;
+    // The rest row moves whole, so the cells' sizer items (m_stat_cells) stay valid.
+    if (one_row) {
+        m_essentials_body->Detach(m_rest_row);
+        m_heat_row->Add(m_rest_row, 3, wxEXPAND);
+    } else {
+        m_heat_row->Detach(m_rest_row);
+        m_essentials_body->Add(m_rest_row, 0, wxEXPAND | wxTOP, FromDIP(NIALook::kGap));
+    }
     Layout();
     CallAfter([this] { fit_camera(); });
 }

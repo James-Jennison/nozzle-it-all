@@ -489,3 +489,16 @@ TEST_CASE("A kit fitted from a photo predicts in the light of its filaments' own
         CHECK_THAT(g, Catch::Matchers::WithinAbs(1., 1e-12));
     CHECK(kit_blend_color({kit}, {"#08ABFB", "#E2DEDB"}, {20, 80}) == kit_mix_color(kit, {0, 1}, {20., 80.}));
 }
+
+TEST_CASE("A kit fitted from a photo without a white filament is not balanced", "[FilamentMixer][FilamentKit]")
+{
+    // Cyan and yellow only: the lightest filament is yellow, no reference for the light.
+    const char *photo = R"({"kit": "No white", "filaments": [{"name": "C", "hex": "#08ABFB", "K": [29.4, 10.9, 6.0], "S": 1.0},
+        {"name": "Y", "hex": "#F9ED3D", "K": [2.4, 7.7, 34.0], "S": 2.4}]})";
+    FilamentKit kit;
+    REQUIRE(parse_filament_kit(photo, "nowhite", kit));
+    kit.user = true;
+    for (double g : kit_white_balance(kit))
+        CHECK_THAT(g, Catch::Matchers::WithinAbs(1., 1e-12));
+    CHECK(kit_blend_color({kit}, {"#08ABFB", "#F9ED3D"}, {50, 50}) == kit_mix_color(kit, {0, 1}, {50., 50.}));
+}

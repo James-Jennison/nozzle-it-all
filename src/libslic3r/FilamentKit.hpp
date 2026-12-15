@@ -72,8 +72,9 @@ std::string kit_mix_color(const FilamentKit &kit, const std::vector<size_t> &ind
 /// A kit the user fitted from a photo of a printed swatch card predicts colours as that camera saw the card: a lighter or
 /// darker exposure, a colour cast. Its lightest filament (by predicted luminance), on its own, is then scaled to read as
 /// that filament's own colour, so a white spool predicts as its white and every mix is compared with wanted colours in
-/// the same light. Each gain within 0.2-5. {1, 1, 1} for a kit shipped with NIA (fitted to measured colours, not a
-/// photo) and for a kit that is not fitted.
+/// the same light. Each gain within 0.2-5; a channel the reference reflects under 1 % keeps 1. {1, 1, 1} for a kit
+/// shipped with NIA (fitted to measured colours, not a photo), a kit that is not fitted, and a kit whose lightest
+/// filament is not white (its own colour darker than L* 70 or more coloured than chroma 20).
 std::array<double, 3> kit_white_balance(const FilamentKit &kit);
 
 /// The colour of a mix of *hex_colors* at *weights* from the fitted kit that holds every colour with a positive weight,

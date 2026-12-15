@@ -261,6 +261,9 @@ bool kit_mix_linear(const FilamentKit &kit, const std::vector<size_t> &indices, 
     return true;
 }
 
+constexpr double kWhiteReferenceMinL      = 70.; ///< CIE L*: lighter than a light grey
+constexpr double kWhiteReferenceMaxChroma = 20.; ///< CIE a*b* chroma: off-whites and naturals, not a pastel
+
 double srgb_to_linear(double x) { return x > 0.04045 ? std::pow((x + 0.055) / 1.055, 2.4) : x / 12.92; }
 
 } // namespace
@@ -288,11 +291,22 @@ std::array<double, 3> kit_white_balance(const FilamentKit &kit)
     const std::string hex = lightest >= 0 ? canonical_hex(kit.filaments[size_t(lightest)].hex) : std::string();
     if (hex.empty())
         return gain;
-    for (size_t c = 0; c < 3; ++c) {
-        const double own = srgb_to_linear(std::stoi(hex.substr(1 + 2 * c, 2), nullptr, 16) / 255.);
-        if (lightest_r[c] > 1e-4)
-            gain[c] = std::clamp(own / lightest_r[c], 0.2, 5.);
-    }
+    std::array<double, 3> own{};
+    for (size_t c = 0; c < 3; ++c)
+        own[c] = srgb_to_linear(std::stoi(hex.substr(1 + 2 * c, 2), nullptr, 16) / 255.);
+    // Only a white (light, nearly neutral) filament is a reference for the light: a kit without one (e.g. translucent
+    // C, M, Y only) is left as fitted. CIE L*a*b* of the filament's own colour, D65.
+    const auto f = [](double t) { return t > 0.008856 ? std::cbrt(t) : 7.787 * t + 16. / 116.; };
+    const double X = (0.4124 * own[0] + 0.3576 * own[1] + 0.1805 * own[2]) / 0.95047;
+    const double Y = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
+    const double Z = (0.0193 * own[0] + 0.1192 * own[1] + 0.9505 * own[2]) / 1.08883;
+    const double L = 116. * f(Y) - 16., a = 500. * (f(X) - f(Y)), b = 200. * (f(Y) - f(Z));
+    if (L < kWhiteReferenceMinL || std::hypot(a, b) > kWhiteReferenceMaxChroma)
+        return gain;
+    // A channel the reference barely reflects says nothing about the light in it: left unscaled.
+    for (size_t c = 0; c < 3; ++c)
+        if (lightest_r[c] > 0.01)
+            gain[c] = std::clamp(own[c] / lightest_r[c], 0.2, 5.);
     return gain;
 }
 

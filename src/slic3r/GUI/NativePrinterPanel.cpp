@@ -454,8 +454,14 @@ void NativePrinterPanel::set_compact(bool compact)
     // The job first, then the camera, in either layout: what is printing stays above the fold.
     m_left->Add(m_job_card, 0, wxEXPAND | wxBOTTOM, FromDIP(NIALook::kPad));
     m_left->Add(m_camera_card, 0, wxEXPAND);
-    if (auto *item = m_columns->GetItem(m_left))
+    // Stacked, each column is as tall as its cards: a stretch weight would hand it spare height, an empty gap below
+    // the camera (measured at 960x640 with 150 % text). Side by side the weights share the width, three fifths and two.
+    if (auto *item = m_columns->GetItem(m_left)) {
         item->SetFlag(compact ? (wxEXPAND | wxBOTTOM) : (wxEXPAND | wxRIGHT));
+        item->SetProportion(compact ? 0 : 3);
+    }
+    if (auto *item = m_columns->GetItem(m_right))
+        item->SetProportion(compact ? 0 : 2);
     Layout();
     CallAfter([this] { fit_camera(); });
 }

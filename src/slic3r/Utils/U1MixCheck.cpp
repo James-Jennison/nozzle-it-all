@@ -110,7 +110,9 @@ std::vector<Finding> check(const std::vector<Mix> &mixes, const std::vector<int>
                     finding.toolhead   = toolhead;
                     out.push_back(std::move(finding));
                 }
-        if (!sublayers || layer_height <= 0. || mix.least_share <= 0.)
+        // Only a gradient's lines are its shares of each layer. Any other mix carries a share too thin for one layer
+        // over to a later one (ToolOrdering::resolve_mixed_filaments), so none of its lines is under the thinnest layer.
+        if (!sublayers || !mix.gradient || layer_height <= 0. || mix.least_share <= 0.)
             continue;
         // The thinnest line any toolhead of this mix may be asked for, against the thinnest layer the profile
         // allows for the toolheads the mix prints from (the largest of them: any of the components may get it).

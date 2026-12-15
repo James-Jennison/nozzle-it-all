@@ -512,3 +512,133 @@ TEST_CASE("Whole layers give each component the share the colour matcher judges 
         CHECK(std::abs(double(first) / double(layers) - judged[0] / 100.) <= 1. / double(layers) + 0.006);
     }
 }
+
+namespace {
+
+// Three physical filaments and one mixed slot (config index 3, 1-based id 4) of all three, sub-layers on.
+DynamicPrintConfig three_way_config(const char *ratios, const char *layer_height, const char *min_line)
+{
+    DynamicPrintConfig config = multifilament_config(4);
+    config.set_deserialize_strict({
+        {"filament_is_mixed",               "0,0,0,1"},
+        {"filament_mixed_components",       ";;;1,2,3"},
+        {"filament_mixed_sublayer_ratios",  std::string(";;;") + ratios},
+        {"filament_mixed_gradient",         "0,0,0,0"},
+        {"filament_mixed_gradient_range",   ";;;"},
+        {"filament_mixed_gradient_curve",   ";;;"},
+        {"filament_mixed_gradient_per_part","0,0,0,0"},
+        {"enable_mixed_color_sublayer",     "1"},
+        {"layer_height",                    layer_height},
+        {"initial_layer_print_height",      layer_height},
+        {"min_layer_height",                min_line},
+        {"outer_wall_filament_id",          "4"},
+        {"inner_wall_filament_id",          "4"},
+        {"sparse_infill_filament_id",       "4"},
+        {"internal_solid_filament_id",      "4"},
+        {"top_surface_filament_id",         "4"},
+        {"bottom_surface_filament_id",      "4"},
+    });
+    return config;
+}
+
+// The height each physical filament prints for the mixed slot over the whole object, and the thinnest line on any
+// layer above the first: a layer printed by one component counts as one line of the layer height.
+struct SlotHeights
+{
+    std::vector<double> height;
+    double              thinnest = 1e9;
+    size_t              split_layers = 0;
+};
+SlotHeights slot_heights(ToolOrdering &to, unsigned int slot, size_t filaments)
+{
+    SlotHeights out;
+    out.height.assign(filaments, 0.);
+    double prev_z = 0.;
+    for (const LayerTools &lt : to.layer_tools()) {
+        const double lh    = lt.print_z - prev_z;
+        const bool   first = prev_z == 0.;
+        prev_z             = lt.print_z;
+        if (auto it = lt.mixed_filament_resolution.find(slot); it != lt.mixed_filament_resolution.end()) {
+            out.height[it->second] += lh;
+            if (!first)
+                out.thinnest = std::min(out.thinnest, lh);
+        }
+        for (const auto &grp : lt.mixed_sub_layer_groups) {
+            if (grp.mixed_slot_0based != slot)
+                continue;
+            ++out.split_layers;
+            for (size_t k = 0; k < grp.components_0based.size(); ++k) {
+                out.height[grp.components_0based[k]] += grp.sub_heights[k];
+                out.thinnest = std::min(out.thinnest, grp.sub_heights[k]);
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+// NIA: a share whose line would be thinner than the printer's thinnest layer is carried over to a later layer.
+TEST_CASE("Sub-layer mixing carries a share too thin for one layer over to later layers", "[MixedFilament]")
+{
+    // A 20 mm cube at 0.1 mm layers is 200 layers. With 0.08 mm the thinnest line, two lines need 0.16 mm, so every
+    // layer prints one component; the shares still come out over the object.
+    Print print;
+    Model model;
+    init_print({cube(20)}, print, model, three_way_config("0.80,0.15,0.05", "0.1", "0.08"));
+    print.process();
+    const SlotHeights h = slot_heights(const_cast<ToolOrdering &>(print.tool_ordering()), 3, 4);
+    const double total = h.height[0] + h.height[1] + h.height[2];
+    INFO("heights " << h.height[0] << " / " << h.height[1] << " / " << h.height[2] << ", thinnest " << h.thinnest);
+    REQUIRE(total > 19.);
+    CHECK(h.split_layers == 0);
+    CHECK(h.thinnest >= 0.1 - 1e-6);
+    CHECK_THAT(h.height[0] / total, Catch::Matchers::WithinAbs(0.80, 0.01));
+    CHECK_THAT(h.height[1] / total, Catch::Matchers::WithinAbs(0.15, 0.01));
+    CHECK_THAT(h.height[2] / total, Catch::Matchers::WithinAbs(0.05, 0.01));
+}
+
+TEST_CASE("Sub-layer mixing never prints a line thinner than the printer's thinnest layer", "[MixedFilament]")
+{
+    // 0.2 mm layers fit two 0.08 mm lines. 50/30/20 asks for 0.10, 0.06 and 0.04 mm a layer: the two smaller shares
+    // wait until they are owed 0.08 mm.
+    Print print;
+    Model model;
+    init_print({cube(20)}, print, model, three_way_config("0.5,0.3,0.2", "0.2", "0.08"));
+    print.process();
+    const SlotHeights h = slot_heights(const_cast<ToolOrdering &>(print.tool_ordering()), 3, 4);
+    const double total = h.height[0] + h.height[1] + h.height[2];
+    INFO("heights " << h.height[0] << " / " << h.height[1] << " / " << h.height[2] << ", thinnest " << h.thinnest
+                    << ", split layers " << h.split_layers);
+    REQUIRE(total > 19.);
+    CHECK(h.split_layers > 0);
+    CHECK(h.thinnest >= 0.08 - 1e-6);
+    CHECK_THAT(h.height[0] / total, Catch::Matchers::WithinAbs(0.5, 0.02));
+    CHECK_THAT(h.height[1] / total, Catch::Matchers::WithinAbs(0.3, 0.02));
+    CHECK_THAT(h.height[2] / total, Catch::Matchers::WithinAbs(0.2, 0.02));
+}
+
+TEST_CASE("Sub-layer mixing splits every layer when every share fits", "[MixedFilament]")
+{
+    // 0.2 mm layers at 60/40 are lines of 0.12 and 0.08 mm, both at least the 0.08 mm set here: every layer above
+    // the first (which prints whole for bed adhesion) is split, as before the carry-over.
+    DynamicPrintConfig config = mixed_config(true);
+    config.set_deserialize_strict({{"layer_height", "0.2"}, {"initial_layer_print_height", "0.2"}, {"min_layer_height", "0.08"}});
+    Print print;
+    Model model;
+    init_print({cube(20)}, print, model, config);
+    print.process();
+    ToolOrdering &to = const_cast<ToolOrdering &>(print.tool_ordering());
+    size_t layers = 0, split = 0;
+    for (const LayerTools &lt : to.layer_tools()) {
+        ++layers;
+        for (const auto &grp : lt.mixed_sub_layer_groups) {
+            ++split;
+            REQUIRE(grp.sub_heights.size() == 2);
+            CHECK_THAT(grp.sub_heights[0], Catch::Matchers::WithinAbs(0.12, 1e-6));
+            CHECK_THAT(grp.sub_heights[1], Catch::Matchers::WithinAbs(0.08, 1e-6));
+        }
+    }
+    INFO("layers " << layers << ", split " << split);
+    CHECK(split == layers - 1);
+}

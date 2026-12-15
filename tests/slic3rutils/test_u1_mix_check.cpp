@@ -94,33 +94,29 @@ TEST_CASE("Two filaments of a mix on one toolhead are found, whatever else the m
     CHECK(U1MixCheck::check(mixes, {0}, false, 0.2, {}).empty());
 }
 
-TEST_CASE("A share of a layer thinner than the profile's thinnest layer is found only when layers are split", "[U1MixCheck]")
+TEST_CASE("A gradient's share of a layer thinner than the profile's thinnest layer is found only when layers are split", "[U1MixCheck]")
 {
     const auto                mixes    = U1MixCheck::mixes_used(project(), {5, 6});
     const std::vector<int>    map      = {0, 1, 2, 3, -1, -1};
     const std::vector<double> thinnest = {0.08, 0.08, 0.08, 0.08};
 
-    // Layers of 0.2 mm, set here: 30 in a hundred is 0.06 mm and 10 in a hundred 0.02 mm, both under 0.08 mm.
+    // Layers of 0.2 mm, set here: the gradient's 10 in a hundred is 0.02 mm, under 0.08 mm. Mix 5's 30 in a hundred
+    // (0.06 mm) is not reported: the engine carries a share that thin over to a later layer.
     const auto split = U1MixCheck::check(mixes, map, true, 0.2, thinnest);
-    REQUIRE(split.size() == 2);
+    REQUIRE(split.size() == 1);
     CHECK(split[0].kind == U1MixCheck::Finding::Kind::ThinSublayer);
-    CHECK(split[0].filament == 5);
-    CHECK_THAT(split[0].sublayer, WithinAbs(0.06, 1e-9));
+    CHECK(split[0].filament == 6);
+    CHECK_THAT(split[0].sublayer, WithinAbs(0.02, 1e-9));
     CHECK_THAT(split[0].thinnest_allowed, WithinAbs(0.08, 1e-9));
-    CHECK(split[1].filament == 6);
-    CHECK_THAT(split[1].sublayer, WithinAbs(0.02, 1e-9));
 
     // Whole layers in turns: no line is thinner than a layer.
     CHECK(U1MixCheck::check(mixes, map, false, 0.2, thinnest).empty());
-    // Layers of 0.3 mm: 30 in a hundred is 0.09 mm, which is allowed; the gradient's 0.03 mm is not.
-    const auto thicker = U1MixCheck::check(mixes, map, true, 0.3, thinnest);
-    REQUIRE(thicker.size() == 1);
-    CHECK(thicker[0].filament == 6);
     // A profile that gives no thinnest layer says nothing.
     CHECK(U1MixCheck::check(mixes, map, true, 0.2, {}).empty());
     CHECK(U1MixCheck::check(mixes, map, true, 0.2, {0., 0., 0., 0.}).empty());
-    // The largest of the toolheads a mix prints from counts: toolhead 3 allows no layer under 0.1 mm.
-    const auto one_coarse = U1MixCheck::check(mixes, map, true, 0.3, {0.08, 0.08, 0.1, 0.08});
-    REQUIRE(one_coarse.size() == 2);
+    // The largest of the toolheads a mix prints from counts: toolhead 1 allows no layer under 0.1 mm, and the
+    // gradient prints from toolheads 0 and 1.
+    const auto one_coarse = U1MixCheck::check(mixes, map, true, 0.3, {0.08, 0.1, 0.08, 0.08});
+    REQUIRE(one_coarse.size() == 1);
     CHECK_THAT(one_coarse[0].thinnest_allowed, WithinAbs(0.1, 1e-9));
 }

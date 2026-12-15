@@ -2266,6 +2266,7 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
         std::vector<unsigned int> components; // 1-based
         std::vector<double>       ratios;
         std::vector<long long>    accum;     // deficit accumulator (integer, unit: 1e-6 mm)
+        std::vector<long long>    carry;     // NIA: sub-layer height owed to each component (unit: 1e-6 mm)
     };
     std::vector<SlotInfo> slots(is_mixed.size());
     for (size_t i = 0; i < is_mixed.size(); ++i) {
@@ -2296,7 +2297,15 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
                 for (double &r : slots[i].ratios) r /= sum;
         }
         slots[i].accum.assign(slots[i].components.size(), 0LL);
+        slots[i].carry.assign(slots[i].components.size(), 0LL);
     }
+
+    // NIA: the thinnest line a sub-layer may be. A component whose share of a layer is thinner is not printed on that
+    // layer; its height is carried to a later one (see the sub-layer path below). The largest of the printer's minimum
+    // layer heights, since a sub-layer may print from any nozzle.
+    long long min_line_i = 0;
+    for (double h : config.min_layer_height.values)
+        min_line_i = std::max(min_line_i, std::llround(h * 1e6));
 
     // Parse gradient settings per slot
     const auto &gradient_flags = config.filament_mixed_gradient.values;
@@ -2533,6 +2542,9 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
                 size_t n = s.components.size();
 
                 std::vector<double> sub_heights;
+                // Indices into s.components printed on this layer; every one unless the carry-over below leaves some out.
+                std::vector<size_t> printed(n);
+                std::iota(printed.begin(), printed.end(), size_t(0));
                 bool gradient_last_no_split = false;
                 unsigned int gradient_last_dominant_0b = 0;
                 if (is_gradient[ext] && n == 2) {
@@ -2571,8 +2583,55 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
                             sub_heights.push_back(r * lh);
                     }
                 } else {
-                    for (double r : s.ratios)
-                        sub_heights.push_back(r * lh);
+                    // NIA carry-over: each component is owed its share of every layer (s.carry). A component is
+                    // printed on this layer only when it is owed at least the thinnest line the printer allows, and no
+                    // more components are printed than lines of that height fit in the layer; the one owed most is
+                    // always printed. Each printed component gets at least the thinnest line, the rest of the layer
+                    // going to them by how far they are owed beyond it, and what it printed is taken from what it is
+                    // owed. Over many layers every component gets its share, however small, and no line is thinner than
+                    // the printer allows. When every share of a layer is at least that thin line this gives each
+                    // component its share of every layer, as splitting always did.
+                    const long long lh_i = std::llround(lh * 1e6);
+                    for (size_t k = 0; k < n; ++k)
+                        s.carry[k] += std::llround(s.ratios[k] * lh_i);
+                    std::vector<size_t> order(n);
+                    std::iota(order.begin(), order.end(), size_t(0));
+                    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return s.carry[a] > s.carry[b]; });
+                    const size_t fit = min_line_i > 0 ? size_t(std::max(1LL, lh_i / min_line_i)) : n;
+                    printed.assign(1, order[0]);
+                    for (size_t j = 1; j < n && printed.size() < fit; ++j)
+                        if (s.carry[order[j]] > 0 && s.carry[order[j]] >= min_line_i)
+                            printed.push_back(order[j]);
+                    std::sort(printed.begin(), printed.end());
+                    const long long base  = printed.size() > 1 ? min_line_i : 0;
+                    const long long spare = lh_i - base * (long long) printed.size();
+                    long long       extra_sum = 0;
+                    for (size_t k : printed)
+                        extra_sum += std::max(0LL, s.carry[k] - base);
+                    std::vector<long long> h_i(printed.size());
+                    long long              given = 0;
+                    for (size_t j = 0; j < printed.size(); ++j) {
+                        const long long extra = std::max(0LL, s.carry[printed[j]] - base);
+                        h_i[j] = j + 1 == printed.size() ? lh_i - given :
+                                 base + (extra_sum > 0 ? spare * extra / extra_sum : spare / (long long) printed.size());
+                        given += h_i[j];
+                    }
+                    for (size_t j = 0; j < printed.size(); ++j)
+                        s.carry[printed[j]] -= h_i[j];
+                    if (printed.size() == 1) {
+                        // One line: the whole layer from one component, as whole-layer mixing prints it.
+                        const unsigned int resolved = s.components[printed[0]] - 1;
+                        lt.mixed_filament_resolution[ext] = resolved;
+                        new_extruders.push_back(resolved);
+                        prev_print_z_for_slot[ext] = lt.print_z;
+                        continue;
+                    }
+                    double sum = 0.;
+                    for (size_t j = 0; j < printed.size(); ++j) {
+                        const double h = j + 1 == printed.size() ? lh - sum : double(h_i[j]) / 1e6;
+                        sub_heights.push_back(h);
+                        sum += h;
+                    }
                 }
 
                 // Per-part gradient: when this slot has any qualifying volume, the global
@@ -2595,7 +2654,7 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
                 grp.mixed_slot_0based = ext;
                 grp.layer_height = lh;
                 grp.is_gradient = is_gradient[ext];
-                for (size_t k = 0; k < s.components.size(); ++k) {
+                for (size_t k : printed) {
                     unsigned int comp_0based = s.components[k] - 1;
                     grp.components_0based.push_back(comp_0based);
                 }

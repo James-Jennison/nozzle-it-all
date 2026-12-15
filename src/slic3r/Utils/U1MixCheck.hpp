@@ -32,7 +32,7 @@ struct Finding
 {
     enum class Kind {
         SameToolhead, ///< two components are to print from one toolhead: nothing is mixed
-        ThinSublayer, ///< a component's part of a layer is thinner than the thinnest layer the profile allows
+        ThinSublayer, ///< a gradient component's part of a layer is thinner than the thinnest layer the profile allows
     };
     Kind             kind;
     int              filament = 0;  ///< the mixed filament
@@ -50,7 +50,8 @@ struct Finding
 
 /// *filament_to_toolhead* is indexed by filament number less one and holds a toolhead counted from 0, or a negative
 /// number for a filament that is not mapped. A layer is split into sublayers only when *sublayers* is set; then a
-/// component's line is its share of *layer_height*. *thinnest_layer* is indexed by toolhead; a toolhead it has no
+/// gradient component's line is its share of *layer_height*. Other mixes are not judged for thin lines: the engine
+/// carries a share too thin for one layer over to a later one. *thinnest_layer* is indexed by toolhead; a toolhead it has no
 /// entry for, or an entry of 0, is not judged.
 std::vector<Finding> check(const std::vector<Mix> &mixes, const std::vector<int> &filament_to_toolhead, bool sublayers, double layer_height,
                            const std::vector<double> &thinnest_layer);

@@ -787,9 +787,18 @@ void U1SendDialog::update_state()
     m_mix_said->Show(!mix_said.IsEmpty());
     if (mix_each != m_mix_each_text) {
         m_mix_each->Clear(true);
+        // Columns as wide as the longest entry at the text size in use, so every entry is whole and they line up.
+        std::vector<::Label *> entries;
+        int                    widest = 0;
         for (const wxString &line : wxSplit(mix_each, '\n'))
-            if (!line.IsEmpty())
-                m_mix_each->Add(role_label(m_mix_each_parent, line, NIALook::Role::Note, 0, wxSize(FromDIP(126), -1)), 0, wxRIGHT | wxBOTTOM, FromDIP(2));
+            if (!line.IsEmpty()) {
+                entries.push_back(role_label(m_mix_each_parent, line, NIALook::Role::Note));
+                widest = std::max(widest, entries.back()->GetBestSize().x);
+            }
+        for (::Label *entry : entries) {
+            entry->SetMinSize(wxSize(widest, -1));
+            m_mix_each->Add(entry, 0, wxRIGHT | wxBOTTOM, FromDIP(8));
+        }
         m_mix_each_text = mix_each;
     }
     m_status->SetLabel(status);

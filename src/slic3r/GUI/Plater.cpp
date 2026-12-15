@@ -22069,8 +22069,17 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
             const bool                sublayers    = sublayer_opt != nullptr && sublayer_opt->value;
             const double              layer_height = height_opt != nullptr ? height_opt->value : 0.;
             const std::vector<double> thinnest     = thinnest_opt != nullptr ? thinnest_opt->values : std::vector<double>();
-            BOOST_LOG_TRIVIAL(info) << "u1 send: mixed filaments on this plate: " << mixes.size() << ", sublayers " << (sublayers ? "on" : "off");
-            dlg.set_mix_note([mixes, sublayers, layer_height, thinnest](const std::vector<int> &map) {
+            // Layers of another height than the profile's: a layer height profile (variable or adaptive layers), layer
+            // ranges with their own settings, or an object's own layer height. The layout of a mix is judged at the
+            // profile's layer height, so with any of these it is said in the wording that covers both layouts.
+            bool varied_layers = false;
+            for (const PrintObject *object : print->objects())
+                if (object != nullptr && object->model_object() != nullptr &&
+                    (object->model_object()->has_custom_layering() || std::abs(object->config().layer_height.value - layer_height) > 1e-9))
+                    varied_layers = true;
+            BOOST_LOG_TRIVIAL(info) << "u1 send: mixed filaments on this plate: " << mixes.size() << ", sublayers " << (sublayers ? "on" : "off")
+                                    << ", layers of another height " << (varied_layers ? "yes" : "no");
+            dlg.set_mix_note([mixes, sublayers, layer_height, thinnest, varied_layers](const std::vector<int> &map) {
                 U1SendDialog::MixNote note;
                 const auto            add = [](wxString &to, const wxString &line) { to += (to.IsEmpty() ? wxString() : "\n") + line; };
                 // One line for every mix whose filaments are all on toolheads; a mix one of whose filaments has no
@@ -22089,6 +22098,9 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                         return Layout::Turns;
                     if (mix.gradient || thin <= 0. || layer_height <= 0.)
                         return Layout::Within;
+                    // Judged at one layer height; layers of other heights may be laid out the other way.
+                    if (varied_layers)
+                        return Layout::Both;
                     if (layer_height < 2. * thin - 1e-9)
                         return Layout::Turns;
                     return mix.least_share * layer_height >= thin - 1e-9 ? Layout::Within : Layout::Both;

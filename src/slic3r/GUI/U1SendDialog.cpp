@@ -793,10 +793,12 @@ void U1SendDialog::update_state()
         for (const wxString &line : wxSplit(mix_each, '\n'))
             if (!line.IsEmpty()) {
                 entries.push_back(role_label(m_mix_each_parent, line, NIALook::Role::Note));
-                widest = std::max(widest, entries.back()->GetBestSize().x);
+                // In the role's font, which set_role gives after the label was made at the default one's size.
+                widest = std::max(widest, entries.back()->GetTextExtent(line).x + FromDIP(2));
             }
         for (::Label *entry : entries) {
-            entry->SetMinSize(wxSize(widest, -1));
+            entry->SetMinSize(wxSize(widest, entry->GetBestSize().y));
+            entry->SetSize(wxSize(widest, entry->GetBestSize().y));
             m_mix_each->Add(entry, 0, wxRIGHT | wxBOTTOM, FromDIP(8));
         }
         m_mix_each_text = mix_each;

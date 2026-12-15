@@ -535,23 +535,9 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     m_mapping_note = role_label(mapping_section, wxEmptyString, NIALook::Role::Danger, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
     m_mix_said = role_label(mapping_section, wxEmptyString, NIALook::Role::Body, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
     m_mix_said->Hide();
-    m_mix_each = role_label(mapping_section, wxEmptyString, NIALook::Role::Note, LB_AUTO_WRAP, wxSize(FromDIP(520), -1));
-    m_mix_each->Hide();
-    m_mix_each_link = new ::Label(mapping_section, _L("Show each mixed filament"));
-    m_mix_each_link->SetBackgroundColour(colours.card); // a link keeps its own colour, so it is not one of the tagged texts
-    m_mix_each_link->SetWindowStyleFlag(m_mix_each_link->GetWindowStyleFlag() | LB_HYPERLINK);
-    m_mix_each_link->Hide();
-    m_mix_each_link->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &e) {
-        e.Skip();
-        m_mix_each_open = !m_mix_each_open;
-        // Not on the stack of the click: the dialog is laid out again.
-        CallAfter([this] {
-            m_mix_each_link->SetLabel(m_mix_each_open ? _L("Hide each mixed filament") : _L("Show each mixed filament"));
-            m_mix_each->Show(m_mix_each_open && !m_mix_each->GetLabel().IsEmpty());
-            fit_to_screen();
-            Refresh();
-        });
-    });
+    // Every mixed filament with its shares, in columns under the summary: nothing behind a link (release review).
+    m_mix_each        = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+    m_mix_each_parent = mapping_section;
     const std::vector<int> suggested = U1PrintTask::suggest_mapping(plate_filaments, printer.toolheads);
     for (size_t i = 0; i < plate_filaments.size(); ++i) {
         const U1PrintTask::Filament &f = plate_filaments[i];
@@ -564,7 +550,6 @@ U1SendDialog::U1SendDialog(wxWindow                                 *parent,
     }
     mapping.content->Add(cards, 0, wxEXPAND);
     mapping.content->Add(m_mix_said, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
-    mapping.content->Add(m_mix_each_link, 0, wxBOTTOM, FromDIP(4));
     mapping.content->Add(m_mix_each, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
     mapping.content->Add(m_mapping_note, 0, wxEXPAND);
     // NIA's notice of a short spool can be turned off from here; the note is then read again without it.
@@ -780,7 +765,7 @@ void U1SendDialog::update_state()
     NIALook::set_role(m_status, m_checking ? NIALook::Role::Note : no_start.IsEmpty() ? NIALook::Role::Good : NIALook::Role::Danger);
 
     const bool events_changed = m_events != m_events_shown;
-    if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel() && mix_said == m_mix_said->GetLabel() && mix_each == m_mix_each->GetLabel() &&
+    if (m_laid_out && !events_changed && note == m_mapping_note->GetLabel() && status == m_status->GetLabel() && mix_said == m_mix_said->GetLabel() && mix_each == m_mix_each_text &&
         (m_spool_mute_link == nullptr || offer_mute == m_spool_mute_link->IsShown()))
         return;
     if (events_changed) {
@@ -800,9 +785,13 @@ void U1SendDialog::update_state()
         m_spool_mute_link->Show(offer_mute);
     m_mix_said->SetLabel(mix_said);
     m_mix_said->Show(!mix_said.IsEmpty());
-    m_mix_each->SetLabel(mix_each);
-    m_mix_each->Show(m_mix_each_open && !mix_each.IsEmpty());
-    m_mix_each_link->Show(!mix_each.IsEmpty());
+    if (mix_each != m_mix_each_text) {
+        m_mix_each->Clear(true);
+        for (const wxString &line : wxSplit(mix_each, '\n'))
+            if (!line.IsEmpty())
+                m_mix_each->Add(role_label(m_mix_each_parent, line, NIALook::Role::Note, 0, wxSize(FromDIP(126), -1)), 0, wxRIGHT | wxBOTTOM, FromDIP(2));
+        m_mix_each_text = mix_each;
+    }
     m_status->SetLabel(status);
     m_laid_out = true;
     fit_to_screen();

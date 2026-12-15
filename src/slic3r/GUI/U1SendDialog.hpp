@@ -19,6 +19,8 @@ class Button;
 class Label;
 class TextInput;
 
+class wxWrapSizer;
+
 namespace Slic3r {
 namespace GUI {
 
@@ -96,6 +98,7 @@ public:
     /// Set before the dialog is shown.
     /// What the dialog says about the plate's mixed filaments: *said* in a line or two (a summary, and any mix that needs
     /// attention), *wrong* with the mapping problems, *each* one line per mix, behind "Show each mixed filament".
+    /// *each*: one short line per mixed filament ("5: 1 50% + 2 50%"), shown in columns under *said*.
     struct MixNote { wxString said, wrong, each; };
     void set_mix_note(std::function<MixNote(const std::vector<int> &)> note) { m_mix_note = std::move(note); }
     /// The Care side's reminder for this printer (care overdue or due soon), shown under the printer's status. It
@@ -144,9 +147,9 @@ private:
     wxString                           m_checked_at;
     ::Label                           *m_mapping_note      = nullptr;
     ::Label                           *m_mix_said          = nullptr;
-    ::Label                           *m_mix_each          = nullptr; ///< one line per mixed filament, shown on request
-    ::Label                           *m_mix_each_link     = nullptr;
-    bool                               m_mix_each_open     = false;
+    wxWrapSizer                       *m_mix_each          = nullptr; ///< each mixed filament and its shares, in columns, always shown
+    wxWindow                          *m_mix_each_parent   = nullptr;
+    wxString                           m_mix_each_text;              ///< what m_mix_each shows, one mixed filament a line
     ::Label                           *m_status            = nullptr;
     ::Label                           *m_care_note         = nullptr;
     std::vector<std::pair<wxString, int>> m_events;                 ///< as last read

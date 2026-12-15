@@ -22074,10 +22074,10 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                 U1SendDialog::MixNote note;
                 const auto            add = [](wxString &to, const wxString &line) { to += (to.IsEmpty() ? wxString() : "\n") + line; };
                 // One line for every mix whose filaments are all on toolheads; a mix one of whose filaments has no
-                // toolhead keeps its own line. Each mix's own line is in "each", behind a link.
+                // toolhead keeps its own line. "each" names every mix with its shares, shown in columns under it.
                 std::map<int, int> on;           // filament -> toolhead, of the mixes said in the summary
                 size_t             summarised = 0;
-                wxString           attention;
+                wxString           attention, only_line;
                 for (const U1MixCheck::Mix &mix : mixes) {
                     wxString from;
                     bool     all_on = true;
@@ -22093,7 +22093,14 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                     // TRN %1% is a mixed filament's number, %2% a list such as "filament 1 on toolhead 1, filament 3 on toolhead 3".
                     const wxString line = format_wxstr(sublayers ? _L("Mixed filament %1% is printed within each layer from: %2%.") :
                                                                    _L("Mixed filament %1% is printed in whole layers, in turns, from: %2%."), mix.filament, from);
-                    add(note.each, line);
+                    only_line = line;
+                    wxString shares;
+                    for (size_t k = 0; k < mix.components.size(); ++k)
+                        shares += (shares.IsEmpty() ? wxString() : " + ") +
+                                  (k < mix.shares.size() ? wxString::Format("%d %d%%", mix.components[k], int(std::lround(mix.shares[k] * 100.))) :
+                                                           wxString::Format("%d", mix.components[k]));
+                    // TRN %1% is a mixed filament's number, %2% the filaments it is printed from with their shares, e.g. "1 50% + 2 50%".
+                    add(note.each, mix.gradient ? format_wxstr(_L("%1%: %2%, a gradient"), mix.filament, shares) : wxString::Format("%d: %s", mix.filament, shares));
                     if (!all_on) {
                         add(attention, line);
                         continue;
@@ -22116,7 +22123,7 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                 if (!attention.IsEmpty())
                     add(note.said, attention);
                 if (mixes.size() < 2) { // one mix: its own line says it all, with its number
-                    note.said = note.each;
+                    note.said = only_line;
                     note.each.clear();
                 }
                 for (const U1MixCheck::Finding &finding : U1MixCheck::check(mixes, map, sublayers, layer_height, thinnest)) {

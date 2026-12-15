@@ -398,8 +398,10 @@ void NativePrinterPanel::build()
     wxBoxSizer *controls_body = nullptr;
     auto       *controls      = NIALook::card(this, _L("Quick controls"), controls_body);
     m_controls_card = controls;
-    m_controls_grid = new wxFlexGridSizer(3, FromDIP(kGap), FromDIP(kGap + kSmall));
+    // Two controls a row (label, slider, value twice) beside the camera; one a row in the narrow one-column layout.
+    m_controls_grid = new wxFlexGridSizer(6, FromDIP(kGap), FromDIP(kGap + kSmall));
     m_controls_grid->AddGrowableCol(1);
+    m_controls_grid->AddGrowableCol(4);
     controls_body->Add(m_controls_grid, 0, wxEXPAND);
     m_right->Add(controls, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
 
@@ -427,6 +429,15 @@ void NativePrinterPanel::set_compact(bool compact)
     m_compact = compact;
     // Narrow: job summary, camera, telemetry, controls, materials in one column.
     m_columns->SetOrientation(compact ? wxVERTICAL : wxHORIZONTAL);
+    if (compact) {
+        if (m_controls_grid->IsColGrowable(4))
+            m_controls_grid->RemoveGrowableCol(4);
+        m_controls_grid->SetCols(3);
+    } else {
+        m_controls_grid->SetCols(6);
+        if (!m_controls_grid->IsColGrowable(4))
+            m_controls_grid->AddGrowableCol(4);
+    }
     m_left->Detach(m_camera_card);
     m_left->Detach(m_job_card);
     // The job first, then the camera, in either layout: what is printing stays above the fold.
@@ -904,12 +915,16 @@ void NativePrinterPanel::build_actions(wxWindow *card, wxBoxSizer *body)
     using NIALook::kSmall;
     // One block for each group: its name, the reason it is unavailable (only while there is one), and its controls in
     // rows that fit the narrow column.
-    const auto add_group = [&](U1Controls::Group group, const wxString &title, bool first) {
+    // Motion and Filament side by side, Temperature under them across the card: the Monitor fits a 1920x1080 window
+    // without scrolling (Owner, 2026-12-15).
+    auto *pair = new wxBoxSizer(wxHORIZONTAL);
+    body->Add(pair, 0, wxEXPAND);
+    const auto add_group = [&](U1Controls::Group group, const wxString &title, wxSizer *parent, int proportion, int flags) {
         auto *block = new wxBoxSizer(wxVERTICAL);
         block->Add(NIALook::text(card, title, Role::Body), 0);
         m_group_reason[int(group)] = NIALook::text(card, wxEmptyString, Role::Note);
         block->Add(m_group_reason[int(group)], 0, wxEXPAND | wxTOP, FromDIP(kSmall));
-        body->Add(block, 0, wxEXPAND | (first ? 0 : wxTOP), FromDIP(NIALook::kPad));
+        parent->Add(block, proportion, wxEXPAND | flags, FromDIP(NIALook::kPad));
         return block;
     };
     // A row that keeps its controls on one line where the column is wide enough and wraps them where it is not.
@@ -936,13 +951,18 @@ void NativePrinterPanel::build_actions(wxWindow *card, wxBoxSizer *body)
         return spin;
     };
 
-    auto *motion     = add_group(U1Controls::Group::Motion, _L("Motion"), true);
+    auto *motion     = add_group(U1Controls::Group::Motion, _L("Motion"), pair, 1, wxRIGHT);
     auto *motion_row = add_row(motion);
     add_button(motion_row, U1Controls::Action::HomeAll);
     add_button(motion_row, U1Controls::Action::MotorsOff);
 
     // Nozzle, bed and Heaters off on one row where they fit.
-    auto *temperature = add_group(U1Controls::Group::Temperature, _L("Temperature"), false);
+    auto *filament     = add_group(U1Controls::Group::Filament, _L("Filament"), pair, 1, 0);
+    auto *filament_row = add_row(filament);
+    add_button(filament_row, U1Controls::Action::LoadFilament);
+    add_button(filament_row, U1Controls::Action::UnloadFilament);
+
+    auto *temperature = add_group(U1Controls::Group::Temperature, _L("Temperature"), body, 0, wxTOP);
     auto *temp_row    = add_row(temperature);
     m_nozzle_choice = new ::ComboBox(card, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(64), -1), 0, nullptr, wxCB_READONLY);
     temp_row->Add(m_nozzle_choice, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, FromDIP(kGap));
@@ -955,11 +975,6 @@ void NativePrinterPanel::build_actions(wxWindow *card, wxBoxSizer *body)
     add_button(temp_row, U1Controls::Action::SetBedTemperature);
     temp_row->AddSpacer(FromDIP(kGap));
     add_button(temp_row, U1Controls::Action::HeatersOff);
-
-    auto *filament     = add_group(U1Controls::Group::Filament, _L("Filament"), false);
-    auto *filament_row = add_row(filament);
-    add_button(filament_row, U1Controls::Action::LoadFilament);
-    add_button(filament_row, U1Controls::Action::UnloadFilament);
 }
 
 U1Controls::PrinterFacts NativePrinterPanel::printer_facts() const
@@ -1020,7 +1035,9 @@ void NativePrinterPanel::refresh_actions()
             if (text.empty())
                 line->SetLabel(text);
             else
-                set_wrapped(line, text, FromDIP(560));
+                // Motion and Filament share the card's width, Temperature has the whole of it. Fixed widths: the
+                // card may not be laid out yet when the first reason comes.
+                set_wrapped(line, text, FromDIP(group == int(U1Controls::Group::Temperature) ? 560 : 260));
         }
         line->Show(!text.empty());
     }

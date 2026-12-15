@@ -22078,6 +22078,22 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                 std::map<int, int> on;           // filament -> toolhead, of the mixes said in the summary
                 size_t             summarised = 0;
                 wxString           attention, only_line;
+                // How the slicer lays a mix out (ToolOrdering::resolve_mixed_filaments): with sublayers a layer is
+                // split only into lines at least the thinnest layer (the largest of the profile's); a share thinner
+                // than that is carried to a later layer, and a layer too thin for two such lines prints one filament.
+                // Gradients split every layer.
+                enum class Layout { Within, Turns, Both };
+                const double thin = thinnest.empty() ? 0. : *std::max_element(thinnest.begin(), thinnest.end());
+                const auto layout_of = [&](const U1MixCheck::Mix &mix) {
+                    if (!sublayers)
+                        return Layout::Turns;
+                    if (mix.gradient || thin <= 0. || layer_height <= 0.)
+                        return Layout::Within;
+                    if (layer_height < 2. * thin - 1e-9)
+                        return Layout::Turns;
+                    return mix.least_share * layer_height >= thin - 1e-9 ? Layout::Within : Layout::Both;
+                };
+                std::optional<Layout> summary_layout;
                 for (const U1MixCheck::Mix &mix : mixes) {
                     wxString from;
                     bool     all_on = true;
@@ -22091,8 +22107,13 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                         from += (from.IsEmpty() ? wxString() : ", ") + one;
                     }
                     // TRN %1% is a mixed filament's number, %2% a list such as "filament 1 on toolhead 1, filament 3 on toolhead 3".
-                    const wxString line = format_wxstr(sublayers ? _L("Mixed filament %1% is printed within each layer from: %2%.") :
-                                                                   _L("Mixed filament %1% is printed in whole layers, in turns, from: %2%."), mix.filament, from);
+                    const Layout   layout = layout_of(mix);
+                    const wxString line   = format_wxstr(
+                        layout == Layout::Within ? _L("Mixed filament %1% is printed within each layer from: %2%.") :
+                        layout == Layout::Turns  ? _L("Mixed filament %1% is printed in whole layers, in turns, from: %2%.") :
+                                                   // TRN %1% is a mixed filament's number, %2% a list such as "filament 1 on toolhead 1, filament 3 on toolhead 3".
+                                                   _L("Mixed filament %1% is printed from: %2%; a layer is split between them where their shares are thick enough, otherwise in whole layers, in turns."),
+                        mix.filament, from);
                     only_line = line;
                     wxString shares;
                     for (size_t k = 0; k < mix.components.size(); ++k)
@@ -22106,6 +22127,7 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                         continue;
                     }
                     ++summarised;
+                    summary_layout = !summary_layout || *summary_layout == layout ? layout : Layout::Both;
                     for (const int component : mix.components)
                         on[component] = map[size_t(component - 1)];
                 }
@@ -22114,10 +22136,16 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                     for (const auto &[filament, toolhead] : on)
                         from += (from.IsEmpty() ? wxString() : ", ") + format_wxstr(_L("filament %1% on toolhead %2%"), filament, toolhead + 1);
                     // TRN %1% is a number of mixed filaments, %2% a list such as "filament 1 on toolhead 1, filament 2 on toolhead 2".
-                    add(note.said, format_wxstr(sublayers ? _L_PLURAL("%1% mixed filament is printed within each layer from: %2%.",
-                                                                      "%1% mixed filaments are printed within each layer from: %2%.", summarised) :
-                                                            _L_PLURAL("%1% mixed filament is printed in whole layers, in turns, from: %2%.",
-                                                                      "%1% mixed filaments are printed in whole layers, in turns, from: %2%.", summarised),
+                    add(note.said, format_wxstr(*summary_layout == Layout::Within ?
+                                                    _L_PLURAL("%1% mixed filament is printed within each layer from: %2%.",
+                                                              "%1% mixed filaments are printed within each layer from: %2%.", summarised) :
+                                                *summary_layout == Layout::Turns ?
+                                                    _L_PLURAL("%1% mixed filament is printed in whole layers, in turns, from: %2%.",
+                                                              "%1% mixed filaments are printed in whole layers, in turns, from: %2%.", summarised) :
+                                                    // TRN %1% is a number of mixed filaments, %2% a list such as "filament 1 on toolhead 1, filament 2 on toolhead 2".
+                                                    _L_PLURAL("%1% mixed filament is printed from: %2%; a layer is split between them where their shares are thick enough, otherwise in whole layers, in turns.",
+                                                              "%1% mixed filaments are printed from: %2%; a layer is split between them where their shares are thick enough, otherwise in whole layers, in turns.",
+                                                              summarised),
                                                 summarised, from));
                 }
                 if (!attention.IsEmpty())

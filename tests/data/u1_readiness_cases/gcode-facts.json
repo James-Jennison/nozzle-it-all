@@ -4288,6 +4288,58 @@
    ],
    "commands": [],
    "commands_complete": true
+  },
+  {
+   "name": "a nozzle line of plain numbers",
+   "source": "added when the desktop took the phone's nozzle rule",
+   "text": "; printer_model = Snapmaker U1\n; nozzle_diameter = 0.4, 0.6\n",
+   "printer_model": "Snapmaker U1",
+   "nozzles": [
+    0.4,
+    0.6
+   ],
+   "commands": [],
+   "commands_complete": true,
+   "nozzles_plain": true
+  },
+  {
+   "name": "a nozzle line with a word in it is not plain numbers",
+   "source": "added when the desktop took the phone's nozzle rule",
+   "text": "; printer_model = Snapmaker U1\n; nozzle_diameter = abc,0.4,0.6\n",
+   "printer_model": "Snapmaker U1",
+   "nozzles": [
+    0.4,
+    0.6
+   ],
+   "commands": [],
+   "commands_complete": true,
+   "nozzles_plain": false
+  },
+  {
+   "name": "a nozzle size with a unit is not a plain number",
+   "source": "added when the desktop took the phone's nozzle rule",
+   "text": "; printer_model = Snapmaker U1\n; nozzle_diameter = 0.4mm,0.4\n",
+   "printer_model": "Snapmaker U1",
+   "nozzles": [
+    0.4,
+    0.4
+   ],
+   "commands": [],
+   "commands_complete": true,
+   "nozzles_plain": false
+  },
+  {
+   "name": "an empty place in the nozzle line is not a plain number",
+   "source": "added when the desktop took the phone's nozzle rule",
+   "text": "; printer_model = Snapmaker U1\n; nozzle_diameter = 0.4,,0.4\n",
+   "printer_model": "Snapmaker U1",
+   "nozzles": [
+    0.4,
+    0.4
+   ],
+   "commands": [],
+   "commands_complete": true,
+   "nozzles_plain": false
   }
  ]
 }

@@ -117,6 +117,15 @@ TEST_CASE("A Start on a printer fed from AFC lanes is refused unless printer and
         CHECK(U1Jobs::afc_start_blocker({"", {}}, idle_carbon(), map, false, model).kind == Kind::None);
         CHECK(U1Jobs::afc_start_blocker({"Snapmaker U1", {0.4}}, idle_carbon(), map, false, "").kind == Kind::None);
     }
+    SECTION("a nozzle line that is not plain numbers is not started, though it may be sent")
+    {
+        U1Jobs::GcodeFacts unplain = carbon;
+        unplain.nozzles_plain      = false;
+        const auto blocker         = U1Jobs::afc_start_blocker(unplain, idle_carbon(), map, true, model);
+        CHECK(blocker.kind == Kind::FileNotChecked);
+        CHECK(blocker.detail == "nozzle_diameter");
+        CHECK(U1Jobs::afc_start_blocker(unplain, idle_carbon(), map, false, model).kind == Kind::None);
+    }
     SECTION("a file that runs a command the printer answers with an emergency stop is not sent, started or not")
     {
         U1Jobs::GcodeFacts stock = carbon;

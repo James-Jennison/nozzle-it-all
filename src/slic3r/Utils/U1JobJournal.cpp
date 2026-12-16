@@ -22,9 +22,13 @@
 #include <cstdio>
 #include <ctime>
 #include <iterator>
+#include <limits>
+#include <locale>
 #include <map>
 #include <mutex>
+#include <regex>
 #include <set>
+#include <sstream>
 
 #ifdef _WIN32
 #include <io.h>
@@ -989,6 +993,31 @@ static bool names_more_than_zero(const std::string &number)
     return digits.find_first_of(hex ? "123456789abcdefABCDEF" : "123456789") != std::string::npos;
 }
 
+namespace {
+// A number written in full in everyday decimal form ("0.4", "+.5", "4.", "1e0"), which every system reads to the same
+// value, and one that can be held: the companion's rule (jobs/Readiness.kt, isPlainNumber), on the same shared cases.
+bool is_plain_number(const std::string &part)
+{
+    static const std::regex plain(R"([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)");
+    const std::string       word = boost::trim_copy_if(part, boost::is_any_of(" \t\n\v\f\r"));
+    if (!std::regex_match(word, plain))
+        return false;
+    // Read in the classic locale, whatever the process's own is, so that "0.4" is a number under a decimal comma too.
+    std::istringstream in(word);
+    in.imbue(std::locale::classic());
+    double value = 0.;
+    // A number too large or too small to hold sets failbit; the regex already says it is all one number.
+    if (!(in >> value) || !std::isfinite(value))
+        return false;
+    if (value == 0.) {
+        // Zero only when it is written as zero; a tiny number the reader turned into zero is not held.
+        const std::string mantissa = word.substr(0, word.find_first_of("eE"));
+        return mantissa.find_first_of("123456789") == std::string::npos;
+    }
+    return std::abs(value) >= std::numeric_limits<double>::min();
+}
+} // namespace
+
 GcodeFacts read_gcode_facts(const fs::path &file)
 {
     GcodeFacts              facts;
@@ -1069,6 +1098,7 @@ GcodeFacts read_gcode_facts(const fs::path &file)
             const std::string        value = line.substr(20);
             boost::split(parts, value, boost::is_any_of(","));
             facts.nozzles.clear();
+            facts.nozzles_plain = std::all_of(parts.begin(), parts.end(), is_plain_number);
             for (const std::string &part : parts)
                 try {
                     const std::string text = boost::trim_copy(part);
@@ -1113,6 +1143,14 @@ Blocker start_blocker(const GcodeFacts &facts, const json &status, const std::ve
     if (state != "standby" && state != "complete" && state != "cancelled") {
         blocker.kind   = Blocker::Kind::PrinterNotIdle;
         blocker.detail = state;
+        return blocker;
+    }
+
+    // A nozzle line that is not plain numbers is refused before any nozzle is compared, as the companion does: what
+    // could be read of it may have shifted, so that a filament is compared with another extruder's nozzle.
+    if (!facts.nozzles_plain && std::any_of(filament_to_toolhead.begin(), filament_to_toolhead.end(), [](int t) { return t >= 0; })) {
+        blocker.kind   = Blocker::Kind::FileNotChecked;
+        blocker.detail = "nozzle_diameter";
         return blocker;
     }
 
@@ -1308,6 +1346,14 @@ Blocker afc_start_blocker(const GcodeFacts &facts, const json &status, const std
             blocker.kind = Blocker::Kind::LaneEmpty;
             return blocker;
         }
+    }
+    // As on a U1: a nozzle line that is not plain numbers may have lost its first entry, so it is not compared.
+    if (any && !facts.nozzles_plain) {
+        blocker.kind     = Blocker::Kind::FileNotChecked;
+        blocker.detail   = "nozzle_diameter";
+        blocker.filament = -1;
+        blocker.toolhead = -1;
+        return blocker;
     }
     // One nozzle prints every filament. The file lists the nozzle it was sliced for first.
     if (any && !facts.nozzles.empty()) {

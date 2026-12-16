@@ -2184,6 +2184,151 @@
     "filament": 0,
     "toolhead": 0
    }
+  },
+  {
+   "name": "a nozzle line that is not plain numbers is not started",
+   "source": "added when the desktop took the phone's nozzle rule",
+   "facts": {
+    "printer_model": "Snapmaker U1",
+    "nozzles": [
+     0.4,
+     0.4
+    ],
+    "nozzles_plain": false
+   },
+   "status": {
+    "print_stats": {
+     "state": "standby",
+     "filename": ""
+    },
+    "print_task_config": {
+     "filament_exist": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    "extruder": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder1": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder2": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder3": {
+     "nozzle_diameter": 0.4
+    }
+   },
+   "map": [
+    0,
+    1,
+    -1,
+    -1
+   ],
+   "start": true,
+   "expect": {
+    "kind": "FileNotChecked",
+    "detail": "nozzle_diameter"
+   }
+  },
+  {
+   "name": "a nozzle line that is not plain numbers may still be sent without a start",
+   "source": "added when the desktop took the phone's nozzle rule",
+   "facts": {
+    "printer_model": "Snapmaker U1",
+    "nozzles": [
+     0.4,
+     0.4
+    ],
+    "nozzles_plain": false
+   },
+   "status": {
+    "print_stats": {
+     "state": "standby",
+     "filename": ""
+    },
+    "print_task_config": {
+     "filament_exist": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    "extruder": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder1": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder2": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder3": {
+     "nozzle_diameter": 0.4
+    }
+   },
+   "map": [
+    0,
+    1,
+    -1,
+    -1
+   ],
+   "start": false,
+   "expect": {
+    "kind": "None"
+   }
+  },
+  {
+   "name": "a start that maps no filament compares no nozzle, plain or not",
+   "source": "added when the desktop took the phone's nozzle rule",
+   "facts": {
+    "printer_model": "Snapmaker U1",
+    "nozzles": [
+     0.4,
+     0.4
+    ],
+    "nozzles_plain": false
+   },
+   "status": {
+    "print_stats": {
+     "state": "standby",
+     "filename": ""
+    },
+    "print_task_config": {
+     "filament_exist": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    "extruder": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder1": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder2": {
+     "nozzle_diameter": 0.4
+    },
+    "extruder3": {
+     "nozzle_diameter": 0.4
+    }
+   },
+   "map": [
+    -1,
+    -1,
+    -1,
+    -1
+   ],
+   "start": true,
+   "expect": {
+    "kind": "None"
+   }
   }
  ]
 }

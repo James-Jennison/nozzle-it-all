@@ -363,6 +363,9 @@ struct GcodeFacts
 {
     std::string         printer_model;
     std::vector<double> nozzles; ///< per extruder
+    /// False when the nozzle line holds anything but plain decimal numbers ("0.4mm", "abc", "0x1p-2", "nan", an empty
+    /// place, a number too large or too small to hold): what is read of it may then name another extruder's nozzle.
+    bool nozzles_plain = true;
     /// The commands the file runs: the first word of each line that is not a comment, upper case ("G1", "M729",
     /// "PRINT_START"). What a printer's own configuration refuses is looked for among them.
     std::set<std::string> commands;
@@ -398,7 +401,8 @@ struct Blocker
         ChangerNotReady,    ///< AFC reports an error or is busy; detail = what it reports
         LaneUnknown,        ///< no lane answers to the tool number (toolhead) the filament is to print from
         LaneEmpty,          ///< that lane has no filament ready
-        FileNotChecked,     ///< the commands the file runs could not be listed in full, so they were not checked
+        FileNotChecked,     ///< the commands the file runs could not be listed in full, so they were not checked; or, with
+                            ///< detail "nozzle_diameter", the file's nozzle line is not plain numbers (GcodeFacts::nozzles_plain)
         RefusedCommand      ///< the file runs a command this printer answers with an emergency stop; detail = the command, then a
                             ///< line break, then the printer's own message for it
     };

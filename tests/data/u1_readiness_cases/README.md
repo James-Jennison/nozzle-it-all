@@ -5,4 +5,7 @@ about itself (`gcode-facts.json`) and when a Snapmaker U1 may be sent a start fo
 must give the same answers; `tests/slic3rutils/test_u1_job_journal.cpp` runs `read_gcode_facts()` and
 `start_blocker()` on every case.
 
+A case may hold `nozzles_plain`: whether the file's nozzle line is plain numbers (`GcodeFacts::nozzles_plain`); a start of
+a file whose line is not is refused on both sides (`FileNotChecked`, detail `nozzle_diameter`).
+
 A file changed on one side is copied to the other in the same change.

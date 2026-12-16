@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Orca Slicer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 04:27-0800\n"
+"POT-Creation-Date: 2026-12-16 06:41-0800\n"
 "PO-Revision-Date: 2025-06-02 17:12+0900\n"
 "Last-Translator: crwusiz <crwusiz@gmail.com>\n"
 "Language-Team: \n"
@@ -38304,6 +38304,9 @@ msgid "Slot %1% has no filament ready (needed for filament %2%)."
 msgstr ""
 
 msgid "The printer did not report the nozzle it has fitted."
+msgstr ""
+
+msgid "This file does not say plainly which nozzles it was sliced for, so it is not started."
 msgstr ""
 
 msgid "This file runs more different commands than could be checked against what this printer refuses, so it is not sent."

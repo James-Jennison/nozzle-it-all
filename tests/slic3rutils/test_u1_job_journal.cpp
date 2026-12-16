@@ -1155,6 +1155,8 @@ TEST_CASE("The readiness cases shared with the companion get the answers they na
             CHECK(facts.nozzles == c.at("nozzles").get<std::vector<double>>());
             CHECK(facts.commands == c.at("commands").get<std::set<std::string>>());
             CHECK(facts.commands_complete == c.at("commands_complete").get<bool>());
+            if (c.contains("nozzles_plain"))
+                CHECK(facts.nozzles_plain == c["nozzles_plain"].get<bool>());
         }
     }
 
@@ -1172,6 +1174,7 @@ TEST_CASE("The readiness cases shared with the companion get the answers they na
             U1Jobs::GcodeFacts facts;
             facts.printer_model       = c.at("facts").at("printer_model").get<std::string>();
             facts.nozzles             = c.at("facts").at("nozzles").get<std::vector<double>>();
+            facts.nozzles_plain       = c.at("facts").value("nozzles_plain", true);
             const U1Jobs::Blocker got = U1Jobs::start_blocker(facts, c.at("status"), c.at("map").get<std::vector<int>>(), c.at("start").get<bool>());
             const nlohmann::json &want = c.at("expect");
             CHECK(std::string(KINDS[int(got.kind)]) == want.at("kind").get<std::string>());
@@ -1187,6 +1190,46 @@ TEST_CASE("The readiness cases shared with the companion get the answers they na
                 CHECK_THAT(got.fitted, Catch::Matchers::WithinAbs(want["fitted"].get<double>(), 1e-9));
         }
     }
+}
+
+TEST_CASE("A nozzle line that is not plain numbers is never started", "[U1Jobs]")
+{
+    // The same lines as the companion's test (jobs/ReadinessTest.kt): what a file may say and still be started.
+    ScratchJournal scratch;
+    const auto     facts = [&](const std::string &line) {
+        scratch.write("nozzles.gcode", "; printer_model = Snapmaker U1\n; nozzle_diameter = " + line + "\n");
+        return U1Jobs::read_gcode_facts(scratch.dir / "nozzles.gcode");
+    };
+    const nlohmann::json status = nlohmann::json::parse(R"({"print_stats": {"state": "standby", "filename": ""},
+        "print_task_config": {"filament_exist": [true, true, true, true]}, "extruder": {"nozzle_diameter": 0.4},
+        "extruder1": {"nozzle_diameter": 0.4}, "extruder2": {"nozzle_diameter": 0.4}, "extruder3": {"nozzle_diameter": 0.4}})");
+    const std::string line = GENERATE(as<std::string>{}, "0x1p-2", "0x1p-1070,0.4", "abc,0.4,0.6", "0.4mm", "0.4e", "nan", "inf", "1e400", "1e-320",
+                                      "0.4,,0.4", "", "0.4;0.4", "0.4 0.4");
+    INFO("not plain: " << line);
+    const U1Jobs::GcodeFacts read = facts(line);
+    CHECK_FALSE(read.nozzles_plain);
+    const U1Jobs::Blocker refused = U1Jobs::start_blocker(read, status, {0, 1}, true);
+    CHECK(refused.kind == U1Jobs::Blocker::Kind::FileNotChecked);
+    CHECK(refused.detail == "nozzle_diameter");
+    // Sending without starting, and a start that maps no filament, compare no nozzle and are not held up.
+    CHECK(U1Jobs::start_blocker(read, status, {0, 1}, false).kind == U1Jobs::Blocker::Kind::None);
+    CHECK(U1Jobs::start_blocker(read, status, {-1}, true).kind == U1Jobs::Blocker::Kind::None);
+}
+
+TEST_CASE("A nozzle line of plain numbers is started as before", "[U1Jobs]")
+{
+    ScratchJournal    scratch;
+    const std::string plain = GENERATE(as<std::string>{}, "0.4,0.4", " 0.4 , 0.6\r", "+0.4,-.5,4.,1e0", "0.40");
+    INFO("plain: " << plain);
+    scratch.write("nozzles.gcode", "; printer_model = Snapmaker U1\n; nozzle_diameter = " + plain + "\n");
+    CHECK(U1Jobs::read_gcode_facts(scratch.dir / "nozzles.gcode").nozzles_plain);
+}
+
+TEST_CASE("A file with no nozzle line counts as plain", "[U1Jobs]")
+{
+    ScratchJournal scratch;
+    scratch.write("own.gcode", "G28\n");
+    CHECK(U1Jobs::read_gcode_facts(scratch.dir / "own.gcode").nozzles_plain);
 }
 
 TEST_CASE("A nozzle size too small to hold is left out whatever the C library does with it, and a zero stays", "[U1Jobs]")

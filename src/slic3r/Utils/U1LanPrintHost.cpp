@@ -430,7 +430,9 @@ wxString U1LanPrintHost::describe(const U1Jobs::Blocker &blocker, Target target)
         case Kind::LaneEmpty:
             return GUI::format_wxstr(_L("Slot %1% has no filament ready (needed for filament %2%)."), blocker.toolhead + 1, blocker.filament + 1);
         case Kind::NozzleUnknown: return _L("The printer did not report the nozzle it has fitted.");
-        case Kind::FileNotChecked: return _L("This file runs more different commands than could be checked against what this printer refuses, so it is not sent.");
+        case Kind::FileNotChecked:
+            return blocker.detail == "nozzle_diameter" ? _L("This file does not say plainly which nozzles it was sliced for, so it is not started.") :
+                                                         _L("This file runs more different commands than could be checked against what this printer refuses, so it is not sent.");
         case Kind::RefusedCommand: {
             const size_t   split   = blocker.detail.find('\n');
             const wxString command = wxString::FromUTF8(blocker.detail.substr(0, split));
@@ -461,6 +463,9 @@ wxString U1LanPrintHost::describe(const U1Jobs::Blocker &blocker, Target target)
         return GUI::format_wxstr(_L("Filament %1% was sliced for a %2% mm nozzle, but toolhead %3% has a %4% mm nozzle."), blocker.filament + 1,
                                  blocker.sliced, blocker.toolhead + 1, blocker.fitted);
     case Kind::FileNotChecked:
+        if (blocker.detail == "nozzle_diameter")
+            return _L("This file does not say plainly which nozzles it was sliced for, so it is not started.");
+        break; // the other reason is looked for on a printer with a filament changer only, and worded above
     case Kind::RefusedCommand: break; // looked for on a printer with a filament changer only, and worded above
     }
     return {};

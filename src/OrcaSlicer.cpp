@@ -1262,9 +1262,10 @@ int CLI::run(int argc, char **argv)
         // branch 610 on. On the 580 branch the composited web process leaks one fence handle (sync_file) for each
         // composited frame, so a page that redraws steadily (a camera's video) fills its 1024 file handles within a
         // minute and its process ends. Below 610, and when the version cannot be read, accelerated compositing is
-        // turned off instead. WebKitGTK does that by itself on NVIDIA where a distribution patches it to (Debian,
-        // Ubuntu, openSUSE, and so the engine an AppImage carries); saying so here covers an unpatched engine as
-        // well. 610 is the first branch seen without the leak, not a documented correction.
+        // turned off instead. Ubuntu's 2.52.6-0ubuntu0.24.04.2 (the source of the engine the AppImage carries)
+        // no longer does that by itself: its patch now puts NVIDIA on the shared-memory transport, which keeps
+        // compositing and so the leak, so this setting is what turns it off. 610 is the first branch seen without
+        // the leak, not a documented correction.
         //
         // All three variables are set non-replacing, so each can be overridden from the environment:
         // WEBKIT_DISABLE_COMPOSITING_MODE=0 with the other two set to 1 gives the shared-memory behaviour on any

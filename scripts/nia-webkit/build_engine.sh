@@ -16,7 +16,7 @@ WORK="$(cd -- "$1" && pwd)"
 JOBS="${2:-$(nproc)}"
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX=/opt/nia-webkit
-ENGINE_SOURCE_VERSION="${NIA_WEBKIT_SOURCE_VERSION:-2.52.6-0ubuntu0.24.04.1}"
+ENGINE_SOURCE_VERSION="${NIA_WEBKIT_SOURCE_VERSION:-2.52.6-0ubuntu0.24.04.2}"
 
 export DEBIAN_FRONTEND=noninteractive
 sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources

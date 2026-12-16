@@ -639,9 +639,10 @@ Runtime backend detection elsewhere uses Orca's `is_running_on_wayland()` / `is_
   // Right: keep compositing, skip only the hardware DMABUF path, on an NVIDIA driver that does not leak
   // fences; on an older NVIDIA driver turn compositing off
   bool nvidia_shm = false;
-  if (nvidia && WebView::SupportsForceSharedMemory()) {
-      nvidia_shm = Slic3r::nvidia_driver_branch(version_text) >= 610;
-      if (!nvidia_shm)
+  if (nvidia) {
+      if (Slic3r::nvidia_driver_branch(version_text) >= 610)
+          nvidia_shm = WebView::SupportsForceSharedMemory();
+      else // whatever the engine's version: one older than 2.44 is not left composited either
           ::setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", /*replace*/ false);
   }
   if (WebView::SupportsForceSharedMemory()) {

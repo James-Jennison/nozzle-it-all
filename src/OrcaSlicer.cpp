@@ -1270,13 +1270,16 @@ int CLI::run(int argc, char **argv)
         // All three variables are set non-replacing, so each can be overridden from the environment:
         // WEBKIT_DISABLE_COMPOSITING_MODE=0 with the other two set to 1 gives the shared-memory behaviour on any
         // driver, and WEBKIT_DISABLE_COMPOSITING_MODE=1 turns compositing off on any driver.
+        // Compositing is turned off below 610 whatever the engine's version: an engine older than 2.44, which cannot
+        // take the shared-memory transport, is not left composited on such a driver either.
         bool nvidia_shm = false;
-        if (nvidia && WebView::SupportsForceSharedMemory()) {
+        if (nvidia) {
             std::ifstream     version_file("/proc/driver/nvidia/version");
             const std::string version_text((std::istreambuf_iterator<char>(version_file)), std::istreambuf_iterator<char>());
             // What was read and set is logged by GUI_App once its log exists.
-            nvidia_shm = Slic3r::nvidia_driver_branch(version_text) >= 610;
-            if (!nvidia_shm)
+            if (Slic3r::nvidia_driver_branch(version_text) >= 610)
+                nvidia_shm = WebView::SupportsForceSharedMemory();
+            else
                 ::setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", /* replace */ false);
         }
 

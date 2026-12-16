@@ -125,6 +125,8 @@ TEST_CASE("A Start on a printer fed from AFC lanes is refused unless printer and
         CHECK(blocker.kind == Kind::FileNotChecked);
         CHECK(blocker.detail == "nozzle_diameter");
         CHECK(U1Jobs::afc_start_blocker(unplain, idle_carbon(), map, false, model).kind == Kind::None);
+        // As on a U1: a start that maps no filament compares no nozzle, plain or not.
+        CHECK(U1Jobs::afc_start_blocker(unplain, idle_carbon(), {-1, -1, -1, -1}, true, model).kind == Kind::None);
     }
     SECTION("a file that runs a command the printer answers with an emergency stop is not sent, started or not")
     {

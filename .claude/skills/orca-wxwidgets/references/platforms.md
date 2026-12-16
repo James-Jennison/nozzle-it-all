@@ -579,8 +579,8 @@ paths, when `/proc/driver/nvidia/version` exists and names driver branch 610 or 
 WebKitGTK honours the switch (>= 2.44,
 `WebView::SupportsForceSharedMemory()`), it sets `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` and
 `WEBKIT_FORCE_DMABUF_RENDERER=1` (non-replacing): the proprietary driver cannot back WebKit's hardware
-DMABUF renderer. On an older branch it sets `WEBKIT_DISABLE_COMPOSITING_MODE=1` (non-replacing) instead, because
-a composited web process leaks fence handles there (`webview-gl-aui-media.md`). On a hypervisor guest (`/proc/cpuinfo` `hypervisor` flag) and WebKitGTK >= 2.44 it sets
+DMABUF renderer. On an older branch it sets `WEBKIT_DISABLE_COMPOSITING_MODE=1` (non-replacing) instead, whatever the
+WebKitGTK version, because a composited web process leaks fence handles there (`webview-gl-aui-media.md`). On a hypervisor guest (`/proc/cpuinfo` `hypervisor` flag) and WebKitGTK >= 2.44 it sets
 `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` alone, since virtual GPUs cannot back the hardware path either. In a
 Wayland session outside the Flatpak it also keeps the system WebKitGTK off its hardware DMABUF path. On
 the default path it forces `GDK_BACKEND=x11` when wx lacks EGL and a Wayland socket is available

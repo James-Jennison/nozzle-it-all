@@ -6,8 +6,8 @@
 # has its object moved to filament 3 or 4 and the filament map, the project's and the plate's, set to Manual
 # 1,2,3,4; it must slice, with that
 # filament printed by the toolhead it was mapped to. A filament restricted to the first extruder (1) and mapped
-# to the fourth must still be refused. The project, as the CLI writes it from the shipped U1 presets, lists one
-# nozzle_volume_type for four extruders, which the CLI must read within bounds.
+# to the fourth must still be refused. The edited project lists one nozzle_volume_type for four extruders, as
+# older U1 projects do, which the CLI must read within bounds.
 #
 # usage: test_cli_u1_toolhead_printable.sh <orca-slicer binary> <python3> <resources/profiles/Snapmaker>
 set -u
@@ -66,8 +66,15 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
         if item.filename == "Metadata/project_settings.config":
             c = json.loads(data)
             assert len(c["filament_settings_id"]) == 4, c["filament_settings_id"]
-            # A U1 project keeps one nozzle_volume_type for its four extruders; the CLI reads it per extruder.
-            assert len(c["nozzle_volume_type"]) < len(c["nozzle_diameter"]), (c["nozzle_volume_type"], c["nozzle_diameter"])
+            # A U1 project may keep one nozzle_volume_type for its four extruders (older projects do); the CLI
+            # must read such a list per extruder within bounds, so the edited project lists only the first.
+            # Listed as changed in the printer's entry (the last), so the project's value is kept.
+            c["nozzle_volume_type"] = c["nozzle_volume_type"][:1]
+            diff = c.get("different_settings_to_system", [])
+            keys = [k for k in diff[-1].split(";") if k]
+            if "nozzle_volume_type" not in keys:
+                diff[-1] = ";".join(keys + ["nozzle_volume_type"])
+            c["different_settings_to_system"] = diff
             c["filament_map_mode"] = "Manual"
             c["filament_map"] = ["1", "2", "3", "4"]
             if printable is not None:

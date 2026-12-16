@@ -83,3 +83,38 @@ TEST_CASE("Settings search takes only listed settings from the AI service's answ
     CHECK(SettingsSearch::parse_ai(std::string(200000, '{'), list).empty());
     CHECK(SettingsSearch::parse_ai("{\"settings\": \"not a list\"}", list).empty());
 }
+
+TEST_CASE("A setting two tabs list is named with its tab, and the answer opens that tab's", "[SettingsSearch]")
+{
+    std::vector<SettingsSearch::Setting> list = catalog();
+    list.push_back({"inherits", 'p', "Inherits profile", "Name of the parent profile."});
+    list.push_back({"inherits", 'f', "Inherits profile", "Name of the parent profile."});
+
+    const std::string prompt = SettingsSearch::ai_prompt("which profile is this filament based on?", list);
+    CHECK(prompt.find("inherits@print: ") != std::string::npos);
+    CHECK(prompt.find("inherits@filament: ") != std::string::npos);
+    CHECK(prompt.find("\ninherits: ") == std::string::npos);
+    // A key only one tab lists is written as before.
+    CHECK(prompt.find("\nbrim_type: Brim type\n") != std::string::npos);
+
+    const auto filament = SettingsSearch::parse_ai(R"({"settings": [{"key": "inherits@filament", "reason": "The parent profile."}]})", list, nullptr);
+    REQUIRE(filament.size() == 1);
+    CHECK(filament[0].key == "inherits");
+    CHECK(filament[0].kind == 'f');
+
+    // Both tabs' settings may be named in one answer; the same one twice counts once.
+    size_t     dropped = 0;
+    const auto both    = SettingsSearch::parse_ai(R"({"settings": [{"key": "inherits@print", "reason": "a."}, {"key": "inherits@filament", "reason": "b."},
+        {"key": "inherits@filament", "reason": "c."}]})", list, &dropped);
+    REQUIRE(both.size() == 2);
+    CHECK(both[0].kind == 'p');
+    CHECK(both[1].kind == 'f');
+    CHECK(dropped == 1);
+
+    // A plain key that two tabs list still opens the first tab's, as before.
+    const auto plain = SettingsSearch::parse_ai(R"({"settings": [{"key": "inherits", "reason": "The parent profile."}]})", list, nullptr);
+    REQUIRE(plain.size() == 1);
+    CHECK(plain[0].kind == 'p');
+    // A tab named for a key only one tab lists is not a key from the list.
+    CHECK(SettingsSearch::parse_ai(R"({"settings": [{"key": "brim_type@print", "reason": "x."}]})", list, nullptr).empty());
+}

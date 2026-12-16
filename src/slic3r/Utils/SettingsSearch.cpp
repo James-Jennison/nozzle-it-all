@@ -4,7 +4,9 @@
 #include <cctype>
 #include <set>
 #include <sstream>
+#include <string>
 #include <unordered_map>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -190,7 +192,7 @@ std::vector<Hit> answer(const std::string &question, const std::vector<Setting> 
 
     std::vector<Hit> hits;
     const auto       add = [&hits](const std::string &key, char kind, const std::string &reason, bool from_problem, int score) {
-        auto it = std::find_if(hits.begin(), hits.end(), [&key](const Hit &h) { return h.key == key; });
+        auto it = std::find_if(hits.begin(), hits.end(), [&key, kind](const Hit &h) { return h.key == key && h.kind == kind; });
         if (it == hits.end())
             hits.push_back({key, kind, reason, from_problem, score});
         else if (score > it->score) {
@@ -242,6 +244,20 @@ bool confident(const std::vector<Hit> &hits)
     return std::any_of(hits.begin(), hits.end(), [](const Hit &h) { return h.from_problem; });
 }
 
+namespace {
+// A key that more than one tab lists (compatible_printers, inherits) is named with its tab in the list sent to the AI
+// service ("inherits@filament"), so that an answer naming it says which tab's setting it means.
+const char *kind_name(char kind) { return kind == 'f' ? "filament" : kind == 'm' ? "printer" : "print"; }
+
+std::unordered_map<std::string, int> kinds_per_key(const std::vector<Setting> &settings)
+{
+    std::unordered_map<std::string, int> count;
+    for (const Setting &st : settings)
+        ++count[st.key];
+    return count;
+}
+} // namespace
+
 std::string ai_prompt(const std::string &question, const std::vector<Setting> &settings)
 {
     std::ostringstream s;
@@ -252,8 +268,9 @@ std::string ai_prompt(const std::string &question, const std::vector<Setting> &s
          "and nothing else:\n{\"settings\": [{\"key\": \"<key from the list>\", \"reason\": \"<one sentence>\"}]}\n\n"
          "Question: "
       << question.substr(0, 400) << "\n\nSettings (key: name):\n";
+    const std::unordered_map<std::string, int> count = kinds_per_key(settings);
     for (const Setting &st : settings)
-        s << st.key << ": " << st.label << "\n";
+        s << st.key << (count.at(st.key) > 1 ? std::string("@") + kind_name(st.kind) : std::string()) << ": " << st.label << "\n";
     return s.str();
 }
 
@@ -302,19 +319,27 @@ std::vector<Hit> parse_ai(const std::string &reply, const std::vector<Setting> &
             *dropped = 0;
         return out;
     }
-    std::unordered_map<std::string, char> known;
-    for (const Setting &s : settings)
-        known.emplace(s.key, s.kind);
+    // The key as listed: plain, or with its tab where more than one tab lists it. A plain key that more than one tab
+    // lists takes the first, as before the tab was named.
+    std::unordered_map<std::string, std::pair<std::string, char>> known;
+    const std::unordered_map<std::string, int>                    count = kinds_per_key(settings);
+    for (const Setting &st : settings) {
+        known.emplace(st.key, std::make_pair(st.key, st.kind));
+        if (count.at(st.key) > 1)
+            known.emplace(st.key + "@" + kind_name(st.kind), std::make_pair(st.key, st.kind));
+    }
     for (const nlohmann::json &item : found["settings"]) {
-        const std::string key    = item.is_object() && item.contains("key") && item["key"].is_string() ? item["key"].get<std::string>() : std::string();
+        const std::string named  = item.is_object() && item.contains("key") && item["key"].is_string() ? item["key"].get<std::string>() : std::string();
         std::string       reason = item.is_object() && item.contains("reason") && item["reason"].is_string() ? item["reason"].get<std::string>() : std::string();
-        const auto        it     = known.find(key);
-        const bool        repeat = std::any_of(out.begin(), out.end(), [&key](const Hit &h) { return h.key == key; });
+        const auto        it     = known.find(named);
+        const bool        repeat = it != known.end() && std::any_of(out.begin(), out.end(), [&it](const Hit &h) {
+                                return h.key == it->second.first && h.kind == it->second.second;
+                            });
         if (it == known.end() || reason.empty() || repeat || out.size() >= kMaxAiHits) {
             ++lost;
             continue;
         }
-        out.push_back({key, it->second, first_sentence(reason), false, int(kMaxAiHits - out.size())});
+        out.push_back({it->second.first, it->second.second, first_sentence(reason), false, int(kMaxAiHits - out.size())});
     }
     if (dropped)
         *dropped = lost;

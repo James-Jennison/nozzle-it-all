@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Orca Slicer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-11 20:21-0800\n"
+"POT-Creation-Date: 2026-12-16 04:27-0800\n"
 "PO-Revision-Date: 2026-10-30 19:59-0300\n"
 "Last-Translator: Alexandre Folle de Menezes\n"
 "Language-Team: Portuguese, Brazilian\n"
@@ -404,6 +404,283 @@ msgstr "Cabeçote"
 msgid "Nozzle information needs to be read"
 msgstr "As informações do bico precisam ser lidas"
 
+msgid "AI auto-paint"
+msgstr ""
+
+msgid "Select one object first."
+msgstr ""
+
+msgid "Add at least two filaments first; there is nothing to choose between with one."
+msgstr ""
+
+msgid "No AI service is set up, so nothing can be sent. Choose one under AI settings."
+msgstr ""
+
+msgid "No command is set. Enter one under AI settings."
+msgstr ""
+
+msgid "No server address is set. Enter one under AI settings."
+msgstr ""
+
+msgid "No model is set. Choose one under AI settings. It must be one that accepts pictures."
+msgstr ""
+
+msgid "A server that takes an API key must be reached over HTTPS, so the key is never sent in the clear. Change this under AI settings."
+msgstr ""
+
+#, boost-format
+msgid "Goes to: the program \"%1%\" on this computer. Where that program sends it, and which model answers, is decided by the program and how you have set it up."
+msgstr ""
+
+#, boost-format
+msgid "Goes to: the program \"%1%\" on this computer, asked for the model \"%2%\". Where that program sends it is decided by the program and how you have set it up."
+msgstr ""
+
+#, boost-format
+msgid "Goes to: the server at %1%."
+msgstr ""
+
+#, boost-format
+msgid "Goes to: the server at %1%, model \"%2%\"."
+msgstr ""
+
+msgid "Goes to: nowhere yet."
+msgstr ""
+
+#, boost-format
+msgid "Failed: %1%"
+msgstr ""
+
+msgid "The answer could not be understood. Try again, or go on without the close-ups."
+msgstr ""
+
+msgid "The answer could not be understood. Try again or choose another model under AI settings."
+msgstr ""
+
+#. TRN the name under a close-up picture; %1% is the close-up's number
+#, boost-format
+msgid "%1%: shape"
+msgstr ""
+
+#, boost-format
+msgid "%1%: pieces"
+msgstr ""
+
+#, boost-format
+msgid "This color could not be added as a mixed filament, and the parts given it were left as they were: %1%"
+msgid_plural "These colors could not be added as mixed filaments, and the parts given them were left as they were: %1%"
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "AI auto-paint: step %1% of %2%"
+msgstr ""
+
+msgid "The model's surface is split into numbered parts by its shape. They are not guaranteed to be its meaningful parts. You see the exact pictures and text before anything is sent, and the answer comes back as a draft on the model, to check and correct before applying."
+msgstr ""
+
+msgid "This object already has color painting. In the draft, a part given a filament loses the painting it has, and a part kept as it is keeps it."
+msgstr ""
+
+msgid "AI settings"
+msgstr ""
+
+msgid "Hint (optional)"
+msgstr ""
+
+msgid "e.g. a goldfish, orange body, black eyes"
+msgstr ""
+
+msgid "Show what will be sent"
+msgstr ""
+
+msgid "Close"
+msgstr "Fechar"
+
+#, boost-format
+msgid "The answer marked a feature that has pieces of its own in the model, too small to make out in the pictures of the whole model. To give each piece its filament, %1% close-up of it can be sent as a second question."
+msgid_plural "The answer marked features that have pieces of their own in the model, too small to make out in the pictures of the whole model. To give each piece its filament, %1% close-ups of them can be sent as a second question."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "These pictures and the text under them are what will be sent, and nothing else. Nothing is sent until you press Send. Point at a picture to see it larger."
+msgstr ""
+
+msgid "The text that is sent:"
+msgstr ""
+
+msgid "The pictures are written to a temporary folder and their file names are added to this text."
+msgstr ""
+
+msgid "Waiting for the answer… this can take up to a few minutes."
+msgstr ""
+
+msgid "Stop waiting"
+msgstr ""
+
+msgid "Go on without them"
+msgstr ""
+
+msgid "This exact question was answered before. Using that answer gives the same result as last time; Ask again sends it for a new answer, which is then kept in its place."
+msgstr ""
+
+msgid "Use the earlier answer"
+msgstr ""
+
+#, boost-format
+msgid "Send this %1% picture"
+msgid_plural "Send these %1% pictures"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Ask again"
+msgstr ""
+
+#, boost-format
+msgid "%1% numbered part."
+msgid_plural "%1% numbered parts."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Back"
+msgstr "Atrás"
+
+#, boost-format
+msgid "The service took the object to be: %1%"
+msgstr ""
+
+#, boost-format
+msgid "%1% of %2% faces get a filament."
+msgstr ""
+
+#. TRN %1% is a list of features with the reason each was not painted, as the AI service gave them.
+#, boost-format
+msgid "Not painted (%1%)"
+msgstr ""
+
+#, boost-format
+msgid "Not painted: %1%."
+msgstr ""
+
+#. TRN %1% is the colour asked for, %2% the closest the loaded filaments make, each a name and "#RRGGBB".
+#, boost-format
+msgid "%1% (comes out %2%)"
+msgstr ""
+
+#. TRN %1% is a list such as "light purple #C8A2E0 (comes out brown #8B6A2E)".
+#, boost-format
+msgid "Colors not reached (%1%)"
+msgstr ""
+
+#, boost-format
+msgid "No loaded filament or mix of them comes near %1%. Load a filament close to it for a true match."
+msgid_plural "No loaded filament or mix of them comes near these colors: %1%. Load filaments close to them for a true match."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Unsure (%1%)"
+msgstr ""
+
+#, boost-format
+msgid "The service was unsure about %1% part. It is marked with a question mark: look at it first."
+msgid_plural "The service was unsure about %1% parts. They are marked with a question mark: look at them first."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "New mixes (%1%)"
+msgstr ""
+
+#, boost-format
+msgid "%1% new mixed filament is proposed for a color no loaded filament has. It is added to the project only when you apply, and only if a part still uses it."
+msgid_plural "%1% new mixed filaments are proposed for colors no loaded filament has. They are added to the project only when you apply, and only if a part still uses them."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Marked features (%1%)"
+msgstr ""
+
+#, boost-format
+msgid "The service marked %1% feature in the pictures that is no part of its own (the row with a star). It is filled from where the service pointed, up to the model's own edges, or as a round patch where there are none: adjust it with the painting tools after applying."
+msgid_plural "The service marked %1% features in the pictures that are no parts of their own (the rows with a star). Each is filled from where the service pointed, up to the model's own edges, or as a round patch where there are none: adjust them with the painting tools after applying."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Marks left out (%1%)"
+msgstr ""
+
+#, boost-format
+msgid "%1% mark of the service lies on nothing in its picture and was left out."
+msgid_plural "%1% marks of the service lie on nothing in their pictures and were left out."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Close-up surface left out"
+msgstr ""
+
+msgid "The service gave a filament to the surface around a feature in a close-up. It was not taken, because it would end in a ragged line where the close-up stops. That surface has the color of its part in the list."
+msgstr ""
+
+#. TRN %1% is the app's own folder for kept answers; the answer could not be written there.
+msgid "Answer not kept"
+msgstr ""
+
+#, boost-format
+msgid "This answer could not be kept in %1%, so asking the same question again may give a different one."
+msgstr ""
+
+msgid "The service's note"
+msgstr ""
+
+msgid "About this draft"
+msgstr ""
+
+msgid "A draft: nothing changes until you apply. Turn the view to see every side; click a part to find it in the list."
+msgstr ""
+
+msgid "Made from the answer given before to the same question, so it is the same as last time."
+msgstr ""
+
+msgid "Show the numbered pictures"
+msgstr ""
+
+msgid "Compare with original"
+msgstr ""
+
+msgid "Boundary cleanup"
+msgstr ""
+
+#, boost-format
+msgid "%1% face adjusted (stray single triangles taken back)."
+msgid_plural "%1% faces adjusted (stray single triangles taken back)."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Off."
+msgstr ""
+
+msgid "Keep all as it is"
+msgstr ""
+
+msgid "Back to the suggestion"
+msgstr ""
+
+#, boost-format
+msgid "Mix %1% %2% %3%"
+msgstr ""
+
+msgid "Keep as it is"
+msgstr ""
+
+msgid "Apply as paint"
+msgstr ""
+
+msgid "Discard"
+msgstr "Descartar"
+
 msgid "Support Painting"
 msgstr "Pintura de Suportes"
 
@@ -525,6 +802,7 @@ msgstr "Escolher filamento"
 msgid "Edge detection"
 msgstr "Detecção de arestas"
 
+#. TRN Column heading: how many single triangles of the file have the color of this row.
 msgid "Triangles"
 msgstr "Triângulos"
 
@@ -969,6 +1247,68 @@ msgstr "Proporção de espaço em relação ao raio"
 msgid "Confirm connectors"
 msgstr "Confirmar conectores"
 
+msgid "Fit"
+msgstr ""
+
+msgid "Fit (no room here for the drawing)"
+msgstr ""
+
+msgid "The selected connectors differ in size or tolerance. Select one to see its fit."
+msgstr ""
+
+#. TRN the %1% and %2% are lengths in mm, already formatted
+#, boost-format
+msgid "Dowel: %1% mm across, %2% mm long"
+msgstr ""
+
+#, boost-format
+msgid "A hole in each part: %1% mm across, %2% mm deep"
+msgstr ""
+
+#, boost-format
+msgid "Gap: %1% mm on each side, %2% mm at each end"
+msgstr ""
+
+#, boost-format
+msgid "Snap: %1% mm across at its base, %2% mm long"
+msgstr ""
+
+#, boost-format
+msgid "Plug: %1% mm across, %2% mm long"
+msgstr ""
+
+#, boost-format
+msgid "Hole: %1% mm across, %2% mm deep"
+msgstr ""
+
+#, boost-format
+msgid "Gap: %1% mm on each side, %2% mm at the end"
+msgstr ""
+
+msgid "Plug and hole both narrow to half this width at the tip, and the gap with them."
+msgstr ""
+
+#, boost-format
+msgid "Bulge: %1% mm across, %2% mm wider than the hole on each side. It has to give by that much to go in."
+msgstr ""
+
+#, boost-format
+msgid "Bulge: %1% mm across, which is not wider than the hole, so it will not hold."
+msgstr ""
+
+msgid "No gap at the sides: dowel and holes are made the same width."
+msgstr ""
+
+msgid "No gap at the sides: plug and hole are made the same width."
+msgstr ""
+
+#, boost-format
+msgid "The tongue is made %1% mm narrower than the groove, %2% mm on each side measured along the cut, and %3% mm shorter."
+msgstr ""
+
+msgid "No gap at the sides: tongue and groove are made the same width."
+msgstr ""
+
 msgid "Flip cut plane"
 msgstr "Virar plano de corte"
 
@@ -1006,8 +1346,10 @@ msgstr "Após o corte"
 msgid "Cut to parts"
 msgstr "Cortar em peças"
 
-msgid "Reset cutting plane and remove connectors"
-msgstr "Redefinir plano de corte e remover conectores"
+# AI Translated
+#. TRN: Part assignments are the upper/lower cut groups changed by right-clicking parts.
+msgid "Reset the cutting plane, remove connectors, and clear part assignments."
+msgstr "Redefinir plano de corte, remover conectores e limpar as atribuições de peças."
 
 msgid "Reset Cut"
 msgstr "Redefinir Corte"
@@ -1108,6 +1450,10 @@ msgstr "Simplificar"
 
 msgid "Simplification is currently only allowed when a single part is selected"
 msgstr "A simplificação só é permitida atualmente quando uma única peça está selecionada"
+
+#, boost-format
+msgid "about %1% MB as an STL file"
+msgstr ""
 
 msgid "Extra high"
 msgstr "Extra alto"
@@ -2281,7 +2627,7 @@ msgstr ""
 
 #, c-format, boost-format
 msgid ""
-"Settings were copied successfully.\n"
+"Settings copied.\n"
 "\n"
 "Migration report: %s"
 msgstr ""
@@ -2596,6 +2942,61 @@ msgid ""
 msgstr ""
 "Falha ao migrar predefinições de usuário:\n"
 "%s"
+
+msgid ""
+"Enter the link to a shared preset bundle, or to a bundle file.\n"
+"\n"
+"The bundle is downloaded once from that address. It is not updated automatically."
+msgstr ""
+
+msgid "Import Preset Bundle from Link"
+msgstr ""
+
+msgid ""
+"This is not a link to a preset bundle.\n"
+"\n"
+"Use the bundle's share link (https://cloud.orcaslicer.com/b/...), or an https link to a .orca_bundle, .orca_printer, .orca_filament, .zip or .json file."
+msgstr ""
+
+#, boost-format
+msgid ""
+"Download this bundle from %1%?\n"
+"\n"
+"A preset bundle is someone else's settings. Printer presets in it can contain G-code that your printer runs at the start and end of a print. Import a bundle only from a source you trust, and look through its printer presets before you print with them."
+msgstr ""
+
+#, boost-format
+msgid "The bundle could not be downloaded (%1%). Nothing was imported."
+msgstr ""
+
+msgid "The link did not answer with a preset bundle. Nothing was imported."
+msgstr ""
+
+msgid "The downloaded bundle could not be stored. Nothing was imported."
+msgstr ""
+
+msgid "The downloaded bundle could not be imported."
+msgstr ""
+
+#, boost-format
+msgid ""
+"The bundle \"%1%\" is already imported. Replace it with the downloaded version %2%?\n"
+"\n"
+"Presets that are no longer in the bundle are removed."
+msgstr ""
+
+msgid ""
+"The bundle could not be imported completely. See the log for the presets that were refused.\n"
+"\n"
+"What was imported is listed in Preset Bundle and can be removed there."
+msgstr ""
+
+#, boost-format
+msgid ""
+"Preset bundle \"%1%\" (version %2%) was imported with %3% presets.\n"
+"\n"
+"It is kept as a local bundle and can be removed in Preset Bundle."
+msgstr ""
 
 msgid "The number of user presets cached in the cloud has exceeded the upper limit, newly created user presets can only be used locally."
 msgstr "O número de predefinições de usuário em cache na nuvem excedeu o limite superior, as predefinições de usuário recém-criados só podem ser usadas localmente."
@@ -2963,10 +3364,7 @@ msgstr "Solta automaticamente o objeto selecionado na placa de impressão."
 msgid "Fix Model"
 msgstr "Corrigir Modelo"
 
-msgid "AI auto-paint"
-msgstr ""
-
-msgid "Let Claude suggest a filament for each part of the surface"
+msgid "Ask an AI service of your choice to suggest a filament for each part of the surface"
 msgstr ""
 
 msgid "Export as one STL"
@@ -3558,6 +3956,17 @@ msgstr "Digite um novo nome"
 msgid "Renaming"
 msgstr "Renomeando"
 
+msgid "The repair could not be taken back here. Use Undo to take it back."
+msgstr ""
+
+msgid "The repair was stopped. The models are as they were."
+msgstr ""
+
+msgid "The repair was discarded. The model is as it was."
+msgid_plural "The repair was discarded. The models are as they were."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "The following model object has been repaired"
 msgid_plural "The following model objects have been repaired"
 msgstr[0] "O seguinte objeto modelo foi reparado"
@@ -3654,6 +4063,31 @@ msgstr "Configurações de Objeto/Peça"
 msgid "Reset parameter"
 msgstr "Redefinir parâmetro"
 
+#. TRN %1% is an object's name, %2% and %3% heights in millimetres.
+#, boost-format
+msgid "%1%: height range %2% to %3% mm"
+msgstr ""
+
+#. TRN %1% is an object's name, %2% its layer height, %3% and %4% heights in millimetres.
+#, boost-format
+msgid "%1%: layers of another height than %2% mm, from %3% to %4% mm"
+msgstr ""
+
+msgid "No object of the project is printed at this height."
+msgstr ""
+
+msgid "More than one object is printed at this height. Choose one of them in the object list, then ask again."
+msgstr ""
+
+msgid "There is no room for a height range at this layer: the ranges around it leave less than the least layer height, or the layer lies above the object."
+msgstr ""
+
+msgid "Variable layer height"
+msgstr "Altura de Camada Variável"
+
+msgid "A pause is set on a layer, but this printer preset has no pause G-code: nothing will be in the file for it and the print will not pause."
+msgstr ""
+
 msgid "Multicolor Print"
 msgstr "Impressão Multicolorida"
 
@@ -3685,6 +4119,9 @@ msgstr "Gabarito"
 msgid "Custom"
 msgstr "Personalizado"
 
+msgid "Pause: nothing will be in the file for it. This printer preset has no pause G-code, so the print will not pause here."
+msgstr ""
+
 msgid "Pause:"
 msgstr "Pausa:"
 
@@ -3693,6 +4130,9 @@ msgstr "Gabarito Personalizado:"
 
 msgid "Custom G-code:"
 msgstr "G-code Personalizado:"
+
+msgid "Play"
+msgstr "Reproduzir"
 
 msgid "Custom G-code"
 msgstr "G-code Personalizado"
@@ -3705,6 +4145,12 @@ msgstr "Ir para a camada"
 
 msgid "Please enter the layer number."
 msgstr "Insira o número da camada."
+
+msgid "Pauses and custom G-code cannot be set on a layer while objects are printed one after another."
+msgstr ""
+
+msgid "This printer preset has no pause G-code, so a pause would not be in the file."
+msgstr ""
 
 msgid "Add Pause"
 msgstr "Adicionar Pausa"
@@ -3723,6 +4169,18 @@ msgstr "Adicionar Gabarito Personalizado"
 
 msgid "Insert template custom G-code at the beginning of this layer."
 msgstr "Inserir gabarito de G-code personalizado no início desta camada."
+
+msgid "Height range settings at this layer"
+msgstr ""
+
+msgid "Choose the height range this layer is in, or add one that starts here, and show its settings beside the preview."
+msgstr ""
+
+msgid "Edit variable layer height"
+msgstr ""
+
+msgid "Go to the model and open the variable layer height tool."
+msgstr ""
 
 msgid "Change filament at the beginning of this layer."
 msgstr "Trocar o filamento no início desta camada."
@@ -4471,10 +4929,7 @@ msgstr ""
 msgid "A focused workshop for slicing, filament mapping, and connected printer control."
 msgstr ""
 
-msgid "Nozzle It All Desktop is built on the OrcaSlicer engine and adds printer tools of its own: a send that checks the printer and starts each print once, a native Printer tab, filament sync from the printer, and Elegoo Centauri Carbon printers running COSMOS."
-msgstr ""
-
-msgid "In development: job history, several printers at once, more printer controls, spool tracking, AI assistance, model discovery, and a phone companion."
+msgid "This build carries its own browser engine (WebKitGTK with WebRTC), so a printer's web interface can play a camera that needs WebRTC."
 msgstr ""
 
 msgid "Open-source lineage"
@@ -4498,11 +4953,23 @@ msgstr "Plugin de script iniciado."
 msgid "Printer"
 msgstr "Impressora"
 
+msgid "Select an object first, then add the hole to it."
+msgstr ""
+
 msgid "Recent Projects"
 msgstr "Projetos Recentes"
 
+msgid "Negative part"
+msgstr ""
+
+msgid "Task"
+msgstr ""
+
 msgid "Go to Plate"
 msgstr "Ir para Placa"
+
+msgid "Printer (Web)"
+msgstr ""
 
 msgid "Device"
 msgstr "Dispositivo"
@@ -4515,9 +4982,6 @@ msgstr "Multi-dispositivo"
 
 msgid "AMS Materials Setting"
 msgstr "Configuração de Materiais AMS"
-
-msgid "Close"
-msgstr "Fechar"
 
 msgid ""
 "Nozzle\n"
@@ -5367,10 +5831,6 @@ msgid "Disable spiral vase mode and set top shell layers above zero to edit top 
 msgstr "Desative o modo vaso espiral e defina o número de camadas de topo da casca acima de zero para editar a espessura da casca do topo."
 
 # AI Translated
-msgid "Disable spiral vase mode and set bottom shell layers above zero to edit bottom shell thickness."
-msgstr "Desative o modo vaso espiral e defina o número de camadas da casca de base acima de zero para editar a espessura da casca de base."
-
-# AI Translated
 msgid "Set default acceleration above zero to edit acceleration for individual extrusion roles."
 msgstr "Defina a aceleração padrão acima de zero para editar a aceleração de cada tipo de extrusão."
 
@@ -5633,6 +6093,10 @@ msgstr "Selecione \"Cíclico\" na ordenação de troca de ferramenta para usar e
 # AI Translated
 msgid "Enable the prime tower and either disable purging in the prime tower or disable single extruder multimaterial mode."
 msgstr "Ative a torre de purga e desative a purga na torre de purga ou o modo multimaterial com extrusora única."
+
+# AI Translated
+msgid "The Type 1 prime tower takes the prime volume from each filament, on its Multimaterial page."
+msgstr "A torre de purga do tipo 1 usa o volume de preparo de cada filamento, na página Multimaterial dele."
 
 # AI Translated
 msgid "Enable the prime tower to use this setting."
@@ -6656,6 +7120,26 @@ msgstr "Mostrar modo furtivo"
 msgid "Show normal mode"
 msgstr "Mostrar modo normal"
 
+#. TRN Counts of the slicing issues shown now, such as "1 error, 2 warnings".
+#, boost-format
+msgid "%1% and %2%"
+msgstr ""
+
+#, boost-format
+msgid "%1% error"
+msgid_plural "%1% errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "%1% warning"
+msgid_plural "%1% warnings"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Toolhead boxes: a simulation from the G-code, not what the printer was seen to do."
+msgstr ""
+
 msgid ""
 "An object is placed in the left/right nozzle-only area or exceeds the printable height of the left nozzle.\n"
 "Please ensure the filaments used by this object are not arranged to other nozzles."
@@ -6669,9 +7153,6 @@ msgid ""
 msgstr ""
 "Um objeto está sobreposto ao limite da placa ou excede o limite de altura.\n"
 "Por favor resolva o problema movendo-o totalmente para dentro ou para fora da placa e confirmando que a altura está dentro do volume de impressão."
-
-msgid "Variable layer height"
-msgstr "Altura de Camada Variável"
 
 msgid "Adaptive"
 msgstr "Adaptativo"
@@ -6915,6 +7396,102 @@ msgstr "Fatiar"
 
 msgid "Review"
 msgstr "Revisar"
+
+msgid "Cannot be sliced"
+msgstr ""
+
+msgid "Sliced"
+msgstr ""
+
+msgid "Slicing failed"
+msgstr ""
+
+msgid "Not sliced"
+msgstr ""
+
+msgid "Plates"
+msgstr ""
+
+msgid "Show how far each plate is prepared and printed"
+msgstr ""
+
+msgid "Printing now"
+msgstr ""
+
+#. TRN %1% is a count of prints.
+#, boost-format
+msgid "The printer finished %1% print"
+msgid_plural "The printer finished %1% prints"
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "You accepted %1% print"
+msgid_plural "You accepted %1% prints"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN Column heading: a tick box per plate, for the plates to be printed.
+msgid "Print"
+msgstr ""
+
+msgid "Prepared"
+msgstr ""
+
+#. TRN Column headings of a table of plates: jobs sent to a printer that have not begun to print,
+#. prints in progress, prints the printer finished, prints the person accepted, and prints the
+#. person judged partial or failed.
+msgid "Sent"
+msgstr ""
+
+msgid "Printed"
+msgstr ""
+
+#. TRN Column heading: prints that were cancelled or failed.
+msgid "Stopped"
+msgstr ""
+
+msgid "Accepted"
+msgstr ""
+
+msgid "Not good"
+msgstr ""
+
+msgid "Slice this plate to print it"
+msgstr ""
+
+msgid "Sending ticked plates one by one is not offered for this printer."
+msgstr ""
+
+#. TRN %1% is a count of plates. The button opens the print window for each ticked plate in turn.
+msgid "Print ticked plates"
+msgstr ""
+
+#, boost-format
+msgid "Print %1% plate"
+msgid_plural "Print %1% plates"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is a count of plates waiting for their turn to be sent.
+#, boost-format
+msgid "%1% plate is waiting for its print window."
+msgid_plural "%1% plates are waiting for their print windows."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN A button that gives up the plates that have not been sent yet.
+msgid "Do not send them"
+msgstr ""
+
+msgid "Each plate gets its own print window and its own job, one after another."
+msgstr ""
+
+msgid "Save the project to have its prints counted here."
+msgstr ""
+
+msgid "Printed is what the printer reported. Accepted is your own result, set in the printer's job list."
+msgstr ""
 
 msgid "Assembly Return"
 msgstr "Retornar à Montagem"
@@ -7200,6 +7777,39 @@ msgstr "Pré-visualizar"
 msgid "Project"
 msgstr "Projeto"
 
+#. TRN %1% is the name of a print.
+#, boost-format
+msgid "The first layer of %1% was photographed by the printer's camera. It is kept with the print: History or the print notebook, Notes."
+msgstr ""
+
+#. TRN %1% is a file name, %2% a printer's name or address.
+#, boost-format
+msgid "%1% is paused on %2%."
+msgstr ""
+
+#, boost-format
+msgid "%1% finished on %2%."
+msgstr ""
+
+#, boost-format
+msgid "%1% was cancelled on %2%."
+msgstr ""
+
+#, boost-format
+msgid "%1% failed on %2%."
+msgstr ""
+
+#. TRN %1% is a file name. Follows a sentence saying a print ended.
+#, boost-format
+msgid "Next in this printer's queue: %1%. Nothing is sent until you review and start it in Print history."
+msgstr ""
+
+msgid "NIA told your desktop too, because it was not in front."
+msgstr ""
+
+msgid "Don't tell me this again"
+msgstr ""
+
 msgid "Yes"
 msgstr "Sim"
 
@@ -7366,6 +7976,9 @@ msgstr "Importar Configurações"
 
 msgid "Load configs"
 msgstr "Carregar configurações"
+
+msgid "Download a shared preset bundle once from a link and import it"
+msgstr ""
 
 msgid "Import settings from another slicer on next launch"
 msgstr ""
@@ -7557,6 +8170,72 @@ msgstr "Visualizar"
 msgid "Open Speed Dial"
 msgstr "Abrir o Menu Rápido"
 
+msgid "Ask Tippy"
+msgstr ""
+
+msgid "Ask about your printers, prints, spools and their care; answered from NIA's records by your AI service"
+msgstr ""
+
+msgid "Compare setups"
+msgstr ""
+
+msgid "Slice this plate for several printers and compare the estimates"
+msgstr ""
+
+msgid "Compare orientations"
+msgstr ""
+
+msgid "Slice the selected object turned the ways auto-orient rates best, with the supports you choose, and compare"
+msgstr ""
+
+msgid "Print notebook"
+msgstr ""
+
+msgid "What you learned from each print: notes, tags, photos, the version it was sent from"
+msgstr ""
+
+msgid "Make a colour kit swatch card"
+msgstr ""
+
+msgid "A card of tiles from this project's filaments, alone and mixed, to print and photograph so NIA predicts the kit's mixes"
+msgstr ""
+
+msgid "Measure a swatch card photo"
+msgstr ""
+
+msgid "Read a photo of a printed swatch card and fit the kit's colours from it"
+msgstr ""
+
+msgid "Project history"
+msgstr ""
+
+msgid "Saved versions of this project, what became of their prints, and this session's Undo steps"
+msgstr ""
+
+msgid "Printability and print goals"
+msgstr ""
+
+msgid "Likely problems read from the model before slicing, and setting changes for a goal or from your AI service"
+msgstr ""
+
+msgid "Estimates and finished prints"
+msgstr ""
+
+msgid "Finished prints against their estimates, per printer"
+msgstr ""
+
+msgid "Find models"
+msgstr ""
+
+msgid "Search MyMiniFactory, Wikimedia Commons, NASA or the Smithsonian and import a model with its creator and page kept"
+msgstr ""
+
+msgid "Generate a model with Meshy"
+msgstr ""
+
+msgid "Make a 3D shape from a description, with your own Meshy key"
+msgstr ""
+
 msgid "Preset Bundle"
 msgstr "Pacote de Predefinições"
 
@@ -7610,6 +8289,12 @@ msgstr "Modelagem de Entrada"
 
 msgid "VFA"
 msgstr "VFA"
+
+msgid "Record a calibration result"
+msgstr ""
+
+msgid "Record what you read from a printed calibration test"
+msgstr ""
 
 msgid "Calibration Guide"
 msgstr "Guia de Calibração"
@@ -7926,9 +8611,6 @@ msgstr ""
 
 msgid "Download waiting..."
 msgstr "Aguardando download…"
-
-msgid "Play"
-msgstr "Reproduzir"
 
 msgid "Open Folder"
 msgstr "Abrir Pasta"
@@ -8888,6 +9570,29 @@ msgstr ""
 msgid "Error loading shaders"
 msgstr "Erro ao carregar os shaders"
 
+# AI Translated
+#. TRN The OpenGL context could not be made current, so nothing can be drawn in the 3D view.
+msgid "OpenGL could not be activated for the 3D view, so it cannot be shown."
+msgstr "Não foi possível ativar o OpenGL para a visualização 3D, por isso ela não pode ser exibida."
+
+# AI Translated
+#. TRN %1% is the name of a graphics card or display adapter as Windows reports it, such as "Microsoft Basic Display Adapter".
+#, boost-format
+msgid "The window is on a display driven by \"%1%\"."
+msgstr "A janela está em uma tela controlada por \"%1%\"."
+
+# AI Translated
+msgid "Make sure the display adapter driving this window's display is enabled and its driver is installed and up to date."
+msgstr "Verifique se o adaptador de vídeo que controla a tela desta janela está ativado e se o driver dele está instalado e atualizado."
+
+# AI Translated
+msgid "If the computer has more than one graphics card, connecting the monitor to another one may help."
+msgstr "Se o computador tiver mais de uma placa de vídeo, conectar o monitor a outra pode ajudar."
+
+# AI Translated
+msgid "If the problem remains, close any overlay or screen capture software and try again."
+msgstr "Se o problema continuar, feche qualquer software de sobreposição ou de captura de tela e tente novamente."
+
 msgctxt "Layers"
 msgid "Top"
 msgstr "Superior"
@@ -9181,8 +9886,8 @@ msgid "Span"
 msgstr "Span"
 
 # AI Translated
-msgid "Drives every sliced path. Always tool 0 — use Tool 0 Position above to choose which corner of the bed it occupies. It cannot be moved from the grid."
-msgstr "Conduz todos os percursos fatiados. Sempre a ferramenta 0 — use Posição da ferramenta 0 acima para escolher qual canto da mesa ela ocupa. Não pode ser movida na grade."
+msgid "Drives every sliced path. Always tool 1 — use Tool 1 Position above to choose which corner of the bed it occupies. It cannot be moved from the grid."
+msgstr "Conduz todos os percursos fatiados. Sempre a ferramenta 1 — use Posição da ferramenta 1 acima para escolher qual canto da mesa ela ocupa. Não pode ser movida na grade."
 
 # AI Translated
 msgid "Follows the Primary at the firmware level, printing the same paths offset into its own zone."
@@ -9263,6 +9968,11 @@ msgstr "Aviso: esta placa usa um modo paralelo IDEX/IQEX com objetos multimateri
 
 msgid "Customize current plate"
 msgstr "Personalizar a placa atual"
+
+#. TRN %1% is a filament type, %2% an extruder's number counted from 1.
+#, boost-format
+msgid "Extruder %2% cannot print %1%."
+msgstr ""
 
 #, c-format, boost-format
 msgid "The left nozzle cannot print %s."
@@ -9394,6 +10104,9 @@ msgstr "Adicionar um filamento"
 msgid "Remove last filament"
 msgstr "Remover o último filamento"
 
+msgid "Find a filament in the 3D Filament Profiles catalog"
+msgstr ""
+
 msgid "Synchronize filament list from AMS"
 msgstr "Sincronizar lista de filamentos do AMS"
 
@@ -9439,6 +10152,28 @@ msgid_plural "Remove all %1% mixed filaments?"
 msgstr[0] "Remover %1% filamento misto?"
 msgstr[1] "Remover todos os %1% filamentos mistos?"
 
+msgid "No settings page shows this setting. It is listed so that it can be found."
+msgstr ""
+
+#. TRN %1% is a setting's internal name, as preset files write it.
+#, boost-format
+msgid "Name in preset files: %1%"
+msgstr ""
+
+msgid "Value: not shown, because it is a password, a key or an account."
+msgstr ""
+
+msgid "Value: the current presets do not hold this setting."
+msgstr ""
+
+#. TRN %1% is a setting's value as preset files write it.
+#, boost-format
+msgid "Value: %1%"
+msgstr ""
+
+msgid "(empty)"
+msgstr ""
+
 msgid "The target mixed filament uses this physical filament as a component. Merging will remove this physical filament and may invalidate the mixed filament. Continue?"
 msgstr "O filamento misto de destino usa este filamento físico como componente. Mesclar removerá este filamento físico e poderá invalidar o filamento misto. Continuar?"
 
@@ -9455,7 +10190,7 @@ msgstr "Sincronizar filamentos com AMS"
 #, c-format, boost-format
 msgid ""
 "There are unknown or incompatible filaments mapped to generic presets.\n"
-"Please update or restart %s to check for updated system presets."
+"Update or restart %s to check for updated system presets."
 msgstr ""
 
 msgid "Only filament color information has been synchronized from printer."
@@ -9479,11 +10214,28 @@ msgstr "Desmontado com sucesso. O dispositivo %s (%s) agora pode ser removido co
 msgid "Ejecting of device %s (%s) has failed."
 msgstr "A ejeção do dispositivo %s (%s) falhou."
 
-msgid "Previously unsaved items have been detected. Do you want to restore them?"
-msgstr "Itens previamente não salvos foram detectados. Deseja restaurá-los?"
+#, boost-format
+msgid "Changes that were not saved were found, last written %1%."
+msgstr ""
+
+#, boost-format
+msgid "They are changes to %1%, last saved %2%."
+msgstr ""
+
+msgid "The saved project was written after these changes. Restoring them puts the project back as the changes left it, over what was saved later."
+msgstr ""
+
+msgid "They are changes to a project that was never saved."
+msgstr ""
 
 msgid "Restore"
 msgstr "Restaurar"
+
+msgid "Restore the changes"
+msgstr ""
+
+msgid "Discard the changes"
+msgstr ""
 
 msgid "The unsaved changes could not be restored. The project was opened as it was last saved."
 msgstr ""
@@ -9535,6 +10287,37 @@ msgstr "Este projeto foi criado com um OrcaSlicer 2.3.1-alpha e usa configuraç�
 msgid "Would you like OrcaSlicer to automatically fix this by clearing the rotation template settings?"
 msgstr "Você gostaria que o OrcaSlicer corrigisse isso automaticamente limpando as configurações do gabarito de rotação?"
 
+#, boost-format
+msgid "%1% holds parts this app does not read."
+msgstr ""
+
+#, boost-format
+msgid "%1% was written by %2%. This app cannot keep everything in it."
+msgstr ""
+
+msgid "It opens as a converted copy: the file itself is not changed, and saving asks where to save the copy."
+msgstr ""
+
+#. TRN Headings of lists; %1% is the number of items listed under each.
+#, boost-format
+msgid "Project settings not used (%1%):"
+msgstr ""
+
+#, boost-format
+msgid "Settings this app does not know, left out (%1%):"
+msgstr ""
+
+#, boost-format
+msgid "Values changed to ones this app takes (%1%):"
+msgstr ""
+
+#, boost-format
+msgid "Parts of the file not read (%1%):"
+msgstr ""
+
+msgid "Open a converted copy"
+msgstr ""
+
 #, c-format, boost-format
 msgid "The 3MF file version %s is newer than %s's version %s, found the following unrecognized keys:"
 msgstr "A versão do 3MF %s é mais recente do que a versão do %s %s, encontradas as seguintes chaves não reconhecidas:"
@@ -9545,6 +10328,17 @@ msgstr "Você deveria atualizar o seu software.\n"
 #, c-format, boost-format
 msgid "The 3MF file version %s is newer than %s's version %s, we suggest to upgrade your software."
 msgstr "A versão do 3MF %s é mais recente do que a versão do %s %s, sugerimos atualizar seu software."
+
+#, boost-format
+msgid "%1%: its %2% painted color was given to the nearest of your loaded filaments, or a mix of them."
+msgid_plural "%1%: its %2% painted colors were given to the nearest of your loaded filaments, or a mix of them."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is a list of colours such as "#D67A2E, #455576".
+#, boost-format
+msgid "No filament or mix you have loaded comes close to %1%; load a filament of that color to print it as it is."
+msgstr ""
 
 msgid "Invalid values found in the 3MF:"
 msgstr "Valores inválidos encontrados no 3MF:"
@@ -9711,6 +10505,22 @@ msgstr "Não é possível fatiar: um objeto sobrepõe uma área reservada para a
 msgid "Cannot slice: the prime tower overlaps an area reserved for IDEX/IQEX parallel printing (a secondary zone, or a carriage clearance strip inside the primary zone)."
 msgstr "Não é possível fatiar: a torre de purga sobrepõe uma área reservada para a impressão paralela IDEX/IQEX (uma zona secundária ou uma faixa reservada do carro dentro da zona principal)."
 
+msgid "Not sliced: the post-processing scripts in the process settings were not allowed. Export or send to be asked again."
+msgstr ""
+
+#, boost-format
+msgid ""
+"The process settings run these post-processing scripts on the G-code before it is written or sent:%1%\n"
+"\n"
+"They run as programs on this computer, with your rights. Allow them only if you know what they do. They are asked about again if this list changes; a change inside a script file is not noticed."
+msgstr ""
+
+msgid "Post-processing scripts"
+msgstr ""
+
+msgid "Allow and continue"
+msgstr ""
+
 msgid "Another export job is running."
 msgstr "Outro trabalho de exportação está em execução."
 
@@ -9786,6 +10596,9 @@ msgstr "Existem avisos após o fatiamento dos modelos:"
 
 msgid "warnings"
 msgstr "advertências"
+
+msgid "The remaining plates were not sent."
+msgstr ""
 
 msgid "Invalid data"
 msgstr "Dados inválidos"
@@ -9894,6 +10707,10 @@ msgstr "Criando um novo projeto"
 msgid "Load project"
 msgstr "Carregar Projeto"
 
+#, boost-format
+msgid "%1% (converted)"
+msgstr ""
+
 msgid ""
 "Failed to save the project.\n"
 "Please check whether the folder exists online or if other programs have the project file open."
@@ -9914,7 +10731,7 @@ msgid "Download failed; unknown file format."
 msgstr "Baixar falhou, formato de arquivo desconhecido."
 
 #, c-format, boost-format
-msgid "Importing to %s failed. Please download the file and import it manually."
+msgid "Importing to %s failed. Download the file and import it manually."
 msgstr ""
 
 msgid "Downloading project..."
@@ -10109,16 +10926,6 @@ msgstr "Motivo: \"%1%\" e outra parte não tem intersecção."
 msgid "Unable to perform boolean operation on model meshes. Only positive parts will be exported."
 msgstr "Não é possível executar operação booleana em malhas de modelo. Apenas partes positivas serão exportadas."
 
-msgid "No Snapmaker U1 address is known yet. Enter its IP address in the printer settings (Connection > Hostname, IP or URL)."
-msgstr ""
-
-#, c-format, boost-format
-msgid ""
-"Could not reach the Snapmaker U1 at %s on the local network.\n"
-"\n"
-"%s"
-msgstr ""
-
 msgid "A job is still being sent to this printer. Wait for it to finish, then press Print again."
 msgstr ""
 
@@ -10152,6 +10959,194 @@ msgstr ""
 
 #, boost-format
 msgid "That job was settled in the meantime (%1%), so your answer was not recorded. Nothing was sent."
+msgstr ""
+
+msgid "No Snapmaker U1 address is known yet. Enter its IP address in the printer settings (Connection > Hostname, IP or URL)."
+msgstr ""
+
+#, c-format, boost-format
+msgid ""
+"Could not read the filament slots of the printer at %s on the local network.\n"
+"\n"
+"%s"
+msgstr ""
+
+#, c-format, boost-format
+msgid ""
+"Could not reach the Snapmaker U1 at %s on the local network.\n"
+"\n"
+"%s"
+msgstr ""
+
+msgid "the printer"
+msgstr ""
+
+#, boost-format
+msgid "Spool %1% in slot %2% was weighed at %3% left; this print takes %4% from it."
+msgstr ""
+
+#, boost-format
+msgid "Spool %1% on toolhead %2% was weighed at %3% left; this print takes %4% from it."
+msgstr ""
+
+#, boost-format
+msgid "Spool %1% in slot %2% is estimated to have %3% left; this print takes %4% from it."
+msgstr ""
+
+#, boost-format
+msgid "Spool %1% on toolhead %2% is estimated to have %3% left; this print takes %4% from it."
+msgstr ""
+
+#. TRN %1% is the app's number for a spool, %2% its material.
+#, boost-format
+msgid "Spool %1% (%2%): no drying recorded."
+msgstr ""
+
+#, boost-format
+msgid "Spool %1% (%2%): a drying session recorded as still going."
+msgstr ""
+
+#. TRN %3% is a number of days.
+#, boost-format
+msgid "Spool %1% (%2%): last recorded out of the dryer %3% day ago."
+msgid_plural "Spool %1% (%2%): last recorded out of the dryer %3% days ago."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Drying records say when a spool was in a dryer, not that the filament is dry."
+msgstr ""
+
+msgid "This comes from your spool list and does not stop the print."
+msgstr ""
+
+#. TRN One of the filaments a mixed color is printed from: %1% is the filament's number, %2% its toolhead's.
+#, boost-format
+msgid "filament %1% on toolhead %2%"
+msgstr ""
+
+#. TRN One of the filaments a mixed color is printed from, which no toolhead has.
+#, boost-format
+msgid "filament %1%, which has no toolhead"
+msgstr ""
+
+#, boost-format
+msgid "Mixed filament %1% is printed within each layer from: %2%."
+msgstr ""
+
+#, boost-format
+msgid "Mixed filament %1% is printed in whole layers, in turns, from: %2%."
+msgstr ""
+
+#. TRN %1% is a mixed filament's number, %2% a list such as "filament 1 on toolhead 1, filament 3 on toolhead 3".
+#, boost-format
+msgid "Mixed filament %1% is printed from: %2%; a layer is split between them where their shares are thick enough, otherwise in whole layers, in turns."
+msgstr ""
+
+#. TRN %1% is a mixed filament's number, %2% the filaments it is printed from with their shares, e.g. "1 50% + 2 50%".
+#, boost-format
+msgid "%1%: %2%, a gradient"
+msgstr ""
+
+#, boost-format
+msgid "%1% mixed filament is printed within each layer from: %2%."
+msgid_plural "%1% mixed filaments are printed within each layer from: %2%."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "%1% mixed filament is printed in whole layers, in turns, from: %2%."
+msgid_plural "%1% mixed filaments are printed in whole layers, in turns, from: %2%."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is a number of mixed filaments, %2% a list such as "filament 1 on toolhead 1, filament 2 on toolhead 2".
+#, boost-format
+msgid "%1% mixed filament is printed from: %2%; a layer is split between them where their shares are thick enough, otherwise in whole layers, in turns."
+msgid_plural "%1% mixed filaments are printed from: %2%; a layer is split between them where their shares are thick enough, otherwise in whole layers, in turns."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is a mixed filament's number, %2% and %3% two of its filaments, %4% a toolhead.
+#, boost-format
+msgid "Mixed filament %1%: filaments %2% and %3% are both mapped to toolhead %4%, so the printer cannot mix them."
+msgstr ""
+
+#. TRN %1% is a mixed filament's number, %2% a percentage such as "10%", %3% and %4% heights in mm.
+#, boost-format
+msgid "Mixed filament %1% gives one of its filaments %2% of a layer, a line %3% mm high. The printer profile gives %4% mm as the thinnest layer."
+msgstr ""
+
+msgid "The preview shows the mix as the slicer works it out; how it looks printed depends on the filaments."
+msgstr ""
+
+#, boost-format
+msgid "The file could not be kept in the queue of %1%."
+msgstr ""
+
+#, boost-format
+msgid ""
+"%1% at %2% could not be read on the local network, so no job was made for it.\n"
+"\n"
+"%3%"
+msgstr ""
+
+#. TRN %1% is a printer's name.
+#, boost-format
+msgid "Print on %1%"
+msgstr ""
+
+#, boost-format
+msgid "The file could not be copied for the printer at %1%, so no job was made for it."
+msgstr ""
+
+msgid "Print again"
+msgstr ""
+
+msgid "The prepared file of that job is no longer kept on this computer. Open its project, slice it and print from there."
+msgstr ""
+
+msgid "Print again is not available for this printer yet. Open the job's project, slice it and print from there."
+msgstr ""
+
+msgid "The kept file of that job is damaged or could not be read, so it was not sent. Open its project, slice it and print from there."
+msgstr ""
+
+msgid "Review and start"
+msgstr ""
+
+msgid "That file is not in the queue any more."
+msgstr ""
+
+#, boost-format
+msgid ""
+"The printer at %1% could not be read on the local network, so the queued file was not sent. It stays in the queue.\n"
+"\n"
+"%2%"
+msgstr ""
+
+msgid "The queued file is damaged or could not be read, so it was not sent. Open its project, slice it and print from there."
+msgstr ""
+
+#, boost-format
+msgid "%1% plate that was waiting to be sent was not sent."
+msgid_plural "%1% plates that were waiting to be sent were not sent."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "A plate is waiting for its print window until the job before it has been sent. To give it up, open Plates in Prepare."
+msgstr ""
+
+#, boost-format
+msgid "The plates of the project have changed, so plate %1% and the plates after it were not sent."
+msgstr ""
+
+#. TRN %1% is a plate's number.
+#, boost-format
+msgid "Plate %1% is not sliced, so no job was made for it."
+msgstr ""
+
+#, boost-format
+msgid "Plate %1% could not be opened, so it and the plates after it were not sent."
 msgstr ""
 
 msgid "Flashforge host is not available."
@@ -10223,6 +11218,9 @@ msgstr "Os plugins do OrcaCloud exigidos pela predefinição atual não estão i
 msgid "Install Plugins"
 msgstr "Instalar Plugins"
 
+msgid "Plugins required by the current preset are not installed:"
+msgstr ""
+
 msgid "Local plugins required by the current preset are missing:"
 msgstr "Os plugins locais exigidos pela predefinição atual estão ausentes:"
 
@@ -10292,6 +11290,11 @@ msgstr "Triângulos: %1%\n"
 
 msgid "Use \"Fix Model\" to repair the mesh."
 msgstr "Usar \"Corrigir Modelo\" para reparar a malha."
+
+#. TRN %1%: plate number, %2%: filament number, %3%: filament preset name, %4%: build plate type, such as "Textured PEI Plate"
+#, boost-format
+msgid "Plate %1%: filament %2% (%3%) has a bed temperature of 0 on the %4%. Filament presets use 0 for plates that do not suit the filament; if you did not set it on purpose, choose another plate."
+msgstr ""
 
 #, c-format, boost-format
 msgid "Plate %d: %s is not suggested for use printing filament %s (%s). If you still want to do this print job, please set this filament's bed temperature to a number that is not zero."
@@ -10395,6 +11398,162 @@ msgstr ""
 "\n"
 "Deseja continuar ativando este recurso?"
 
+msgid "Generate a model with Meshy (File menu) uses your own Meshy key. Meshy's API needs a paid Meshy plan; on a paid plan the models you make are yours. Each generation shows what it sends and what it costs before anything is sent. The key is kept in the system keychain, never in a settings file."
+msgstr ""
+
+msgid "Your Meshy API key, from your account on meshy.ai. It is sent only to Meshy's own https address."
+msgstr ""
+
+msgid "Meshy API key"
+msgstr ""
+
+msgid "Remove key"
+msgstr ""
+
+msgid "Looking for a Meshy key…"
+msgstr ""
+
+msgid "A Meshy key is saved in the system keychain. Type a new one to replace it."
+msgstr ""
+
+msgid "Using the Meshy key that the earlier Nozzle It All app saved in the system keychain. Type a key here to use another one. Remove key does not delete that app's key."
+msgstr ""
+
+msgid "No Meshy key is saved."
+msgstr ""
+
+msgid "No system keychain: the key is kept until the app closes."
+msgstr ""
+
+msgid "Find models uses these. MyMiniFactory: browsing needs the API key; downloading needs you signed in, which needs the client ID and secret of your MyMiniFactory API client, as shown in your MyMiniFactory account settings. The Smithsonian needs a free api.data.gov key. Wikimedia Commons and NASA need nothing. Keys are kept in the system keychain, never in a settings file."
+msgstr ""
+
+msgid "MyMiniFactory API key"
+msgstr ""
+
+msgid "MyMiniFactory client ID"
+msgstr ""
+
+msgid "MyMiniFactory client secret"
+msgstr ""
+
+msgid "Smithsonian (api.data.gov) key"
+msgstr ""
+
+msgid "not saved"
+msgstr ""
+
+msgid "saved"
+msgstr ""
+
+msgid "No system keychain: kept until the app closes."
+msgstr ""
+
+msgid "Sign out of MyMiniFactory"
+msgstr ""
+
+#. TRN %1% is a kind of web link, such as "orcaslicer", %2% a website.
+#, boost-format
+msgid "%1%:// links (%2%)"
+msgstr ""
+
+#, boost-format
+msgid "Makes this app open %1%:// links, which %2% sends to a slicer"
+msgstr ""
+
+msgid "Open them here"
+msgstr ""
+
+msgid "Checking which app opens these links…"
+msgstr ""
+
+#. TRN The answer under a link row in Preferences; %1% is an app's name.
+msgid "These links open here."
+msgstr ""
+
+msgid "No app is set to open these links."
+msgstr ""
+
+#, boost-format
+msgid "These links open in %1%."
+msgstr ""
+
+msgid "AI features are optional and never start by themselves. No service is set up in advance: nothing can be sent until you choose one here, and each feature shows what it will send, and where to, before it sends anything."
+msgstr ""
+
+msgid "Nothing chosen"
+msgstr ""
+
+msgid "A command on this computer"
+msgstr ""
+
+msgid "An OpenAI-compatible server"
+msgstr ""
+
+msgid "Send to"
+msgstr "Enviar para"
+
+msgid "A command is any program that reads the question and prints an answer, such as Claude Code or a local model runner. A server is any address that speaks the OpenAI chat protocol, such as a local Ollama or LM Studio."
+msgstr ""
+
+msgid "Command"
+msgstr ""
+
+msgid "The command line to run. {dir} is replaced by the folder holding the pictures and {model} by the model name."
+msgstr ""
+
+msgid "Fill in the command for Claude Code"
+msgstr ""
+
+msgid "Writes the command line that runs Claude Code, if you have it installed. It uses your own Claude subscription."
+msgstr ""
+
+msgid "Server address"
+msgstr ""
+
+msgid "The server's base address, without /chat/completions."
+msgstr ""
+
+msgid "Fills in the address this program uses when it runs on this computer."
+msgstr ""
+
+msgid "The model to ask. For auto-paint it must be one that accepts pictures. Test connection fills this list from a server; a name can also be typed."
+msgstr ""
+
+msgid "Kept in the system keychain, never in a settings file. Leave empty for a server on this computer. A server that takes a key must be reached over HTTPS."
+msgstr ""
+
+msgid "API key"
+msgstr "API Key"
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Checks that the command's program is found, or asks the server for its model list. No question, picture or model data is sent."
+msgstr ""
+
+msgid "No API key is saved."
+msgstr ""
+
+msgid "An API key is saved in the system keychain. Type a new one to replace it."
+msgstr ""
+
+msgid "The system keychain is not available, so the key was not saved. It is used until this window closes."
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+#, boost-format
+msgid "Found: %1%. It was not run."
+msgstr ""
+
+#, boost-format
+msgid "The server answered and lists %1% model. Choose it under Model."
+msgid_plural "The server answered and lists %1% models. Choose one under Model."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Browse"
 msgstr "Procurar"
 
@@ -10470,6 +11629,30 @@ msgstr "Imperial"
 msgid "Units"
 msgstr "Unidades"
 
+#. TRN %1% is a percentage, e.g. 150; the text size of the whole app.
+#, boost-format
+msgid "%1%%%"
+msgstr ""
+
+msgid "Text size (requires restart)"
+msgstr ""
+
+#, no-c-format, no-boost-format
+msgid "The size of the text across the app, from 100% to 200%. It takes effect the next time the app starts."
+msgstr ""
+
+msgid "Small motion"
+msgstr ""
+
+msgid "Objects settle onto the plate when they are added, the tools above the 3D view lift a little under the cursor, progress moves instead of jumping and a heating printer's glow breathes. There is no motion while the system asks for reduced motion, whatever this setting."
+msgstr ""
+
+msgid "Show Tippy"
+msgstr ""
+
+msgid "Tippy sits above the 3D navigator and shows what is going on: idle, slicing, printing, finished, something wrong, or asleep when you have been away. Click Tippy to see why. Tippy works without AI."
+msgstr ""
+
 msgid "Home"
 msgstr "Início"
 
@@ -10527,6 +11710,51 @@ msgstr "Pasta de itens baixados"
 msgid "Target folder for downloaded items"
 msgstr "Pasta destino para itens baixados"
 
+msgid "Notices"
+msgstr ""
+
+msgid "Tell me what NIA notices"
+msgstr ""
+
+msgid "One line when it matters, each from a record that it names. Off turns all of the notices below off."
+msgstr ""
+
+msgid "How a plate's last print ended"
+msgstr ""
+
+msgid "On opening a project: how the last print of the plate shown ended on the selected printer, from Print history."
+msgstr ""
+
+msgid "A spool short for the print"
+msgstr ""
+
+msgid "When sending: a spool your spool list says holds less than the print takes from it."
+msgstr ""
+
+msgid "A print's time against the estimate"
+msgstr ""
+
+msgid "After a print: how long it took by the printer's own history, against the slicer's estimate."
+msgstr ""
+
+msgid "Desktop notices while NIA is not in front"
+msgstr ""
+
+msgid "When a print NIA sent ends or pauses while NIA is not the window in front, the desktop is told too."
+msgstr ""
+
+msgid "Time left on a printer card"
+msgstr ""
+
+msgid "On the Printers side: about how long a print sent from NIA has left, by the slicer's estimate scaled by that printer's finished prints when you kept that scale."
+msgstr ""
+
+msgid "How long a spool lasts"
+msgstr ""
+
+msgid "In the spool list: about how long a spool lasts at the rate prints from NIA took from it lately."
+msgstr ""
+
 msgid "Load All"
 msgstr "Carregar Tudo"
 
@@ -10568,6 +11796,14 @@ msgstr "Mostrar opções ao importar arquivo STEP"
 
 msgid "If enabled, a parameter settings dialog will appear during STEP file import."
 msgstr "Se ativo, uma caixa de diálogo de configurações de parâmetros será exibida durante a importação do arquivo STEP."
+
+msgid "Say what a file cannot carry before importing it"
+msgstr ""
+
+msgid ""
+"If enabled, a window before an import says what the kind of file leaves out, such as colors, units or settings.\n"
+"Switching this on also brings the window back for the kinds of file it was switched off for."
+msgstr ""
 
 msgid "STEP importing: linear deflection"
 msgstr "Importação STEP: deflexão linear"
@@ -11121,6 +12357,9 @@ msgstr ""
 "\n"
 "Nota: quando o Modo Furtivo está ativado, seus perfis de usuário não serão copiados para o Orca Cloud."
 
+msgid "This disables all cloud features and online updates. Users who prefer to work entirely offline can enable this option."
+msgstr ""
+
 msgid "Hide login side panel"
 msgstr "Ocultar painel lateral de autenticação"
 
@@ -11141,6 +12380,9 @@ msgstr "Habilitar Bambu Cloud"
 
 msgid "Allow logging into Bambu Cloud alongside Orca Cloud. When enabled, a Bambu login section appears on the homepage."
 msgstr "Permitir o login no Bambu Cloud juntamente com o OrcaCloud. Quando ativado, uma seção de login do Bambu aparece na página inicial."
+
+msgid "Allow logging into Bambu Cloud. When enabled, a Bambu login section appears on the homepage."
+msgstr ""
 
 msgid "Update & sync"
 msgstr "Atualizar e sincronizar"
@@ -11183,6 +12425,15 @@ msgstr "Versão do plug-in de rede"
 
 msgid "Select the network plug-in version to use"
 msgstr "Selecione a versão do plug-in de rede a ser usado"
+
+msgid "AI services"
+msgstr ""
+
+msgid "Model generation"
+msgstr ""
+
+msgid "Model sources"
+msgstr ""
 
 msgid "Associate"
 msgstr "Associar"
@@ -11691,6 +12942,9 @@ msgstr "O teste de desempenho substitui o projeto atual pelo OrcaSliced Combo e 
 msgid "It uses the current graphics settings and usually takes less than a minute. The main window stays locked until it finishes."
 msgstr "Usa as configurações gráficas atuais e geralmente leva menos de um minuto. A janela principal fica bloqueada até que termine."
 
+msgid "Other settings"
+msgstr ""
+
 msgctxt "Settings Mode"
 msgid "Advanced"
 msgstr "Avançado"
@@ -11791,6 +13045,25 @@ msgstr "Desafixar"
 
 msgid "Wiki (F1)"
 msgstr "Wiki (F1)"
+
+#. TRN Speed Dial, settings search in plain words: the header over the settings that answer the typed question (%s).
+#, c-format, boost-format
+msgid "Settings for “%s”"
+msgstr ""
+
+msgid "All results"
+msgstr ""
+
+msgid "Ask your AI service..."
+msgstr ""
+
+msgid "Shows what is sent before anything is sent; it changes nothing."
+msgstr ""
+
+#. TRN Speed Dial: a setting's current value beside its name, e.g. "Now: 3".
+#, c-format, boost-format
+msgid "Now: %s"
+msgstr ""
 
 msgid "No wiki page for this action"
 msgstr "Nenhuma página da wiki para esta ação"
@@ -12699,6 +13972,121 @@ msgstr "A impressora selecionada não suporta múltiplos tipos de placa."
 msgid "Frequent"
 msgstr "Frequente"
 
+#. TRN %1% is a setting's name, %2% the number of a toolhead, %3% the name of a nozzle type such as "Direct Drive Standard".
+#, boost-format
+msgid "%1% (T%2%, %3%)"
+msgstr ""
+
+#. TRN %1% is a setting's name, %2% the number of the nozzle variant the value is for.
+#, boost-format
+msgid "%1% (variant %2%)"
+msgstr ""
+
+msgid "not the same in all"
+msgstr ""
+
+msgid "The process has no such variant"
+msgstr ""
+
+#. TRN %1% is the value a setting takes from the object, or from the process preset, when the selection does not set it.
+#, boost-format
+msgid "Object: %1%"
+msgstr "Objeto: %1%"
+
+#, boost-format
+msgid "Process: %1%"
+msgstr ""
+
+#, boost-format
+msgid "The selected objects set nothing themselves. They follow the process \"%1%\"."
+msgstr ""
+
+#, boost-format
+msgid "%1% setting is set on the selected objects. The rest follows the process \"%2%\"."
+msgid_plural "%1% settings are set on the selected objects. The rest follows the process \"%2%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Object \"%1%\" sets nothing itself. It follows the process \"%2%\"."
+msgstr ""
+
+#, boost-format
+msgid "Object \"%1%\" sets %2% setting itself. The rest follows the process \"%3%\"."
+msgid_plural "Object \"%1%\" sets %2% settings itself. The rest follows the process \"%3%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "The selected modifiers set nothing themselves. Inside them the model follows its object, then the process \"%1%\"."
+msgstr ""
+
+#, boost-format
+msgid "%1% setting is set on the selected modifiers. The rest follows their object, then the process \"%2%\"."
+msgid_plural "%1% settings are set on the selected modifiers. The rest follows their object, then the process \"%2%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Modifier \"%1%\" sets nothing itself. Inside it the model follows its object, then the process \"%2%\"."
+msgstr ""
+
+#, boost-format
+msgid "Modifier \"%1%\" sets %2% setting itself. The rest follows its object, then the process \"%3%\"."
+msgid_plural "Modifier \"%1%\" sets %2% settings itself. The rest follows its object, then the process \"%3%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "The selected parts set nothing themselves. They follow their object, then the process \"%1%\"."
+msgstr ""
+
+#, boost-format
+msgid "%1% setting is set on the selected parts. The rest follows their object, then the process \"%2%\"."
+msgid_plural "%1% settings are set on the selected parts. The rest follows their object, then the process \"%2%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Part \"%1%\" sets nothing itself. It follows its object, then the process \"%2%\"."
+msgstr ""
+
+#, boost-format
+msgid "Part \"%1%\" sets %2% setting itself. The rest follows its object, then the process \"%3%\"."
+msgid_plural "Part \"%1%\" sets %2% settings itself. The rest follows its object, then the process \"%3%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "The selected height ranges set nothing themselves. They follow their object, then the process \"%1%\"."
+msgstr ""
+
+#, boost-format
+msgid "%1% setting is set on the selected height ranges. The rest follows their object, then the process \"%2%\"."
+msgid_plural "%1% settings are set on the selected height ranges. The rest follows their object, then the process \"%2%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "This height range sets nothing itself. It follows its object, then the process \"%1%\"."
+msgstr ""
+
+#, boost-format
+msgid "This height range sets %1% setting itself. The rest follows its object, then the process \"%2%\"."
+msgid_plural "This height range sets %1% settings itself. The rest follows its object, then the process \"%2%\"."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "\"%1%\" has no field in this view as it is set up now."
+msgstr ""
+
+msgid "The settings visibility switch beside Process shows more settings."
+msgstr ""
+
+msgid "Setting not shown"
+msgstr ""
+
 # AI Translated
 msgid "Custom filament print order is unavailable while the plate contains mixed-color filaments."
 msgstr "A ordem personalizada de impressão dos filamentos não está disponível enquanto a placa contém filamentos de cor mista."
@@ -12842,6 +14230,9 @@ msgstr "G-code de final do filamento"
 msgid "Wipe tower parameters"
 msgstr "Parâmetros da torre de purga"
 
+msgid "Prime volume"
+msgstr "Volume de preparo"
+
 msgid "Multi Filament"
 msgstr "Multi Filamento"
 
@@ -12907,6 +14298,14 @@ msgstr "A impressora selecionada não suporta o controle da temperatura da câma
 
 msgid "Set nonzero volumetric speed coefficients before enabling adaptive volumetric speed."
 msgstr "Defina coeficientes de velocidade volumétrica diferentes de zero antes de ativar a velocidade volumétrica adaptativa."
+
+# AI Translated
+msgid "Select wipe tower Type 1 in the printer settings to use this setting."
+msgstr "Selecione \"Tipo 1\" em \"Tipo de torre de purga\" nas configurações da impressora para usar esta configuração."
+
+# AI Translated
+msgid "Select wipe tower Type 1 on a printer whose extruder holds more than one nozzle to use this setting."
+msgstr "Selecione \"Tipo 1\" em \"Tipo de torre de purga\" em uma impressora cuja extrusora tenha mais de um bico para usar esta configuração."
 
 # AI Translated
 msgid "Enable multitool ramming to edit this setting."
@@ -13422,6 +14821,12 @@ msgctxt "Nozzle flow type"
 msgid "XHF"
 msgstr "XHF"
 
+# AI Translated
+#. TRN Printer settings extruder tab: the extruder's name, e.g. "Extruder 2", and its nozzle flow tag, e.g. "HF".
+#, c-format, boost-format
+msgid "%s: %s"
+msgstr "%s: %s"
+
 msgid "No modifications need to be copied."
 msgstr "Nenhuma modificação precisa ser copiada."
 
@@ -13435,6 +14840,12 @@ msgstr "Modificar parâmetros de %s"
 #, c-format, boost-format
 msgid "Do you want to modify the following parameters of the %s to that of the %s?"
 msgstr "Você quer modificar os seguintes parâmetros de %s para os de %s?"
+
+# AI Translated
+#. TRN %1% is the extruder (or nozzle variant) the values are copied from, %2% the list of those they are copied to, as the switch names them, e.g. "T2 HF, T3 HF".
+#, boost-format
+msgid "Do you want to copy the following parameters of %1% to %2%?"
+msgstr "Você quer copiar os seguintes parâmetros de %1% para %2%?"
 
 msgid "Click to reset current value and attach to the global value."
 msgstr "Clique para redefinir o valor atual e anexá-lo ao valor global."
@@ -13466,9 +14877,6 @@ msgstr "Transferir"
 
 msgid "Don't save"
 msgstr "Não salvar"
-
-msgid "Discard"
-msgstr "Descartar"
 
 msgid "the new profile"
 msgstr "o novo perfil"
@@ -13580,6 +14988,18 @@ msgid ""
 msgstr ""
 "\n"
 "Você pode descartar os valores de predefinição que você modificou, ou escolher transferir os valores modificados para o novo projeto"
+
+# AI Translated
+msgid "Click the compare button to see the full value."
+msgstr "Clique no botão de comparação para ver o valor completo."
+
+# AI Translated
+msgid "Process settings"
+msgstr "Configurações do processo"
+
+# AI Translated
+msgid "Compare the full values"
+msgstr "Comparar os valores completos"
 
 msgid "Extruder count"
 msgstr "Número de extrusoras"
@@ -14040,6 +15460,9 @@ msgstr "Isso desativa todos os recursos da nuvem, incluindo a sincronização de
 msgid "Note: When Stealth Mode is enabled, your user profiles will not be backed up to Orca Cloud."
 msgstr "Nota: quando o Modo Furtivo está ativado, seus perfis de usuário não serão copiados para o Orca Cloud."
 
+msgid "Note: When Stealth Mode is enabled, printers that connect through Bambu Cloud are not reachable."
+msgstr ""
+
 msgid "Enable Stealth Mode."
 msgstr "Habilita Modo Furtivo."
 
@@ -14113,8 +15536,8 @@ msgstr "Disponível enquanto a vista 3D da aba Preparar estiver em foco."
 msgid "Select a part"
 msgstr "Selecionar uma peça"
 
-msgid "Select objects by rectangle"
-msgstr "Selecionar objetos por retângulo"
+msgid "Add objects to the selection, by clicking or by rectangle"
+msgstr ""
 
 msgid "Keyboard 1-9: set filament for object/part"
 msgstr "Teclado 1-9: ajustar filamento para objeto/peça"
@@ -14291,9 +15714,6 @@ msgstr "Abrir arquivo de certificado CA"
 msgid "HTTPS CA file is optional. It is only needed if you use HTTPS with a self-signed certificate."
 msgstr "O arquivo CA HTTPS é opcional. É necessário apenas se você usar HTTPS com um certificado autoassinado."
 
-msgid "This system uses HTTPS certificates from the system Certificate Store or Keychain. To use a custom CA file, import it there."
-msgstr "Este sistema usa certificados HTTPS do Repositório de Certificados ou Chaveiro do sistema. Para usar um arquivo CA personalizado, importe-o lá."
-
 msgid "Printer model"
 msgstr "Modelo de impressora"
 
@@ -14311,6 +15731,9 @@ msgstr "Conectar"
 
 msgid "Manual Setup"
 msgstr "Configuração Manual"
+
+msgid "This system uses HTTPS certificates from the system Certificate Store or Keychain. To use a custom CA file, import it there."
+msgstr "Este sistema usa certificados HTTPS do Repositório de Certificados ou Chaveiro do sistema. Para usar um arquivo CA personalizado, importe-o lá."
 
 msgid "IP and Access Code Verified! You may close the window"
 msgstr "IP e Código de Acesso Verificados! Você pode fechar a janela"
@@ -14452,10 +15875,6 @@ msgstr "Um objeto tem uma primeira camada vazia e não pode ser impresso. Por fa
 msgid "The object has empty layers between %1% and %2% and can’t be printed."
 msgstr "O objeto tem camadas vazias entre %1% e %2% e não pode ser impresso."
 
-#, boost-format
-msgid "Object: %1%"
-msgstr "Objeto: %1%"
-
 msgid "Parts of the object at these heights may be too thin or the object may have a faulty mesh."
 msgstr "Partes do objeto nessas alturas podem ser muito finas, ou o objeto pode ter uma malha com falhas."
 
@@ -14567,6 +15986,11 @@ msgstr ""
 
 msgid "Input shaping is only supported by Klipper, RepRapFirmware and Marlin 2."
 msgstr "O controle de entrada é suportado apenas pelo Klipper, RepRapFirmware e Marlin 2."
+
+#. TRN %1% is a filament type, %2% an extruder's number counted from 1.
+#, boost-format
+msgid "Grouping error: %1% cannot be placed on extruder %2%"
+msgstr ""
 
 #, boost-format
 msgid "Grouping error: %1% cannot be placed in the left nozzle"
@@ -14774,13 +16198,13 @@ msgid "Multi-color prints in IDEX/IQEX parallel modes require a Span tool on the
 msgstr "Impressões multicoloridas nos modos paralelos IDEX/IQEX exigem uma ferramenta Span na ponte da ferramenta principal — sem ela, o modo não declara uma parceira multicolor dentro da ponte. Reduza a impressão a um único filamento, mude para o modo Principal ou abra o editor de Modos IDEX/IQEX nas configurações da impressora e marque uma ferramenta na ponte da principal como Span."
 
 # AI Translated
-#. TRN %1% is a list of tools such as "T0/T1", %2% a filament number.
+#. TRN %1% is a list of tools such as "T1/T2", %2% a filament number.
 #, boost-format
 msgid "In this Span mode, colors are printed only by %1%, but filament %2% isn't routed to any tool. Use filaments routed to %1%, or switch this plate to Primary mode."
 msgstr "Neste modo Span, as cores são impressas apenas por %1%, mas o filamento %2% não está direcionado a nenhuma ferramenta. Use filamentos direcionados a %1% ou mude esta placa para o modo Principal."
 
 # AI Translated
-#. TRN %1% is a list of tools such as "T0/T1", %2% a filament number, %3% a tool number.
+#. TRN %1% is a list of tools such as "T1/T2", %2% a filament number, %3% a tool number.
 #, boost-format
 msgid "In this Span mode, colors are printed only by %1%, but filament %2% is routed to T%3%. Use filaments routed to %1%, or switch this plate to Primary mode."
 msgstr "Neste modo Span, as cores são impressas apenas por %1%, mas o filamento %2% está direcionado a T%3%. Use filamentos direcionados a %1% ou mude esta placa para o modo Principal."
@@ -14861,6 +16285,10 @@ msgid "Prime tower is too close to the clumping detection area. There may be col
 msgstr "A torre de purga está muito perto da área de detecção de aglomeração. Pode haver colisões durante a impressão."
 
 # AI Translated
+msgid "The extruder printable areas share no common area, so the prime tower cannot be printed.\n"
+msgstr "As áreas imprimíveis das extrusoras não têm nenhuma área em comum, portanto a torre de purga não pode ser impressa.\n"
+
+# AI Translated
 msgid "Prime tower is partially outside the printable area, and it cannot be printed.\n"
 msgstr "A torre de purga está parcialmente fora da área imprimível e não pode ser impressa.\n"
 
@@ -14872,6 +16300,21 @@ msgstr "Faixa de temperatura do bico recomendada inválida. O limite inferior de
 
 msgid "If you still want to print, you can enable the option in Preferences / Control / Slicing / Remove mixed temperature restriction."
 msgstr "Se ainda assim desejar imprimir, você pode ativar a opção em Preferências / Controle / Fatiamento / Remover restrição de temperatura mista."
+
+msgid "A prime tower requires that all objects have the same layer height."
+msgstr "A torre de purga requer que todos os objetos tenham as mesmas alturas de camada."
+
+msgid "A prime tower requires that all objects are printed over the same number of raft layers."
+msgstr "A torre de purga requer que todos os objetos sejam impressos sobre o mesmo número de camadas da jangada."
+
+msgid "The prime tower is only supported for multiple objects if they are printed with the same support_top_z_distance."
+msgstr "A torre de purga só é suportada para vários objetos se eles forem impressos com a mesma support_top_z_distance."
+
+msgid "A prime tower requires that all objects are sliced with the same layer height."
+msgstr "A torre de purga requer que todos os objetos sejam fatiados com as mesmas alturas de camada."
+
+msgid "The prime tower is only supported if all objects have the same variable layer height."
+msgstr "A torre de purga só é suportada se todos os objetos tiverem a mesma altura de camada variável."
 
 msgid "No extrusions under current settings."
 msgstr "Nenhuma extrusão com as configurações atuais."
@@ -15008,21 +16451,6 @@ msgstr "A torre de purga não é suportada quando a altura de camada adaptativa 
 
 msgid "A prime tower requires any “support gap” to be a multiple of layer height."
 msgstr "A torre de purga requer que o \"vão de suporte\" seja múltiplo da altura da camada."
-
-msgid "A prime tower requires that all objects have the same layer height."
-msgstr "A torre de purga requer que todos os objetos tenham as mesmas alturas de camada."
-
-msgid "A prime tower requires that all objects are printed over the same number of raft layers."
-msgstr "A torre de purga requer que todos os objetos sejam impressos sobre o mesmo número de camadas da jangada."
-
-msgid "The prime tower is only supported for multiple objects if they are printed with the same support_top_z_distance."
-msgstr "A torre de purga só é suportada para vários objetos se eles forem impressos com a mesma support_top_z_distance."
-
-msgid "A prime tower requires that all objects are sliced with the same layer height."
-msgstr "A torre de purga requer que todos os objetos sejam fatiados com as mesmas alturas de camada."
-
-msgid "The prime tower is only supported if all objects have the same variable layer height."
-msgstr "A torre de purga só é suportada se todos os objetos tiverem a mesma altura de camada variável."
 
 msgid "One or more object were assigned an extruder that the printer does not have."
 msgstr "Um ou mais objetos foram atribuídos a uma extrusora que a impressora não possui."
@@ -15363,9 +16791,6 @@ msgstr "Nomes das predefinições relacionados à impressora física."
 
 msgid "Authorization Type"
 msgstr "Tipo de autorização"
-
-msgid "API key"
-msgstr "API Key"
 
 msgid "HTTP digest"
 msgstr "Digest HTTP"
@@ -19275,9 +20700,6 @@ msgstr "Alinhada"
 msgid "Aligned back"
 msgstr "Alinhada atrás"
 
-msgid "Back"
-msgstr "Atrás"
-
 msgid "Random"
 msgstr "Aleatória"
 
@@ -19672,12 +21094,12 @@ msgstr "Ferramentas por Ponte"
 msgid "Number of independent toolheads per gantry along X. 2 for IDEX-style."
 msgstr "Número de cabeçotes independentes por ponte ao longo de X. 2 para o estilo IDEX."
 
-msgid "Tool 0 Position"
-msgstr "Posição da Ferramenta 0"
+msgid "Tool 1 Position"
+msgstr "Posição da Ferramenta 1"
 
 # AI Translated
-msgid "Physical position on the bed where tool T0 (index 0) is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine)."
-msgstr "Posição física na mesa onde a ferramenta T0 (índice 0) está localizada. Determina como os índices das ferramentas são mapeados para as zonas da mesa. Em configurações de ponte única (IDEX), apenas esquerda/direita importa; em configurações de ponte dupla (IQEX), os quatro cantos podem ser selecionados (frontal = Y menor / perto do operador, traseira = Y maior / fundo da máquina)."
+msgid "Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine)."
+msgstr "Posição física na mesa onde a ferramenta T1 está localizada. Determina como os índices das ferramentas são mapeados para as zonas da mesa. Em configurações de ponte única (IDEX), apenas esquerda/direita importa; em configurações de ponte dupla (IQEX), os quatro cantos podem ser selecionados (frontal = Y menor / perto do operador, traseira = Y maior / fundo da máquina)."
 
 msgid "Nozzle Clearance X"
 msgstr "Folga do Bico X"
@@ -20554,9 +21976,6 @@ msgstr "Multiplicador de purga (Modo rápido)"
 
 msgid "The flush multiplier used in fast purge mode."
 msgstr "O multiplicador de purga usado no modo de purga rápida."
-
-msgid "Prime volume"
-msgstr "Volume de preparo"
 
 msgid "This is the volume of material to prime the extruder with on the tower."
 msgstr "Este é o volume de material para preparar a extrusora na torre."
@@ -23743,6 +25162,9 @@ msgstr "Usar barras inclinadas ( / ) como separador de diretórios, se necessár
 msgid "Upload to storage"
 msgstr "Enviar para armazenamento"
 
+msgid "Switch to Printer tab after upload."
+msgstr ""
+
 msgid "Switch to Device tab after upload."
 msgstr "Mude para a aba Dispositivo após o upload."
 
@@ -23761,6 +25183,11 @@ msgstr "Timelapse"
 
 msgid "Enable IFS"
 msgstr "Habilitar IFS"
+
+# AI Translated
+# Needs human review: Checkbox in the Flashforge send dialog that turns on the Creator 5 firmware's own flow calibration before the print; check the wording against the printer's own name for it.
+msgid "Flow calibration"
+msgstr "Calibração de fluxo"
 
 # AI Translated
 #, c-format, boost-format
@@ -23883,20 +25310,31 @@ msgid "empty"
 msgstr ""
 
 #, c-format, boost-format
+msgid "Filament %d is mapped to slot %d, which has no filament ready."
+msgstr ""
+
+#, c-format, boost-format
 msgid "Filament %d is mapped to toolhead %d, which is empty."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Filament %d is %s, but slot %d has %s loaded."
 msgstr ""
 
 #, c-format, boost-format
 msgid "Filament %d is %s, but toolhead %d has %s loaded."
 msgstr ""
 
-#. TRN %1$d is a toolhead number, %2$s what is loaded in it ("Snapmaker PLA Basic", "empty").
 #, c-format, boost-format
-msgid "Toolhead %1$d (%2$s)"
+msgid "Filament %d: %s"
 msgstr ""
 
 #, c-format, boost-format
-msgid "Filament %d: %s"
+msgid "Slot %1$d (%2$s)"
+msgstr ""
+
+#, c-format, boost-format
+msgid "Toolhead %1$d (%2$s)"
 msgstr ""
 
 #. TRN %1$d is a filament's number, %2$s its material, e.g. "1 · PLA".
@@ -23905,6 +25343,16 @@ msgid "%1$d · %2$s"
 msgstr ""
 
 msgid "Print on Snapmaker U1"
+msgstr ""
+
+#, boost-format
+msgid "Send to %1%"
+msgstr ""
+
+msgid "Check what is sent and where it goes, then start the print."
+msgstr ""
+
+msgid "The printer is read again when you press Start Print or Upload without starting."
 msgstr ""
 
 msgid "Model information"
@@ -23937,7 +25385,6 @@ msgstr ""
 msgid "Click to change the name. On the printer the job's identifier is added to it."
 msgstr ""
 
-#. TRN %1$s is the printer's model, %2$s its network address.
 #, c-format, boost-format
 msgid "%1$s at %2$s"
 msgstr ""
@@ -23945,16 +25392,19 @@ msgstr ""
 msgid "Check again"
 msgstr ""
 
+msgid "Click a filament to change the slot it prints from."
+msgstr ""
+
 msgid "Click a filament to change the toolhead it prints from."
+msgstr ""
+
+msgid "Stops the warning about a spool short for the print. Preferences > General > Notices turns it on again."
 msgstr ""
 
 msgid "Print preparation"
 msgstr ""
 
 msgid "Measure the build plate before this print."
-msgstr ""
-
-msgid "Flow calibration"
 msgstr ""
 
 msgid "Calibrate only the toolheads used by this print."
@@ -23969,7 +25419,22 @@ msgstr ""
 msgid "Capture a timelapse with the printer camera."
 msgstr ""
 
+msgid "Also print on"
+msgstr ""
+
+msgid "Each printer ticked gets a job of its own. Its window opens after this one, with that printer's own filaments and checks."
+msgstr ""
+
+msgid "Pauses and custom G-code"
+msgstr ""
+
+msgid "Add to queue"
+msgstr ""
+
 msgid "Start Print"
+msgstr ""
+
+msgid "Keeps this file on this computer for this printer. Nothing is sent now: it waits in the printer's Print history until you review and start it."
 msgstr ""
 
 msgid "Checking the printer…"
@@ -23990,6 +25455,39 @@ msgid "The filament types do not match:"
 msgstr ""
 
 msgid "The print will use the temperatures and speeds sliced for the original filament. Continue anyway?"
+msgstr ""
+
+msgid "nozzle temperature"
+msgstr ""
+
+msgid "first layer's nozzle temperature"
+msgstr ""
+
+msgid "bed temperature"
+msgstr ""
+
+msgid "flow ratio"
+msgstr ""
+
+msgid "largest flow"
+msgstr ""
+
+msgid "largest fan speed"
+msgstr ""
+
+#. TRN one setting of a filament preset: its name, its value in the preset to copy, its value in this printer's generic preset
+#, boost-format
+msgid "%1% %2% (here %3%)"
+msgstr ""
+
+#. TRN %1% is a preset's name, such as "Generic PLA"
+#, boost-format
+msgid "Its main settings are the same as this printer's %1%."
+msgstr ""
+
+#. TRN %1% is a preset's name, such as "Generic PLA"; %2% a list of settings that differ
+#, boost-format
+msgid "Its settings that differ from this printer's %1%: %2%."
 msgstr ""
 
 msgid "3D Filament Profiles API key"
@@ -24022,10 +25520,156 @@ msgstr ""
 msgid "The API key could not be stored in the operating-system keychain."
 msgstr ""
 
+msgid "Find a filament"
+msgstr ""
+
+msgid "Searches 3dfilamentprofiles.com for a filament by brand, material or name, with your own API key. The one you pick becomes a filament preset of your own for the selected printer, with the settings of that material's generic preset; only its name and brand come from the catalogue."
+msgstr ""
+
+msgid "Configure API key"
+msgstr ""
+
+msgid "Add to my filaments"
+msgstr ""
+
+msgid "Type at least two letters of a brand, a material or a name."
+msgstr ""
+
+msgid "No API key is stored yet. Press Configure API key and enter your own key from 3dfilamentprofiles.com."
+msgstr ""
+
+msgid "Searching…"
+msgstr ""
+
+#. TRN %1% is what the catalogue's server or the network said.
+#, boost-format
+msgid "The search did not succeed: %1%"
+msgstr ""
+
+#. TRN %1% is a number of filaments found.
+msgid "Nothing usable was found. Try other words."
+msgstr ""
+
+#, boost-format
+msgid "%1% filament found. Choose one in the list."
+msgid_plural "%1% filaments found. Choose one in the list."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is the reason, in English as the preset code gives it.
+#, boost-format
+msgid "The preset could not be made: %1%"
+msgstr ""
+
+#. TRN %1% is the name of a filament preset.
+#, boost-format
+msgid "%1% is already among your filaments for this printer."
+msgstr ""
+
+#, boost-format
+msgid "%1% was added to your filaments for this printer. Choose it in a filament's list."
+msgstr ""
+
+msgid "Synchronize filaments from the printer"
+msgstr ""
+
+msgid "Project:"
+msgstr "Projeto:"
+
+msgid "Slot:"
+msgstr ""
+
+msgid "Toolhead:"
+msgstr ""
+
+#. TRN first choice in a list of toolheads: this project filament keeps its type and color
+msgid "Leave as is"
+msgstr ""
+
+# AI Translated
+msgid "Printer:"
+msgstr "Impressora:"
+
+#. TRN %d is a toolhead number
+#, c-format, boost-format
+msgid "T%d empty"
+msgstr ""
+
+# AI Translated
+msgid "Original"
+msgstr "Original"
+
+#. TRN toolhead number, what the printer reports there (vendor, material), then the preset chosen for it
+#, boost-format
+msgid "T%1%: %2% %3% -> %4%"
+msgstr ""
+
+msgid "chosen after confirming"
+msgstr ""
+
+msgid "(made from the generic preset when you synchronize)"
+msgstr ""
+
+msgid "(closest match of that brand)"
+msgstr ""
+
+#. TRN %1% is a filament brand
+#, boost-format
+msgid "(no %1% preset fits this printer)"
+msgstr ""
+
+#. TRN %1% is a filament preset's name, %2% the printer it was made for, %3% a toolhead's number
+#, boost-format
+msgid "Use a copy of your %1% from %2% for slot T%3%"
+msgstr ""
+
+#, boost-format
+msgid "Use a copy of your %1% from %2% for toolhead T%3%"
+msgstr ""
+
+msgid "Its settings were made for that printer."
+msgstr ""
+
+msgid "Let me choose the filament preset for each slot."
+msgstr ""
+
+msgid "Let me choose the filament preset for each toolhead."
+msgstr ""
+
+msgid "Add unused slot filaments to filaments list."
+msgstr ""
+
+msgid "Add unused toolhead filaments to filaments list."
+msgstr ""
+
+msgid "Each project filament takes the type and color of the slot chosen for it."
+msgstr ""
+
+msgid "Each project filament takes the type and color of the toolhead chosen for it. The toolhead a filament prints from is chosen when the print is sent."
+msgstr ""
+
+msgid "The project's filaments are replaced by the printer's slots, in slot order. An empty slot leaves its project filament as it is."
+msgstr ""
+
+msgid "The project's filaments are replaced by the printer's four toolheads, in toolhead order. An empty toolhead leaves its project filament as it is."
+msgstr ""
+
+msgid "After being synced, the project's filament presets and colors will be replaced with those of the printer's slots. This action cannot be undone."
+msgstr ""
+
+msgid "After being synced, the project's filament presets and colors will be replaced with those of the printer's toolheads. This action cannot be undone."
+msgstr ""
+
 msgid "Map Snapmaker U1 filaments"
 msgstr ""
 
+msgid "Map the material in each slot"
+msgstr ""
+
 msgid "Map the material in each toolhead"
+msgstr ""
+
+msgid "Review every loaded slot. Empty slots keep their current project filament."
 msgstr ""
 
 msgid "Review every loaded toolhead. Applying expands the project to the U1's fixed T0-T3 slots; empty toolheads keep their current project slot."
@@ -24035,13 +25679,27 @@ msgstr ""
 msgid "Report source: %s"
 msgstr ""
 
+# AI Translated
+msgid "Slot"
+msgstr "Rasgo"
+
+msgid "Printer report"
+msgstr ""
+
 msgid "RFID / printer report"
 msgstr ""
 
 msgid "Filament preset"
 msgstr ""
 
+msgid "Empty slot"
+msgstr ""
+
 msgid "Empty toolhead"
+msgstr ""
+
+#, boost-format
+msgid "Slot T%1%: empty slot"
 msgstr ""
 
 #, boost-format
@@ -24068,26 +25726,42 @@ msgid "%1%: %2% %3% (%4%)"
 msgstr ""
 
 #, boost-format
+msgid "Filament preset for slot T%1%. Printer report: %2%"
+msgstr ""
+
+#, boost-format
 msgid "Filament preset for toolhead T%1%. Printer report: %2%"
 msgstr ""
 
 msgid "Select a matching filament preset"
 msgstr ""
 
+#. TRN %1% is a filament preset's name, %2% the printer it was made for
+#, boost-format
+msgid "%1% — a copy of yours for another printer"
+msgstr ""
+
+#, boost-format
+msgid "%1% — a copy of yours for %2%"
+msgstr ""
+
 #, boost-format
 msgid "Manual override — %1%"
 msgstr ""
 
-msgid "Configure API key"
+msgid "Find RFID products in 3D Filament Profiles"
 msgstr ""
 
-msgid "Find RFID products in 3D Filament Profiles"
+msgid "Choose a preset for each slot, or look the products up in 3D Filament Profiles."
 msgstr ""
 
 msgid "Choose a preset for each toolhead, or look the RFID products up in 3D Filament Profiles."
 msgstr ""
 
 msgid "Apply mappings"
+msgstr ""
+
+msgid "At least one loaded slot has no material family in the printer report. Apply the selected presets as explicit manual overrides for those unresolved slots?"
 msgstr ""
 
 msgid "At least one loaded toolhead has no material family in the printer report. Apply the selected presets as explicit manual overrides for those unresolved toolheads?"
@@ -24109,7 +25783,15 @@ msgid "The 3D Filament Profiles API key is unavailable."
 msgstr ""
 
 #, boost-format
+msgid "Catalog lookup could not start for slot T%1%."
+msgstr ""
+
+#, boost-format
 msgid "Catalog lookup could not start for toolhead T%1%."
+msgstr ""
+
+#, boost-format
+msgid "Catalog lookup failed for slot T%1%: %2%"
 msgstr ""
 
 #, boost-format
@@ -24129,7 +25811,36 @@ msgid "Found %1% matching catalog products. Review each selection before applyin
 msgstr ""
 
 #, boost-format
+msgid "Found %1% catalog products. Slots %2% are still unmapped; choose a matching preset in those rows."
+msgstr ""
+
+#, boost-format
 msgid "Found %1% catalog products. Toolheads %2% are still unmapped; choose a matching preset in those rows."
+msgstr ""
+
+#. TRN %1% is a network address.
+msgid "Sync filaments"
+msgstr ""
+
+#, boost-format
+msgid "Reading the filament lanes of the printer at %1%…"
+msgstr ""
+
+#. TRN %1% is a network address, %2% the error.
+#, boost-format
+msgid "The printer at %1% did not answer: %2%"
+msgstr ""
+
+msgid "This printer reports no filament lanes. The sync reads the lane data a filament changer such as a CANVAS on COSMOS (AFC) writes to the printer; this printer has none."
+msgstr ""
+
+msgid "This printer's filament lane data is in a form this version does not read, so nothing was changed. The sync reads lane data as a CANVAS on COSMOS (AFC) writes it: one entry per lane, each naming its tool, material and color."
+msgstr ""
+
+msgid "The printer's filament lanes are all empty, or none is mapped to a tool."
+msgstr ""
+
+msgid "the printer's filament lanes (AFC lane data)"
 msgstr ""
 
 msgid "selected printer RFID / device report"
@@ -24138,22 +25849,19 @@ msgstr ""
 msgid "direct Snapmaker U1 LAN report"
 msgstr ""
 
-msgid "The direct Snapmaker U1 report and the selected printer report disagree about loaded toolheads or filament identity. Refresh the printer on the Device page and review its RFID data before synchronizing."
+msgid "The direct Snapmaker U1 report and the selected printer report disagree about loaded toolheads or filament identity. Refresh the printer on the Printer tab and review its RFID data before synchronizing."
 msgstr ""
 
-msgid "Sync filaments"
-msgstr ""
-
-msgid "The printer reported loaded filament trays, but their physical U1 toolhead assignment is ambiguous. Refresh the printer on the Device page and try again."
+msgid "The printer reported loaded filament trays, but their physical U1 toolhead assignment is ambiguous. Refresh the printer on the Printer tab and try again."
 msgstr ""
 
 msgid "The configured U1 LAN address and the selected printer refer to different devices. Select the matching U1 or correct its LAN address before synchronizing filaments."
 msgstr ""
 
-msgid "No Snapmaker U1 connection is available. Configure the printer LAN address or select the printer on the Device page, then try again."
+msgid "No Snapmaker U1 connection is available. Configure the printer LAN address or select the printer on the Printer tab, then try again."
 msgstr ""
 
-msgid "The selected printer could not be verified as a Snapmaker U1. Select the U1 on the Device page or configure its LAN address before synchronizing filaments."
+msgid "The selected printer could not be verified as a Snapmaker U1. Select the U1 on the Printer tab or configure its LAN address before synchronizing filaments."
 msgstr ""
 
 #, c-format, boost-format
@@ -24164,6 +25872,9 @@ msgid ""
 msgstr ""
 
 msgid "The printer reports no loaded filaments."
+msgstr ""
+
+msgid "This project has more filaments than the four slots this sync handles. Synchronization was not applied because removing the additional project filaments would lose data."
 msgstr ""
 
 msgid "This project has more than the Snapmaker U1's four physical filament slots. Synchronization was not applied because removing the additional project slots would lose data."
@@ -24178,6 +25889,9 @@ msgid ""
 "\n"
 "\n"
 "%1% failed: %2%"
+msgstr ""
+
+msgid "Removing the filaments added for the toolheads"
 msgstr ""
 
 #, boost-format
@@ -24203,23 +25917,1123 @@ msgstr ""
 msgid "The filament mappings could not be applied: %1%%2%"
 msgstr ""
 
-msgid "Filaments synchronized from the printer:"
+msgid "This project lists a mixed filament before one of its ordinary filaments, and it has fewer filaments than the printer has slots. Remove the mixed filaments or use Mapping, then synchronize again."
+msgstr ""
+
+msgid "This project lists a mixed filament before one of its ordinary filaments, and it has fewer filaments than the printer has toolheads. Remove the mixed filaments or use Mapping, then synchronize again."
+msgstr ""
+
+#. TRN %1% is a toolhead's or slot's number, %2% a preset's name, %3% the reason
+#, boost-format
+msgid "T%1%: the copy of %2% could not be made. %3%"
+msgstr ""
+
+msgid "Those filaments were added with the preset the sync picked for them."
+msgstr ""
+
+#. TRN %1% is a toolhead's or slot's number, %2% a preset's name
+#, boost-format
+msgid "T%1%: no copy of %2% was made, because no filament of the project is set to print from it."
 msgstr ""
 
 #, boost-format
-msgid "T%1%: empty (unchanged)"
+msgid "The printer reported no usable color for %1%. The project colors of the filaments mapped there were kept."
 msgstr ""
 
-#. TRN toolhead number, then what the printer reports (vendor, material, colour), then the preset chosen for it
+#. TRN %1% is a place the user named, such as "S4 left".
+msgid "In a dryer"
+msgstr ""
+
 #, boost-format
-msgid "T%1%: %2% %3% %4% -> %5%"
+msgid "Dryer: %1%"
+msgstr ""
+
+#. TRN %1% is a printer's name, %2% a slot number counted from 1.
+#, boost-format
+msgid "%1%, slot %2%"
+msgstr ""
+
+msgid "In storage"
 msgstr ""
 
 #, boost-format
-msgid "The printer reported an invalid color for toolheads %1%; their existing project colors were kept."
+msgid ""
+"The spool list could not be read, so nothing was changed:\n"
+"%1%\n"
+"\n"
+"Move that file away to start a new list."
 msgstr ""
 
-msgid "Change…"
+msgid "Spools"
+msgstr ""
+
+msgid "The spool list could not be saved."
+msgstr ""
+
+msgid "Add from the printer"
+msgstr ""
+
+msgid "Reads what is loaded in the printer shown on this tab (read requests only) and offers a spool for each loaded slot that has none recorded."
+msgstr ""
+
+msgid "Add spool"
+msgstr ""
+
+msgid "Adds a spool you describe yourself."
+msgstr ""
+
+#. TRN %1% is the app's number for a spool, %2% the spool's name.
+#, boost-format
+msgid "Spool %1% · %2%"
+msgstr ""
+
+#. TRN %1% is a date and time.
+#, boost-format
+msgid "Drying since %1%"
+msgstr ""
+
+#, boost-format
+msgid "Last dried until %1%"
+msgstr ""
+
+msgid "Less than a day left at this rate (prints from this app since the spool was added)."
+msgstr ""
+
+msgid "Less than a day left at this rate (prints from this app over the last 30 days)."
+msgstr ""
+
+msgid "About a day left at this rate (prints from this app since the spool was added)."
+msgstr ""
+
+msgid "About a day left at this rate (prints from this app over the last 30 days)."
+msgstr ""
+
+#, boost-format
+msgid "About %1% day left at this rate (prints from this app since the spool was added)."
+msgid_plural "About %1% days left at this rate (prints from this app since the spool was added)."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "About %1% day left at this rate (prints from this app over the last 30 days)."
+msgid_plural "About %1% days left at this rate (prints from this app over the last 30 days)."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "About %1% week left at this rate (prints from this app since the spool was added)."
+msgid_plural "About %1% weeks left at this rate (prints from this app since the spool was added)."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "About %1% week left at this rate (prints from this app over the last 30 days)."
+msgid_plural "About %1% weeks left at this rate (prints from this app over the last 30 days)."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "More than two months left at this rate (prints from this app since the spool was added)."
+msgstr ""
+
+msgid "More than two months left at this rate (prints from this app over the last 30 days)."
+msgstr ""
+
+#, boost-format
+msgid "weighed %1%"
+msgstr ""
+
+msgid "estimated since the last weighing"
+msgstr ""
+
+msgid "estimated from the printer's count and jobs"
+msgstr ""
+
+msgid "estimated from jobs"
+msgstr ""
+
+msgid "Weigh"
+msgstr ""
+
+msgid "Records what is left on the spool by your own weighing. It replaces the estimate."
+msgstr ""
+
+msgid "Records where the spool is now: storage, a dryer, or a printer's slot."
+msgstr ""
+
+msgid "End drying"
+msgstr ""
+
+msgid "Dry"
+msgstr ""
+
+msgid "Records a drying session. It is a note of when and where; the app does not control a dryer and does not say the filament is dry."
+msgstr ""
+
+msgid "Archive"
+msgstr ""
+
+msgid "Takes the spool off this list (used up, given away). Its record is kept."
+msgstr ""
+
+msgid "The spool list could not be read. Nothing is changed until that file is moved away."
+msgstr ""
+
+msgid "No spools yet. Add one yourself, or from what is loaded in the printer shown on this tab."
+msgstr ""
+
+msgid "Your spools. What is left is an estimate until you weigh a spool: from the jobs sent from this app and, for a spool added from a printer, from what that printer reported. None of this stops a print."
+msgstr ""
+
+msgid "Describe the spool. The app gives it a number of its own."
+msgstr ""
+
+msgid "Brand"
+msgstr ""
+
+msgid "Color (#RRGGBB)"
+msgstr ""
+
+msgid "Filament on it (g)"
+msgstr ""
+
+msgid "A spool needs a material and an amount in grams; a color, when given, is written like #D93B90. Nothing was added."
+msgstr ""
+
+msgid "The printer shown on this tab has no address, so it cannot be read."
+msgstr ""
+
+#, boost-format
+msgid ""
+"The printer at %1% did not report any loaded filament.\n"
+"\n"
+"%2%"
+msgstr ""
+
+#. TRN %1% is a slot number, %2% a brand and material such as "Snapmaker PLA", %3% a weight such as "742 g".
+#, boost-format
+msgid "Slot %1%: %2%, %3% left by the printer's own count"
+msgstr ""
+
+#. TRN %1% is a slot number, %2% a brand and material, %3% a weight such as "1000 g".
+#, boost-format
+msgid "Slot %1%: %2%, %3% when new by the printer's report"
+msgstr ""
+
+#. TRN %1% is a slot number, %2% a brand and material, %3% a weight such as "1000 g".
+#, boost-format
+msgid "Slot %1%: %2%, no weight reported, taken as %3%"
+msgstr ""
+
+msgid "Every loaded slot of this printer already has a spool recorded."
+msgstr ""
+
+msgid "Add a spool for each of these slots, as the printer reports them?"
+msgstr ""
+
+msgid "These figures are estimates; weigh a spool to correct one. Nothing is sent to the printer."
+msgstr ""
+
+msgid "Weigh spool"
+msgstr ""
+
+msgid "Type how much filament is left on the spool, in grams: what the scale shows less the weight of the empty spool."
+msgstr ""
+
+msgid "Filament left (g)"
+msgstr ""
+
+msgid "Record"
+msgstr ""
+
+msgid "That is not an amount in grams. Nothing was recorded."
+msgstr ""
+
+msgid "A dryer"
+msgstr ""
+
+#. TRN %1% is a printer's name.
+#, boost-format
+msgid "Printer: %1%"
+msgstr ""
+
+msgid "Move spool"
+msgstr ""
+
+#. TRN %1% is the highest slot number.
+#, boost-format
+msgid "Say where the spool is now. For storage or a dryer, name the place in your own words. For a printer, type the slot number (1 to %1%)."
+msgstr ""
+
+msgid "Where"
+msgstr ""
+
+msgid "Place, or slot number"
+msgstr ""
+
+#, boost-format
+msgid "For a printer, type the slot number, 1 to %1%. The spool was not moved."
+msgstr ""
+
+#. TRN %1% is the app's number for a spool.
+#, boost-format
+msgid "Spool %1% was recorded in that slot and is now in storage."
+msgstr ""
+
+msgid "Start drying"
+msgstr ""
+
+msgid "Ends the drying session and keeps a note with it. This records that the spool was in a dryer, not that the filament is dry."
+msgstr ""
+
+msgid "Starts a drying session for this spool. The app does not control a dryer."
+msgstr ""
+
+msgid "Dryer or position"
+msgstr ""
+
+# AI Translated
+msgid "End"
+msgstr "Fim"
+
+#. TRN %1% is the app's number for a spool.
+#, boost-format
+msgid "Take spool %1% off the list? Its record is kept."
+msgstr ""
+
+msgid "Checking the uploaded file"
+msgstr ""
+
+msgid "Start sent"
+msgstr ""
+
+msgid "Start not confirmed"
+msgstr ""
+
+msgid "Held: Start not confirmed"
+msgstr ""
+
+msgid "Uploaded, not started"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+msgid "Not started: another print was running"
+msgstr ""
+
+#, boost-format
+msgid "%1% (not the printer selected for slicing): no job has been sent to it from this app yet."
+msgstr ""
+
+#, boost-format
+msgid "Prints on %1% (not the printer selected for slicing), newest first. Print again sends to this printer."
+msgstr ""
+
+msgid "No printer address is set for the selected printer."
+msgstr ""
+
+msgid "No job has been sent to this printer from this app yet."
+msgstr ""
+
+msgid "Prints on this printer, newest first."
+msgstr ""
+
+msgid "Printer reported"
+msgstr ""
+
+msgid "Your result"
+msgstr ""
+
+msgid "Not judged"
+msgstr ""
+
+msgid "Partial"
+msgstr ""
+
+#. TRN %1% is a plate number.
+#, boost-format
+msgid "Plate %1%"
+msgstr ""
+
+#. TRN %1% is a date and time. Follows a project file name.
+#, boost-format
+msgid "saved %1%, with later changes not saved"
+msgstr ""
+
+#, boost-format
+msgid "saved %1%"
+msgstr ""
+
+msgid "project not saved"
+msgstr ""
+
+#. TRN %1% is a short job id. Follows the plate and project a print came from.
+#, boost-format
+msgid "printed again from job %1%"
+msgstr ""
+
+#. TRN %1% and %2% are dates with times.
+#, boost-format
+msgid "Started %1% · ended %2% (printer's record)"
+msgstr ""
+
+#, boost-format
+msgid "Started %1% (printer's record)"
+msgstr ""
+
+#, boost-format
+msgid "Sent %1%"
+msgstr ""
+
+#. TRN %1% is a short job id.
+#, boost-format
+msgid "job %1%"
+msgstr ""
+
+msgid "Your result could not be saved."
+msgstr ""
+
+msgid "Diagnose"
+msgstr ""
+
+msgid "Add notes"
+msgstr ""
+
+#. TRN %1% is what the person's AI service said it saw in the photo of a print's first layer.
+#, boost-format
+msgid "First layer, your AI service: %1%"
+msgstr ""
+
+msgid "Not sent from this app: started at the printer or from another program."
+msgstr ""
+
+#. TRN %1% is a place in a queue, counted from 1; %2% a date and time.
+#, boost-format
+msgid "Waiting in the queue, place %1% · added %2% · nothing has been sent"
+msgstr ""
+
+msgid "Earlier"
+msgstr ""
+
+msgid "Moves this file one place earlier in this printer's queue."
+msgstr ""
+
+msgid "Moves this file one place later in this printer's queue."
+msgstr ""
+
+msgid "Takes this file out of the queue. Nothing was sent to the printer."
+msgstr ""
+
+msgid "Take this file out of the queue? Nothing of it was sent to the printer."
+msgstr ""
+
+msgid "Queue"
+msgstr ""
+
+msgid "Opens the print window for this file: the printer is checked, and nothing is sent until you confirm."
+msgstr ""
+
+msgid "Open Printer tab"
+msgstr ""
+
+#. TRN %1% is a file name, %2% a printer address.
+#, boost-format
+msgid "%1% on %2%: the printer is not answering; last known as printing"
+msgstr ""
+
+#, boost-format
+msgid "%1% on %2%: paused"
+msgstr ""
+
+#, boost-format
+msgid "%1% on %2%: printing"
+msgstr ""
+
+#. TRN %1% is a file name, %2% a printer address, %3% a whole number of percent.
+#, boost-format
+msgid "%1% on %2%: paused at %3%%%"
+msgstr ""
+
+#, boost-format
+msgid "%1% on %2%: printing, %3%%%"
+msgstr ""
+
+#. TRN %1% is how many other jobs are printing.
+#, boost-format
+msgid "(and %1% more job)"
+msgid_plural "(and %1% more jobs)"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Klipper printer with a filament changer (AFC)"
+msgstr ""
+
+msgid "Klipper printer"
+msgstr ""
+
+msgid "Add printer"
+msgstr ""
+
+msgid "A printer added here becomes a printer preset of your own with its address."
+msgstr ""
+
+msgid "Searching and checking only read from the network. Nothing is sent to a printer, and the printer selected for slicing stays as it is."
+msgstr ""
+
+msgid "On the network"
+msgstr ""
+
+msgid "Search the network"
+msgstr ""
+
+msgid "Asks every address of this computer's own local network whether a Klipper printer answers there."
+msgstr ""
+
+msgid "Found"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "Sends this address two read requests to learn what printer answers there. Only an address on the local network is asked."
+msgstr ""
+
+msgid "The new printer"
+msgstr ""
+
+msgid "The printer model the new preset is made from. Only the models chosen for this installation are listed."
+msgstr ""
+
+msgid "This computer is not on a local network that can be searched. Type the printer's address."
+msgstr ""
+
+#. TRN %1% and %2% are numbers of network addresses.
+#, boost-format
+msgid "Searching… %1% of %2% addresses asked"
+msgstr ""
+
+#. TRN %1% is a printer's own name, %2% its network address, %3% what kind of printer it is.
+#, boost-format
+msgid "%1% at %2% (%3%)"
+msgstr ""
+
+#. TRN Follows a found printer; %1% is the name of a printer preset.
+#, boost-format
+msgid "– already added as %1%"
+msgstr ""
+
+#. TRN %1% is a number of printers.
+msgid "No Klipper printer answered on this network."
+msgstr ""
+
+#, boost-format
+msgid "%1% printer answered."
+msgid_plural "%1% printers answered."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Type the printer's address first, such as 192.168.1.50."
+msgstr ""
+
+msgid "This is not an address on the local network, so it was not asked. Type the printer's IP address, such as 192.168.1.50."
+msgstr ""
+
+msgid "No Klipper printer answered at this address. It can still be added; its card then shows it as offline."
+msgstr ""
+
+#. TRN %1% is a printer's own name, %2% what kind of printer it is.
+#, boost-format
+msgid "%1% answered: %2%."
+msgstr ""
+
+msgid "A printer"
+msgstr ""
+
+msgid "Its printer model is not among the models chosen for this installation; add the model in the printer selection first."
+msgstr ""
+
+msgid "Type the printer's address, or search the network and choose a printer that was found."
+msgstr ""
+
+msgid "This is not an address on the local network. Type the printer's IP address, with a port when the printer needs one, such as 192.168.1.50 or 192.168.1.50:7125."
+msgstr ""
+
+#. TRN %1% is the name of a printer preset.
+#, boost-format
+msgid "%1% already has this address, so this printer already has a card."
+msgstr ""
+
+msgid "Choose the printer model."
+msgstr ""
+
+msgid "Give the printer a name."
+msgstr ""
+
+msgid "The name cannot contain any of these characters: < > [ ] : / \\ | ? * \""
+msgstr ""
+
+#. TRN %1% is the name of a printer preset.
+#, boost-format
+msgid "There is already a printer preset called %1%. Give this one another name."
+msgstr ""
+
+msgid "The printer preset could not be made."
+msgstr ""
+
+msgid "Needs attention"
+msgstr ""
+
+msgid "Ready"
+msgstr ""
+
+msgid "Not monitored"
+msgstr ""
+
+msgid "Needs you"
+msgstr ""
+
+msgid "No address. Enter it in this printer's Connection settings."
+msgstr ""
+
+#. TRN %1% is a network address.
+#, boost-format
+msgid "No answer at %1%."
+msgstr ""
+
+msgid "Something answers at this address, but not as a Klipper (Moonraker) printer. Its state is not read here."
+msgstr ""
+
+msgid "The printer's firmware is not ready."
+msgstr ""
+
+msgid "The last print ended with an error."
+msgstr ""
+
+#. TRN %1% is a file name, %2% how far the print is, such as "25%".
+#, boost-format
+msgid "Paused: %1% at %2%"
+msgstr ""
+
+msgid "A Start sent from this app has no settled outcome."
+msgstr ""
+
+#. TRN One heater on a printer card: %1% its name (T1, T2, bed), %2% its temperature now, %3% its target, in °C.
+#, boost-format
+msgid "%1% %2% / %3% °C"
+msgstr ""
+
+#. TRN %1% is a list of heaters coming up to temperature, such as "T1 28 / 210 °C, T3 30 / 220 °C".
+#, boost-format
+msgid "Heating: %1%"
+msgstr ""
+
+#. TRN %1% is a file name, %2% how far the print is, such as "25%".
+#, boost-format
+msgid "%1% at %2%"
+msgstr ""
+
+#. TRN %1% is a time such as "1h 20m".
+#, boost-format
+msgid "About %1% left by your finished prints on this printer."
+msgstr ""
+
+#, boost-format
+msgid "About %1% left by the slicer's estimate."
+msgstr ""
+
+msgid "The last print is complete."
+msgstr ""
+
+msgid "The last print was cancelled."
+msgstr ""
+
+msgid "Idle."
+msgstr ""
+
+#. TRN %1% is a number of printers.
+#, boost-format
+msgid "All (%1%)"
+msgstr ""
+
+#. TRN %1% is a group of printers such as "Printing", %2% the number of printers in it.
+#, boost-format
+msgid "%1% (%2%)"
+msgstr ""
+
+msgid "Searches the local network for printers, or takes an address you type, and makes a printer preset of your own with it."
+msgstr ""
+
+msgid "Reading…"
+msgstr ""
+
+msgid "The printer's camera, while this list shows."
+msgstr ""
+
+msgid "Selected for slicing"
+msgstr ""
+
+msgid "Shows this printer on the Monitor side. The printer selected for slicing stays as it is."
+msgstr ""
+
+msgid "No printer has an address yet. Press Add printer, or enter an address in a printer's Connection settings."
+msgstr ""
+
+msgid "No printer is in this group."
+msgstr ""
+
+msgid "its firmware is not ready"
+msgstr ""
+
+msgid "its last print ended in an error"
+msgstr ""
+
+msgid "its print is paused"
+msgstr ""
+
+msgid "a Start sent from this app is not settled"
+msgstr ""
+
+msgid "it is waiting for a person"
+msgstr ""
+
+msgid "The last slice failed; its notification says why."
+msgstr ""
+
+#. TRN %1% is a printer's name, %2% why it needs a person.
+#, boost-format
+msgid "%1% needs you: %2%."
+msgstr ""
+
+msgid "The plate is being sliced."
+msgstr ""
+
+#. TRN %1% is a printer's name, %2% a percentage (a number).
+#, no-c-format, no-boost-format
+msgid "%1% is printing: %2%%%."
+msgstr ""
+
+#. TRN %1% is a printer's name, %2% a file name, %3% a percentage (a number).
+#, no-c-format, no-boost-format
+msgid "%1% is printing %2%: %3%%%."
+msgstr ""
+
+#. TRN %1% is a printer's name.
+#, boost-format
+msgid "%1% is heating up."
+msgstr ""
+
+#. TRN %1% is a printer's name.
+#, boost-format
+msgid "%1% finished its print."
+msgstr ""
+
+#. TRN %1% is a printer's name, %2% a file name.
+#, boost-format
+msgid "%1% finished %2%."
+msgstr ""
+
+msgid "Nothing is busy and you have been away for a while, so Tippy is resting."
+msgstr ""
+
+msgid "Nothing is going on."
+msgstr ""
+
+#. TRN %1% is a number of printers.
+#, boost-format
+msgid "Nothing is going on; %1% printer is idle or away."
+msgid_plural "Nothing is going on; %1% printers are idle or away."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The first print sent from NIA has finished."
+msgstr ""
+
+#. TRN %1% is a number of prints, 10 or more.
+#, boost-format
+msgid "%1% prints sent from NIA have finished."
+msgstr ""
+
+#, boost-format
+msgid "%1% has finished its first print from NIA."
+msgstr ""
+
+#. TRN %1% is a printer's name, %2% a number of prints, 10 or more.
+#, boost-format
+msgid "%1% has finished %2% prints from NIA."
+msgstr ""
+
+msgid "Tippy: click to see what it is reacting to"
+msgstr ""
+
+msgid "From Print history."
+msgstr ""
+
+msgid "What Tippy is reacting to"
+msgstr ""
+
+msgid "Ask Tippy..."
+msgstr ""
+
+msgid "Hide Tippy"
+msgstr ""
+
+msgid "Preferences > General > Show Tippy brings it back."
+msgstr ""
+
+#. TRN %1% is a plate number, %2% a printer's name, %3% a date.
+#, boost-format
+msgid "The last print of plate %1% on %2% finished (%3%)."
+msgstr ""
+
+#, boost-format
+msgid "The last print of plate %1% on %2% was cancelled (%3%)."
+msgstr ""
+
+#, boost-format
+msgid "The last print of plate %1% on %2% failed (%3%)."
+msgstr ""
+
+#. TRN %1% is a share of the print, such as "43%".
+#, boost-format
+msgid "It stopped at %1%."
+msgstr ""
+
+msgid "You judged it a success."
+msgstr ""
+
+msgid "You judged it partly right."
+msgstr ""
+
+msgid "You judged it failed."
+msgstr ""
+
+#. TRN %1% is a file name, %2% a printer's name, %3% and %4% times such as "2h 3m".
+#, boost-format
+msgid "%1% took %3% on %2%, from start to end; the slicer estimated %4%."
+msgstr ""
+
+#. TRN %1% is a share such as "12%".
+#, boost-format
+msgid "That is %1% longer."
+msgstr ""
+
+#, boost-format
+msgid "That is %1% shorter."
+msgstr ""
+
+msgid "Times from the printer's own history."
+msgstr ""
+
+msgid "Ask about your workshop: your printers, the prints sent from NIA, your spools and their care."
+msgstr ""
+
+msgid "Tippy answers from NIA's own records, worded by the AI service you chose. It can only answer; it does nothing for you."
+msgstr ""
+
+msgid "Your question"
+msgstr ""
+
+msgid "For example: what failed last week? How much of the red PLA is left?"
+msgstr ""
+
+msgid "AI service"
+msgstr ""
+
+msgid "This text is what will be sent, and nothing else."
+msgstr ""
+
+msgid "It holds how to answer, your records as NIA has them now, and your question. Nothing is sent until you press Send."
+msgstr ""
+
+msgid "What will be sent"
+msgstr ""
+
+msgid "Answer"
+msgstr ""
+
+msgid "Ask another"
+msgstr ""
+
+msgid "Asking needs an AI service, and none is set up yet. Choose one under AI settings. Tippy's moods and notices work without one."
+msgstr ""
+
+msgid "Reading your printers and records…"
+msgstr ""
+
+msgid "Tippy is working on your question. Answers can take a minute."
+msgstr ""
+
+#, boost-format
+msgid "Worded by %1% from the records shown before sending. It can be wrong: check what matters on the Printer tab or the spool list."
+msgstr ""
+
+msgid "The AI service answered with nothing."
+msgstr ""
+
+#, boost-format
+msgid "No answer: %1%"
+msgstr ""
+
+msgid "Nothing was changed. You can ask again, or check the AI settings."
+msgstr ""
+
+msgid "Settings advice"
+msgstr ""
+
+msgid "Failure diagnosis"
+msgstr ""
+
+msgid "Check what will be sent to your AI service, then press Send."
+msgstr ""
+
+msgid "It is this text and nothing else: the printer, process and filament preset names, each object's name, size and own settings, the plate's likely problems and some of its settings. No model file is sent. Nothing changes until you apply a change yourself."
+msgstr ""
+
+msgid "Check what will be sent: the first-layer photo and the text below. Add your own words if you like, then press Send."
+msgstr ""
+
+msgid "Say what you saw, add a photo if you have one, check what will be sent, then press Send."
+msgstr ""
+
+msgid "Sent: the text below and the photo shown, nothing else. The text holds the print's name, the preset names and the settings its file was sliced with. No model or print file is sent. The answer is kept with the print as an observation; nothing changes until you apply a change yourself."
+msgstr ""
+
+msgid "Sent: the text below and the photo shown, nothing else. The text holds what the printer reported, your result and words, the preset names and the settings the print's file was sliced with. No model or print file is sent. Nothing changes until you apply a change yourself."
+msgstr ""
+
+msgid "The first layer"
+msgstr ""
+
+msgid "What you saw"
+msgstr ""
+
+msgid "In your words, if you like: anything you noticed yourself."
+msgstr ""
+
+msgid "In your words, if you like: what went wrong, and where."
+msgstr ""
+
+msgid "No photo added."
+msgstr ""
+
+msgid "Add a photo"
+msgstr ""
+
+msgid "Remove photo"
+msgstr ""
+
+msgid "The text that will be sent"
+msgstr ""
+
+msgid "Waiting for your AI service. Answers can take a minute."
+msgstr ""
+
+msgid "Try these on the open plate"
+msgstr ""
+
+msgid "Use these changes"
+msgstr ""
+
+msgid "Choose a photo of the print"
+msgstr ""
+
+msgid "Images"
+msgstr ""
+
+msgid "This picture could not be found or read."
+msgstr ""
+
+msgid "This picture is too large to send. Choose one under 64 MB."
+msgstr ""
+
+msgid "This file could not be read as a picture."
+msgstr ""
+
+msgid "This picture has too many pixels to send. Choose one under 100 megapixels."
+msgstr ""
+
+msgid "The photo could not be prepared for sending."
+msgstr ""
+
+#. TRN %1% is a file name, %2% and %3% the width and height in pixels of the picture that will be sent.
+#, boost-format
+msgid "Photo: %1%, sent as %2% × %3% pixels."
+msgstr ""
+
+msgid "Another photo"
+msgstr ""
+
+msgid "The review needs an AI service, and none is set up yet. Choose one under AI settings. The photo is kept with the print without one."
+msgstr ""
+
+msgid "Diagnosis needs an AI service, and none is set up yet. Choose one under AI settings. Your result and the print's record work without one."
+msgstr ""
+
+msgid "Advice needs an AI service, and none is set up yet. Choose one under AI settings. The likely problems and the print goals work without one."
+msgstr ""
+
+msgid "Nothing was changed. You can send it again, or check the AI settings."
+msgstr ""
+
+msgid "The answer was not of the form asked for, so no change can be taken from it. This is what came back:"
+msgstr ""
+
+msgid "Nothing was changed."
+msgstr ""
+
+msgid "Likely causes"
+msgstr ""
+
+msgid "What matters most"
+msgstr ""
+
+#. TRN A proposed setting change: %1% the setting's name, %2% its value now, %3% the proposed value.
+#. TRN A setting change: %1% the setting's name, %2% its value now, %3% the value it would take.
+#, boost-format
+msgid "%1%: %2% → %3%"
+msgstr ""
+
+msgid "No change proposed."
+msgstr ""
+
+#, boost-format
+msgid "%1% proposed change was left out: it was not one of the listed settings, not a value the setting can take, the same value, without a reason, a repeat, or more than five."
+msgid_plural "%1% proposed changes were left out: each was not one of the listed settings, not a value the setting can take, the same value, without a reason, a repeat, or more than five."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Worded by %1% from the text shown before sending. It can be wrong. Nothing was changed."
+msgstr ""
+
+#, boost-format
+msgid "Worded by %1% from what was shown before sending. It can be wrong. \"Try these on the open plate\" takes the changes to the print goals window for the plate open now, where you can preview the estimates and apply them; nothing changes before that."
+msgstr ""
+
+#, boost-format
+msgid "Worded by %1% from the text shown before sending. It can be wrong. \"Use these changes\" takes them to the print goals window, where you can preview the estimates and apply them; nothing changes before that."
+msgstr ""
+
+#. TRN A length of time: %1% hours, %2% minutes.
+#, boost-format
+msgid "%1% h %2% min"
+msgstr ""
+
+#, boost-format
+msgid "%1% min"
+msgstr ""
+
+msgid "Time and cost of each goal"
+msgstr ""
+
+msgid "What each goal costs in time, material and money, side by side."
+msgstr ""
+
+msgid "A copy of this plate is sliced as it is and with each goal's changes. Filament is priced from its presets; nothing in this project changes."
+msgstr ""
+
+msgid "Electricity"
+msgstr ""
+
+#. TRN %1% is a printer preset's name.
+#, boost-format
+msgid "%1% draws on average (W)"
+msgstr ""
+
+msgid "Price per kWh"
+msgstr ""
+
+msgid "A printer's draw while printing is on its maker's page or a plug meter; the heated bed makes most of it. With 0 or no price, electricity is not counted."
+msgstr ""
+
+msgid "Compare"
+msgstr ""
+
+msgid "Compare slices the copies; it takes a minute or two."
+msgstr ""
+
+msgid "Fastest"
+msgstr ""
+
+msgid "Cheapest"
+msgstr ""
+
+msgid "Least material"
+msgstr ""
+
+msgid "Print time"
+msgstr ""
+
+#. TRN A setting change: %1% the setting's name, %2% the value it would take.
+#. TRN A filament of the project in a list: its number, then its name.
+#. TRN A setting and its value in this column, e.g. "Layer height: 0.28 mm".
+#, boost-format
+msgid "%1%: %2%"
+msgstr ""
+
+# AI Translated
+msgid "Changes"
+msgstr "Alterações"
+
+msgid "None: the settings as they are."
+msgstr ""
+
+msgid "None: already met."
+msgstr ""
+
+msgid "Use this goal"
+msgstr ""
+
+msgid "Done. Times and weights are the slicer's own estimates."
+msgstr ""
+
+msgid "Could not write a copy of the project to compare."
+msgstr ""
+
+#, boost-format
+msgid "Slicing a copy %1% time…"
+msgid_plural "Slicing a copy %1% times…"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Waiting"
+msgstr ""
+
+msgid "No estimate"
+msgstr ""
+
+#. TRN %1% is a length of time, compared with the plate as it is.
+#. TRN %1% is a length of time, compared with the object as it lies now.
+msgid "About the same"
+msgstr ""
+
+#, boost-format
+msgid "%1% shorter"
+msgstr ""
+
+#, boost-format
+msgid "%1% longer"
+msgstr ""
+
+#, boost-format
+msgid "Filament %1%"
+msgstr ""
+
+msgid "No filament price set"
+msgstr ""
+
+msgid "Electricity and printer time not counted: the print time could not be read"
+msgstr ""
+
+#, boost-format
+msgid "Electricity %1%"
+msgstr ""
+
+msgid "Electricity not counted"
+msgstr ""
+
+#, boost-format
+msgid "Printer time %1%"
 msgstr ""
 
 msgid "Unable to perform boolean operation on selected parts"
@@ -24262,6 +27076,27 @@ msgstr "Parte 2"
 
 msgid "Delete input"
 msgstr "Excluir entrada"
+
+msgid "The result is shown in place of the two parts. Nothing is changed until you keep it."
+msgstr ""
+
+#, boost-format
+msgid "Result: %1% triangles, %2% mm³"
+msgstr ""
+
+#, boost-format
+msgid "Part 1: %1% triangles, %2% mm³"
+msgstr ""
+
+#, boost-format
+msgid "Part 2: %1% triangles, %2% mm³"
+msgstr ""
+
+msgid "Kept, the result takes the place of both parts."
+msgstr ""
+
+msgid "Kept, the result takes the place of part 1; part 2 stays as it is."
+msgstr ""
 
 msgid "Network Test"
 msgstr "Teste de Rede"
@@ -24676,14 +27511,8 @@ msgstr ""
 "Conjunto de predefinições de filamento do usuário.\n"
 "Pode ser compartilhado com outros."
 
-msgid "Only display printers with changes to printer, filament, and process presets are displayed."
-msgstr "Apenas impressoras com alterações nas predefinições de impressora, filamento e processo são mostradas."
-
 msgid "Only display the filament names with changes to filament presets."
 msgstr "Exibir apenas os nomes dos filamentos com alterações nas predefinições de filamento."
-
-msgid "Only printer names with user printer presets will be displayed, and each preset you choose will be exported as a ZIP archive."
-msgstr "Apenas os nomes das impressoras com predefinições de impressora do usuário serão exibidos, e cada predefinição escolhida será exportada como um arquivo zip."
 
 msgid ""
 "Only the filament names with user filament presets will be displayed,\n"
@@ -24867,6 +27696,9 @@ msgstr "Chave da API criada."
 msgid "Are you sure to log out?"
 msgstr "Tem certeza de que deseja sair?"
 
+msgid "View print host webui in Printer tab"
+msgstr ""
+
 msgid "View print host webui in Device tab"
 msgstr "Exibir webui do host de impressão na aba Dispositivo"
 
@@ -24937,6 +27769,9 @@ msgstr "Copiar informações do sistema para a área de transferência"
 msgid "We need information for diagnosing source of the issue. Check wiki page for detailed guide."
 msgstr "Precisamos de informações para diagnosticar a origem do problema. Consulte a página da wiki para obter um guia detalhado."
 
+msgid "We need information for diagnosing source of the issue."
+msgstr ""
+
 msgid "Pack button collects project file and logs of current session onto a ZIP archive."
 msgstr "O botão \"Empacotar\" reúne o arquivo do projeto e os logs da sessão atual em um arquivo ZIP."
 
@@ -24992,7 +27827,7 @@ msgid "No project file on current session. Only logs will be included to package
 msgstr "Nenhum arquivo de projeto na sessão atual. Apenas os logs serão incluídos no pacote"
 
 #, c-format, boost-format
-msgid "Please make sure no instances of %s are running"
+msgid "Make sure no instances of %s are running."
 msgstr ""
 
 msgid "System folder cannot be deleted because some files are in use by another application. Please close any applications using these files and try again."
@@ -25057,9 +27892,6 @@ msgstr "Arquivo individual"
 
 msgid "Project File"
 msgstr "Arquivo de Projeto"
-
-msgid "Project:"
-msgstr "Projeto:"
 
 msgid "Printer type:"
 msgstr "Tipo de impressora:"
@@ -25329,9 +28161,6 @@ msgstr "Calibração de Fluxo Dinâmico"
 
 msgid "Send Options"
 msgstr "Opções de envio"
-
-msgid "Send to"
-msgstr "Enviar para"
 
 msgid "printers at the same time. (It depends on how many devices can undergo heating at the same time.)"
 msgstr "impressoras ao mesmo tempo. (Depende de quantos dispositivos podem ser submetidos ao mesmo tempo.)"
@@ -26917,10 +29746,6 @@ msgid "Click center, then start, then a point for the end angle"
 msgstr "Clique no centro, depois no início e depois em um ponto para o ângulo final"
 
 # AI Translated
-msgid "Slot"
-msgstr "Rasgo"
-
-# AI Translated
 msgid "Click two centerline ends, then a point for the width"
 msgstr "Clique nas duas extremidades da linha central e depois em um ponto para a largura"
 
@@ -27313,10 +30138,6 @@ msgstr "Até a face"
 # AI Translated
 msgid "Up to vertex"
 msgstr "Até o vértice"
-
-# AI Translated
-msgid "End"
-msgstr "Fim"
 
 # AI Translated
 msgid "2nd dist"
@@ -27901,6 +30722,16 @@ msgstr "Escolha uma ferramenta ou pressione Menu para ver a lista."
 msgid "Constraints"
 msgstr "Restrições"
 
+msgid "No constraints yet"
+msgstr "Nenhuma restrição ainda"
+
+# AI Translated
+msgid "Zoom to selection"
+msgstr "Zoom na seleção"
+
+msgid "Delete constraint"
+msgstr "Excluir restrição"
+
 # AI Translated
 msgid "Feature tree"
 msgstr "Árvore de recursos"
@@ -27933,10 +30764,6 @@ msgstr "Mover para baixo"
 
 msgid "Show / hide"
 msgstr "Mostrar / ocultar"
-
-# AI Translated
-msgid "Zoom to selection"
-msgstr "Zoom na seleção"
 
 # AI Translated
 msgid "Check interference — find overlapping bodies"
@@ -28117,6 +30944,12 @@ msgstr[1] "%d graus de liberdade"
 #, c-format, boost-format
 msgid "Sketch %d"
 msgstr "Esboço %d"
+
+# AI Translated
+#. TRN %1% is the name of the sketch being edited, as its Feature tree row shows it.
+#, boost-format
+msgid "Editing: %1%   ·   N = look normal to the plane   ·   Confirm or Cancel in the toolbar"
+msgstr "Editando: %1%   ·   N = olhar normal ao plano   ·   Confirmar ou Cancelar na barra de ferramentas"
 
 # AI Translated
 #, c-format, boost-format
@@ -28803,8 +31636,8 @@ msgid "  ·  Esc goes back to Select"
 msgstr "  ·  Esc volta para Selecionar"
 
 # AI Translated
-msgid "  ·  click a constraint badge to remove it"
-msgstr "  ·  clique no ícone de uma restrição para removê-la"
+msgid "  ·  click a constraint badge to select it"
+msgstr "  ·  clique no ícone de uma restrição para selecioná-la"
 
 # AI Translated
 #, c-format, boost-format
@@ -29225,11 +32058,11 @@ msgstr "Restrição"
 msgid "Constraints (%d)"
 msgstr "Restrições (%d)"
 
-msgid "No constraints yet"
-msgstr "Nenhuma restrição ainda"
-
-msgid "Delete constraint"
-msgstr "Excluir restrição"
+# AI Translated
+#. TRN Design tab status line. %1% names the selected sketch constraint, e.g. "Horizontal E0·P0 — E0·P1".
+#, boost-format
+msgid "%1% selected — Delete removes it"
+msgstr "%1% selecionada — Delete a remove"
 
 msgid "Constraint deleted"
 msgstr "Restrição excluída"
@@ -30623,6 +33456,9 @@ msgstr "Ir para a aba Preparar"
 msgid "Go to the Preview tab"
 msgstr "Ir para a aba Pré-visualizar"
 
+msgid "Go to the Printer tab"
+msgstr ""
+
 # AI Translated
 msgid "Go to the Device tab"
 msgstr "Ir para a aba Dispositivo"
@@ -30652,6 +33488,9 @@ msgstr "Recarregar a página do dispositivo"
 
 msgid "Show keyboard shortcuts list"
 msgstr "Mostrar lista de atalhos de teclado"
+
+msgid "Ask Tippy about your workshop"
+msgstr ""
 
 msgid "Open the Speed Dial"
 msgstr "Abrir o Menu Rápido"
@@ -31448,6 +34287,2164 @@ msgstr "Auxiliares"
 # AI Translated
 msgid "Belt Purge Tower"
 msgstr "Torre de Purga da Esteira"
+
+msgid "Before importing"
+msgstr ""
+
+msgid "Files of these kinds do not carry everything a project holds."
+msgstr ""
+
+#. TRN %1% is a list of file names, %2% a count of further files
+#, boost-format
+msgid "%1% and %2% more file"
+msgid_plural "%1% and %2% more files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Do not show this again for this kind of file"
+msgstr ""
+
+msgid "Do not show this again for these kinds of file"
+msgstr ""
+
+msgid "Colors in this file"
+msgstr ""
+
+msgid "This file gives its models colors. Choose the filament each color prints from."
+msgstr ""
+
+msgid "The file was written by another program, and no filament has been chosen for its colors yet."
+msgstr ""
+
+# AI Translated
+msgid "Colors"
+msgstr "Cores"
+
+#. TRN Column heading: how many whole parts of the file have the color of this row.
+msgid "Whole parts"
+msgstr ""
+
+msgid "Triangles of one part that get different filaments become color painting on that part, which the color painting tool can change. Colors that get the same filament are not told apart afterwards."
+msgstr ""
+
+msgid "Assign filaments"
+msgstr ""
+
+msgid "Import without colors"
+msgstr ""
+
+msgid "Keep the repair?"
+msgstr ""
+
+msgid "The repaired model is on the plate behind this window. This is what the repair changed."
+msgstr ""
+
+#, boost-format
+msgid "%1% repaired model is on the plate behind this window. This is what the repair changed."
+msgid_plural "%1% repaired models are on the plate behind this window. This is what the repair changed for each of them; scroll to see them all."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "%1% part, counted together"
+msgid_plural "%1% parts, counted together"
+msgstr[0] ""
+msgstr[1] ""
+
+# AI Translated
+msgid "Before"
+msgstr "Antes"
+
+msgid "Repaired"
+msgstr ""
+
+msgid "The paint on this model did not fit the repaired surface and is removed with the repair."
+msgstr ""
+
+msgid "Discarding puts the model back exactly as it was."
+msgid_plural "Discarding puts the models back exactly as they were."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Keep the repair"
+msgstr ""
+
+msgid "Discard it"
+msgstr ""
+
+msgid "The calibration record could not be read. A result recorded now starts a new record."
+msgstr ""
+
+msgid "Choose the test you printed, then enter what you read from it."
+msgstr ""
+
+#. TRN A calibration test's range, such as "190–230".
+#, boost-format
+msgid " (%1%–%2%)"
+msgstr ""
+
+#. TRN A calibration test in a list: when it was made, its kind, the filament preset; %4% is its range or nothing.
+#, boost-format
+msgid "%1%  %2%, %3%%4%"
+msgstr ""
+
+msgid "Value read from the printed test"
+msgstr ""
+
+msgid "Save to the filament preset named"
+msgstr ""
+
+msgid "Note (optional)"
+msgstr ""
+
+msgid "Save to filament preset"
+msgstr ""
+
+msgid "Record only"
+msgstr ""
+
+msgid "No calibration test has been made yet. Make one from the Calibration menu first."
+msgstr ""
+
+msgid "This test's result is kept on record only; no filament setting is changed."
+msgstr ""
+
+#, boost-format
+msgid "The filament preset \"%1%\" no longer exists; the result can be recorded only."
+msgstr ""
+
+#. TRN %1% is a filament preset.
+#, boost-format
+msgid "The filament preset \"%1%\" holds no such setting; the result can be recorded only."
+msgstr ""
+
+#. TRN %1% is a setting, %2% a filament preset, %3% its value now.
+#, boost-format
+msgid "Saving changes \"%1%\" in the filament preset \"%2%\". It is %3% now."
+msgstr ""
+
+msgid "The calibration record could not be read, nor moved aside, so the result was not recorded."
+msgstr ""
+
+msgid "Enter the value as a number, such as 0.98 or 215."
+msgstr ""
+
+msgid "The calibration record could not be written. The preset was changed as shown."
+msgstr ""
+
+#. TRN: a printer's build volume, toolheads and nozzle, e.g. "270 × 270 × 270 mm, 4 toolheads, 0.4 mm nozzle".
+#, boost-format
+msgid "%1% × %2% × %3% mm, %4% toolhead, %5% mm nozzle"
+msgid_plural "%1% × %2% × %3% mm, %4% toolheads, %5% mm nozzle"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is a weight in grams; compared with the first setup.
+msgid "About the same as the first"
+msgstr ""
+
+#. TRN %1% is a length of time; compared with the first setup.
+#, boost-format
+msgid "%1% shorter than the first"
+msgstr ""
+
+#, boost-format
+msgid "%1% longer than the first"
+msgstr ""
+
+msgid "Slice this plate with other printers or process presets and see them side by side."
+msgstr ""
+
+msgid "Saved presets are used, or the settings now where you tick them; post-processing scripts are not run. Nothing in this project changes."
+msgstr ""
+
+#. TRN %1% is a process preset's name.
+#, boost-format
+msgid "%1%, with the changes not saved"
+msgstr ""
+
+msgid "Each with the process and filaments kept for it."
+msgstr ""
+
+#. TRN %1% is a printer preset's name.
+#, boost-format
+msgid "Process presets on %1%"
+msgstr ""
+
+msgid "With this printer and the project's filaments."
+msgstr ""
+
+msgid "Tick what to compare, then Compare."
+msgstr ""
+
+msgid "Tick at least one printer or process preset."
+msgstr ""
+
+#, boost-format
+msgid "%1% (not saved)"
+msgstr ""
+
+#. TRN %1% is a printer preset's name.
+#, boost-format
+msgid "on %1%"
+msgstr ""
+
+#, boost-format
+msgid "Not sliced: preset \"%1%\" was not found."
+msgstr ""
+
+msgid "The others are compared with this one."
+msgstr ""
+
+msgid "not set"
+msgstr ""
+
+#, boost-format
+msgid "and %1% more"
+msgid_plural "and %1% more"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "No process setting differs."
+msgstr ""
+
+#, boost-format
+msgid "Slicing %1% setup…"
+msgid_plural "Slicing %1% setups…"
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Not sliced: %1%"
+msgstr ""
+
+#, boost-format
+msgid "the slicer ended with code %1%"
+msgstr ""
+
+msgid "Done. The figures are the slicer's own estimates."
+msgstr ""
+
+msgid "Differs from the first"
+msgstr ""
+
+#, c-format, boost-format
+msgid "%1$.1f g less than the first"
+msgstr ""
+
+#, c-format, boost-format
+msgid "%1$.1f g more than the first"
+msgstr ""
+
+#. TRN %1% is a filament's slot and preset name, e.g. "1: Generic PLA", %2% its weight in grams.
+#, boost-format
+msgid "%1%, %2$.1f g"
+msgstr ""
+
+#, boost-format
+msgid "%1% filament change"
+msgid_plural "%1% filament changes"
+msgstr[0] ""
+msgstr[1] ""
+
+#, c-format, boost-format
+msgid "%1$.1f g purged"
+msgstr ""
+
+msgid "Waiting to be sliced…"
+msgstr ""
+
+msgid "Select one object to compare its orientations."
+msgstr ""
+
+#, boost-format
+msgid "How \"%1%\" could lie on the bed: as it lies now, and the orientations auto-orient rates best. Each is sliced on a copy with the supports chosen below; nothing changes until you choose one."
+msgstr ""
+
+msgid "Times and weights are the slicer's own estimates for the whole plate, with only this object turned. Turning an object can move it past the edge of the plate or onto another; such a copy is not sliced, and says so."
+msgstr ""
+
+msgid "Supports"
+msgstr ""
+
+msgid "As set now"
+msgstr ""
+
+msgid "Normal, where needed"
+msgstr ""
+
+msgid "Tree, where needed"
+msgstr ""
+
+msgid "Keep as it lies"
+msgstr ""
+
+msgid "Use this"
+msgstr ""
+
+#, boost-format
+msgid "Slicing %1% copy…"
+msgid_plural "Slicing %1% copies…"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Done. Choose one to turn the object; Edit > Undo takes it back."
+msgstr ""
+
+msgid "Not sliced yet: press Compare."
+msgstr ""
+
+#, boost-format
+msgid "Not sliced: turned this way the object goes past the edge of the plate (slicer code %1%)."
+msgstr ""
+
+#, boost-format
+msgid "Not sliced: turned this way the object runs into another object (slicer code %1%)."
+msgstr ""
+
+#, boost-format
+msgid "Not sliced: the slicer ended with code %1%."
+msgstr ""
+
+msgid "Orientation"
+msgstr ""
+
+msgid "Perfect"
+msgstr ""
+
+msgid "Stringing"
+msgstr ""
+
+msgid "Warping"
+msgstr ""
+
+msgid "Layer shift"
+msgstr ""
+
+msgid "Under-extrusion"
+msgstr ""
+
+msgid "Colour"
+msgstr ""
+
+#, boost-format
+msgid "Your result: %1%"
+msgstr ""
+
+msgid "Tags"
+msgstr ""
+
+msgid "Other tags"
+msgstr ""
+
+msgid "Separate tags with commas."
+msgstr ""
+
+msgid "Photos"
+msgstr ""
+
+msgid "Kept on this computer with the print; the companion app shows that they exist."
+msgstr ""
+
+msgid "From printer camera"
+msgstr ""
+
+msgid "From file"
+msgstr ""
+
+msgid "Photographed by the printer's camera as the second layer began. Nothing has been sent."
+msgstr ""
+
+#, boost-format
+msgid "Your AI service's observation: %1%"
+msgstr ""
+
+msgid "Ask your AI service about the first layer"
+msgstr ""
+
+msgid "Shows exactly what would be sent, the text and this photo, before anything is sent."
+msgstr ""
+
+msgid "This photo could not be read."
+msgstr ""
+
+#, boost-format
+msgid "A print keeps at most %1% photos."
+msgstr ""
+
+msgid "This file could not be read as a picture, or it is too large (64 MB or 100 megapixels at most)."
+msgstr ""
+
+msgid "Taking a picture from the printer's camera…"
+msgstr ""
+
+msgid "The printer's camera gave no picture. Check that the printer is on and has a camera."
+msgstr ""
+
+#, boost-format
+msgid "A print keeps at most %1% tags."
+msgstr ""
+
+msgid "The notes are too long to keep. Shorten them and save again."
+msgstr ""
+
+#, boost-format
+msgid "The tag \"%1%\" is too long: a tag is at most %2% characters."
+msgstr ""
+
+msgid "A photo could not be kept on this computer, so nothing was saved."
+msgstr ""
+
+msgid "The notes could not be saved."
+msgstr ""
+
+msgid "First layer review"
+msgstr ""
+
+msgid "What the photo shows"
+msgstr ""
+
+msgid "What you learned from each print: its result, notes, tags and photos, newest first."
+msgstr ""
+
+msgid "Search notes, names and tags"
+msgstr ""
+
+msgid "All printers"
+msgstr ""
+
+msgid "All tags"
+msgstr ""
+
+msgid "Open version"
+msgstr ""
+
+msgid "Opens the project as it was when this print was sent, as a copy."
+msgstr ""
+
+#, boost-format
+msgid "%1% (version sent %2%)"
+msgstr ""
+
+msgid "No prints yet: prints sent from this app appear here."
+msgstr ""
+
+msgid "No print matches."
+msgstr ""
+
+#, boost-format
+msgid "%1% prints match; the newest %2% are shown."
+msgstr ""
+
+#, boost-format
+msgid "%1% print"
+msgid_plural "%1% prints"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "A standing card of tiles: each filament alone and mixed with the others, every tile on its own mixed filament. A mix alternates layers, so it shows on the card's face. Print it, photograph the face straight on in even light and measure the photo (Measure a swatch card photo); NIA then predicts this kit's mixes from what your printer made."
+msgstr ""
+
+msgid "Load at least two filaments in this project to make a card."
+msgstr ""
+
+msgid "Filaments in the kit (two to four)"
+msgstr ""
+
+msgid "Kit name"
+msgstr ""
+
+msgid "kit"
+msgstr ""
+
+#, c-format, boost-format
+msgid "Mixed color sublayer is on in this process, so the card also holds 10 % shares. Print the card with the same setting you print your models with."
+msgstr ""
+
+msgid "Mixed color sublayer is off in this process, so no share is under 20 % (whole layers alternate). Turn it on before making the card if you print models with it."
+msgstr ""
+
+msgid "Add the card to the plate"
+msgstr ""
+
+msgid "Choose two, three or four filaments."
+msgstr ""
+
+#. TRN %1% tiles, %2% the card's width and %3% its height in mm, %4% mixed filaments added
+#, boost-format
+msgid "%1% tiles on a standing card about %2% mm wide and %3% mm tall; %4% mixed filaments are added to the project."
+msgstr ""
+
+msgid "Two of the chosen filaments have the same colour. A kit tells its filaments apart by colour, so choose filaments of different colours, or set each filament's colour first."
+msgstr ""
+
+msgid "The project has no room for enough mixed filaments to make a card. Remove some mixed filaments and try again."
+msgstr ""
+
+msgid "The project has room for only that many more filaments, so the least useful tiles are left out."
+msgstr ""
+
+#, boost-format
+msgid "This card (%1% x %2% x %3% mm) does not fit this printer (bed %4% x %5% mm, %6% mm high). Nothing was added."
+msgstr ""
+
+msgid "The card's layout could not be saved, so nothing was added: a photo of it could not be measured."
+msgstr ""
+
+msgid "A mixed filament for the card could not be made, so nothing was added and the mixed filaments made for it were removed again."
+msgstr ""
+
+#, boost-format
+msgid "Tile %1%"
+msgstr ""
+
+msgid "Foot"
+msgstr ""
+
+msgid "Filler"
+msgstr ""
+
+msgid "Tile 1 mark"
+msgstr ""
+
+msgid "Add swatch card"
+msgstr ""
+
+#, boost-format
+msgid "Swatch card %1%"
+msgstr ""
+
+msgid "The card could not be put on the plate. Nothing was changed."
+msgstr ""
+
+#, boost-format
+msgid "The card (%1% tiles) is on the plate, but no free space was found for it beside the other objects: it may overlap them. Use Arrange, or make room, before slicing. The prime tower was moved to the plate's front right corner."
+msgstr ""
+
+#, boost-format
+msgid "The card (%1% tiles) is on the plate, and the prime tower at the plate's front right corner. Print it, then photograph its face straight on in even light, tile 1 at the top left (the small block on top marks it), and open the photo in Measure a swatch card photo."
+msgstr ""
+
+msgid "No photo yet"
+msgstr ""
+
+msgid "No swatch card has been made yet. Make one first (Make a colour kit swatch card), print it and photograph it."
+msgstr ""
+
+msgid "Card"
+msgstr ""
+
+#. TRN %1% when the card was made (date and time), %2% number of tiles, %3% kit name
+#, boost-format
+msgid "%1% · %2% tiles · %3%"
+msgstr ""
+
+msgid "Open photo..."
+msgstr ""
+
+msgid "Start the clicks again"
+msgstr ""
+
+msgid "Fit the kit"
+msgstr ""
+
+msgid "Save the kit"
+msgstr ""
+
+msgid "Open a photo of the swatch card"
+msgstr ""
+
+msgid "The photo could not be read."
+msgstr ""
+
+msgid "Swatch card"
+msgstr ""
+
+msgid "Open a photo of the printed card's face, taken straight on in even light with tile 1 (under the small block) at the top left."
+msgstr ""
+
+msgid "Open a photo of the printed card, taken from above in even light with tile 1 (beside the small square) at the top left."
+msgstr ""
+
+msgid "Click the middle of tile 1, under the small block."
+msgstr ""
+
+msgid "Click the middle of tile 1, beside the small square."
+msgstr ""
+
+#, boost-format
+msgid "Click the middle of tile %1%, the last tile in tile 1's row."
+msgstr ""
+
+msgid "The two clicks are too close together to place the tiles. Start the clicks again: tile 1, then the last tile in its row."
+msgstr ""
+
+#, boost-format
+msgid "Only %1% of %2% tiles could be read: some circles fall outside the photo. Every tile must be read to fit the kit; start the clicks again, or take a photo that shows the whole card."
+msgstr ""
+
+#, boost-format
+msgid "Each circle should sit inside its tile; if not, start the clicks again. %1% of %2% tiles read. You may click a white paper in the photo to balance its colours, then fit the kit."
+msgstr ""
+
+#, boost-format
+msgid "%1% of %2% tiles read, colours balanced on the white paper. Fit the kit."
+msgstr ""
+
+msgid "Too few tiles were read to fit the kit: every filament must show in a tile read, and at least three more tiles than filaments. Check the circles and the photo."
+msgstr ""
+
+#. TRN colour differences (delta E): under 2 is hard to see, over 10 is a clearly different colour
+#, boost-format
+msgid "Fitted. The kit predicts the tiles within %1$.1f on average (colour difference; under 2 is hard to see), worst %2$.1f on tile %3%. A large worst often means a circle off its tile, glare or a shadow."
+msgstr ""
+
+#, c-format, boost-format
+msgid "That is too far from the tiles to save (more than %1$.0f on average): check the circles, the light and that the card chosen is the one photographed."
+msgstr ""
+
+#, boost-format
+msgid "Saved as \"%1%\". Colour matching, imports and new mixed filaments of these filaments now use what your printer made. Mixed filaments already in a project keep the colour they were given."
+msgstr ""
+
+msgid "The kit could not be saved."
+msgstr ""
+
+msgid "Ask your AI service about settings"
+msgstr ""
+
+#, boost-format
+msgid "Which settings answer \"%1%\"? The AI service you chose can say, from the list of settings."
+msgstr ""
+
+msgid "Sent: the question and the names of the settings below, nothing else; no model and no values. Nothing is changed: the answer only lists settings to open."
+msgstr ""
+
+msgid "Asking the AI service…"
+msgstr ""
+
+msgid "No AI service is set up yet. Choose one under AI settings. The plain-words search works without one."
+msgstr ""
+
+msgid "The answer named no setting from the list, so there is nothing to open."
+msgstr ""
+
+#. TRN %1% is a number of settings the AI service named that are not settings of this app, or were repeated.
+#, boost-format
+msgid "Settings the AI service named, with its reasons. %1% other was left out: not a setting on the list, or without a reason."
+msgid_plural "Settings the AI service named, with its reasons. %1% others were left out: not settings on the list, or without a reason."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Settings the AI service named, with its reasons. Open one to see and change it there."
+msgstr ""
+
+#. TRN The current value of a setting, as its field shows it.
+#, boost-format
+msgid "Now: %1%"
+msgstr ""
+
+msgid "Saved"
+msgstr ""
+
+msgid "Send started"
+msgstr ""
+
+msgid "Saved by name"
+msgstr ""
+
+#, boost-format
+msgid "Project history: %1%"
+msgstr ""
+
+msgid "Versions of this project are kept when it is saved and when it is sent to a printer, with what became of each print."
+msgstr ""
+
+msgid "A version opens as a copy: the project's own file is not replaced."
+msgstr ""
+
+msgid "Versions"
+msgstr ""
+
+msgid "A name for this version"
+msgstr ""
+
+msgid "Save a version"
+msgstr ""
+
+msgid "When"
+msgstr ""
+
+msgid "What"
+msgstr ""
+
+msgid "This version"
+msgstr ""
+
+msgid "Open this version"
+msgstr ""
+
+msgid "Undo steps in this session"
+msgstr ""
+
+msgid "Newest first. Edit > Undo goes back through them."
+msgstr ""
+
+msgid "The version could not be kept."
+msgstr ""
+
+#, boost-format
+msgid "%1% (version of %2%)"
+msgstr ""
+
+msgid "None yet."
+msgstr ""
+
+#, boost-format
+msgid "judged: %1%"
+msgstr ""
+
+msgid "No print job recorded: the send did not finish, or the file is waiting in the queue"
+msgstr ""
+
+msgid "No versions kept yet."
+msgstr ""
+
+#. TRN %3% and %4% are counts, %5% a size in KB.
+#, boost-format
+msgid ""
+"%1%\n"
+"%2%\n"
+"Objects: %3%, plates: %4%, %5% KB"
+msgstr ""
+
+#, boost-format
+msgid "Print: %1%"
+msgstr ""
+
+#, boost-format
+msgid "Inputs %1% (%2%); %3%; printer %4%, process %5%"
+msgstr ""
+
+#, boost-format
+msgid "Output %1%"
+msgstr ""
+
+#, boost-format
+msgid "Against the send of %1%:"
+msgstr ""
+
+msgid "same inputs."
+msgstr ""
+
+#, boost-format
+msgid "%1% input differs:"
+msgid_plural "%1% inputs differ:"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Output: the same bytes."
+msgstr ""
+
+msgid "Output: different bytes. Each print's own file is kept."
+msgstr ""
+
+msgid "there is no file at that path"
+msgstr ""
+
+msgid "no folder could be made in the trash"
+msgstr ""
+
+msgid "the trash record could not be written"
+msgstr ""
+
+msgid "a file of that name is already there"
+msgstr ""
+
+msgid "the file could not be moved"
+msgstr ""
+
+msgid "the copy did not match the original, so the original was kept"
+msgstr ""
+
+msgid "the file could not be removed from where it was, so it was left there"
+msgstr ""
+
+msgid "it is not in the trash"
+msgstr ""
+
+msgid "no free file name was found beside where it was"
+msgstr ""
+
+msgid "the file could not be deleted"
+msgstr ""
+
+msgid "This project is open. Open another project or start a new one before moving it to the trash."
+msgstr ""
+
+#. TRN %1% is a file name, %2% the reason.
+#, boost-format
+msgid "\"%1%\" could not be moved to the trash: %2%"
+msgstr ""
+
+#, boost-format
+msgid "\"%1%\" was moved to the trash."
+msgstr ""
+
+#, boost-format
+msgid "The project could not be restored: %1%"
+msgstr ""
+
+#, boost-format
+msgid "\"%1%\" could not be restored: %2%"
+msgstr ""
+
+#. TRN %1% is a file name, %2% its folder.
+#, boost-format
+msgid "\"%1%\" was restored to %2%."
+msgstr ""
+
+#. TRN %1% is a file name, %2% the full path it was restored to under another name.
+#, boost-format
+msgid "\"%1%\" was restored as %2%, because a file of that name is there now."
+msgstr ""
+
+#, boost-format
+msgid "Delete \"%1%\" permanently? This cannot be undone."
+msgstr ""
+
+msgid "Delete permanently"
+msgstr ""
+
+#, boost-format
+msgid "\"%1%\" was deleted permanently."
+msgstr ""
+
+#, boost-format
+msgid "\"%1%\" could not be deleted: %2%"
+msgstr ""
+
+#. TRN %1% is an object's name, %2% an area in mm².
+#, boost-format
+msgid "%1%: about %2% mm² of surface leans out more than 45 degrees and may sag or curl without support."
+msgstr ""
+
+#, boost-format
+msgid "%1%: about %2% mm² faces straight down above the bed: it is bridged across or needs support, and its underside may droop."
+msgstr ""
+
+#, boost-format
+msgid "%1%: about %2% mm² of wall is thinner than two lines (thinnest %3% mm) and may print with gaps or not at all."
+msgstr ""
+
+#, boost-format
+msgid "%1%: %2% mm tall on %3% mm² of contact with the bed: it may tip or its corners lift; a brim helps."
+msgstr ""
+
+#, boost-format
+msgid "%1%: %2% mm from another object: the nozzle may knock one while printing the other, and brims may join."
+msgstr ""
+
+#, boost-format
+msgid "%1%: reaches past the edge of the printable area."
+msgstr ""
+
+#, boost-format
+msgid "%1%: %2% mm tall, more than the printer's %3% mm."
+msgstr ""
+
+msgid "on"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "differs by object"
+msgstr ""
+
+msgid "Likely problems with this plate, and goals that change its settings."
+msgstr ""
+
+msgid "Read from the model's shape before slicing: estimates, not a prediction of how the print turns out."
+msgstr ""
+
+msgid "Likely problems"
+msgstr ""
+
+msgid "Nothing found on this plate."
+msgstr ""
+
+msgid "Print goals"
+msgstr ""
+
+msgid "Choose a goal to see the settings it changes for this plate's objects, or ask your AI service."
+msgstr ""
+
+msgid "Stronger"
+msgstr ""
+
+msgid "Faster"
+msgstr ""
+
+msgid "Cleaner surface"
+msgstr ""
+
+msgid "Less waste"
+msgstr ""
+
+msgid "Ask your AI service"
+msgstr ""
+
+msgid "Apply to this plate's objects"
+msgstr ""
+
+msgid "Preview estimates"
+msgstr ""
+
+msgid "As it is"
+msgstr ""
+
+msgid "Choose a goal, or ask your AI service."
+msgstr ""
+
+msgid "None of the proposed changes would change what this plate prints with."
+msgstr ""
+
+msgid "The settings already meet this goal."
+msgstr ""
+
+#. TRN Estimates: %1% and %2% print times, %3% and %4% grams.
+#, boost-format
+msgid "Estimates: now %1%, %3% g; with the changes %2%, %4% g."
+msgstr ""
+
+#, boost-format
+msgid "Estimates: now %1%, %3% g; with the goal %2%, %4% g."
+msgstr ""
+
+msgid "The slicer gave no estimate for one of the two."
+msgstr ""
+
+msgid "The preview could not be prepared."
+msgstr ""
+
+msgid "Slicing a copy twice…"
+msgstr ""
+
+#, boost-format
+msgid "Applied to %1% object as its own settings. Edit > Undo takes it back."
+msgid_plural "Applied to %1% objects as their own settings. Edit > Undo takes it back."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is a slicer's time estimate, %2% the same scaled by what earlier prints took, e.g. "about 2h 8m".
+#, boost-format
+msgid "%1% (your prints on this printer: about %2%)"
+msgstr ""
+
+msgid "Each finished print's estimate beside what the printer recorded."
+msgstr ""
+
+msgid "\"Printer\" is the printer's own word on the job; \"You\" is your verdict on the print. Times come from the printer's history, never this computer's clock."
+msgstr ""
+
+msgid "Finished prints"
+msgstr ""
+
+msgid "Estimated"
+msgstr ""
+
+msgid "Took"
+msgstr ""
+
+msgid "Filament estimated"
+msgstr ""
+
+msgid "Fed, by the printer"
+msgstr ""
+
+msgid "You"
+msgstr ""
+
+msgid "What they say"
+msgstr ""
+
+msgid "Show scaled time estimates for this printer"
+msgstr ""
+
+msgid "No finished prints are recorded yet."
+msgstr ""
+
+msgid "not judged"
+msgstr ""
+
+#. TRN %1% a number of prints, %2% a percentage of the estimated time.
+#, boost-format
+msgid "Over %1% finished prints the time taken was, in the middle, %2% of the estimate."
+msgstr ""
+
+#, boost-format
+msgid "%1% of %2% prints with both times known: too few to say how the estimates compare."
+msgstr ""
+
+#, boost-format
+msgid "The printers fed, in the middle, %1% of the filament estimated."
+msgstr ""
+
+msgid "A difference this size is worth checking against the filament's flow ratio and density in its preset; nothing is changed here."
+msgstr ""
+
+#, boost-format
+msgid "Time estimates for this printer are shown scaled by %1% where you send a print."
+msgstr ""
+
+msgid "Stop scaling time estimates for this printer"
+msgstr ""
+
+msgid "Make a 3D model from a description or from pictures, with Meshy."
+msgstr ""
+
+msgid "It is a generated shape: its sizes and fit are not measured, so check it before you print anything that must fit."
+msgstr ""
+
+msgid "Asked for earlier"
+msgstr ""
+
+msgid "Fetch it"
+msgstr ""
+
+msgid "Forget it"
+msgstr ""
+
+msgid "Earlier models"
+msgstr ""
+
+msgid "Make it from"
+msgstr ""
+
+msgid "A description"
+msgstr ""
+
+msgid "Pictures of the object (1 to 4)"
+msgstr ""
+
+msgid "Pictures of one object, the front view first. Meshy works best with a plain background and the whole object in view."
+msgstr ""
+
+msgid "Add pictures"
+msgstr ""
+
+msgid "Describe the model"
+msgstr ""
+
+msgid "For example: a small owl figurine sitting on a book, simple shapes, flat base"
+msgstr ""
+
+# AI Translated
+msgid "Detail"
+msgstr "Detalhe"
+
+#. TRN Two choices of how much detail Meshy keeps; the number is a count of triangles.
+msgid "Full: the mesh as Meshy makes it"
+msgstr ""
+
+#, boost-format
+msgid "Reduced: about %1% triangles, a smaller file"
+msgstr ""
+
+#. TRN Two choices: the shape alone, or the shape with Meshy's colours, which NIA paints with the loaded filaments.
+msgid "Shape only"
+msgstr ""
+
+msgid "With the model's colors (10 credits more): painted with your loaded filaments when it is imported"
+msgstr ""
+
+msgid "Longest side on the plate (mm)"
+msgstr ""
+
+msgid "Your Meshy key"
+msgstr ""
+
+msgid "Set up Meshy"
+msgstr ""
+
+msgid "Before anything is sent"
+msgstr ""
+
+msgid "Exactly what is sent, with your key:"
+msgstr ""
+
+msgid "Nothing has been sent yet. Meshy keeps the task and its file for 3 days; NIA downloads the file as soon as it is ready."
+msgstr ""
+
+msgid "Models Meshy made for you, kept on this computer. Loading one again reads its file here: nothing is sent to Meshy and nothing is paid."
+msgstr ""
+
+msgid "Generate"
+msgstr ""
+
+msgid "Auto-paint it"
+msgstr ""
+
+msgid "AI auto-paint could not be opened on the new model. Select it and choose AI auto-paint with the painting tools."
+msgstr ""
+
+#, boost-format
+msgid "This model was asked of another Meshy address (%1%). Set that address back, or forget it here."
+msgstr ""
+
+msgid "NIA's record of this request is incomplete, so it cannot be looked for. Forget it here, or check your account on meshy.ai."
+msgstr ""
+
+msgid "Looking in your Meshy account…"
+msgstr ""
+
+#, boost-format
+msgid "%1% model from pictures was made in your Meshy account around that time, so NIA cannot tell which one is this. Fetch it from meshy.ai, then forget it here."
+msgid_plural "%1% models from pictures were made in your Meshy account around that time, so NIA cannot tell which one is this. Fetch it from meshy.ai, then forget it here."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "No task with this description, made since it was sent, is in your Meshy account. Forget it here, or check your account on meshy.ai."
+msgstr ""
+
+msgid "No model from pictures, made since they were sent, is in your Meshy account. Forget it here, or check your account on meshy.ai."
+msgstr ""
+
+#. TRN %1% characters typed of the %2% that Meshy takes.
+#, boost-format
+msgid "%1% of %2% characters"
+msgstr ""
+
+msgid "A Meshy key is set up."
+msgstr ""
+
+msgid "Using the Meshy key that the earlier Nozzle It All app saved in the system keychain."
+msgstr ""
+
+msgid "No Meshy key is saved yet. Meshy's API needs a paid Meshy plan; enter your key under Preferences, AI services."
+msgstr ""
+
+#. TRN %1% is the description sent to Meshy; %2% the number Meshy gave the task.
+#, boost-format
+msgid "A model asked for earlier has not been fetched yet: \"%1%\" (Meshy task %2%). It is paid for. Fetch it, or forget it here (it stays in your Meshy account for 3 days)."
+msgstr ""
+
+#. TRN %1% is the description sent to Meshy.
+#, boost-format
+msgid "A model was asked for earlier (\"%1%\"), but Meshy's answer with its task number did not arrive, so it may be paid for. Look for it in your Meshy account, or forget it here."
+msgstr ""
+
+msgid "Look for it"
+msgstr ""
+
+#. TRN The button that lists the models Meshy made earlier; %1% is how many there are.
+#, boost-format
+msgid "Earlier models (%1%)"
+msgstr ""
+
+msgid "Add one to four pictures first."
+msgstr ""
+
+msgid "Fetch or forget the model asked for earlier first."
+msgstr ""
+
+#. TRN %1% is a host name, %2% a model name, %3% a number of credits, %4% a date.
+#, boost-format
+msgid ""
+"Goes to: Meshy (%1%)\n"
+"Model: %2%, with its colors (Meshy 7 texture), as a GLB file. When it is imported you choose how many colors and which loaded filament prints each.\n"
+"Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."
+msgstr ""
+
+#, boost-format
+msgid ""
+"Goes to: Meshy (%1%)\n"
+"Model: %2%, shape only (no texture), as an STL file\n"
+"Cost: %3% Meshy credits, from Meshy's price list as read on %4%. A failed task is refunded."
+msgstr ""
+
+msgid "Your balance: asking Meshy…"
+msgstr ""
+
+#, boost-format
+msgid "Your balance: %1% credits."
+msgstr ""
+
+#, boost-format
+msgid "Your balance could not be read: %1%"
+msgstr ""
+
+msgid "Sending the description to Meshy…"
+msgstr ""
+
+msgid "Meshy may have taken the request: open this window again to look for it."
+msgstr ""
+
+msgid "Asking Meshy how far it is…"
+msgstr ""
+
+msgid "Meshy finished but gave no model file."
+msgstr ""
+
+#, boost-format
+msgid "Waiting in Meshy's queue: %1% ahead."
+msgstr ""
+
+msgid "Waiting in Meshy's queue."
+msgstr ""
+
+msgid "Stop now and Meshy deletes the task and refunds it."
+msgstr ""
+
+msgid "Meshy is making the model."
+msgstr ""
+
+msgid "Meshy cannot stop a model it has started. It usually takes one to three minutes."
+msgstr ""
+
+msgid "Meshy has made the model. Downloading it…"
+msgstr ""
+
+#, boost-format
+msgid "Meshy charged %1% credits."
+msgstr ""
+
+msgid "Meshy could not make this model. It refunds a failed task. Try other pictures."
+msgstr ""
+
+msgid "Meshy could not make this model. It refunds a failed task. Try other words."
+msgstr ""
+
+msgid "Meshy ended the task without a model."
+msgstr ""
+
+msgid "No model was made."
+msgstr ""
+
+msgid "Meshy cannot stop a model it has started, so its credits are used. Stop waiting here? NIA remembers the task: open this window again within 3 days to fetch the model."
+msgstr ""
+
+msgid "Stopped waiting. The model is remembered and can be fetched later."
+msgstr ""
+
+msgid "Stopping…"
+msgstr ""
+
+msgid "Stopped before Meshy took the task."
+msgstr ""
+
+msgid "Meshy had already started this model, so it cannot be stopped. NIA keeps waiting for it."
+msgstr ""
+
+msgid "Stopped. Meshy deleted the task and refunds it."
+msgstr ""
+
+#, boost-format
+msgid "Meshy did not delete the task: %1% It is remembered, so it can be fetched later."
+msgstr ""
+
+msgid "The model could not be imported. It is kept on this computer: load it from Earlier models."
+msgstr ""
+
+#. TRN %1% is the new object's name.
+#, boost-format
+msgid "The model is on the plate as \"%1%\". AI auto-paint can color it with your loaded filaments: it opens with the description filled in, and you choose what is sent before anything goes to your AI service. No Meshy credits are used."
+msgstr ""
+
+msgid "Generated by Meshy. Its dimensions are not verified: measure it before printing anything that must fit."
+msgstr ""
+
+#. TRN %1% is the number Meshy gave the task.
+#, boost-format
+msgid "Made before NIA kept a history of Meshy models (task %1%)."
+msgstr ""
+
+#. TRN %1% names the pictures that were sent, for example "front (3 pictures)".
+#, boost-format
+msgid "From pictures: %1%"
+msgstr ""
+
+#. TRN %1% is a date and time. "File saved" for a model without a record: the file's own time, not the fetch.
+#, boost-format
+msgid "Fetched %1%."
+msgstr ""
+
+#, boost-format
+msgid "File saved %1%."
+msgstr ""
+
+msgid "With the model's colors."
+msgstr ""
+
+msgid "Shape only."
+msgstr ""
+
+#, boost-format
+msgid "Meshy charged %1% credit."
+msgid_plural "Meshy charged %1% credits."
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRN %1% is the size asked for, in millimetres.
+#, boost-format
+msgid "Asked for %1% mm."
+msgstr ""
+
+msgid "No models are kept here yet."
+msgstr ""
+
+msgid "This model's file is no longer on this computer."
+msgstr ""
+
+msgid "Delete this model from this computer? Meshy keeps a task for 3 days only, so after that it cannot be fetched again; only a new request, which is paid, makes it again."
+msgstr ""
+
+msgid "Delete a Meshy model"
+msgstr ""
+
+msgid "Keep it"
+msgstr ""
+
+#. TRN Names a model made from pictures: %1% is the front picture's file name, %2% the number of pictures.
+#, boost-format
+msgid "%1% (%2% picture)"
+msgid_plural "%1% (%2% pictures)"
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Front: %1% (%2%, %3% x %4% pixels)"
+msgstr ""
+
+#, boost-format
+msgid "%1% (%2%, %3% x %4% pixels)"
+msgstr ""
+
+msgid "No pictures chosen yet."
+msgstr ""
+
+msgid "Choose pictures of the object"
+msgstr ""
+
+#, boost-format
+msgid "%1%: Meshy takes at most four pictures."
+msgstr ""
+
+msgid "Meshy takes pictures of at most 20 MB."
+msgstr ""
+
+msgid "This file could not be read."
+msgstr ""
+
+msgid "This picture could not be read."
+msgstr ""
+
+msgid "This printer's care record could not be read, and it could not be moved aside to keep it. Nothing was changed."
+msgstr ""
+
+msgid "The care record could not be saved."
+msgstr ""
+
+#, boost-format
+msgid "The care record could not be saved. The unreadable earlier record is kept as %1%."
+msgstr ""
+
+#. TRN %1% is a number of hours the printer spent printing.
+#, boost-format
+msgid "Every %1% print hour"
+msgid_plural "Every %1% print hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Every %1% day"
+msgid_plural "Every %1% days"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "No schedule"
+msgstr ""
+
+msgid "Not recorded yet: mark it done the next time, or on the day it was last done."
+msgstr ""
+
+#. TRN %1% is a number of print hours.
+#, boost-format
+msgid "Overdue: %1% print hours since (your schedule)."
+msgstr ""
+
+msgid "Overdue: it was due earlier today."
+msgstr ""
+
+#, boost-format
+msgid "Overdue by %1% day."
+msgid_plural "Overdue by %1% days."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Due soon: %1% of %2% print hours."
+msgstr ""
+
+msgid "Due today."
+msgstr ""
+
+#, boost-format
+msgid "Due in %1% day."
+msgid_plural "Due in %1% days."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "%1% of %2% print hours."
+msgstr ""
+
+msgid "Input shaping frequency"
+msgstr ""
+
+msgid "Input shaping damping"
+msgstr ""
+
+msgid "Mark as done"
+msgstr ""
+
+msgid "Done on"
+msgstr ""
+
+msgid "Add your own schedule"
+msgstr ""
+
+msgid "What is looked after (for example \"Nozzle\" or \"Bed\")"
+msgstr ""
+
+msgid "What is done (optional)"
+msgstr ""
+
+msgid "Every"
+msgstr ""
+
+msgid "days"
+msgstr ""
+
+msgid "print hours"
+msgstr ""
+
+msgid "Give it a name."
+msgstr ""
+
+msgid "No printer address is set for the shown printer, so there is nothing to keep a care record for."
+msgstr ""
+
+msgid "Care"
+msgstr ""
+
+msgid "What to look after and when, as the printer's maker publishes it and as you schedule it. Overdue care is only said; it never stops a print."
+msgstr ""
+
+#. TRN %1% is hours with one decimal, %2% a number of prints.
+#, boost-format
+msgid "Print time the printer has recorded: %1% hours over %2% prints (from the printer's own history)."
+msgstr ""
+
+#. TRN %1% is hours with one decimal.
+#, boost-format
+msgid "Print time the printer has recorded: %1% hours (from the printer's own history)."
+msgstr ""
+
+#. TRN %1% is hours with one decimal, %2% a date.
+#, boost-format
+msgid "Print time the printer had recorded when last read, on %2%: %1% hours. Print hours below count from that (a reading is used for %3% days)."
+msgstr ""
+
+msgid "The printer's own print time could not be read (it needs a Klipper printer's job history)."
+msgstr ""
+
+msgid "Read again"
+msgstr ""
+
+#, boost-format
+msgid "This printer's care record could not be read; nothing in it is shown. The file is %1%. It is kept: the first change made here renames it with \".damaged-\" and the time added, and starts a new record."
+msgstr ""
+
+msgid "the maker's guidance"
+msgstr ""
+
+msgid "your schedule"
+msgstr ""
+
+#, boost-format
+msgid "Last done %1%."
+msgstr ""
+
+#. TRN %1% is a number of hours; the figure is worked out from the printer's own job history.
+#, boost-format
+msgid "%1% print hours since (from the printer's history)."
+msgstr ""
+
+msgid "Print hours since are not counted: it was marked done for an earlier day, when the printer's print time is not known. Mark it done on the day it is done to count print hours."
+msgstr ""
+
+msgid "The printer's recorded print time is now less than when this was marked done, so the print hours since cannot be counted. Mark it done again to count from now."
+msgstr ""
+
+msgid "Mark done"
+msgstr ""
+
+msgid "From the maker"
+msgstr ""
+
+#, boost-format
+msgid "Source: %1% (read %2%)"
+msgstr ""
+
+msgid "This printer's model is not known here, so there is no maker's guidance to show."
+msgstr ""
+
+#, boost-format
+msgid "No maintenance schedule from the maker of the %1% is known to this app."
+msgstr ""
+
+msgid "Your schedules"
+msgstr ""
+
+#. TRN %1% is what a person read from a printed calibration test.
+#, boost-format
+msgid "result %1%"
+msgstr ""
+
+msgid "No calibration is recorded for this printer."
+msgstr ""
+
+#, boost-format
+msgid "No calibration test made with \"%1%\" is recorded yet."
+msgstr ""
+
+msgid "No more schedules can be added to this printer's care record."
+msgstr ""
+
+#, boost-format
+msgid "Remove \"%1%\" and what was recorded as done for it?"
+msgstr ""
+
+msgid "Remove a schedule"
+msgstr ""
+
+msgid "This printer's care record could not be read, so what is due is not known. See the Printer tab's Care side."
+msgstr ""
+
+#, boost-format
+msgid "Print-hour schedules are not counted here: the printer's print time was not read on the Care side in the last %1% day."
+msgid_plural "Print-hour schedules are not counted here: the printer's print time was not read on the Care side in the last %1% days."
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "Care overdue on this printer: %1%. See the Printer tab's Care side; printing is not blocked."
+msgstr ""
+
+#, boost-format
+msgid "Care due soon on this printer: %1%. See the Printer tab's Care side."
+msgstr ""
+
+msgid "Searching needs your MyMiniFactory API key; downloading needs you signed in to your MyMiniFactory account."
+msgstr ""
+
+msgid "STL files, each under its own license; its creator is credited where the license asks for it."
+msgstr ""
+
+msgid "NASA's printable models, from its official GitHub copy. Generally not copyrighted in the US; NASA is credited, and no NASA endorsement is implied."
+msgstr ""
+
+msgid "3D scans and models from the Smithsonian, CC0. Only the files marked watertight or print-ready are made for printing; many are in meters."
+msgstr ""
+
+msgid "No MyMiniFactory API key is saved yet: enter it under Preferences, Model sources."
+msgstr ""
+
+msgid "No api.data.gov key for the Smithsonian is saved yet: enter it under Preferences, Model sources."
+msgstr ""
+
+msgid "Search the model sources and bring a model into your project."
+msgstr ""
+
+msgid "A model's creator, page and license stay with it in your project, and its license stays as its creator set it. An imported model is checked like any other; nothing is sliced or sent."
+msgstr ""
+
+msgid "What are you looking for?"
+msgstr ""
+
+msgid "More results"
+msgstr ""
+
+msgid "Results"
+msgstr ""
+
+msgid "Creator"
+msgstr ""
+
+msgid "Chosen model"
+msgstr ""
+
+msgid "Open its page"
+msgstr ""
+
+msgid "Sign in to MyMiniFactory"
+msgstr ""
+
+#, boost-format
+msgid "%1% did not answer the search: %2%"
+msgstr ""
+
+#, boost-format
+msgid "%1% of %2% shown."
+msgstr ""
+
+#, boost-format
+msgid "%1% shown."
+msgstr ""
+
+msgid "Signed in"
+msgstr ""
+
+msgid "Search, then choose a model to see it here."
+msgstr ""
+
+#, boost-format
+msgid ""
+"%1%\n"
+"by %2%\n"
+"License: %3%"
+msgstr ""
+
+msgid "not given"
+msgstr ""
+
+msgid "The creator does not allow remixes of this model."
+msgstr ""
+
+msgid "Its license asks for no credit; it is kept with the model all the same."
+msgstr ""
+
+msgid "not made for printing"
+msgstr ""
+
+#, boost-format
+msgid "The model's files could not be listed: %1%"
+msgstr ""
+
+msgid "Signing in needs the client ID and secret of your MyMiniFactory API client. Enter them under Preferences, Model sources."
+msgstr ""
+
+msgid "The MyMiniFactory sign-in address in the configuration is not MyMiniFactory's own, so the client secret is not sent to it."
+msgstr ""
+
+#, boost-format
+msgid "Signing in to MyMiniFactory did not finish: %1%"
+msgstr ""
+
+msgid "Asking for the download…"
+msgstr ""
+
+msgid "The source gave no download for this file. Sign in again, or open its page to download it there."
+msgstr ""
+
+msgid "The source says this file is not made for printing: it may be an open scan or a viewing model. Import it all the same?"
+msgstr ""
+
+#, boost-format
+msgid "Downloading %1%…"
+msgstr ""
+
+#, boost-format
+msgid "The file could not be downloaded: %1%"
+msgstr ""
+
+msgid "Stop corners lifting"
+msgstr ""
+
+msgid "A brim around the first layer holds the corners of a part down on the bed."
+msgstr ""
+
+msgid "Add a hole"
+msgstr ""
+
+msgid "Adds a cylinder to the selected object that is cut out of it; move and size it where the hole goes."
+msgstr ""
+
+msgid "Hide the seam"
+msgstr ""
+
+msgid "Where each layer starts and ends: aligned, at the back, at the nearest point or scattered."
+msgstr ""
+
+msgid "Make it stronger"
+msgstr ""
+
+msgid "More walls and denser infill make a part stronger and heavier."
+msgstr ""
+
+msgid "Use less filament inside"
+msgstr ""
+
+msgid "Less infill inside saves filament and time; the outside stays the same."
+msgstr ""
+
+msgid "Stop stringing"
+msgstr ""
+
+msgid "Pulling the filament back before travel moves stops thin strings between parts."
+msgstr ""
+
+msgid "Hold up overhangs"
+msgstr ""
+
+msgid "Supports hold up parts of the model that would otherwise print in the air."
+msgstr ""
+
+msgid "Smooth the top surface"
+msgstr ""
+
+msgid "Ironing passes the hot nozzle over the top surface again to smooth it."
+msgstr ""
+
+msgid "Print objects one at a time"
+msgstr ""
+
+msgid "Each object is printed to the top before the next starts, where the printer has room."
+msgstr ""
+
+msgid "Print finer detail"
+msgstr ""
+
+msgid "Thinner layers show finer detail and take longer."
+msgstr ""
+
+msgid "Stop the first layer spreading out"
+msgstr ""
+
+msgid "Shrinks the first layer a little so the bottom edge is not wider than the rest."
+msgstr ""
+
+msgid "Clean color changes"
+msgstr ""
+
+msgid "A prime tower takes the purged filament at each color change, away from the model."
+msgstr ""
+
+msgid "A brim around the first layer holds corners and edges down on the bed."
+msgstr ""
+
+msgid "A wider brim holds the edges down more firmly."
+msgstr ""
+
+msgid "A slower first layer sticks to the bed better."
+msgstr ""
+
+msgid "A thicker first layer is more forgiving of a bed that is not quite level."
+msgstr ""
+
+msgid "Wider first-layer lines press more plastic onto the bed."
+msgstr ""
+
+msgid "A brim adds area on the bed for the first layer to hold on to."
+msgstr ""
+
+msgid "Pulling the filament back further before a travel move stops it oozing on the way."
+msgstr ""
+
+msgid "A faster pull-back leaves less time for the filament to ooze."
+msgstr ""
+
+msgid "A slightly cooler nozzle oozes less."
+msgstr ""
+
+msgid "Wiping the nozzle before a travel move leaves less behind."
+msgstr ""
+
+msgid "More walls make the outside of a part stronger."
+msgstr ""
+
+msgid "Denser infill makes the inside stronger."
+msgstr ""
+
+msgid "More top and bottom layers make the flat faces stronger."
+msgstr ""
+
+msgid "Some infill patterns, such as gyroid or cubic, are strong in every direction."
+msgstr ""
+
+msgid "Thicker layers mean fewer layers and a shorter print."
+msgstr ""
+
+msgid "Less infill prints faster."
+msgstr ""
+
+msgid "Infill is hidden inside, so it can print faster without showing."
+msgstr ""
+
+msgid "Inner walls are hidden behind the outer one and can print faster."
+msgstr ""
+
+msgid "More top layers close the gaps over the infill."
+msgstr ""
+
+msgid "The pattern of the top layer changes how it looks and feels."
+msgstr ""
+
+msgid "Thinner layers show finer detail and smoother sides; the print takes longer."
+msgstr ""
+
+msgid "A slower outer wall looks cleaner."
+msgstr ""
+
+msgid "A small gap where the loop closes keeps the seam from bulging."
+msgstr ""
+
+msgid "Shrinks the first layer so the bottom edge is not wider than the rest."
+msgstr ""
+
+msgid "A thinner first layer is squashed out less."
+msgstr ""
+
+msgid "The steepness from which a part gets supports."
+msgstr ""
+
+msgid "More cooling on overhangs makes them set before they droop."
+msgstr ""
+
+msgid "A larger gap between support and part makes the supports come off more easily."
+msgstr ""
+
+msgid "Interface layers give the support a smoother top that parts from the model cleanly."
+msgstr ""
+
+msgid "Tree supports touch the model in fewer places."
+msgstr ""
+
+msgid "A slower bridge sags less."
+msgstr ""
+
+msgid "Less flow on bridges makes thinner strands that sag less."
+msgstr ""
+
+msgid "More cooling sets the bridge strands before they sag."
+msgstr ""
+
+msgid "Less infill saves the most filament."
+msgstr ""
+
+msgid "Fewer walls use less filament."
+msgstr ""
+
+msgid "Fewer top and bottom layers use less filament."
+msgstr ""
+
+msgid "Makes holes larger or smaller so pins and screws fit."
+msgstr ""
+
+msgid "Makes outer edges larger or smaller so parts fit together."
+msgstr ""
+
+msgid "More flow fills gaps in walls and between lines."
+msgstr ""
+
+msgid "Prints a wall too thin for two lines as one line instead of leaving it out."
+msgstr ""
+
+msgid "More walls keep the infill from showing through."
+msgstr ""
+
+msgid "Less overlap keeps the infill from pressing through the walls."
+msgstr ""
+
+msgid "A minimum time per layer gives small parts time to cool."
+msgstr ""
+
+msgid "More fan cools small parts."
+msgstr ""
+
+msgid "Separate shells"
+msgstr ""
+
+msgid "Open edges"
+msgstr "Arestas abertas"
+
+msgid "3MF written by PrusaSlicer"
+msgstr ""
+
+msgid "3MF written by Bambu Studio, or by OrcaSlicer up to 2.3.2"
+msgstr ""
+
+msgid "3MF without a slicer's settings"
+msgstr ""
+
+msgid "It names no unit of length. Sizes are taken as millimeters; if an object comes out very small, you are asked whether it was saved in inches or meters."
+msgstr ""
+
+msgid "An STL file holds a surface and nothing else: no colors, no separate parts and no settings."
+msgstr ""
+
+msgid "An OBJ file holds shapes and no settings."
+msgstr ""
+
+msgid "It may hold colors, or a picture laid over the surface. If it does, you are asked after loading how to turn them into filament colors."
+msgstr ""
+
+msgid "A STEP file holds exact curved shapes. They are turned into flat triangles as they are brought in, so a curve becomes many small flat faces."
+msgstr ""
+
+msgid "The next window asks how finely the curves are divided."
+msgstr ""
+
+msgid "Its parts and their names are kept. Colors in the file are not brought in, and it holds no settings."
+msgstr ""
+
+msgid "The shapes are brought in. The print, filament and printer settings in the file are not."
+msgstr ""
+
+msgid "The settings chosen in this app are used instead."
+msgstr ""
+
+msgid "The shapes are brought in. The file may also carry print settings."
+msgstr ""
+
+msgid "Those are read only if you open the file as a project, and then only where this app has the same setting. A setting this app does not know is left out, and no message says which."
+msgstr ""
+
+msgid "The shapes are brought in. The file has no print settings this app reads, so the settings chosen in this app are used."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Unexpected reply from the printer: %s"
+msgstr ""
+
+msgid "The printer did not report its loaded filaments."
+msgstr ""
+
+msgid "Connected to the printer over the local network."
+msgstr ""
+
+msgid "Connected to the Snapmaker U1 over the local network."
+msgstr ""
+
+msgid "Could not reach the printer on the local network"
+msgstr ""
+
+msgid "Could not reach the Snapmaker U1 on the local network"
+msgstr ""
+
+#, boost-format
+msgid ""
+"This job did not start: the printer is running another print (%1%). The Start was not sent again.\n"
+"\n"
+"The file is on the printer. Send it again when the printer is free."
+msgstr ""
+
+#. TRN %1% is a layer number, %2% a height in millimetres.
+#, boost-format
+msgid "Pause at the start of layer %1% (%2% mm)"
+msgstr ""
+
+#, boost-format
+msgid "Custom G-code at the start of layer %1% (%2% mm)"
+msgstr ""
+
+#, boost-format
+msgid "%1%: no command is in the file for it. The printer preset this was sliced with has no pause G-code, so the print will not pause there."
+msgstr ""
+
+#, boost-format
+msgid "%1%: no command is in the file for it, so nothing will happen there."
+msgstr ""
+
+#. TRN %1% is "Pause at the start of layer 12 (2.40 mm)", %2% the G-code commands it runs.
+#, boost-format
+msgid "%1%: runs %2%. The printer did not give its list of commands, so whether it knows them is not known."
+msgstr ""
+
+#, boost-format
+msgid "%1%: runs %2%. The printer lists this among its commands; what it then does is not checked here."
+msgstr ""
+
+#. TRN %3% is the commands the printer does not list.
+#, boost-format
+msgid "%1%: runs %2%. The printer does not list %3% among its commands. A printer answers a command it does not know with an error and does not run it."
+msgstr ""
+
+#, boost-format
+msgid "%1%: runs %2%. %3% is not in the printer's list, which does not name every plain G and M code; whether the printer knows it is not known."
+msgstr ""
+
+msgid "Only its first 64 lines were read."
+msgstr ""
+
+msgid "The file holds more pauses and custom G-code than are listed here."
+msgstr ""
+
+#, boost-format
+msgid "This file was sliced for %1%, which is not the selected printer."
+msgstr ""
+
+msgid "The printer did not report its state and that of its filament changer, so a print cannot be started now."
+msgstr ""
+
+msgid "The printer's filament changer is in bypass, so a print from its slots cannot be started now."
+msgstr ""
+
+msgid "The printer's filament changer reports an error, so a print cannot be started now."
+msgstr ""
+
+#, boost-format
+msgid "The printer's filament changer is busy (%1%), so a print cannot be started now."
+msgstr ""
+
+#, boost-format
+msgid "No slot of the printer answers to tool %1% (needed for filament %2%)."
+msgstr ""
+
+#, boost-format
+msgid "Slot %1% has no filament ready (needed for filament %2%)."
+msgstr ""
+
+msgid "The printer did not report the nozzle it has fitted."
+msgstr ""
+
+msgid "This file runs more different commands than could be checked against what this printer refuses, so it is not sent."
+msgstr ""
+
+#. TRN %1% is a G-code command (M729), %2% the printer's own message about it.
+#, boost-format
+msgid "This file runs %1%, which this printer answers with an emergency stop. It was sliced with a printer preset whose start or end G-code is not for this printer's firmware; choose the preset for this printer and slice again."
+msgstr ""
+
+#, boost-format
+msgid "This file runs %1%, which this printer answers with an emergency stop (\"%2%\"). It was sliced with a printer preset whose start or end G-code is not for this printer's firmware; choose the preset for this printer and slice again."
+msgstr ""
+
+#, boost-format
+msgid "This file was sliced for a %1% mm nozzle, but the printer has a %2% mm nozzle."
+msgstr ""
+
+msgid "The printer's filament changer is not ready, so a print cannot be started now."
+msgstr ""
+
+#, boost-format
+msgid "This file was sliced for %1%, but the selected printer is a Snapmaker U1."
+msgstr ""
+
+msgid "The printer did not report its state, so a print cannot be started now."
+msgstr ""
+
+#, boost-format
+msgid "The printer is %1%, so a print cannot be started now."
+msgstr ""
+
+#, boost-format
+msgid "The printer did not report whether toolhead %1% has filament loaded (needed for filament %2%)."
+msgstr ""
+
+#, boost-format
+msgid "Toolhead %1% has no filament loaded (needed for filament %2%)."
+msgstr ""
+
+#, boost-format
+msgid "The printer did not report the nozzle fitted to toolhead %1%."
+msgstr ""
+
+#, boost-format
+msgid "Filament %1% was sliced for a %2% mm nozzle, but toolhead %3% has a %4% mm nozzle."
+msgstr ""
+
+msgid "Nothing was sent to the printer."
+msgstr ""
+
+msgid "The file could not be kept in the queue."
+msgstr ""
+
+msgid "The queued file is not the file that was added to the queue any more."
+msgstr ""
+
+msgid "Another job is already being sent to this printer."
+msgstr ""
+
+#, boost-format
+msgid ""
+"A job record could not be read, so it is not known whether an earlier print is unsettled:\n"
+"%1%\n"
+"\n"
+"Check the printer, then move that file out of the folder to send again."
+msgstr ""
+
+msgid "This file is not in the queue any more: it was released or removed in the meantime."
+msgstr ""
+
+msgid "An earlier Start on this printer was never confirmed. Check the printer, then press Print again and say whether it started."
+msgstr ""
+
+#, boost-format
+msgid "The file's list of filament temperatures is not in the one form this app can put in the order of the slots chosen, or the file has more than one (line %1%: %2%), so the printer could heat a slot for another filament. Print each filament from the slot of its own number, or slice the file again."
+msgstr ""
+
+#, boost-format
+msgid "The file selects a filament in a way that cannot be changed to another slot (line %1%: %2%). Print each filament from the slot of its own number, or change the printer's filament change G-code."
+msgstr ""
+
+msgid "The file could not be prepared for the slots chosen."
+msgstr ""
+
+msgid "The file does not say which slot each filament prints from, so it cannot be changed to other slots. Slice it with the printer's COSMOS AFC profile, or print each filament from the slot of its own number."
+msgstr ""
+
+msgid "The prepared file could not be read."
+msgstr ""
+
+msgid "The file to print again is not the file of the earlier job any more."
+msgstr ""
+
+msgid "The job record could not be written, so the job was not sent."
+msgstr ""
+
+msgid "The uploaded file could not be read back from the printer to check it, so the print was not started."
+msgstr ""
+
+msgid "The file on the printer does not match the prepared file, so the print was not started."
+msgstr ""
+
+msgid "The file is on the printer; nothing was started."
+msgstr ""
+
+msgid "The job record could not be written, so the Start was not sent. The file is on the printer."
+msgstr ""
+
+#, boost-format
+msgid ""
+"The printer accepted the Start, but it does not report that it is printing this file, and the Start was not sent again. The printer reports: %1%.\n"
+"\n"
+"Check the printer. The next time you press Print you will be asked whether this job started."
+msgstr ""
+
+msgid "no answer"
+msgstr ""
+
+#, boost-format
+msgid ""
+"The printer did not confirm the Start, and it was not sent again (%1%). The printer reports: %2%.\n"
+"\n"
+"Check the printer. The next time you press Print you will be asked whether this job started."
+msgstr ""
+
+#, c-format, boost-format
+msgid "The file was uploaded, but the print could not be started: %s"
+msgstr ""
+
+#, c-format, boost-format
+msgid "The printer refused to start the print: %s"
+msgstr ""
+
+#, c-format, boost-format
+msgid "The file was uploaded, but the printer could not be reached to start it: %s"
+msgstr ""
 
 # AI Translated
 msgid "Project Filament List"
@@ -33075,10 +38072,6 @@ msgid "%s Family"
 msgstr "Família %s"
 
 # AI Translated
-msgid "Printer:"
-msgstr "Impressora:"
-
-# AI Translated
 msgid "Vendor:"
 msgstr "Fornecedor:"
 
@@ -33709,9 +38702,6 @@ msgstr "triângulos"
 msgid "vertices"
 msgstr "vértices"
 
-msgid "Open edges"
-msgstr "Arestas abertas"
-
 msgid "Non-manifold"
 msgstr "Não-manifold"
 
@@ -33976,10 +38966,6 @@ msgstr "Inverter"
 # AI Translated
 msgid "Turns the relief inside out: what stood out is cut in, and the other way round. The same as using a negative of the image."
 msgstr "Inverte o relevo: o que se projetava passa a ser afundado, e vice-versa. O mesmo que usar um negativo da imagem."
-
-# AI Translated
-msgid "Colors"
-msgstr "Cores"
 
 # AI Translated
 msgid "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own."
@@ -34265,10 +39251,6 @@ msgid "Triangles in the painted area are split until none is larger than this. S
 msgstr "Os triângulos da área pintada são divididos até que nenhum seja maior que isto. Menor significa detalhe mais fino e, rapidamente, muito mais triângulos."
 
 # AI Translated
-msgid "Detail"
-msgstr "Detalhe"
-
-# AI Translated
 msgid "How far the mesh may sit from the shape the texture describes, in millimetres. Smaller follows fine detail and costs triangles; larger only chases the big features."
 msgstr "Quanto a malha pode se afastar da forma descrita pela textura, em milímetros. Menor segue detalhes finos e custa triângulos; maior só acompanha as formas grandes."
 
@@ -34341,10 +39323,6 @@ msgstr "Remalhamento"
 # AI Translated
 msgid "Triangle size the whole model is rebuilt with, in millimetres. Displacement works best on an even mesh; this is what makes one out of an uneven import."
 msgstr "Tamanho dos triângulos com que o modelo inteiro é reconstruído, em milímetros. O deslocamento funciona melhor em uma malha uniforme; isto cria uma a partir de uma importação irregular."
-
-# AI Translated
-msgid "Before"
-msgstr "Antes"
 
 # AI Translated
 msgid "After"
@@ -35027,10 +40005,6 @@ msgid "Date"
 msgstr "Data"
 
 # AI Translated
-msgid "Changes"
-msgstr "Alterações"
-
-# AI Translated
 msgid "No changelog available"
 msgstr "Nenhum registro de alterações disponível"
 
@@ -35604,6 +40578,12 @@ msgstr "Conexão da Impressora"
 msgid "Please set up your printer connection to view the device."
 msgstr "Configure a conexão da sua impressora para visualizar o dispositivo."
 
+msgid "The printer's page stopped working three times within a minute and was not loaded again."
+msgstr ""
+
+msgid "Load the printer's page again"
+msgstr ""
+
 msgid "No model information"
 msgstr "Sem informação do modelo"
 
@@ -35740,10 +40720,6 @@ msgid "Import Model"
 msgstr "Importar Modelo"
 
 # AI Translated
-msgid "Original"
-msgstr "Original"
-
-# AI Translated
 msgid "Multi-Color"
 msgstr "Multicolor"
 
@@ -35794,6 +40770,12 @@ msgstr "Mesclar automaticamente filamentos iguais"
 # AI Translated
 msgid "Automatically merge identical filaments into existing filaments in the project"
 msgstr "Mesclar automaticamente filamentos idênticos aos filamentos existentes no projeto"
+
+msgid "Use only the loaded filaments and mixes"
+msgstr ""
+
+msgid "Give each color the nearest filament or mix already in the project, instead of adding a new filament for it"
+msgstr ""
 
 # AI Translated
 msgid "Skip Matching"
@@ -36116,6 +41098,40 @@ msgstr "Criar Novo Projeto"
 
 msgid "Recently opened"
 msgstr "Aberto Recentemente"
+
+msgid "Search projects: name, folder or printer"
+msgstr ""
+
+msgid "No projects match the search."
+msgstr ""
+
+msgid "Move to trash"
+msgstr ""
+
+#. TRN Shown on a project in the Home page's list: how many saved versions of it are kept. %s is a number.
+#, c-format, boost-format
+msgid "Versions (%s)"
+msgstr ""
+
+msgid "Trash"
+msgstr ""
+
+msgid "Back to projects"
+msgstr ""
+
+msgid "Projects moved to the trash. Restore puts one back where it was; Delete permanently removes it for good."
+msgstr ""
+
+msgid "The trash is empty."
+msgstr ""
+
+#. TRN %s is a folder path.
+#, c-format, boost-format
+msgid "From %s"
+msgstr ""
+
+msgid "Dismiss"
+msgstr ""
 
 # AI Translated
 msgid "Forward"
@@ -37149,6 +42165,11 @@ msgstr ""
 "É esperado que o plugin de pós-processamento modifique o arquivo G-code %2% diretamente, mas o arquivo G-code foi excluído.\n"
 "Verifique a implementação do plugin.\n"
 
+#. TRN %1% is a list of commands.
+#, boost-format
+msgid "The post-processing scripts in the process settings (%1%) have not been allowed on this computer, so nothing was run and nothing was written. Export again and allow them when asked."
+msgstr ""
+
 #, boost-format
 msgid "Failed making a temporary copy of G-code file %1% before running a post-processing script: %2%"
 msgstr "Falha ao criar uma cópia temporária do arquivo G-code %1% antes de executar um script de pós-processamento: %2%"
@@ -37210,6 +42231,165 @@ msgstr "Tempo estimado:"
 
 msgid "Remaining time:"
 msgstr "Tempo restante:"
+
+msgid "Stopped."
+msgstr ""
+
+msgid "Describe the model first."
+msgstr ""
+
+msgid "The description is longer than Meshy takes (800 characters)."
+msgstr ""
+
+msgid "Meshy takes JPG, PNG or WebP pictures only."
+msgstr ""
+
+msgid "Meshy takes pictures of at least 32 pixels on each side."
+msgstr ""
+
+msgid "This picture has more pixels than Meshy takes."
+msgstr ""
+
+msgid "Meshy could not be reached."
+msgstr ""
+
+msgid "Meshy did not accept the request."
+msgstr ""
+
+msgid "Meshy did not accept the API key."
+msgstr ""
+
+msgid "Meshy says the account has no credits left for this, or has reached a limit."
+msgstr ""
+
+msgid "Meshy refused the description under its content rules."
+msgstr ""
+
+msgid "Meshy does not know this task. It may have been deleted, or kept for less time than expected."
+msgstr ""
+
+msgid "Meshy cannot delete a task while it is being made."
+msgstr ""
+
+msgid "Meshy is limiting requests. Wait a minute and try again."
+msgstr ""
+
+msgid "Meshy had a problem on its side. Try again later."
+msgstr ""
+
+msgid "Meshy could not complete the request."
+msgstr ""
+
+msgid "The Meshy address in the configuration is not Meshy's own, so the key is not sent to it."
+msgstr ""
+
+msgid "Meshy takes at most four pictures."
+msgstr ""
+
+msgid "Meshy's answer was not a task."
+msgstr ""
+
+msgid "This is not a Meshy task NIA can read."
+msgstr ""
+
+msgid "Meshy's answer was not this task."
+msgstr ""
+
+msgid "This is not a Meshy task NIA can delete."
+msgstr ""
+
+msgid "Meshy's answer was not a list of tasks."
+msgstr ""
+
+msgid "Meshy's answer was not a balance."
+msgstr ""
+
+msgid "Meshy gave a download address NIA does not use."
+msgstr ""
+
+msgid "The model file could not be downloaded from Meshy."
+msgstr ""
+
+msgid "Meshy's file is not a GLB model."
+msgstr ""
+
+msgid "Meshy's file is not an STL model."
+msgstr ""
+
+msgid "The model file could not be written."
+msgstr ""
+
+msgid "This model could not be added to the history."
+msgstr ""
+
+msgid "This model could not be deleted."
+msgstr ""
+
+msgid "Linear shafts and bearings"
+msgstr ""
+
+msgid "Clean and lubricate (light white lithium grease, NLGI 2 to 3)"
+msgstr ""
+
+msgid "No penetrating lubricants such as WD-40. Keep grease off the timing belts."
+msgstr ""
+
+msgid "Monthly"
+msgstr ""
+
+msgid "X carbon rods"
+msgstr ""
+
+msgid "Clean with a lint-free cloth and isopropanol or ethanol"
+msgstr ""
+
+msgid "Never grease the X carbon rods: it wears them much faster."
+msgstr ""
+
+msgid "Timing belts"
+msgstr ""
+
+msgid "Check the tension and wipe the teeth clean"
+msgstr ""
+
+msgid "Lead screws and nuts"
+msgstr ""
+
+msgid "Clean and lubricate (light white lithium grease)"
+msgstr ""
+
+msgid "Keep grease off the timing belts."
+msgstr ""
+
+msgid "Quarterly"
+msgstr ""
+
+msgid "Steel pins and balls"
+msgstr ""
+
+msgid "Pogo pins"
+msgstr ""
+
+msgid "Wipe with a lint-free cloth and a little alcohol"
+msgstr ""
+
+msgid "Do not scrape the pins with anything hard."
+msgstr ""
+
+msgid "Every 4 to 6 months"
+msgstr ""
+
+msgid "Shafts and Z lead screws"
+msgstr ""
+
+msgid "Clean and grease the X, Y and Z shafts and the Z lead screws; clean the Z linear bearing holes"
+msgstr ""
+
+msgid "Every 3 months"
+msgstr ""
+
+msgid "Snapmaker: run the XYZ offset calibration after a hotend or toolhead is replaced or swapped, after a hotend is bumped or a filament lump is cleared from it, and when colors print out of line."
+msgstr ""
 
 #: resources/data/hints.ini: [hint:Precise wall]
 msgid ""
@@ -37510,6 +42690,12 @@ msgid ""
 msgstr ""
 "Evitar empenamento\n"
 "Você sabia que ao imprimir materiais propensos ao empenamento como ABS, aumentar adequadamente a temperatura da mesa aquecida pode reduzir a probabilidade de empenamento?"
+
+#~ msgid "Previously unsaved items have been detected. Do you want to restore them?"
+#~ msgstr "Itens previamente não salvos foram detectados. Deseja restaurá-los?"
+
+#~ msgid "Select objects by rectangle"
+#~ msgstr "Selecionar objetos por retângulo"
 
 #~ msgid "OrcaSlicer will terminate because of running out of memory. It may be a bug. It will be appreciated if you report the issue to our team."
 #~ msgstr "OrcaSlicer será encerrado devido à falta de memória. Pode ser um bug. Agradecemos se você relatar o problema para nossa equipe."
@@ -37912,22 +43098,11 @@ msgstr ""
 #~ "%s"
 
 # AI Translated
-#, c-format, boost-format
-#~ msgid ""
-#~ "Plugin \"%s\" is requesting to delete the following file:\n"
-#~ "%s"
-#~ msgid_plural ""
-#~ "Plugin \"%s\" is requesting to delete the following files:\n"
-#~ "%s"
-#~ msgstr[0] ""
-#~ "O plugin \"%s\" está solicitando a exclusão do seguinte arquivo:\n"
-#~ "%s"
-#~ msgstr[1] ""
-#~ "O plugin \"%s\" está solicitando a exclusão dos seguintes arquivos:\n"
-#~ "%s"
+#~ msgid "Disable spiral vase mode and set bottom shell layers above zero to edit bottom shell thickness."
+#~ msgstr "Desative o modo vaso espiral e defina o número de camadas da casca de base acima de zero para editar a espessura da casca de base."
 
-#~ msgid "import SVG failed: could not open svg."
-#~ msgstr "falha ao importar o SVG: não foi possível abrir o SVG."
+#~ msgid "Only display printers with changes to printer, filament, and process presets are displayed."
+#~ msgstr "Apenas impressoras com alterações nas predefinições de impressora, filamento e processo são mostradas."
 
-#~ msgid "import SVG failed: could not parse imported svg data."
-#~ msgstr "falha ao importar o SVG: não foi possível analisar os dados do SVG importado."
+#~ msgid "Only printer names with user printer presets will be displayed, and each preset you choose will be exported as a ZIP archive."
+#~ msgstr "Apenas os nomes das impressoras com predefinições de impressora do usuário serão exibidos, e cada predefinição escolhida será exportada como um arquivo zip."

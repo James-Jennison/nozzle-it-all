@@ -20,8 +20,11 @@ class EditPrinterTest {
             PrinterConfig(PrinterIdentity("cc1", "CC1", "Elegoo CC1", PrinterFamily.ELEGOO, "192.168.1.114"), "elegoo")))
         val scope = CoroutineScope(Dispatchers.Default)
         val fleet = Fleet(p, scope)
+        val queued = File(p.data, "edit-target.gcode").apply { writeText("G28\n") }
+        val item = fleet.enqueue("Edit target", queued, "u1", emptyList())
         val before = fleet.printers.getValue("u1").config
         fleet.update(before.copy(identity = before.identity.copy(address = "http://192.168.1.77", displayName = "Workshop U1")))
+        assertEquals("u1", fleet.queue.value.single { it.id == item.id }.printerId)
         assertEquals(listOf("u1", "cc1"), fleet.order.value)   // still first on the Printers page
         val after = fleet.printers.getValue("u1").config
         assertEquals("http://192.168.1.77", after.identity.address); assertEquals("Workshop U1", after.identity.displayName)

@@ -2,7 +2,8 @@
   "base": {
     "name": "nozzle-engine",
     "repo": "https://github.com/James-Jennison/nozzle-engine.git",
-    "commit": "9cc8f78391800bd99d2a8c0cea80c784ced40fee",
+    "commit": "bc99f8022678e5bb3f7909ea112029e2cdf26490",
+    "desktop_binary_sha256": "0173788f9c5fb3a106513cac3774a94cfc92ab6c200c8625370f3ec0321e2a29",
     "local_checkout": "/mnt/faststorage/nozzle-engine-2.5",
     "licence": "AGPL-3.0",
     "branch": "engine/orca-2.5-base"

@@ -1,7 +1,10 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.nozzleitall.desktop.prepare
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -26,10 +29,69 @@ import com.nozzleitall.desktop.Destination
 import com.nozzleitall.desktop.screens.*
 import com.nozzleitall.desktop.ui.*
 import com.nozzleitall.printer.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
+import java.security.MessageDigest
+
+internal data class PreparedSendIdentity(val printerId: String, val preparedDigest: String?,
+                                         val projectId: String?, val projectRevision: Long?, val plateId: String?,
+                                         val targetProfileId: String?, val inputDigest: String?, val engineBuild: String?,
+                                         val draftPlateId: String? = null)
+
+internal fun isSameQueuedPrint(item: com.nozzleitall.desktop.queue.QueueItem, request: PreparedSendIdentity): Boolean {
+    if (request.preparedDigest == null || item.sha256 != request.preparedDigest ||
+        item.printerId != request.printerId || item.targetProfileId != request.targetProfileId) return false
+    return if (request.projectId != null && request.projectRevision != null && request.plateId != null) {
+        item.projectId == request.projectId && item.projectRevision == request.projectRevision && item.plateId == request.plateId
+    } else {
+        request.projectId == null && request.projectRevision == null && request.plateId == null &&
+            item.projectId == null && item.projectRevision == null && item.plateId == null &&
+            request.inputDigest != null && item.inputDigest == request.inputDigest &&
+            request.engineBuild != null && item.engineBuild == request.engineBuild &&
+            request.draftPlateId != null && item.draftPlateId == request.draftPlateId
+    }
+}
+
+private fun digestPreparedFile(file: File): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input -> val buffer = ByteArray(8192); while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        md.update(buffer, 0, count)
+    } }
+    return md.digest().joinToString("") { "%02x".format(it) }
+}
+
+internal fun writePresetComparison(changes: List<String>, target: File) {
+    check(!target.exists()) { "The selected comparison file already exists. Choose a new name." }
+    val temporary = File(target.parentFile, ".${target.name}.${java.util.UUID.randomUUID()}.part")
+    try {
+        temporary.outputStream().use { output ->
+            output.write(changes.joinToString("\n", postfix = "\n").toByteArray(Charsets.UTF_8))
+            output.flush()
+            output.fd.sync()
+        }
+        java.nio.file.Files.createLink(target.toPath(), temporary.toPath())
+    } finally { temporary.delete() }
+}
+
+@Composable
+private fun profileValuesFor(p: PrepareState): Result<com.nozzleitall.desktop.settings.ProfileValues>? {
+    val selection = p.presetSelection()
+    return key(selection) {
+        val loaded by produceState<Result<com.nozzleitall.desktop.settings.ProfileValues>?>(null) {
+            value = withContext(Dispatchers.IO) { runCatching {
+                com.nozzleitall.desktop.settings.ProfileValues.read(p.profileDir(selection),
+                    com.nozzleitall.desktop.settings.SettingsCatalog.bundled)
+            } }
+        }
+        loaded
+    }
+}
 
 fun chooseFiles(title: String, extensions: List<String>, multiple: Boolean = true): List<File> {
     val d = FileDialog(null as Frame?, title, FileDialog.LOAD)
@@ -57,22 +119,77 @@ fun PrepareScreen(state: AppState) {
     val camera = p.camera
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var drawer by remember { mutableStateOf<Drawer?>(null) }
+    var compactObjectsOpen by remember { mutableStateOf(false) }
     fun toggle(d: Drawer) { drawer = if (drawer == d) null else d }
     val done = p.slice as? SliceState.Done
     // The tools need an object; settings pages from the printer and filament icons open the print settings drawer.
     LaunchedEffect(p.selectedIds) { if (p.selectedIds.size != 1 && (drawer == Drawer.CUT || drawer == Drawer.AI)) drawer = null }
     LaunchedEffect(drawer, p.selected) { if (drawer != Drawer.AI || (p.aiItemId != null && p.aiItemId != p.selected)) p.aiDiscard() }
     LaunchedEffect(p.settingsScope) { if (p.settingsScope != com.nozzleitall.desktop.settings.Scope.PROCESS) drawer = Drawer.PROCESS }
-    // A finished slice shows its preview and opens the Send step.
-    LaunchedEffect(done) { if (done != null) { if (done.preview != null) p.showPreview = true; drawer = Drawer.SEND } else if (drawer == Drawer.SEND) { drawer = null; p.showPreview = false } }
+    LaunchedEffect(state.requestedJobStage) {
+        when (state.requestedJobStage) {
+            JobStage.PREPARE -> { p.showPreview = false; drawer = null }
+            JobStage.SLICE -> { p.showPreview = p.slice is SliceState.Done; drawer = null }
+            JobStage.SEND -> if (p.slice is SliceState.Done) drawer = Drawer.SEND
+            else -> Unit
+        }
+        state.requestedJobStage = null
+    }
+    // PrepareState shows the preview when slicing finishes. Keep the chosen stage when returning from Monitor.
+    LaunchedEffect(done) { if (done == null && drawer == Drawer.SEND) { drawer = null; p.showPreview = false } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val compactWorkspace = maxWidth < 900.dp
     Column(Modifier.fillMaxSize()) {
+        JobStageBar(
+            current = when { drawer == Drawer.SEND -> JobStage.SEND; p.showPreview -> JobStage.SLICE; else -> JobStage.PREPARE },
+            canSlice = p.plateItems().isNotEmpty(), canSend = done != null, canMonitor = p.printer() != null,
+            onPrepare = { p.showPreview = false; drawer = null },
+            onSlice = { if (done != null) { p.showPreview = true; drawer = null } else p.slice(state.scope) },
+            onSend = { drawer = Drawer.SEND },
+            onMonitor = { p.printer()?.let { state.openPrinter(it.config.identity.id) } })
         WorkspaceBar(state, drawer, ::toggle)
-        Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!compactWorkspace) Spacer(Modifier.width(312.dp))
+            else NzButton("Objects (${p.plateItems().size})", { compactObjectsOpen = !compactObjectsOpen },
+                kind = if (compactObjectsOpen) ButtonKind.PRIMARY else ButtonKind.SECONDARY, testTag = "compact-objects")
+            Box(Modifier.weight(1f)) { PlateTabs(p) }
+            if (p.plateNames.size > 1) NzButton("Plate overview", { p.showPlateOverview = true }, kind = ButtonKind.QUIET,
+                testTag = "plate-overview")
+        }
+        if (compactWorkspace) {
+            val alertScroll = rememberScrollState()
+            if (alertScroll.maxValue > 0)
+                Txt("Alerts · scroll to read all", Nz.type.bodySmall, c.textMuted,
+                    modifier = Modifier.padding(horizontal = 12.dp))
+            Column(Modifier.fillMaxWidth().heightIn(max = 100.dp)
+                .onKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val delta = when (event.key) {
+                        Key.DirectionDown -> 48f
+                        Key.DirectionUp -> -48f
+                        Key.PageDown -> 100f
+                        Key.PageUp -> -100f
+                        else -> return@onKeyEvent false
+                    }
+                    alertScroll.dispatchRawDelta(delta)
+                    true
+                }
+                .focusable()
+                .verticalScroll(alertScroll)) {
+                (p.slice as? SliceState.Failed)?.let { Banner(it.message, BannerKind.DANGER) }
+                p.notice?.let { Banner(it, BannerKind.WARNING, "Dismiss" to { p.notice = null }) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // Left: the objects on this plate, and the selected one's settings.
-        Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!compactWorkspace) Column(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             p.notice?.let { Banner(it, BannerKind.WARNING, "Dismiss" to { p.notice = null }) }
             (p.slice as? SliceState.Failed)?.let { Banner(it.message, BannerKind.DANGER) }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { StepObjects(state) }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (Nz.textScale >= 1.5f && !p.showPreview && drawer != Drawer.AI)
+                    AdviceStrip(state, onChoosePrinter = { drawer = Drawer.PRINTER })
+                StepObjects(state)
+            }
         }
         // Right: the plate fills the space. Its controls float over it, so nothing pushes the model smaller.
         val onPlate = p.plateItems()
@@ -99,7 +216,8 @@ fun PrepareScreen(state: AppState) {
         // Zoom to fit the bed when the printer (and so the bed) changes.
         LaunchedEffect(bw, bd) { camera.fitBed(bw, bd) }
         val shape = RoundedCornerShape(20.dp)
-        Box(Modifier.weight(1f).fillMaxHeight().clip(shape).background(c.surfaceSunken).border(1.dp, c.line, shape)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().clip(shape).background(c.surfaceSunken).border(1.dp, c.line, shape)) {
+            val viewportWidth = maxWidth
             if (onPlate.isEmpty() && !p.showPreview) EmptyState(NzIcon.IMPORT, if (p.items.isEmpty()) "Start with a model" else "${p.plateNames.getOrNull(p.currentPlate) ?: "This plate"} is empty",
                 "Add an STL, 3MF or OBJ file, or open a saved project. Nothing leaves this computer.", Modifier.align(Alignment.Center)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,23 +233,85 @@ fun PrepareScreen(state: AppState) {
                 onSelection = { id, ctrl, shift -> focus.clearFocus(); p.selectObject(id, ctrl, shift) }, accent = c.accent,
                 onMove = p::moveSelection, onTurn = p::turnSelection, onResize = p::resizeSelection,
                 onTransformStart = p::beginSelectionTransform, onTransformEnd = p::endSelectionTransform, backgroundColor = c.surfaceSunken)
+            if (compactWorkspace && onPlate.isEmpty() && !p.showPreview) Box(Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                TooltipArea(tooltip = { Card { Txt("Drag to orbit · Shift-drag to pan · Scroll to zoom", Nz.type.bodySmall) } }) {
+                    NzButton("Reset view", { camera.reset() }, Modifier.semantics {
+                        contentDescription = "Reset view. Drag to orbit, Shift-drag to pan, scroll to zoom."
+                    }, kind = ButtonKind.QUIET, testTag = "plate-reset-view")
+                }
+            }
             // Top left: the plate tools.
             if (!p.showPreview && onPlate.isNotEmpty()) Column(Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                Floating { PlateToolbar(p, sel, drawer) { toggle(it) } }
+                val toolWidth = if (Nz.textScale >= 1.5f && viewportWidth >= 530.dp)
+                    viewportWidth - 344.dp else viewportWidth - 24.dp
+                Floating(Modifier.widthIn(max = toolWidth).horizontalScroll(rememberScrollState())) {
+                    PlateToolbar(p, sel, drawer) { toggle(it) }
+                }
             }
-            if (p.showPreview && done?.preview != null) Column(Modifier.align(Alignment.TopStart).padding(12.dp)) {
+            if (p.showPreview && done?.preview != null) Column(Modifier.align(Alignment.TopStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PreviewLegend(p, done.preview, p.previewView ?: if (done.preview.toolsUsed.size > 1) PreviewView.TOOL else PreviewView.LINE_TYPE, slots)
+                if (done.preview.truncated) Banner(
+                    "Preview limited to ${GcodePreview.MAX_SEGMENTS} extrusion paths; the sliced file may have more.",
+                    BannerKind.WARNING,
+                    modifier = Modifier.widthIn(max = if (viewportWidth < 900.dp) 260.dp else 380.dp)
+                )
+            }
+            if (p.showPreview && done != null && done.preview == null) Box(Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                Banner("The sliced file has no available toolpath preview. Return to Plate or slice again before reviewing it.", BannerKind.WARNING)
             }
             // Top right: the drawer: print setup, the Send step, or the panel for the tool in use (paint, cut, AI auto-paint).
             val toolOpen = !p.showPreview && sel != null && (p.paintKind != null || drawer == Drawer.CUT || drawer == Drawer.AI)
             val settingsOpen = drawer == Drawer.PRINTER || drawer == Drawer.FILAMENT || drawer == Drawer.PROCESS || (drawer == Drawer.SEND && done != null)
+            if (!toolOpen && !settingsOpen) {
+                val compactContext = maxWidth < 900.dp
+                var contextExpanded by remember { mutableStateOf(false) }
+                val printer = p.printer()
+                val environment by state.environment.view.collectAsState()
+                Column(Modifier.align(Alignment.TopEnd)
+                    .padding(top = if (compactContext && !p.showPreview && onPlate.isNotEmpty() &&
+                        (Nz.textScale < 1.5f || viewportWidth < 530.dp)) 70.dp else 12.dp,
+                        end = 12.dp, bottom = 12.dp)
+                    .width(if (compactContext && Nz.textScale >= 1.5f) 320.dp else if (compactContext) 260.dp else 290.dp)
+                    .heightIn(max = maxHeight - 24.dp).verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(14.dp)).background(c.surface.copy(alpha = 0.97f))
+                    .border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Txt("Job context", Nz.type.label, modifier = Modifier.weight(1f))
+                        if (compactContext) NzButton(if (contextExpanded) "Collapse" else "Expand", { contextExpanded = !contextExpanded },
+                            kind = ButtonKind.QUIET, testTag = "job-context-expand")
+                    }
+                    Txt(printer?.config?.identity?.displayName ?: "No printer selected", Nz.type.bodySmall,
+                        if (printer == null) c.textMuted else c.text)
+                    if (!compactContext || contextExpanded) {
+                        printer?.let { Txt("Status: ${it.status.value.state.label}", Nz.type.bodySmall, c.textMuted) }
+                        Txt("Profile: ${p.profile?.name ?: p.profileId}", Nz.type.bodySmall, c.textMuted)
+                        Txt("Materials: ${slots.joinToString { it.type ?: "unspecified" }}", Nz.type.bodySmall, c.textMuted)
+                        Txt(if (environment.latest.isEmpty()) "No current workshop sensor readings."
+                            else "Workshop readings: ${environment.latest.size} sensor(s); job-specific links are not recorded.",
+                            Nz.type.bodySmall, c.textMuted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NzButton("Printer", { drawer = Drawer.PRINTER }, kind = ButtonKind.QUIET)
+                            NzButton("Environment", { state.destination = Destination.ENVIRONMENT }, kind = ButtonKind.QUIET)
+                        }
+                    }
+                }
+            }
             if (toolOpen || settingsOpen) {
-                val panel = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp, bottom = 12.dp).width(if (drawer == Drawer.PROCESS) 440.dp else 360.dp)
+                val panelWidth = if (Nz.textScale >= 1.5f) (viewportWidth - 24.dp).coerceAtMost(560.dp)
+                    else if (drawer == Drawer.PROCESS) 440.dp else 360.dp
+                val panel = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp, bottom = 12.dp)
+                    .width(panelWidth).heightIn(max = maxHeight - 24.dp)
                     .clip(RoundedCornerShape(14.dp)).background(c.surface.copy(alpha = 0.97f)).border(1.dp, c.line, RoundedCornerShape(14.dp))
                 if (drawer == Drawer.PROCESS && !toolOpen) Column(panel.fillMaxHeight().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawerTitle("Print settings", { drawer = null })
-                    val profileValues = remember(p.profileId, p.nozzle, p.processId) { com.nozzleitall.desktop.settings.ProfileValues.read(p.profileDir(), com.nozzleitall.desktop.settings.SettingsCatalog.bundled) }
-                    com.nozzleitall.desktop.settings.SettingsSheet(com.nozzleitall.desktop.settings.SettingsCatalog.bundled, profileValues, p, Modifier.weight(1f).fillMaxWidth())
+                    if (Nz.textScale >= 1.5f) NzButton("Reset view", { camera.reset() }, kind = ButtonKind.QUIET,
+                        testTag = "drawer-reset-view")
+                    val profileValues = profileValuesFor(p)
+                    if (profileValues == null) Txt("Loading print settings…", Nz.type.bodySmall, c.textMuted)
+                    else profileValues.onSuccess { values ->
+                        com.nozzleitall.desktop.settings.SettingsSheet(com.nozzleitall.desktop.settings.SettingsCatalog.bundled, values, p, Modifier.weight(1f).fillMaxWidth())
+                    }.onFailure { Txt("Print settings unavailable: ${it.message}", Nz.type.bodySmall, c.danger) }
                 } else Column(panel.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
                         toolOpen && p.paintKind != null -> PaintPanel(p)
@@ -140,6 +320,62 @@ fun PrepareScreen(state: AppState) {
                         drawer == Drawer.PRINTER -> { DrawerTitle("Printer", { drawer = null }); StepPrinter(state) }
                         drawer == Drawer.FILAMENT -> { DrawerTitle("Filament", { drawer = null }); MaterialsSection(state) }
                         drawer == Drawer.SEND && done != null -> { DrawerTitle("Send", { drawer = null }); SendDrawer(state, done) }
+                    }
+                    if (Nz.textScale >= 1.5f) NzButton("Reset view", { camera.reset() }, kind = ButtonKind.QUIET,
+                        testTag = "drawer-reset-view")
+                }
+            }
+            if (p.showPlateOverview && p.plateNames.size > 1) {
+                val projectId = p.manifest?.projectId
+                val projectRevision = p.manifest?.revision
+                var progressRefresh by remember(projectId, projectRevision) { mutableIntStateOf(0) }
+                var printProgress by remember(projectId, projectRevision) { mutableStateOf<Map<String, com.nozzleitall.desktop.PlatePrintProgress>?>(null) }
+                var progressProblem by remember(projectId, projectRevision) { mutableStateOf(false) }
+                LaunchedEffect(projectId, projectRevision, progressRefresh) {
+                    if (projectId != null && projectRevision != null) {
+                        try {
+                            printProgress = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                state.fleet.projectPlateProgress(projectId, projectRevision)
+                            }
+                            progressProblem = false
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            progressProblem = true
+                        }
+                    }
+                }
+                Card(Modifier.align(Alignment.Center).widthIn(max = 540.dp).heightIn(max = 560.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Txt("Plates in ${p.name}", Nz.type.title, modifier = Modifier.weight(1f))
+                        NzButton("Refresh progress", { progressRefresh++ }, kind = ButtonKind.QUIET,
+                            enabled = projectId != null && projectRevision != null)
+                        NzButton("Close", { p.showPlateOverview = false }, kind = ButtonKind.QUIET)
+                    }
+                    Txt("Choose a plate to prepare or slice. Print results are for saved revision ${projectRevision ?: "not recorded"}; machine completion and physical acceptance are tracked separately.", Nz.type.bodySmall, c.textMuted)
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        p.plateNames.forEachIndexed { i, plateName ->
+                            val plateId = p.plateIds.getOrNull(i)
+                            val queued = state.fleet.queue.value.count { it.projectId == projectId && it.projectRevision == projectRevision && it.plateId == plateId && plateId != null }
+                            val progress = plateId?.let { printProgress?.get(it) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Txt(plateName, Nz.type.label)
+                                    Txt("${p.plateItems(i).size} object(s) · ${if (queued > 0) "$queued queued" else if (i == p.currentPlate && p.slice is SliceState.Done) "sliced in this workspace" else "No job queued"}", Nz.type.bodySmall, c.textMuted)
+                                    Txt(when {
+                                        progress?.physicallyAccepted == true -> "Physical result accepted"
+                                        progress?.machineCompleted == true -> "Machine completed; no accepted physical result"
+                                        projectId == null || projectRevision == null -> "No linked print record"
+                                        progressProblem -> "Print records unavailable"
+                                        printProgress == null -> "Checking print records…"
+                                        else -> "No machine completion recorded"
+                                    }, Nz.type.bodySmall, c.textMuted)
+                                }
+                                NzButton("Open plate", { p.showPlate(i) }, kind = ButtonKind.SECONDARY,
+                                    testTag = "overview-plate-$i")
+                            }
+                        }
                     }
                 }
             }
@@ -155,16 +391,33 @@ fun PrepareScreen(state: AppState) {
                     }
                 }
                 // The full-width advice overlay must not cover AI review's final Apply/Discard controls.
-                if (!p.showPreview && drawer != Drawer.AI) AdviceStrip(state, onChoosePrinter = { drawer = Drawer.PRINTER })
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    if (!p.showPreview) Floating(Modifier.weight(1f, fill = false)) { PlateTabs(p) }
-                    Spacer(Modifier.weight(1f))
-                    NzButton("Reset view", { camera.reset() }, kind = ButtonKind.QUIET, testTag = "plate-reset-view")
-                    Txt("Drag: move or orbit · Shift: pan · Scroll: zoom", Nz.type.bodySmall, c.textMuted)
+                if (Nz.textScale < 1.5f && !p.showPreview && drawer != Drawer.AI)
+                    AdviceStrip(state, onChoosePrinter = { drawer = Drawer.PRINTER })
+                if ((!compactWorkspace || onPlate.isNotEmpty() || p.showPreview) &&
+                    (Nz.textScale < 1.5f || (!toolOpen && !settingsOpen))) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    if (!compactWorkspace) Spacer(Modifier.weight(1f))
+                    if (compactWorkspace) TooltipArea(tooltip = { Card { Txt("Drag to orbit · Shift-drag to pan · Scroll to zoom", Nz.type.bodySmall) } }) {
+                        NzButton("Reset view", { camera.reset() }, Modifier.semantics {
+                            contentDescription = "Reset view. Drag to orbit, Shift-drag to pan, scroll to zoom."
+                        }, kind = ButtonKind.QUIET, testTag = "plate-reset-view")
+                    } else {
+                        NzButton("Reset view", { camera.reset() }, kind = ButtonKind.QUIET, testTag = "plate-reset-view")
+                        Txt("Drag: move or orbit · Shift: pan · Scroll: zoom", Nz.type.bodySmall, c.textMuted)
+                    }
                 }
+            }
+            if (compactWorkspace && compactObjectsOpen) Column(Modifier.align(Alignment.CenterStart).padding(12.dp)
+                .widthIn(max = 340.dp).fillMaxHeight(0.85f).clip(RoundedCornerShape(14.dp))
+                .background(c.surface).border(1.dp, c.line, RoundedCornerShape(14.dp))
+                .verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NzButton("Close objects", { compactObjectsOpen = false }, kind = ButtonKind.QUIET)
+                if (Nz.textScale >= 1.5f && !p.showPreview && drawer != Drawer.AI)
+                    AdviceStrip(state, onChoosePrinter = { drawer = Drawer.PRINTER; compactObjectsOpen = false })
+                StepObjects(state)
             }
         }
         }
+    }
     }
 }
 
@@ -221,41 +474,106 @@ private fun BarChip(label: String, on: Boolean, tag: String, onClick: () -> Unit
 @Composable
 private fun WorkspaceBar(state: AppState, drawer: Drawer?, toggle: (Drawer) -> Unit) {
     val p = state.prepare
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 1250.dp
+        val narrow = maxWidth < 750.dp
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().then(if (narrow) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                WorkspaceProjectControls(state)
+                if (compact && !narrow) {
+                    Spacer(Modifier.weight(1f))
+                    WorkspaceSliceAction(state, toggle)
+                } else if (!compact) {
+                    WorkspaceContextChips(p, drawer, toggle)
+                    WorkspaceViewToggle(p)
+                    WorkspaceSliceAction(state, toggle)
+                }
+            }
+            if (narrow) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                WorkspaceSliceAction(state, toggle)
+            }
+            if (narrow) {
+                FlowRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WorkspaceContextChipItems(p, drawer, toggle)
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+                    WorkspaceViewToggle(p)
+                }
+            } else if (compact) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                WorkspaceContextChips(p, drawer, toggle)
+                WorkspaceViewToggle(p)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.WorkspaceProjectControls(state: AppState) {
+    val p = state.prepare
+    com.nozzleitall.desktop.settings.DenseInput(p.name, { p.name = it; p.dirty = true }, "Project name",
+        Modifier.width(if (Nz.textScale >= 1.5f) 250.dp else 170.dp))
+    NzButton("Save", { runCatching { p.save() }.onFailure { p.notice = "Couldn't save: ${it.message}" } },
+        kind = if (p.dirty) ButtonKind.SECONDARY else ButtonKind.QUIET, enabled = p.items.isNotEmpty(), testTag = "save-project")
+    com.nozzleitall.desktop.settings.IconToggle(NzIcon.IMPORT, "Add model", false) {
+        chooseFiles("Add a model", listOf("stl", "3mf", "obj")).forEach { f ->
+            runCatching { p.importModel(f) }.onFailure { p.notice = it.message }
+        }
+    }
+    com.nozzleitall.desktop.settings.IconToggle(NzIcon.PROJECTS, "Projects", false) { state.destination = Destination.PROJECTS }
+    if (p.dirty) Box(Modifier.size(8.dp).clip(CircleShape).background(Nz.status.paused).semantics { contentDescription = "Unsaved changes" })
+}
+
+@Composable
+private fun RowScope.WorkspaceContextChips(p: PrepareState, drawer: Drawer?, toggle: (Drawer) -> Unit) {
+    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        WorkspaceContextChipItems(p, drawer, toggle)
+    }
+}
+
+@Composable
+private fun WorkspaceContextChipItems(p: PrepareState, drawer: Drawer?, toggle: (Drawer) -> Unit) {
     val c = Nz.colors
+    BarChip(p.printer()?.config?.identity?.displayName ?: "No printer", drawer == Drawer.PRINTER, "chip-printer", { toggle(Drawer.PRINTER) })
+    val slots = p.materials()
+    BarChip(if (slots.size == 1) slots.first().type ?: "Filament" else "${slots.size} filaments", drawer == Drawer.FILAMENT, "chip-filament", { toggle(Drawer.FILAMENT) }) {
+        slots.take(6).forEach { m -> Box(Modifier.size(12.dp).clip(CircleShape).background(parseHex(m.colorHex) ?: c.surfaceRaised).border(1.dp, c.line, CircleShape)) }
+    }
+    BarChip(p.currentProcess()?.displayLabel ?: p.preset.label, drawer == Drawer.PROCESS, "chip-process", { toggle(Drawer.PROCESS) })
+}
+
+@Composable
+private fun WorkspaceViewToggle(p: PrepareState) {
     val done = p.slice as? SliceState.Done
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        com.nozzleitall.desktop.settings.DenseInput(p.name, { p.name = it; p.dirty = true }, "Project name", Modifier.width(170.dp))
-        NzButton("Save", { runCatching { p.save() }.onFailure { p.notice = "Couldn't save: ${it.message}" } }, kind = if (p.dirty) ButtonKind.SECONDARY else ButtonKind.QUIET, enabled = p.items.isNotEmpty(), testTag = "save-project")
-        com.nozzleitall.desktop.settings.IconToggle(NzIcon.IMPORT, "Add model", false) { chooseFiles("Add a model", listOf("stl", "3mf", "obj")).forEach { f -> runCatching { p.importModel(f) }.onFailure { p.notice = it.message } } }
-        com.nozzleitall.desktop.settings.IconToggle(NzIcon.PROJECTS, "Projects", false) { state.destination = Destination.PROJECTS }
-        if (p.dirty) Box(Modifier.size(8.dp).clip(CircleShape).background(Nz.status.paused).semantics { contentDescription = "Unsaved changes" })
-        // The chips scroll sideways if the window is narrow; the project and Slice / Send ends keep their size.
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarChip(p.printer()?.config?.identity?.displayName ?: "No printer", drawer == Drawer.PRINTER, "chip-printer", { toggle(Drawer.PRINTER) })
-        val slots = p.materials()
-        BarChip(if (slots.size == 1) slots.first().type ?: "Filament" else "${slots.size} filaments", drawer == Drawer.FILAMENT, "chip-filament", { toggle(Drawer.FILAMENT) }) {
-            slots.take(6).forEach { m -> Box(Modifier.size(12.dp).clip(CircleShape).background(parseHex(m.colorHex) ?: c.surfaceRaised).border(1.dp, c.line, CircleShape)) }
+    Floating {
+        ViewToggle("Plate", NzIcon.PREPARE, !p.showPreview, true) { p.showPreview = false }
+        ViewToggle("Preview", NzIcon.LAYERS, p.showPreview, done?.preview != null) { p.showPreview = true }
+    }
+}
+
+@Composable
+private fun RowScope.WorkspaceSliceAction(state: AppState, toggle: (Drawer) -> Unit) {
+    val p = state.prepare
+    when (val s = p.slice) {
+        SliceState.Idle, SliceState.Cancelled, is SliceState.Failed ->
+            NzButton("Slice", { p.slice(state.scope) }, kind = ButtonKind.PRIMARY, icon = NzIcon.SLICE,
+                enabled = p.plateItems().isNotEmpty(), testTag = "slice")
+        is SliceState.Running -> {
+            Txt(s.stage, Nz.type.bodySmall, Nz.colors.textMuted, maxLines = 1)
+            Box(Modifier.width(if (Nz.textScale >= 1.5f) 64.dp else 120.dp)) { ProgressBar(s.progress, label = "Slicing progress") }
+            NzButton("Cancel", { p.cancelSlice() }, kind = ButtonKind.QUIET, icon = NzIcon.CLOSE)
         }
-        BarChip(p.currentProcess()?.displayLabel ?: p.preset.label, drawer == Drawer.PROCESS, "chip-process", { toggle(Drawer.PROCESS) })
-        }
-        Floating {
-            ViewToggle("Plate", NzIcon.PREPARE, !p.showPreview, true) { p.showPreview = false }
-            ViewToggle("Preview", NzIcon.LAYERS, p.showPreview, done?.preview != null) { p.showPreview = true }
-        }
-        when (val s = p.slice) {
-            SliceState.Idle, SliceState.Cancelled, is SliceState.Failed ->
-                NzButton("Slice", { p.slice(state.scope) }, kind = ButtonKind.PRIMARY, icon = NzIcon.SLICE, enabled = p.plateItems().isNotEmpty(), testTag = "slice")
-            is SliceState.Running -> {
-                Txt(s.stage, Nz.type.bodySmall, c.textMuted, maxLines = 1)
-                Box(Modifier.width(120.dp)) { ProgressBar(s.progress, label = "Slicing progress") }
-                NzButton("Cancel", { p.cancelSlice() }, kind = ButtonKind.QUIET, icon = NzIcon.CLOSE)
-            }
-            is SliceState.Done -> {
-                val st = s.result.stats
-                Txt(listOfNotNull(formatDuration(st.seconds), st.grams?.let { "%.0f g".format(it) }).joinToString(" · "), Nz.type.metricSmall, maxLines = 1)
-                com.nozzleitall.desktop.settings.IconToggle(NzIcon.SLICE, "Slice again", false) { p.slice(state.scope) }
-                NzButton("Send", { toggle(Drawer.SEND) }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, testTag = "open-send")
-            }
+        is SliceState.Done -> {
+            val st = s.result.stats
+            Txt(listOfNotNull(formatDuration(st.seconds), st.grams?.let { "%.0f g".format(it) }).joinToString(" · "), Nz.type.metricSmall, maxLines = 1)
+            com.nozzleitall.desktop.settings.IconToggle(NzIcon.SLICE, "Slice again", false) { p.slice(state.scope) }
+            NzButton("Send", { toggle(Drawer.SEND) }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, testTag = "open-send")
         }
     }
 }
@@ -266,20 +584,30 @@ private fun SendDrawer(state: AppState, s: SliceState.Done) {
     val p = state.prepare
     val c = Nz.colors
     val st = s.result.stats
-    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+    if (Nz.textScale >= 1.5f) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Metric("Time", formatDuration(st.seconds))
+        Metric("Material", st.grams?.let { "%.1f g".format(it) } ?: "–")
+        Metric("Layers", "${st.layers ?: "–"}")
+    } else Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Metric("Time", formatDuration(st.seconds)); Metric("Material", st.grams?.let { "%.1f g".format(it) } ?: "–"); Metric("Layers", "${st.layers ?: "–"}")
     }
     if (st.toolChanges > 0) Txt("${st.toolChanges} toolhead changes", Nz.type.bodySmall, c.textMuted)
     s.result.warnings.forEach { Banner(it, BannerKind.WARNING) }
+    val outside = p.outOfBounds().map { it.name }
+    outside.forEach { Banner("$it is outside the selected printer's build area; move it onto the plate before queuing or sending.", BannerKind.DANGER) }
     SendPanel(state)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NzButton("Export file", { chooseSaveFile("Export sliced file", p.name + ".gcode")?.let { t -> s.result.gcode.copyTo(t, overwrite = true) } }, kind = ButtonKind.QUIET, icon = NzIcon.EXPORT)
         NzButton("Add to queue", {
             val printer = p.printer()
             val toolMap = if (printer?.capabilities?.value?.multiMaterial == true && p.materials().size > 1) p.materials().map { (it.toolhead ?: (it.slot - 1)) } else emptyList()
-            state.fleet.enqueue(p.name, s.result.gcode, printer?.config?.identity?.id, toolMap)
-            p.notice = "Added to the print queue on the Printers page."
-        }, kind = ButtonKind.QUIET, testTag = "add-to-queue")
+            runCatching {
+                state.fleet.enqueue(p.name, s.result.gcode, printer?.config?.identity?.id, toolMap,
+                    s.savedProjectId, s.savedProjectRevision, s.savedPlateId, s.targetProfileId,
+                    s.result.engineSha256, s.result.inputSha256)
+            }.onSuccess { p.notice = "Added to the print queue on the Jobs page." }
+                .onFailure { p.notice = "Queue records need recovery: ${it.message}" }
+        }, kind = ButtonKind.QUIET, enabled = outside.isEmpty(), testTag = "add-to-queue")
     }
 }
 
@@ -294,10 +622,17 @@ private fun AdviceStrip(state: AppState, onChoosePrinter: () -> Unit) {
         offPlate = p.outOfBounds().map { it.name }, hasPrinter = p.printer() != null,
         openEdges = onPlate.associate { it.name to it.openEdges }, objectCount = onPlate.size, anyPrinterSaved = state.fleet.order.value.isNotEmpty())).filter { it.id !in dismissed }
     advice.forEach { a ->
-        Floating(Modifier.fillMaxWidth()) {
+        val act = { when (a.action) { PrepareAdvice.ARRANGE -> p.arrange(); PrepareAdvice.FIND_PRINTER -> { state.findPrinterRequested = true; state.destination = Destination.FLEET }; else -> onChoosePrinter() } }
+        if (Nz.textScale >= 1.5f) Card(Modifier.fillMaxWidth()) {
+            Txt(a.text, Nz.type.bodySmall, c.text)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (a.action != null) NzButton(a.actionLabel ?: "Fix", act, kind = ButtonKind.SECONDARY, testTag = "advice-${a.id}")
+                NzButton("Dismiss", { dismissed = dismissed + a.id }, kind = ButtonKind.QUIET)
+            }
+        } else Floating(Modifier.fillMaxWidth()) {
             Icon(NzIcon.ALERT, Nz.status.paused, 18.dp, modifier = Modifier.padding(start = 6.dp))
             Txt(a.text, Nz.type.bodySmall, c.text, modifier = Modifier.weight(1f).padding(horizontal = 6.dp))
-            if (a.action != null) NzButton(a.actionLabel ?: "Fix", { when (a.action) { PrepareAdvice.ARRANGE -> p.arrange(); PrepareAdvice.FIND_PRINTER -> { state.findPrinterRequested = true; state.destination = Destination.FLEET }; else -> onChoosePrinter() } }, kind = ButtonKind.SECONDARY, testTag = "advice-${a.id}")
+            if (a.action != null) NzButton(a.actionLabel ?: "Fix", act, kind = ButtonKind.SECONDARY, testTag = "advice-${a.id}")
             NzButton("Dismiss", { dismissed = dismissed + a.id }, kind = ButtonKind.QUIET)
         }
     }
@@ -347,14 +682,43 @@ private fun StepPrinter(state: AppState) {
     val c = Nz.colors
     var query by remember { mutableStateOf("") }
     var choosing by remember { mutableStateOf(false) }
+    var showPresetChanges by remember(p.file) { mutableStateOf(false) }
+    var comparisonRetry by remember(p.file) { mutableIntStateOf(0) }
+    val presetReview by key(p.profileId, p.nozzle, p.processId, p.presetSnapshot, p.presetSnapshotProblem, p.materialSelection(),
+        p.preset, p.overrides.toMap(), p.editorGeneration, comparisonRetry) {
+        produceState<Result<PrepareState.PresetUpdateReview?>?>(null) {
+            value = if (p.presetSnapshotProblem != null) Result.success(null)
+                else withContext(Dispatchers.IO) { runCatching { p.presetUpdateReview() } }
+        }
+    }
+    val savedPreferredId = p.manifest?.printer?.printerId
+    val preferred = savedPreferredId?.let { state.fleet.printers[it] }
+    var showAlternatives by remember(savedPreferredId) { mutableStateOf(preferred == null) }
     val printerName = p.printer()?.config?.identity?.displayName ?: "None (export only)"
     Section("Printer", printerName + " · " + (p.profile?.model ?: p.profileId),
         action = { com.nozzleitall.desktop.settings.IconToggle(NzIcon.TUNE, "Printer settings", p.settingsScope == com.nozzleitall.desktop.settings.Scope.PRINTER) {
             p.settingsScope = if (p.settingsScope == com.nozzleitall.desktop.settings.Scope.PRINTER) com.nozzleitall.desktop.settings.Scope.PROCESS else com.nozzleitall.desktop.settings.Scope.PRINTER } }) {
         val ids = state.fleet.order.value
         val choices = listOf(com.nozzleitall.desktop.settings.Choice("", "None (export only)")) +
-            ids.mapNotNull { id -> state.fleet.printers[id]?.let { com.nozzleitall.desktop.settings.Choice(id, it.config.identity.displayName) } }
-        com.nozzleitall.desktop.settings.DenseSelect("Printer", choices, p.printerId ?: "", Modifier.fillMaxWidth()) { v -> p.choosePrinter(v.ifBlank { null }) }
+            ids.sortedByDescending { it == savedPreferredId }.mapNotNull { id -> state.fleet.printers[id]?.let {
+                com.nozzleitall.desktop.settings.Choice(id,
+                    "${if (id == savedPreferredId) "Preferred · " else ""}${it.config.identity.displayName} · last reported ${it.status.value.state.label}")
+            } }
+        if (savedPreferredId != null && preferred == null)
+            Txt("The project's preferred printer is not available on this computer. Choose an alternative or export the file.",
+                Nz.type.bodySmall, c.textMuted)
+        preferred?.let { entry ->
+            Txt("Preferred: ${entry.config.identity.displayName} · last reported ${entry.status.value.state.label}",
+                Nz.type.bodySmall, c.textMuted)
+            if (p.printerId != savedPreferredId) NzButton("Use preferred printer", { p.choosePrinter(savedPreferredId) },
+                kind = ButtonKind.SECONDARY)
+            NzButton(if (showAlternatives) "Hide alternatives" else "Show alternatives",
+                { showAlternatives = !showAlternatives }, kind = ButtonKind.QUIET)
+        }
+        if (preferred == null || showAlternatives || preferred.status.value.state != PrinterState.READY)
+            com.nozzleitall.desktop.settings.DenseSelect("Printer", choices, p.printerId ?: "", Modifier.fillMaxWidth()) {
+                v -> p.choosePrinter(v.ifBlank { null })
+            }
         // Slicing needs only a profile. It is independent of the connection, so any printer can be prepared for, offline.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Txt("Profile", Nz.type.bodySmall, c.textMuted)
@@ -369,6 +733,64 @@ private fun StepPrinter(state: AppState) {
             }
             Txt("${ProfileCatalog.all.size} printer profiles. A profile means Nozzle can slice for that printer; it doesn't mean the printer has been tested.",
                 Nz.type.bodySmall, c.textMuted)
+        }
+        p.presetSnapshotProblem?.let { problem ->
+            Txt(problem, Nz.type.bodySmall, c.danger)
+            NzButton("Use current bundled presets", { runCatching { p.applyPresetUpdate() }.onFailure { p.notice = it.message } },
+                kind = ButtonKind.SECONDARY)
+        }
+        if (p.manifest != null && p.presetSnapshot == null && p.presetSnapshotProblem == null) {
+            Txt("This project has no saved preset snapshot. Review the current printer and material settings before recording them.",
+                Nz.type.bodySmall, c.textMuted)
+            NzButton("Record current presets", { runCatching { p.applyPresetUpdate() }.onFailure { p.notice = it.message } },
+                kind = ButtonKind.SECONDARY)
+        }
+        presetReview?.onFailure { error ->
+            Txt("Preset comparison unavailable: ${error.message}", Nz.type.bodySmall, c.danger)
+        }
+        val computedReview = presetReview?.getOrNull()
+        val reviewed = computedReview?.takeIf { p.reviewSelectionMatches(it) && p.presetSnapshotProblem == null }
+        if (computedReview != null && reviewed == null && p.presetSnapshotProblem == null) {
+            Txt("The printer or material selection changed while the preset comparison was prepared. Refresh it before applying an update.",
+                Nz.type.bodySmall, c.textMuted)
+            NzButton("Refresh preset comparison", { comparisonRetry++ }, kind = ButtonKind.SECONDARY)
+        }
+        val changes = reviewed?.changes.orEmpty()
+        if (p.presetSnapshot != null && p.presetSnapshotProblem == null && presetReview?.isSuccess == true && presetReview?.getOrNull() == null) {
+            Txt("The saved preset belongs to a different printer or variant. Review the selected printer and material settings before recording its current presets.",
+                Nz.type.bodySmall, c.textMuted)
+            NzButton("Use selected printer presets", { runCatching { p.applyPresetUpdate() }.onFailure { p.notice = it.message } },
+                kind = ButtonKind.SECONDARY)
+        }
+        if (p.presetSnapshot != null && changes.isNotEmpty()) {
+            Txt("Bundled preset update available · ${changes.size} changed setting${if (changes.size == 1) "" else "s"}. The saved version remains in use.",
+                Nz.type.bodySmall, c.textMuted)
+            NzButton(if (showPresetChanges) "Hide preset changes" else "Review preset changes",
+                { showPresetChanges = !showPresetChanges }, kind = ButtonKind.SECONDARY)
+            if (showPresetChanges) {
+                val overridden = changes.mapNotNull { change ->
+                    change.substringAfter(" · ", "").substringBefore(": ").takeIf { it.isNotBlank() && it in p.overrides }
+                }.distinct()
+                if (overridden.isNotEmpty()) Txt("Project overrides still take precedence for: ${overridden.joinToString()}. Review their effective values in Print settings after applying.",
+                    Nz.type.bodySmall, c.textMuted)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    itemsIndexed(changes) { _, change ->
+                        Txt(if (change.length <= 240) change else change.take(240) + "… (export comparison for full value)",
+                            Nz.type.bodySmall, c.textMuted)
+                    }
+                }
+                NzButton("Export complete preset comparison", {
+                    if (reviewed == null || !p.reviewSelectionMatches(reviewed)) {
+                        p.notice = "The preset selection changed. Review the comparison again before exporting."
+                    } else chooseSaveFile("Export preset comparison", p.name + "-preset-comparison.txt")?.let { target ->
+                        runCatching { writePresetComparison(changes, target) }
+                            .onFailure { p.notice = "Preset comparison could not be exported: ${it.message}" }
+                    }
+                }, kind = ButtonKind.QUIET)
+                NzButton("Apply bundled preset update", { runCatching { p.applyPresetUpdate(reviewed) }.onFailure { p.notice = it.message } },
+                    kind = ButtonKind.PRIMARY)
+            }
         }
         PrinterSetupRows(p)
     }
@@ -572,10 +994,13 @@ private fun StepObjects(state: AppState) {
                     Modifier.width(160.dp)) { v -> v.toIntOrNull()?.let { p.moveToPlate(s, it) } }
             }
             ObjectInfo(s)
-            val profileValues = remember(p.profileId, p.nozzle, p.processId) { com.nozzleitall.desktop.settings.ProfileValues.read(p.profileDir(), com.nozzleitall.desktop.settings.SettingsCatalog.bundled) }
-            ObjectSettingsSection(p, s, profileValues)
-            ObjectPartsSection(p, s, profileValues)
-            HeightRangesSection(p, s, profileValues)
+            val profileValues = profileValuesFor(p)
+            if (profileValues == null) Txt("Loading object settings…", Nz.type.bodySmall, c.textMuted)
+            else profileValues.onSuccess { values ->
+                ObjectSettingsSection(p, s, values)
+                ObjectPartsSection(p, s, values)
+                HeightRangesSection(p, s, values)
+            }.onFailure { Txt("Object settings unavailable: ${it.message}", Nz.type.bodySmall, c.danger) }
             VariableLayerSection(p, s)
             s.instanceOf?.let { root -> Txt("Instance of ${p.items.firstOrNull { it.id == root }?.name ?: "another object"}: its settings, parts and paint follow that object; edit them there.", Nz.type.bodySmall, c.textMuted) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -605,6 +1030,7 @@ private fun PlateTabs(p: PrepareState) {
                 Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) c.accent.copy(alpha = 0.14f) else c.surfaceSunken)
                     .border(1.dp, if (on) c.accent else c.line, RoundedCornerShape(8.dp))
                     .clickable(onClickLabel = if (on) "Rename $name" else "Show $name") { if (on) renaming = i else p.showPlate(i) }
+                    .semantics { role = Role.Tab; selected = on; contentDescription = "$name, $count object(s)" }
                     .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Txt(name, Nz.type.label, if (on) c.accent else c.text, maxLines = 1)
                     Txt("$count", Nz.type.bodySmall, c.textMuted)
@@ -818,40 +1244,124 @@ private fun NumberField(label: String, value: Float, onValue: (Float) -> Unit) {
 private fun SendPanel(state: AppState) {
     val p = state.prepare
     val c = Nz.colors
-    val scope = rememberCoroutineScope()
+    val scope = state.scope
     val entry = p.printer() ?: run { Txt("No printer chosen: export the file and send it yourself, or choose a printer in the bar above.", Nz.type.bodySmall, c.textMuted); return }
     val caps = entry.capabilities.value ?: run { Txt("Connecting to ${entry.config.identity.displayName}…", Nz.type.bodySmall, c.textMuted); return }
     val flow = rememberActionFlow(entry)
-    var uploaded by remember(p.slice) { mutableStateOf<String?>(null) }
-    var problem by remember(p.slice) { mutableStateOf<String?>(null) }
+    var uploaded by remember(p.slice, entry.config.identity.id) { mutableStateOf<String?>(null) }
+    var queuedThisSlice by remember(p.slice, entry.config.identity.id) { mutableStateOf(false) }
+    var problem by remember(p.slice, entry.config.identity.id) { mutableStateOf<String?>(null) }
     val done = p.slice as? SliceState.Done ?: return
+    var preparedDigest by remember(done) { mutableStateOf<String?>(null) }
+    var digestChecked by remember(done) { mutableStateOf(false) }
+    LaunchedEffect(done) {
+        preparedDigest = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try { digestPreparedFile(done.result.gcode) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { null }
+        }
+        digestChecked = true
+    }
+    val outside = p.outOfBounds().map { it.name }
+    val profileMismatch = done.targetProfileId != null && entry.config.identity.profileId != null &&
+        done.targetProfileId != entry.config.identity.profileId
+    val unknownProfile = done.targetProfileId != null && entry.config.identity.profileId == null
+    val commandUnknown = entry.guard?.needsReconcile == true
+    val sendIdentity = PreparedSendIdentity(entry.config.identity.id, preparedDigest,
+        done.savedProjectId, done.savedProjectRevision, done.savedPlateId, done.targetProfileId,
+        done.result.inputSha256, done.result.engineSha256,
+        if (done.savedProjectId == null) p.plateIds.getOrNull(p.currentPlate) else null)
+    fun sameQueued(item: com.nozzleitall.desktop.queue.QueueItem) = isSameQueuedPrint(item, sendIdentity)
+    val alreadyQueued = state.fleet.queue.value.any(::sameQueued)
+    val uncertainDuplicate = done.savedProjectId == null && state.fleet.queue.value.any { item ->
+        item.projectId == null && item.sha256 == preparedDigest && item.printerId == sendIdentity.printerId &&
+            item.targetProfileId == sendIdentity.targetProfileId && !sameQueued(item) &&
+            (item.inputDigest == null || item.engineBuild == null || item.draftPlateId == null ||
+                sendIdentity.inputDigest == null || sendIdentity.engineBuild == null || sendIdentity.draftPlateId == null)
+    }
+    var readinessReviewed by remember(done, entry.config.identity.id, outside, caps.acceptedOutputs, profileMismatch, unknownProfile) { mutableStateOf(false) }
     ActionFlowUi(flow, entry)
     problem?.let { Banner(it, BannerKind.WARNING) }
     val status = entry.status.value
-    val remoteName = p.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60) + ".gcode"
+    if (commandUnknown) NzButton("Check printer", { state.scope.launch(kotlinx.coroutines.Dispatchers.Main) { flow.reconcile() } }, kind = ButtonKind.SECONDARY)
+    fun queueForReviewedStart() {
+        if (preparedDigest == null || queuedThisSlice || state.fleet.queue.value.any(::sameQueued) ||
+            p.slice !== done || p.printer() !== entry || p.outOfBounds().isNotEmpty() ||
+            profileMismatch || entry.guard?.needsReconcile == true || flow.pending != null || flow.busy ||
+            "gcode" !in (entry.capabilities.value?.acceptedOutputs ?: emptySet()) ||
+            entry.status.value.state !in PrinterAction.StartJob("x").allowedStates) {
+            problem = "The job or printer changed after review. Review the job again."
+            readinessReviewed = false
+            return
+        }
+        val toolMap = if (caps.multiMaterial && p.materials().size > 1) p.materials().map { it.toolhead ?: (it.slot - 1) } else emptyList()
+        runCatching {
+            state.fleet.enqueue(p.name, done.result.gcode, entry.config.identity.id, toolMap,
+                done.savedProjectId, done.savedProjectRevision, done.savedPlateId,
+                done.targetProfileId, done.result.engineSha256, done.result.inputSha256,
+                expectedSha256 = preparedDigest, draftPlateId = sendIdentity.draftPlateId)
+        }.onSuccess { queuedThisSlice = true; state.destination = Destination.JOBS }
+            .onFailure { problem = "The prepared job could not be queued: ${it.message}" }
+    }
+    if (!readinessReviewed) {
+        Txt("Review before Send", Nz.type.title)
+        Txt("Printer: ${entry.config.identity.displayName} · Profile: ${done.targetProfileId ?: "not recorded"}", Nz.type.bodySmall, c.textMuted)
+        Txt("Material slots: " + p.materials().joinToString { it.type ?: "unspecified" }, Nz.type.bodySmall, c.textMuted)
+        if (profileMismatch) Banner("This file was sliced for ${done.targetProfileId}, but the printer reports ${entry.config.identity.profileId}. Choose a matching printer or slice again.", BannerKind.DANGER)
+        if (unknownProfile) Banner("The printer did not report a profile, so compatibility cannot be verified. Check its model and loaded materials before continuing.", BannerKind.WARNING)
+        if (commandUnknown) Banner("The last printer command has an unknown outcome. Check the printer before sending another file.", BannerKind.DANGER)
+        if ("gcode" !in caps.acceptedOutputs) Banner("This printer cannot receive Nozzle's G-code. Export the file and use a supported printer path.", BannerKind.DANGER)
+        if (status.state !in PrinterAction.StartJob("x").allowedStates) Banner("The printer is ${status.state.label.lowercase()}; wait until it is ready before sending another job.", BannerKind.WARNING)
+        outside.forEach { Banner("$it is outside the selected printer's build area. Move it onto the plate before sending.", BannerKind.DANGER) }
+        done.result.warnings.forEach { Banner(it, BannerKind.WARNING) }
+        NzButton("Continue to Send", { readinessReviewed = true }, kind = ButtonKind.PRIMARY,
+            enabled = outside.isEmpty() && !profileMismatch && !commandUnknown && "gcode" in caps.acceptedOutputs &&
+                status.state in PrinterAction.StartJob("x").allowedStates, testTag = "send-readiness")
+        return
+    }
+    if (commandUnknown) Banner("The last printer command has an unknown outcome. Check the printer before sending or starting another job.", BannerKind.DANGER)
+    if (preparedDigest == null) Banner(
+        if (digestChecked) "The prepared print could not be verified. Slice it again before queueing."
+        else "Checking the prepared print before it can be queued.",
+        if (digestChecked) BannerKind.DANGER else BannerKind.INFO)
+    if (alreadyQueued) Banner("This prepared print is already waiting in Jobs for ${entry.config.identity.displayName}.", BannerKind.INFO)
+    if (uncertainDuplicate) Banner("A matching prepared file is already in Jobs, but an older or incomplete draft lacks identity needed to verify whether it is this plate. Review that job before sending another copy.", BannerKind.WARNING)
     when {
         // Everything below follows what this printer's adapter reports; nothing depends on who made it.
         "gcode" !in caps.acceptedOutputs -> Banner("${entry.config.identity.displayName} needs a ${caps.acceptedOutputs.joinToString(" or ")} file, which Nozzle It All for Desktop can't make yet. Export the file and use the printer maker's own app to send it.", BannerKind.INFO)
         caps.uploadJob -> if (uploaded == null) {
             p.uploadProgress?.let { ProgressBar(it, label = "Sending to printer") }
-            NzButton("Send to ${entry.config.identity.displayName}", { scope.launch {
+            NzButton("Send to ${entry.config.identity.displayName}", { scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                 problem = null
-                when (val r = p.upload(entry)) {
+                if (p.slice !== done || p.printer() !== entry || p.outOfBounds().isNotEmpty() ||
+                    (done.targetProfileId != null && entry.config.identity.profileId != null &&
+                        done.targetProfileId != entry.config.identity.profileId) || entry.guard?.needsReconcile == true) {
+                    problem = "The job or printer changed after review. Review the job again."
+                    readinessReviewed = false
+                    return@launch
+                }
+                when (val r = runCatching { state.fleet.withPrinterTransfer(entry.config.identity.id) {
+                    check(entry.guard?.needsReconcile != true) { "The last printer command needs checking before another transfer." }
+                    p.upload(entry)
+                } }
+                    .getOrElse { UploadResult.Failed(it.message ?: "Transfer failed.") }) {
                     is UploadResult.Uploaded -> uploaded = r.remotePath
                     is UploadResult.Interrupted -> problem = "The transfer was interrupted: ${r.reason} The file on the printer may be incomplete. Send it again before printing."
                     is UploadResult.Failed -> problem = r.reason
                 }
-            } }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = p.uploadProgress == null && status.state != PrinterState.OFFLINE, testTag = "send")
+            } }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = outside.isEmpty() && !profileMismatch && !commandUnknown &&
+                p.uploadProgress == null && flow.pending == null && !flow.busy && status.state in PrinterAction.StartJob("x").allowedStates, testTag = "send")
         } else {
-            Banner("Sent to ${entry.config.identity.displayName}. Start printing when the plate is clear.", BannerKind.SUCCESS)
-            val toolMap = if (caps.multiMaterial && p.materials().size > 1) p.materials().map { (it.toolhead ?: (it.slot - 1)) } else emptyList()
-            if (caps.startPrint) NzButton("Start print", { flow.request(PrinterAction.StartJob(uploaded!!, toolMap)) }, kind = ButtonKind.PRIMARY, icon = NzIcon.PLAY,
-                enabled = status.state in PrinterAction.StartJob("x").allowedStates && !flow.busy)
+            Banner("Sent to ${entry.config.identity.displayName}. Review and Start from Jobs when the plate is clear; the queue may transfer a verified copy.", BannerKind.SUCCESS)
+            if (caps.startPrint) NzButton("Review and Start in Jobs", ::queueForReviewedStart, kind = ButtonKind.PRIMARY, icon = NzIcon.PLAY,
+                enabled = preparedDigest != null && !alreadyQueued && !queuedThisSlice && outside.isEmpty() && !profileMismatch && !commandUnknown &&
+                    status.state in PrinterAction.StartJob("x").allowedStates && flow.pending == null && !flow.busy)
         }
-        // Printers that receive a file and start it in one request: one confirmed action.
-        caps.uploadAndStart -> NzButton("Send and print on ${entry.config.identity.displayName}", {
-            flow.request(PrinterAction.UploadAndStart(done.result.gcode.absolutePath, remoteName))
-        }, kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = !flow.busy && status.state in PrinterAction.UploadAndStart("", "").allowedStates, testTag = "send")
+        // The queue writes a durable Start hold before any upload-and-start command.
+        caps.uploadAndStart -> NzButton("Review and Start in Jobs", ::queueForReviewedStart,
+            kind = ButtonKind.PRIMARY, icon = NzIcon.SEND, enabled = preparedDigest != null && !alreadyQueued && !queuedThisSlice && outside.isEmpty() && !profileMismatch && !commandUnknown &&
+                flow.pending == null && !flow.busy &&
+                status.state in PrinterAction.UploadAndStart("", "").allowedStates, testTag = "send")
         else -> Txt("${entry.config.identity.displayName} can't receive jobs from Nozzle It All. Export the file instead.", Nz.type.bodySmall, c.textMuted)
     }
     if (caps.anyControl || caps.camera) NzButton("Watch it print", { state.openPrinter(entry.config.identity.id) }, kind = ButtonKind.QUIET, icon = NzIcon.MONITOR)

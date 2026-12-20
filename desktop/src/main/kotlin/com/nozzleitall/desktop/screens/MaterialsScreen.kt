@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.nozzleitall.desktop.AppState
+import com.nozzleitall.desktop.Destination
 import com.nozzleitall.desktop.PrinterEntry
 import com.nozzleitall.desktop.ui.*
 import com.nozzleitall.printer.*
@@ -19,10 +20,39 @@ import com.nozzleitall.printer.*
 val materialTypes = listOf("PLA", "PETG", "ABS", "ASA", "TPU", "PVA", "PA", "PC")
 val materialFinishes = listOf("Basic", "Matte", "Silk", "SnapSpeed", "Support", "HF", "95A")
 
+/** Workshop entry point for the material information printers currently report. */
+@Composable
+fun WorkshopMaterialsScreen(state: AppState) {
+    val c = Nz.colors
+    Column(Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        SectionHeader("Materials", "Loaded material reported by your printers.")
+        val entries = state.fleet.order.value.mapNotNull { id -> state.fleet.printers[id]?.let { id to it } }
+        if (entries.isEmpty()) Card(Modifier.fillMaxWidth()) {
+            Txt("No printers added", Nz.type.title)
+            Txt("Add a printer to see its reported material.", Nz.type.bodySmall, c.textMuted)
+            NzButton("Open Printers", { state.destination = Destination.FLEET }, kind = ButtonKind.PRIMARY)
+        }
+        entries.forEach { (id, entry) ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(entry.config.identity.displayName, Nz.type.title, modifier = Modifier.weight(1f))
+                    NzButton("Open printer materials", { state.selectedPrinter = id; state.destination = Destination.PRINTER_MATERIALS }, kind = ButtonKind.SECONDARY)
+                }
+                val heads = entry.status.value.toolheads
+                if (heads.isEmpty()) Txt("No toolhead material reported.", Nz.type.bodySmall, c.textMuted)
+                heads.forEach { head ->
+                    Txt("Toolhead ${head.index + 1}: " + if (!head.loaded) "empty" else head.material?.label ?: "loaded, material unknown",
+                        Nz.type.bodySmall, c.textMuted)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun MaterialsScreen(state: AppState) {
     Column(Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        val entry = PrinterHeader(state, com.nozzleitall.desktop.Destination.MATERIALS, "What's loaded in each toolhead or material slot, as the printer reports it.") ?: run { NoPrinterYet(state, "what's loaded in each toolhead"); return@Column }
+        val entry = PrinterHeader(state, com.nozzleitall.desktop.Destination.PRINTER_MATERIALS, "What's loaded in each toolhead or material slot, as the printer reports it.") ?: run { NoPrinterYet(state, "what's loaded in each toolhead"); return@Column }
         val status = entry.status.value
         val caps = entry.capabilities.value
         val flow = rememberActionFlow(entry)

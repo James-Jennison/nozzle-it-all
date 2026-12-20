@@ -1,0 +1,101 @@
+{
+  "status": "REPLACEMENT_PROVIDER_BENCHMARK_ONLY_NOT_UPCLOUD_BUDGET",
+  "currentDirection": "Historical replacement-provider benchmark only; D5 selects a dedicated 2 GB UpCloud pilot database and D7 conditionally selects existing server disk; incremental capacity and prices remain unverified",
+  "observedUpCloudOctoberAccruedUSD": {"total":122.70992,"servers":90.66596,"managedDatabases":17.84178,"storage":14.20218},
+  "observationWarning": "Partial-month account-wide accrual, not monthly run rate or NIA cost. No new services selected.",
+  "date": "2026-10-19",
+  "currency": "USD",
+  "units": {
+    "GB": "1e9 bytes",
+    "GiB": "2^30 bytes"
+  },
+  "assumptions": {
+    "liveFilesGBPerWorkshop": 10,
+    "historyGBPerWorkshop": 0.5,
+    "monthlyDownloadsGBPerWorkshop": 20,
+    "monthlyBackupChangeFraction": 0.1,
+    "backupRetainedFactor": 1.3,
+    "dbAllowanceGBPerWorkshop": 0.1,
+    "cameraMbps": 2,
+    "cameraViewerHours": 20,
+    "retainedTrashGBPerWorkshop": 1,
+    "monthlyFullBackupRestoreDrills": 1,
+    "deletionAuthorityGBPerWorkshopWithinDbAllowance": 0.01
+  },
+  "rates": {
+    "b2GBMonth": 0.00695,
+    "b2ExcessEgressGB": 0.01,
+    "spacesBase": 5,
+    "spacesIncludedGiB": 250,
+    "spacesIncludedEgressGiB": 1024,
+    "spacesExtraGiBMonth": 0.02,
+    "spacesExtraEgressGiB": 0.01
+  },
+  "scenarios": [
+    {
+      "workshops": 25,
+      "primaryGB": 287.5,
+      "backupGB": 373.75,
+      "outboundGB": 528.75,
+      "restoreDrillGB": 373.75,
+      "spacesUSD": 5.3551048040390015,
+      "b2BackupUSD": 2.5975625,
+      "objectTotalUSD": 7.952667304039002,
+      "computeUSD": 24,
+      "dbUSD": 36.9,
+      "vmBackupUSD": 7.199999999999999,
+      "partialInfrastructureUSD": 76.052667304039,
+      "partialWith25PercentContingencyUSD": 95.06583413004876
+    },
+    {
+      "workshops": 100,
+      "primaryGB": 1150,
+      "backupGB": 1495,
+      "outboundGB": 2115,
+      "restoreDrillGB": 1495,
+      "spacesUSD": 30.877891669273374,
+      "b2BackupUSD": 10.39025,
+      "objectTotalUSD": 41.268141669273376,
+      "computeUSD": 48,
+      "dbUSD": 73.8,
+      "vmBackupUSD": 14.399999999999999,
+      "partialInfrastructureUSD": 177.46814166927336,
+      "partialWith25PercentContingencyUSD": 221.8351770865917
+    },
+    {
+      "workshops": 1000,
+      "primaryGB": 11500,
+      "backupGB": 14950,
+      "outboundGB": 21150,
+      "restoreDrillGB": 14950,
+      "spacesUSD": 400.93891669273376,
+      "b2BackupUSD": 103.90249999999999,
+      "objectTotalUSD": 504.84141669273373,
+      "computeUSD": 192,
+      "dbUSD": 292.2,
+      "vmBackupUSD": 57.599999999999994,
+      "partialInfrastructureUSD": 1046.6414166927336,
+      "partialWith25PercentContingencyUSD": 1308.301770865917
+    }
+  ],
+  "exclusions": [
+    "identity/email",
+    "push operations",
+    "load balancer",
+    "observability",
+    "staging",
+    "additional database backup/WAL/export",
+    "non-object network",
+    "camera relay",
+    "connector hardware/electricity",
+    "labor/support/on-call",
+    "tax/payments"
+  ],
+  "sources": [
+    "https://www.backblaze.com/cloud-storage/pricing",
+    "https://www.digitalocean.com/pricing/spaces-object-storage",
+    "https://www.digitalocean.com/pricing/droplets",
+    "https://www.digitalocean.com/pricing/managed-databases",
+    "https://docs.digitalocean.com/products/databases/postgresql/details/pricing/"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schema": "baseline-zero-addendum-v1",
+  "recorded_at": "2026-10-25T22:31:26.889187+00:00",
+  "baseline_preserved_sha256": "4ddcb91db5f4f786e2b9128f4993d864e8f613fb64b87ba91d079bcfca419143",
+  "correction": "NIA most recently completed milestone is bounded local-first P2 desktop job-first on2026-10-24; P2 acceptance is settled and is not reopened. Original snapshot remains immutable; this addendum controls interpretation of its incomplete milestone/acceptance fields.",
+  "source": "NIA docs/HANDOVER_CODEX.md section P2 desktop job-first milestone complete (2026-10-24;07f2b33), inspected in this session",
+  "source_commit": "07f2b337d506ab44f5a26201135b47c84fc5d857",
+  "evidence_cycle": "evidence-cycle-af37987056b7",
+  "review_cycle": "review-cycle-446350efbb87",
+  "closure": "closure-2f031c0d5981 READY",
+  "owner_acceptance": [
+    "Accept P2 visual layout",
+    "Accept these P2 states"
+  ],
+  "recorded_tests": {
+    "tasks": 50,
+    "suites": 72,
+    "tests": 454,
+    "skipped": 9,
+    "failures": 0,
+    "errors": 0
+  },
+  "open_scope": "P3 mobile/fleet/on-demand camera; native Windows installer/engine, comprehensive screen-reader/mobile visual audit, physical printing, complete slicer scope and release remain separate. No new P2 visual acceptance request.",
+  "intervention_accounting": "Autonomous baseline-reading correction; Owner interventions0 in this run; correction time unknown."
+}

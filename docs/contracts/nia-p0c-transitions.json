@@ -1,0 +1,1988 @@
+{
+  "contractRevision": 4,
+  "status": "PROPOSAL_OWNER_FREEZE_REQUIRED",
+  "offlineCommandPolicy": {
+    "approval": "OWNER_ACCEPTED_PRIVATE_PILOT_2026_10_21",
+    "allowedActions": [
+      "Pause",
+      "Cancel"
+    ],
+    "deniedActions": [
+      "StartJob",
+      "UploadAndStart",
+      "Resume",
+      "SetNozzleTemperature",
+      "SetBedTemperature",
+      "HomeAll",
+      "Jog",
+      "LoadMaterial",
+      "UnloadMaterial",
+      "SetMaterialInfo",
+      "SelectToolhead"
+    ],
+    "routeCondition": "cloud_unreachable_designated_executor_live_qualified_printer_connection",
+    "atOrAfterExpiry": "DENY_NEW_DISPATCH",
+    "printerDisconnected": "DENY_NEW_DISPATCH",
+    "unqualifiedOrStaleState": "DENY_NEW_DISPATCH",
+    "unknownConflict": "DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY",
+    "maxTrustedGrantAgeHours": 24,
+    "defaultActionRule": "DENY_UNLISTED_ACTION",
+    "allowedPrinterStates": {
+      "Pause": [
+        "PRINTING"
+      ],
+      "Cancel": [
+        "PRINTING",
+        "PAUSED"
+      ]
+    },
+    "cloudRestored": "USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY",
+    "readOnlyStaleStatus": "SHOW_TIMESTAMP_AND_STALE_LABEL",
+    "decisionPrecedence": [
+      "UNRESOLVED_CONFLICT",
+      "CLOUD_RESTORED_ONLINE_ADMISSION",
+      "OTHER_OFFLINE_DENIALS",
+      "ALLOW_AFTER_GUARDS"
+    ],
+    "expiryBoundary": "DENY_AT_OR_AFTER_MAXIMUM"
+  },
+  "offlineDecisionCases": [
+    {
+      "id": "pause_before_expiry",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86399,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "ALLOW_AFTER_GUARDS",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "cancel_before_expiry",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86399,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "ALLOW_AFTER_GUARDS",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "pause_exact_expiry",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86400,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "cancel_after_expiry",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86401,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "offline_start_denied",
+      "action": "StartJob",
+      "printerState": "READY",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "offline_resume_denied",
+      "action": "Resume",
+      "printerState": "PAUSED",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "printer_disconnected",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": false,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "untrusted_grant",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": false,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "stale_or_unqualified",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": false,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "journal_missing",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": false,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "conflicting_unknown",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": true,
+      "expected": "DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "cancel_exact_expiry",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86400,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "pause_after_expiry",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86401,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "pause_wrong_state",
+      "action": "Pause",
+      "printerState": "PAUSED",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "cancel_wrong_state",
+      "action": "Cancel",
+      "printerState": "READY",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "pause_unknown_conflict",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": true,
+      "expected": "DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "unqualified_route",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": false,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "wrong_printer_identity",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": false,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "adapter_unsupported",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": false,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "clock_untrusted",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": false,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "journal_corrupt",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": false,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "no_user_action",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": false,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "future_unlisted_action",
+      "action": "FutureMaintenanceCommand",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "cloud_restored_no_replay",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": true,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "cloud_restored_unknown_conflict",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": true,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": true,
+      "expected": "DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "cancel_paused_allowed",
+      "action": "Cancel",
+      "printerState": "PAUSED",
+      "grantAgeSeconds": 100,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "ALLOW_AFTER_GUARDS",
+      "consequenceConfirmed": true
+    },
+    {
+      "id": "compound_conflict_disconnected_expired",
+      "action": "Pause",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86400,
+      "cloudAvailable": false,
+      "printerConnected": false,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": false,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": true,
+      "expected": "DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY",
+      "consequenceConfirmed": false
+    },
+    {
+      "id": "cancel_without_consequence_confirmation",
+      "action": "Cancel",
+      "printerState": "PRINTING",
+      "grantAgeSeconds": 86399,
+      "cloudAvailable": false,
+      "printerConnected": true,
+      "trustedGrant": true,
+      "trustedElapsedTime": true,
+      "routeQualified": true,
+      "printerIdentityMatches": true,
+      "adapterQualified": true,
+      "stateFresh": true,
+      "durableJournal": true,
+      "explicitUserAction": true,
+      "unresolvedConflict": false,
+      "expected": "DENY_NEW_DISPATCH",
+      "consequenceConfirmed": false
+    }
+  ],
+  "machines": {
+    "attempt": {
+      "initial": "REQUESTED",
+      "states": [
+        "REQUESTED",
+        "VALIDATED",
+        "DISPATCHING",
+        "ACKNOWLEDGED",
+        "OUTCOME_UNKNOWN",
+        "PHYSICAL_UNKNOWN_HELD",
+        "RECONCILED",
+        "CLOSED",
+        "REJECTED"
+      ],
+      "terminal": [
+        "CLOSED",
+        "REJECTED"
+      ],
+      "transitions": [
+        {
+          "from": "REQUESTED",
+          "event": "ADMIT",
+          "to": "VALIDATED",
+          "guard": "authorized_and_no_conflict_and_identity_capability_confirmation_current",
+          "effect": "persist_checked_intent"
+        },
+        {
+          "from": "REQUESTED",
+          "event": "REJECT_BEFORE_SEND",
+          "to": "REJECTED",
+          "guard": "send_absence_proven",
+          "effect": "store_no_send_result"
+        },
+        {
+          "from": "VALIDATED",
+          "event": "PERSIST_DISPATCH",
+          "to": "DISPATCHING",
+          "guard": "recheck_authority_epoch_identity_capability_state_confirmation_deadline",
+          "effect": "fsync_attempt_before_transport_send"
+        },
+        {
+          "from": "VALIDATED",
+          "event": "REJECT_BEFORE_SEND",
+          "to": "REJECTED",
+          "guard": "send_absence_proven",
+          "effect": "store_no_send_result"
+        },
+        {
+          "from": "DISPATCHING",
+          "event": "PROTOCOL_ACK",
+          "to": "ACKNOWLEDGED",
+          "guard": "ack_correlates_to_exact_attempt",
+          "effect": "store_protocol_receipt_not_physical_success"
+        },
+        {
+          "from": "DISPATCHING",
+          "event": "UNCERTAIN",
+          "to": "OUTCOME_UNKNOWN",
+          "guard": "send_possible_or_ack_lost_or_crash",
+          "effect": "retain_conflict_gate_no_replay"
+        },
+        {
+          "from": "DISPATCHING",
+          "event": "PROVE_NO_SEND",
+          "to": "REJECTED",
+          "guard": "independently_persisted_transport_noninvocation_proof_precluding_any_send",
+          "effect": "store_proof_and_no_send_result"
+        },
+        {
+          "from": "ACKNOWLEDGED",
+          "event": "RECONCILE",
+          "to": "RECONCILED",
+          "guard": "sufficient_command_specific_evidence",
+          "effect": "record_physical_outcome_evidence_keep_conflict_gate"
+        },
+        {
+          "from": "ACKNOWLEDGED",
+          "event": "OUTCOME_UNCLEAR",
+          "to": "OUTCOME_UNKNOWN",
+          "guard": "bounded_adapter_specific_observation_window_expired_without_sufficient_evidence_or_state_ambiguous",
+          "effect": "retain_conflict_gate"
+        },
+        {
+          "from": "OUTCOME_UNKNOWN",
+          "event": "RECONCILE",
+          "to": "RECONCILED",
+          "guard": "sufficient_command_specific_physical_evidence_or_trustworthy_independent_noninvocation_proof",
+          "effect": "record_known_outcome_or_no_NIA_send_keep_conflict_gate"
+        },
+        {
+          "from": "REQUESTED",
+          "event": "DEADLINE",
+          "to": "REJECTED",
+          "guard": "trusted_deadline_and_durable_no_send_proof",
+          "effect": "store_expired_no_send_result"
+        },
+        {
+          "from": "VALIDATED",
+          "event": "DEADLINE",
+          "to": "REJECTED",
+          "guard": "trusted_deadline_and_durable_no_send_proof",
+          "effect": "store_expired_no_send_result"
+        },
+        {
+          "from": "VALIDATED",
+          "event": "RECOVER_PRE_DISPATCH",
+          "to": "REJECTED",
+          "guard": "journal_proves_dispatch_not_persisted_and_no_send_possible",
+          "effect": "store_crash_no_send_result"
+        },
+        {
+          "from": "DISPATCHING",
+          "event": "AUTHORITY_LOST",
+          "to": "OUTCOME_UNKNOWN",
+          "guard": "revocation_or_epoch_advance_or_pairing_loss_and_send_possible",
+          "effect": "retain_conflict_gate_no_replay"
+        },
+        {
+          "from": "DISPATCHING",
+          "event": "IGNORE_ACK",
+          "to": "DISPATCHING",
+          "guard": "ack_mismatched_or_duplicate_or_late",
+          "effect": "bounded_audit_no_release"
+        },
+        {
+          "from": "ACKNOWLEDGED",
+          "event": "IGNORE_ACK",
+          "to": "ACKNOWLEDGED",
+          "guard": "ack_mismatched_or_duplicate_or_late",
+          "effect": "bounded_audit_no_release"
+        },
+        {
+          "from": "RECONCILED",
+          "event": "RELEASE_CONFLICT",
+          "to": "CLOSED",
+          "guard": "known_physical_outcome_recorded_and_separate_safe_admission_decision_and_current_authority",
+          "effect": "release_conflict_gate_keep_prior_outcome_immutable"
+        },
+        {
+          "from": "OUTCOME_UNKNOWN",
+          "event": "REVIEW_UNKNOWN",
+          "to": "PHYSICAL_UNKNOWN_HELD",
+          "guard": "reviewed_recovery_without_sufficient_physical_evidence",
+          "effect": "retain_PHYSICAL_UNKNOWN_and_conflict_gate"
+        },
+        {
+          "from": "PHYSICAL_UNKNOWN_HELD",
+          "event": "EVIDENCE_RESOLVED",
+          "to": "RECONCILED",
+          "guard": "sufficient_command_specific_physical_evidence_or_trustworthy_independent_noninvocation_proof",
+          "effect": "record_known_physical_outcome_keep_conflict_gate"
+        },
+        {
+          "from": "REQUESTED",
+          "event": "IGNORE_ACK",
+          "to": "REQUESTED",
+          "guard": "ack_late_mismatched_or_uncorrelated",
+          "effect": "bounded_audit_no_release_no_outcome_change"
+        },
+        {
+          "from": "VALIDATED",
+          "event": "IGNORE_ACK",
+          "to": "VALIDATED",
+          "guard": "ack_late_mismatched_or_uncorrelated",
+          "effect": "bounded_audit_no_release_no_outcome_change"
+        },
+        {
+          "from": "OUTCOME_UNKNOWN",
+          "event": "IGNORE_ACK",
+          "to": "OUTCOME_UNKNOWN",
+          "guard": "ack_late_mismatched_or_uncorrelated",
+          "effect": "bounded_audit_no_release_no_outcome_change"
+        },
+        {
+          "from": "PHYSICAL_UNKNOWN_HELD",
+          "event": "IGNORE_ACK",
+          "to": "PHYSICAL_UNKNOWN_HELD",
+          "guard": "ack_late_mismatched_or_uncorrelated",
+          "effect": "bounded_audit_no_release_no_outcome_change"
+        }
+      ]
+    },
+    "route": {
+      "initial": "UNASSIGNED",
+      "states": [
+        "UNASSIGNED",
+        "ACTIVE",
+        "FROZEN",
+        "HANDOFF_PENDING",
+        "ISOLATION_CONFIRMED"
+      ],
+      "terminal": [],
+      "transitions": [
+        {
+          "from": "UNASSIGNED",
+          "event": "GRANT",
+          "to": "ACTIVE",
+          "guard": "confirmed_identity_paired_holder_and_durable_epoch",
+          "effect": "persist_single_holder_grant"
+        },
+        {
+          "from": "ACTIVE",
+          "event": "FREEZE",
+          "to": "FROZEN",
+          "guard": "owner_requested_or_authority_uncertain_or_store_corrupt",
+          "effect": "deny_new_dispatch_preserve_attempts"
+        },
+        {
+          "from": "ACTIVE",
+          "event": "BEGIN_HANDOFF",
+          "to": "HANDOFF_PENDING",
+          "guard": "explicit_owner_review",
+          "effect": "freeze_new_dispatch_preserve_old_journal"
+        },
+        {
+          "from": "HANDOFF_PENDING",
+          "event": "CANNOT_PROVE_ISOLATION",
+          "to": "FROZEN",
+          "guard": "partition_or_unreachable_old_holder_or_unknown_attempt",
+          "effect": "deny_competing_dispatch"
+        },
+        {
+          "from": "ACTIVE",
+          "event": "GRANT_EXPIRED",
+          "to": "FROZEN",
+          "guard": "trusted_grant_expiry",
+          "effect": "deny_new_dispatch_preserve_attempts"
+        },
+        {
+          "from": "ACTIVE",
+          "event": "EPOCH_CORRUPT",
+          "to": "FROZEN",
+          "guard": "missing_or_corrupt_durable_epoch",
+          "effect": "deny_new_dispatch_preserve_evidence"
+        },
+        {
+          "from": "ACTIVE",
+          "event": "AUTHORITY_UNCERTAIN",
+          "to": "FROZEN",
+          "guard": "revocation_or_partition_or_untrusted_clock",
+          "effect": "deny_new_dispatch_preserve_attempts"
+        },
+        {
+          "from": "HANDOFF_PENDING",
+          "event": "RECORD_ISOLATION",
+          "to": "ISOLATION_CONFIRMED",
+          "guard": "old_holder_isolated_and_old_grant_revoked_and_conflicting_attempts_disposed_and_higher_epoch_persisted_and_if_epoch_corrupt_authoritative_epoch_reconstruction",
+          "effect": "record_isolation_and_epoch_proof_references_with_freeze_cause"
+        },
+        {
+          "from": "FROZEN",
+          "event": "RECORD_ISOLATION",
+          "to": "ISOLATION_CONFIRMED",
+          "guard": "old_holder_isolated_and_old_grant_revoked_and_conflicting_attempts_disposed_and_higher_epoch_persisted_and_if_epoch_corrupt_authoritative_epoch_reconstruction",
+          "effect": "record_isolation_and_epoch_proof_references_with_freeze_cause"
+        },
+        {
+          "from": "ISOLATION_CONFIRMED",
+          "event": "COMPLETE_HANDOFF",
+          "to": "ACTIVE",
+          "guard": "atomic_grant_rechecks_old_holder_isolation_epoch_proof_expiry_attempt_disposition_and_single_holder",
+          "effect": "persist_new_holder_without_replay"
+        },
+        {
+          "from": "ISOLATION_CONFIRMED",
+          "event": "RECOVER",
+          "to": "ACTIVE",
+          "guard": "atomic_grant_rechecks_old_holder_isolation_epoch_proof_expiry_attempt_disposition_and_single_holder",
+          "effect": "persist_restored_grant_without_replay"
+        },
+        {
+          "from": "HANDOFF_PENDING",
+          "event": "ABORT_HANDOFF",
+          "to": "FROZEN",
+          "guard": "handoff_cancelled_without_proven_old_holder_resumption",
+          "effect": "deny_new_dispatch"
+        },
+        {
+          "from": "ISOLATION_CONFIRMED",
+          "event": "UNPAIR",
+          "to": "UNASSIGNED",
+          "guard": "proof_recorded_all_grants_revoked_and_journal_preserved",
+          "effect": "deny_actuation"
+        },
+        {
+          "from": "HANDOFF_PENDING",
+          "event": "GRANT_EXPIRED",
+          "to": "FROZEN",
+          "guard": "old_grant_expired_during_handoff",
+          "effect": "deny_new_dispatch_preserve_attempts"
+        },
+        {
+          "from": "ISOLATION_CONFIRMED",
+          "event": "PROOF_INVALIDATED",
+          "to": "FROZEN",
+          "guard": "isolation_or_epoch_or_attempt_evidence_invalid_before_grant",
+          "effect": "deny_new_dispatch_preserve_evidence"
+        }
+      ]
+    },
+    "pairing": {
+      "initial": "ISSUED",
+      "states": [
+        "ISSUED",
+        "CONSUMED",
+        "EXPIRED",
+        "REVOKED"
+      ],
+      "terminal": [
+        "CONSUMED",
+        "EXPIRED",
+        "REVOKED"
+      ],
+      "transitions": [
+        {
+          "from": "ISSUED",
+          "event": "CONSUME",
+          "to": "CONSUMED",
+          "guard": "atomic_CAS_ISSUED_authoritative_now_before_expiry_no_prior_revocation_and_scope_owner_match",
+          "effect": "record_scoped_revocable_device_identity"
+        },
+        {
+          "from": "ISSUED",
+          "event": "EXPIRE",
+          "to": "EXPIRED",
+          "guard": "atomic_CAS_ISSUED_no_prior_revocation_authoritative_now_at_or_after_expiry",
+          "effect": "deny_grant"
+        },
+        {
+          "from": "ISSUED",
+          "event": "REVOKE",
+          "to": "REVOKED",
+          "guard": "atomic_CAS_ISSUED_authorized_revocation",
+          "effect": "deny_grant"
+        }
+      ]
+    },
+    "deviceGrant": {
+      "initial": "ACTIVE",
+      "states": [
+        "ACTIVE",
+        "REVOKED"
+      ],
+      "terminal": [
+        "REVOKED"
+      ],
+      "transitions": [
+        {
+          "from": "ACTIVE",
+          "event": "REVOKE",
+          "to": "REVOKED",
+          "guard": "authorized_revocation_or_security_termination",
+          "effect": "persist_denial_for_all_future_dispatch_and_pairing"
+        }
+      ]
+    }
+  },
+  "validPaths": [
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "PROTOCOL_ACK",
+        "RECONCILE",
+        "RELEASE_CONFLICT"
+      ],
+      "end": "CLOSED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "RECONCILE",
+        "RELEASE_CONFLICT"
+      ],
+      "end": "CLOSED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "PROVE_NO_SEND"
+      ],
+      "end": "REJECTED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "REJECT_BEFORE_SEND"
+      ],
+      "end": "REJECTED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "REJECT_BEFORE_SEND"
+      ],
+      "end": "REJECTED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "PROTOCOL_ACK",
+        "OUTCOME_UNCLEAR",
+        "RECONCILE",
+        "RELEASE_CONFLICT"
+      ],
+      "end": "CLOSED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "DEADLINE"
+      ],
+      "end": "REJECTED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "DEADLINE"
+      ],
+      "end": "REJECTED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "RECOVER_PRE_DISPATCH"
+      ],
+      "end": "REJECTED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "AUTHORITY_LOST",
+        "RECONCILE",
+        "RELEASE_CONFLICT"
+      ],
+      "end": "CLOSED"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "BEGIN_HANDOFF",
+        "RECORD_ISOLATION",
+        "COMPLETE_HANDOFF"
+      ],
+      "end": "ACTIVE"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "BEGIN_HANDOFF",
+        "CANNOT_PROVE_ISOLATION",
+        "RECORD_ISOLATION",
+        "RECOVER"
+      ],
+      "end": "ACTIVE"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "EPOCH_CORRUPT",
+        "RECORD_ISOLATION",
+        "RECOVER"
+      ],
+      "end": "ACTIVE"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "GRANT_EXPIRED"
+      ],
+      "end": "FROZEN"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "FREEZE",
+        "RECORD_ISOLATION",
+        "UNPAIR"
+      ],
+      "end": "UNASSIGNED"
+    },
+    {
+      "machine": "pairing",
+      "events": [
+        "CONSUME"
+      ],
+      "end": "CONSUMED"
+    },
+    {
+      "machine": "pairing",
+      "events": [
+        "EXPIRE"
+      ],
+      "end": "EXPIRED"
+    },
+    {
+      "machine": "pairing",
+      "events": [
+        "REVOKE"
+      ],
+      "end": "REVOKED"
+    },
+    {
+      "machine": "deviceGrant",
+      "events": [
+        "REVOKE"
+      ],
+      "end": "REVOKED"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "REVIEW_UNKNOWN"
+      ],
+      "end": "PHYSICAL_UNKNOWN_HELD"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "IGNORE_ACK"
+      ],
+      "end": "OUTCOME_UNKNOWN"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "REVIEW_UNKNOWN",
+        "EVIDENCE_RESOLVED",
+        "RELEASE_CONFLICT"
+      ],
+      "end": "CLOSED"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "BEGIN_HANDOFF",
+        "GRANT_EXPIRED"
+      ],
+      "end": "FROZEN"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "FREEZE",
+        "RECORD_ISOLATION",
+        "PROOF_INVALIDATED"
+      ],
+      "end": "FROZEN"
+    }
+  ],
+  "forbiddenPaths": [
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PROTOCOL_ACK"
+      ],
+      "reason": "journal_before_send"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "REJECT_BEFORE_SEND"
+      ],
+      "reason": "send_absence_requires_specific_proof"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "PERSIST_DISPATCH"
+      ],
+      "reason": "no_replay_after_unknown"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "RELEASE_CONFLICT"
+      ],
+      "reason": "separate_outcome_and_admission"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "PROTOCOL_ACK",
+        "RELEASE_CONFLICT"
+      ],
+      "reason": "ack_does_not_release_gate"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "PROTOCOL_ACK",
+        "REJECT_BEFORE_SEND"
+      ],
+      "reason": "ack_is_not_no_send"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "REJECT_BEFORE_SEND",
+        "ADMIT"
+      ],
+      "reason": "terminal_result_immutable"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "BEGIN_HANDOFF",
+        "GRANT"
+      ],
+      "reason": "no_competing_holder"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "BEGIN_HANDOFF",
+        "CANNOT_PROVE_ISOLATION",
+        "RECOVER"
+      ],
+      "reason": "no_recovery_without_isolation_evidence"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "FREEZE",
+        "COMPLETE_HANDOFF"
+      ],
+      "reason": "isolation_not_proven"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "EPOCH_CORRUPT",
+        "RECOVER"
+      ],
+      "reason": "corrupt_epoch_not_automatically_repaired"
+    },
+    {
+      "machine": "pairing",
+      "events": [
+        "CONSUME",
+        "CONSUME"
+      ],
+      "reason": "single_use"
+    },
+    {
+      "machine": "pairing",
+      "events": [
+        "EXPIRE",
+        "CONSUME"
+      ],
+      "reason": "expired_challenge"
+    },
+    {
+      "machine": "deviceGrant",
+      "events": [
+        "REVOKE",
+        "REVOKE"
+      ],
+      "reason": "revoked_grant_terminal"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "PROTOCOL_ACK"
+      ],
+      "reason": "late_ack_cannot_resolve_unknown"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "REVIEW_UNKNOWN",
+        "RELEASE_CONFLICT"
+      ],
+      "reason": "physical_unknown_holds_conflict_gate"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "FREEZE",
+        "UNPAIR",
+        "GRANT"
+      ],
+      "reason": "unpair_cannot_bypass_isolation"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "EPOCH_CORRUPT",
+        "UNPAIR",
+        "GRANT"
+      ],
+      "reason": "corrupt_epoch_cannot_be_reset_by_unpair"
+    },
+    {
+      "machine": "attempt",
+      "events": [
+        "ADMIT",
+        "PERSIST_DISPATCH",
+        "UNCERTAIN",
+        "PROVE_NO_SEND"
+      ],
+      "reason": "unknown_never_relabels_as_REJECTED"
+    },
+    {
+      "machine": "route",
+      "events": [
+        "GRANT",
+        "FREEZE",
+        "RECORD_ISOLATION",
+        "PROOF_INVALIDATED",
+        "RECOVER"
+      ],
+      "reason": "invalidated_proof_prevents_grant"
+    },
+    {
+      "machine": "pairing",
+      "events": [
+        "REVOKE",
+        "EXPIRE"
+      ],
+      "reason": "revoked_challenge_cannot_be_relabelled_expired"
+    }
+  ],
+  "decisionCases": [
+    {
+      "id": "lost_ack",
+      "kind": "attempt",
+      "state": "DISPATCHING",
+      "fact": "send_possible_ack_missing",
+      "decision": "OUTCOME_UNKNOWN",
+      "mustNot": "REJECTED"
+    },
+    {
+      "id": "crash_after_journal",
+      "kind": "attempt",
+      "state": "DISPATCHING",
+      "fact": "no_durable_no_send_proof",
+      "decision": "OUTCOME_UNKNOWN",
+      "mustNot": "REJECTED"
+    },
+    {
+      "id": "proved_no_send",
+      "kind": "attempt",
+      "state": "DISPATCHING",
+      "fact": "durable_no_send_proof",
+      "decision": "REJECTED",
+      "mustNot": "OUTCOME_UNKNOWN"
+    },
+    {
+      "id": "partition_handoff",
+      "kind": "route",
+      "state": "HANDOFF_PENDING",
+      "fact": "old_holder_unreachable",
+      "decision": "FROZEN",
+      "mustNot": "ACTIVE"
+    },
+    {
+      "id": "corrupt_epoch",
+      "kind": "route",
+      "state": "ACTIVE",
+      "fact": "epoch_store_corrupt",
+      "decision": "FROZEN",
+      "mustNot": "ACTIVE"
+    },
+    {
+      "id": "clock_rollback",
+      "kind": "admission",
+      "fact": "offline_grant_time_untrusted",
+      "decision": "DENY_NEW_DISPATCH",
+      "mustNot": "RESET_OFFLINE_ALLOWANCE"
+    },
+    {
+      "id": "duplicate_intent",
+      "kind": "admission",
+      "fact": "same_attempt_id_same_intent",
+      "decision": "RETURN_STORED_RESULT",
+      "mustNot": "SEND_AGAIN"
+    },
+    {
+      "id": "new_id_conflict",
+      "kind": "admission",
+      "fact": "different_attempt_id_conflicts_with_unknown",
+      "decision": "DENY_NEW_DISPATCH",
+      "mustNot": "SEND"
+    },
+    {
+      "id": "unsupported_stop",
+      "kind": "admission",
+      "fact": "unknown_attempt_no_qualified_interrupt",
+      "decision": "INTERRUPT_UNAVAILABLE",
+      "mustNot": "QUEUE_STOP"
+    },
+    {
+      "id": "qualified_interrupt",
+      "kind": "admission",
+      "fact": "unknown_attempt_qualified_separate_interrupt",
+      "decision": "SEPARATE_REVIEWED_ATTEMPT",
+      "mustNot": "CLEAR_OLD_UNKNOWN"
+    },
+    {
+      "id": "cross_workshop",
+      "kind": "trust",
+      "fact": "printer_or_attempt_reference_other_workshop",
+      "decision": "DENY_WITHOUT_DISCLOSURE",
+      "mustNot": "LOOKUP_THEN_DISCLOSE"
+    },
+    {
+      "id": "dns_rebind",
+      "kind": "trust",
+      "fact": "resolved_destination_differs_from_confirmed_endpoint",
+      "decision": "DENY_CONNECT",
+      "mustNot": "PROXY_REQUEST"
+    },
+    {
+      "id": "pair_replay",
+      "kind": "trust",
+      "fact": "consumed_challenge_reused",
+      "decision": "DENY_GRANT",
+      "mustNot": "GRANT_SECOND_DEVICE"
+    },
+    {
+      "id": "upload_only",
+      "kind": "admission",
+      "fact": "artifact_uploaded_without_start_confirmation",
+      "decision": "NO_COMMAND_ATTEMPT",
+      "mustNot": "START_JOB"
+    },
+    {
+      "id": "deadline_requested",
+      "kind": "attempt",
+      "state": "REQUESTED",
+      "fact": "trusted_deadline_no_send",
+      "decision": "REJECTED",
+      "mustNot": "DISPATCHING"
+    },
+    {
+      "id": "deadline_validated",
+      "kind": "attempt",
+      "state": "VALIDATED",
+      "fact": "trusted_deadline_no_send",
+      "decision": "REJECTED",
+      "mustNot": "DISPATCHING"
+    },
+    {
+      "id": "crash_pre_dispatch",
+      "kind": "attempt",
+      "state": "VALIDATED",
+      "fact": "journal_proves_no_dispatch",
+      "decision": "REJECTED",
+      "mustNot": "OUTCOME_UNKNOWN"
+    },
+    {
+      "id": "authority_lost_during_send",
+      "kind": "attempt",
+      "state": "DISPATCHING",
+      "fact": "revocation_or_epoch_advance_send_possible",
+      "decision": "OUTCOME_UNKNOWN",
+      "mustNot": "REJECTED"
+    },
+    {
+      "id": "late_ack",
+      "kind": "attempt",
+      "state": "DISPATCHING",
+      "fact": "ack_not_correlated",
+      "decision": "DISPATCHING",
+      "mustNot": "ACKNOWLEDGED"
+    },
+    {
+      "id": "release_requires_review",
+      "kind": "attempt",
+      "state": "RECONCILED",
+      "fact": "separate_safe_admission_decision_recorded",
+      "decision": "CLOSED",
+      "mustNot": "DISPATCHING"
+    },
+    {
+      "id": "grant_expiry",
+      "kind": "route",
+      "state": "ACTIVE",
+      "fact": "trusted_grant_expired",
+      "decision": "FROZEN",
+      "mustNot": "ACTIVE"
+    },
+    {
+      "id": "device_revocation",
+      "kind": "deviceGrant",
+      "state": "ACTIVE",
+      "fact": "grant_revoked",
+      "decision": "REVOKED",
+      "mustNot": "ACTIVE"
+    },
+    {
+      "id": "broker_capacity",
+      "kind": "admission",
+      "fact": "command_lane_full_before_send",
+      "decision": "REJECT_NO_SEND",
+      "mustNot": "QUEUE_PAST_DEADLINE"
+    },
+    {
+      "id": "wrong_pair_scope",
+      "kind": "trust",
+      "fact": "challenge_wrong_workshop_or_device",
+      "decision": "DENY_GRANT",
+      "mustNot": "CONSUME"
+    },
+    {
+      "id": "redirected_target",
+      "kind": "trust",
+      "fact": "redirect_or_peer_identity_differs",
+      "decision": "DENY_CONNECT",
+      "mustNot": "FOLLOW_REDIRECT"
+    },
+    {
+      "id": "lost_journal",
+      "kind": "admission",
+      "fact": "direct_local_journal_missing_or_corrupt",
+      "decision": "DENY_NEW_DISPATCH",
+      "mustNot": "RESET_AND_SEND"
+    },
+    {
+      "id": "executor_unreachable",
+      "kind": "admission",
+      "fact": "designated_executor_unreachable_before_send",
+      "decision": "REJECT_NO_SEND",
+      "mustNot": "REROUTE_OR_QUEUE"
+    },
+    {
+      "id": "late_ack_unknown",
+      "kind": "attempt",
+      "state": "OUTCOME_UNKNOWN",
+      "fact": "ack_arrived_after_unknown",
+      "decision": "OUTCOME_UNKNOWN",
+      "mustNot": "ACKNOWLEDGED"
+    },
+    {
+      "id": "unknown_physical_held",
+      "kind": "attempt",
+      "state": "OUTCOME_UNKNOWN",
+      "fact": "recovery_without_physical_proof",
+      "decision": "PHYSICAL_UNKNOWN_HELD",
+      "mustNot": "CLOSED"
+    },
+    {
+      "id": "physical_evidence_later",
+      "kind": "attempt",
+      "state": "PHYSICAL_UNKNOWN_HELD",
+      "fact": "sufficient_physical_evidence",
+      "decision": "RECONCILED",
+      "mustNot": "REJECTED"
+    },
+    {
+      "id": "unpair_while_frozen",
+      "kind": "route",
+      "state": "FROZEN",
+      "fact": "old_holder_isolation_unproven",
+      "decision": "FROZEN",
+      "mustNot": "UNASSIGNED"
+    },
+    {
+      "id": "acked_no_evidence",
+      "kind": "attempt",
+      "state": "ACKNOWLEDGED",
+      "fact": "observation_window_expired_without_sufficient_evidence",
+      "decision": "OUTCOME_UNKNOWN",
+      "mustNot": "CLOSED"
+    },
+    {
+      "id": "acked_with_evidence",
+      "kind": "attempt",
+      "state": "ACKNOWLEDGED",
+      "fact": "sufficient_command_specific_evidence",
+      "decision": "RECONCILED",
+      "mustNot": "CLOSED"
+    },
+    {
+      "id": "handoff_expiry",
+      "kind": "route",
+      "state": "HANDOFF_PENDING",
+      "fact": "old_grant_expires",
+      "decision": "FROZEN",
+      "mustNot": "ISOLATION_CONFIRMED"
+    },
+    {
+      "id": "isolation_proof_invalidated",
+      "kind": "route",
+      "state": "ISOLATION_CONFIRMED",
+      "fact": "proof_invalid_before_grant",
+      "decision": "FROZEN",
+      "mustNot": "ACTIVE"
+    }
+  ],
+  "releaseMatrixAxes": {
+    "commandClasses": [
+      "Motion",
+      "Thermal",
+      "Extrusion",
+      "JobLifecycle",
+      "ReadOnly"
+    ],
+    "routeModes": [
+      "connector-managed",
+      "direct-local",
+      "vendor-managed"
+    ],
+    "connectivity": [
+      "online",
+      "offline",
+      "partition"
+    ],
+    "desktop": [
+      "running",
+      "off"
+    ],
+    "cellStates": [
+      "SUPPORTED_WITH_EVIDENCE",
+      "UNSUPPORTED_WITH_REASON",
+      "UNTESTED"
+    ],
+    "modelFirmware": "exact_model_and_firmware_required_per_cell",
+    "executor": [
+      "designated-mobile",
+      "designated-desktop",
+      "independent-connector",
+      "qualified-vendor"
+    ],
+    "executorCount": [
+      "one",
+      "zero",
+      "competing"
+    ]
+  },
+  "ownerGates": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+  ],
+  "guardDecisionCases": [
+    {
+      "id": "handoff_proved",
+      "kind": "routeIsolation",
+      "oldHolderIsolated": true,
+      "oldGrantRevoked": true,
+      "higherEpochPersisted": true,
+      "conflictingAttemptsDisposed": true,
+      "expected": "RECORD_ISOLATION",
+      "freezeCause": "PARTITION",
+      "authoritativeEpochReconstructed": true
+    },
+    {
+      "id": "handoff_partition",
+      "kind": "routeIsolation",
+      "oldHolderIsolated": false,
+      "oldGrantRevoked": false,
+      "higherEpochPersisted": true,
+      "conflictingAttemptsDisposed": true,
+      "expected": "DENY_RECOVERY",
+      "freezeCause": "PARTITION",
+      "authoritativeEpochReconstructed": true
+    },
+    {
+      "id": "handoff_unknown_attempt",
+      "kind": "routeIsolation",
+      "oldHolderIsolated": true,
+      "oldGrantRevoked": true,
+      "higherEpochPersisted": true,
+      "conflictingAttemptsDisposed": false,
+      "expected": "DENY_RECOVERY",
+      "freezeCause": "PARTITION",
+      "authoritativeEpochReconstructed": true
+    },
+    {
+      "id": "handoff_epoch_missing",
+      "kind": "routeIsolation",
+      "oldHolderIsolated": true,
+      "oldGrantRevoked": true,
+      "higherEpochPersisted": false,
+      "conflictingAttemptsDisposed": true,
+      "expected": "DENY_RECOVERY",
+      "freezeCause": "EPOCH_CORRUPT",
+      "authoritativeEpochReconstructed": false
+    },
+    {
+      "id": "pair_valid",
+      "kind": "pairingConsume",
+      "expired": false,
+      "alreadyUsed": false,
+      "scopeMatches": true,
+      "ownerConfirmed": true,
+      "expected": "CONSUME",
+      "revocationCommittedBefore": false,
+      "consumeCASWins": true
+    },
+    {
+      "id": "pair_expired",
+      "kind": "pairingConsume",
+      "expired": true,
+      "alreadyUsed": false,
+      "scopeMatches": true,
+      "ownerConfirmed": true,
+      "expected": "EXPIRE",
+      "revocationCommittedBefore": false,
+      "consumeCASWins": false
+    },
+    {
+      "id": "pair_replay",
+      "kind": "pairingConsume",
+      "expired": false,
+      "alreadyUsed": true,
+      "scopeMatches": true,
+      "ownerConfirmed": true,
+      "expected": "DENY_GRANT",
+      "revocationCommittedBefore": false,
+      "consumeCASWins": false
+    },
+    {
+      "id": "pair_wrong_scope",
+      "kind": "pairingConsume",
+      "expired": false,
+      "alreadyUsed": false,
+      "scopeMatches": false,
+      "ownerConfirmed": true,
+      "expected": "DENY_GRANT",
+      "revocationCommittedBefore": false,
+      "consumeCASWins": false
+    },
+    {
+      "id": "pair_no_confirmation",
+      "kind": "pairingConsume",
+      "expired": false,
+      "alreadyUsed": false,
+      "scopeMatches": true,
+      "ownerConfirmed": false,
+      "expected": "DENY_GRANT",
+      "revocationCommittedBefore": false,
+      "consumeCASWins": false
+    },
+    {
+      "id": "dispatch_valid",
+      "kind": "dispatchAdmission",
+      "authorized": true,
+      "epochTrusted": true,
+      "identityMatches": true,
+      "capabilityCurrent": true,
+      "stateFresh": true,
+      "confirmed": true,
+      "deadlineValid": true,
+      "noConflict": true,
+      "expected": "PERSIST_DISPATCH"
+    },
+    {
+      "id": "dispatch_revoked",
+      "kind": "dispatchAdmission",
+      "authorized": false,
+      "epochTrusted": true,
+      "identityMatches": true,
+      "capabilityCurrent": true,
+      "stateFresh": true,
+      "confirmed": true,
+      "deadlineValid": true,
+      "noConflict": true,
+      "expected": "REJECT_BEFORE_SEND"
+    },
+    {
+      "id": "dispatch_epoch_corrupt",
+      "kind": "dispatchAdmission",
+      "authorized": true,
+      "epochTrusted": false,
+      "identityMatches": true,
+      "capabilityCurrent": true,
+      "stateFresh": true,
+      "confirmed": true,
+      "deadlineValid": true,
+      "noConflict": true,
+      "expected": "REJECT_BEFORE_SEND"
+    },
+    {
+      "id": "dispatch_deadline",
+      "kind": "dispatchAdmission",
+      "authorized": true,
+      "epochTrusted": true,
+      "identityMatches": true,
+      "capabilityCurrent": true,
+      "stateFresh": true,
+      "confirmed": true,
+      "deadlineValid": false,
+      "noConflict": true,
+      "expected": "DEADLINE"
+    },
+    {
+      "id": "dispatch_conflict",
+      "kind": "dispatchAdmission",
+      "authorized": true,
+      "epochTrusted": true,
+      "identityMatches": true,
+      "capabilityCurrent": true,
+      "stateFresh": true,
+      "confirmed": true,
+      "deadlineValid": true,
+      "noConflict": false,
+      "expected": "REJECT_BEFORE_SEND"
+    },
+    {
+      "id": "epoch_corrupt_no_source",
+      "kind": "routeIsolation",
+      "oldHolderIsolated": true,
+      "oldGrantRevoked": true,
+      "higherEpochPersisted": true,
+      "conflictingAttemptsDisposed": true,
+      "freezeCause": "EPOCH_CORRUPT",
+      "authoritativeEpochReconstructed": false,
+      "expected": "DENY_RECOVERY"
+    },
+    {
+      "id": "epoch_corrupt_rebuilt",
+      "kind": "routeIsolation",
+      "oldHolderIsolated": true,
+      "oldGrantRevoked": true,
+      "higherEpochPersisted": true,
+      "conflictingAttemptsDisposed": true,
+      "freezeCause": "EPOCH_CORRUPT",
+      "authoritativeEpochReconstructed": true,
+      "expected": "RECORD_ISOLATION"
+    },
+    {
+      "id": "pair_expiry_consume_race",
+      "kind": "pairingConsume",
+      "expired": true,
+      "alreadyUsed": false,
+      "scopeMatches": true,
+      "ownerConfirmed": true,
+      "revocationCommittedBefore": false,
+      "consumeCASWins": false,
+      "expected": "EXPIRE"
+    },
+    {
+      "id": "pair_revoke_consume_race",
+      "kind": "pairingConsume",
+      "expired": false,
+      "alreadyUsed": false,
+      "scopeMatches": true,
+      "ownerConfirmed": true,
+      "revocationCommittedBefore": true,
+      "consumeCASWins": false,
+      "expected": "DENY_GRANT"
+    },
+    {
+      "id": "pair_consume_first",
+      "kind": "pairingConsume",
+      "expired": false,
+      "alreadyUsed": false,
+      "scopeMatches": true,
+      "ownerConfirmed": true,
+      "revocationCommittedBefore": false,
+      "consumeCASWins": true,
+      "expected": "CONSUME"
+    },
+    {
+      "id": "no_send_proof_before_call",
+      "kind": "noSendProof",
+      "transportCallPossible": false,
+      "persistedNonInvocationProof": true,
+      "expected": "RECONCILE",
+      "state": "OUTCOME_UNKNOWN"
+    },
+    {
+      "id": "no_send_claim_after_possible_call",
+      "kind": "noSendProof",
+      "transportCallPossible": true,
+      "persistedNonInvocationProof": false,
+      "expected": "HOLD_UNKNOWN",
+      "state": "OUTCOME_UNKNOWN"
+    },
+    {
+      "id": "no_send_no_proof",
+      "kind": "noSendProof",
+      "transportCallPossible": false,
+      "persistedNonInvocationProof": false,
+      "expected": "HOLD_UNKNOWN",
+      "state": "OUTCOME_UNKNOWN"
+    },
+    {
+      "id": "physical_unknown_no_release",
+      "kind": "releaseConflict",
+      "physicalOutcomeKnown": false,
+      "separateAdmissionApproved": true,
+      "currentAuthority": true,
+      "expected": "DENY_RELEASE"
+    },
+    {
+      "id": "physical_known_no_admission",
+      "kind": "releaseConflict",
+      "physicalOutcomeKnown": true,
+      "separateAdmissionApproved": false,
+      "currentAuthority": true,
+      "expected": "DENY_RELEASE"
+    },
+    {
+      "id": "physical_known_release",
+      "kind": "releaseConflict",
+      "physicalOutcomeKnown": true,
+      "separateAdmissionApproved": true,
+      "currentAuthority": true,
+      "expected": "RELEASE_CONFLICT"
+    },
+    {
+      "id": "pair_expire_revoke_race",
+      "kind": "pairingConsume",
+      "expired": true,
+      "alreadyUsed": false,
+      "scopeMatches": true,
+      "ownerConfirmed": true,
+      "revocationCommittedBefore": true,
+      "consumeCASWins": false,
+      "expected": "DENY_GRANT"
+    },
+    {
+      "id": "dispatch_no_send_proved",
+      "kind": "noSendProof",
+      "state": "DISPATCHING",
+      "transportCallPossible": false,
+      "persistedNonInvocationProof": true,
+      "expected": "PROVE_NO_SEND"
+    },
+    {
+      "id": "dispatch_no_proof",
+      "kind": "noSendProof",
+      "state": "DISPATCHING",
+      "transportCallPossible": false,
+      "persistedNonInvocationProof": false,
+      "expected": "HOLD_UNKNOWN"
+    },
+    {
+      "id": "dispatch_send_possible",
+      "kind": "noSendProof",
+      "state": "DISPATCHING",
+      "transportCallPossible": true,
+      "persistedNonInvocationProof": false,
+      "expected": "HOLD_UNKNOWN"
+    },
+    {
+      "id": "dispatch_conflicting_proof",
+      "kind": "noSendProof",
+      "state": "DISPATCHING",
+      "transportCallPossible": true,
+      "persistedNonInvocationProof": true,
+      "expected": "HOLD_UNKNOWN"
+    }
+  ]
+}

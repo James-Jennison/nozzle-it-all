@@ -112,7 +112,7 @@ fun AddPrinterDialog(state: AppState, autoScan: Boolean = false, onDone: () -> U
 
     DialogWindow(onCloseRequest = onDone, title = "Add printer", state = rememberDialogState(width = 640.dp, height = 760.dp),
         onPreviewKeyEvent = { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onDone(); true } else false }) {
-        NozzleTheme(fleet.settings.value.theme) {
+        NozzleTheme(fleet.settings.value.theme, fleet.settings.value.textScale) {
             val c = Nz.colors
             Column(Modifier.fillMaxSize().background(c.surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
               // The form scrolls; the buttons stay in view.
@@ -231,7 +231,7 @@ fun EditPrinterDialog(state: AppState, entry: PrinterEntry, onDone: () -> Unit) 
 
     DialogWindow(onCloseRequest = onDone, title = "Edit printer", state = rememberDialogState(width = 600.dp, height = 640.dp),
         onPreviewKeyEvent = { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onDone(); true } else false }) {
-        NozzleTheme(fleet.settings.value.theme) {
+        NozzleTheme(fleet.settings.value.theme, fleet.settings.value.textScale) {
             val c = Nz.colors
             Column(Modifier.fillMaxSize().background(c.surface).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Txt("Edit printer", Nz.type.headline)

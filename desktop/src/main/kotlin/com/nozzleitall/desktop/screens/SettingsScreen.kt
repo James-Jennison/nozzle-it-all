@@ -1,13 +1,15 @@
 package com.nozzleitall.desktop.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nozzleitall.desktop.AppState
-import com.nozzleitall.desktop.PrinterStore
 import com.nozzleitall.desktop.ui.*
 import com.nozzleitall.printer.Glossary
 import com.nozzleitall.printer.external.AdapterAccount
@@ -23,6 +25,9 @@ fun SettingsScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()).widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         SectionHeader("Settings")
+        if (fleet.settingsLoadProblem.value) Banner(
+            "Saved settings could not be read. Defaults are shown and the original file is preserved. Repair or restore the settings file before changing choices.",
+            BannerKind.WARNING)
         var tab by remember { mutableStateOf(SettingsTab.GENERAL) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsTab.entries.forEach { t -> NzButton(t.label, { tab = t }, kind = if (t == tab) ButtonKind.PRIMARY else ButtonKind.SECONDARY, testTag = "settings-tab-${t.name.lowercase()}") }
@@ -32,19 +37,26 @@ fun SettingsScreen(state: AppState) {
             Txt("Appearance", Nz.type.title)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("system" to "Match system", "dark" to "Dark", "light" to "Light").forEach { (k, label) ->
-                    NzButton(label, {
-                        fleet.settings.value = fleet.settings.value.copy(theme = k)
-                        PrinterStore.atomicWrite(state.paths.settings, fleet.settings.value.toJson().toString(2), private = false)
-                    }, kind = if (fleet.settings.value.theme == k) ButtonKind.PRIMARY else ButtonKind.SECONDARY)
+                    NzButton(label, { fleet.updateTheme(k) },
+                        kind = if (fleet.settings.value.theme == k) ButtonKind.PRIMARY else ButtonKind.SECONDARY)
                 }
             }
+            Txt("Text size", Nz.type.label)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1f, 1.25f, 1.5f, 2f).forEach { scale ->
+                    NzButton("${(scale * 100).toInt()}%", { fleet.updateTextSize(scale) },
+                        modifier = Modifier.semantics { contentDescription = "Text size ${(scale * 100).toInt()} percent" },
+                        kind = if (fleet.settings.value.textScale == scale) ButtonKind.PRIMARY else ButtonKind.SECONDARY)
+                }
+            }
+            if (fleet.textSizeSaveProblem.value) Banner("Text size could not be saved. The previous size is still active; check this computer's storage and try again.", BannerKind.DANGER)
+            if (fleet.themeSaveProblem.value) Banner("Appearance could not be saved. The previous choice is still active; check this computer's storage and try again.", BannerKind.DANGER)
         }
         Card(Modifier.fillMaxWidth()) {
             Txt("Notifications", Nz.type.title)
-            Toggle("Tell me when a print ends", fleet.settings.value.notifications, {
-                fleet.settings.value = fleet.settings.value.copy(notifications = it)
-                PrinterStore.atomicWrite(state.paths.settings, fleet.settings.value.toJson().toString(2), private = false)
-            }, "A desktop notification when a print finishes, is stopped or fails, while Nozzle It All is running. Past prints are under each printer's History tab.")
+            Toggle("Tell me when a print ends", fleet.settings.value.notifications, { fleet.updateNotifications(it) },
+                "A desktop notification when a print finishes, is stopped or fails, while Nozzle It All is running. Past prints are under each printer's History tab.")
+            if (fleet.notificationsSaveProblem.value) Banner("Notifications could not be saved. The previous choice is still active; check this computer's storage and try again.", BannerKind.DANGER)
         }
         }
         if (tab == SettingsTab.CONNECTIONS) {
@@ -59,6 +71,7 @@ fun SettingsScreen(state: AppState) {
             if (!installed) Banner("Stock U1 support isn't installed on this computer. PAXX printers don't need it.", BannerKind.INFO)
             Toggle("Use Stock U1 support", fleet.settings.value.stockU1Enabled, { fleet.setStockEnabled(it) },
                 if (installed) "Starts only when a Stock U1 printer is opened." else "Install nozzle-stock-u1-adapter to turn this on.")
+            if (fleet.stockSaveProblem.value) Banner("Stock U1 support could not be saved. The previous choice is still active; check this computer's storage and try again.", BannerKind.DANGER)
             if (fleet.settings.value.stockU1Enabled && installed) StockAccountPanel(state)
         }
         ConnectorPanel(state)

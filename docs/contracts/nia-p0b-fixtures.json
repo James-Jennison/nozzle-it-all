@@ -1,0 +1,2180 @@
+{
+  "schemaRevision": 1,
+  "cases": [
+    {
+      "name": "complete snapshot with acknowledgment",
+      "definition": "snapshotPage",
+      "valid": true,
+      "value": {
+        "snapshotId": "11111111-1111-4111-8111-111111111111",
+        "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+        "snapshotCursor": "cut-7",
+        "pageIndex": 0,
+        "nextPageToken": null,
+        "complete": true,
+        "records": [],
+        "tombstones": [],
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        }
+      }
+    },
+    {
+      "name": "incomplete snapshot cannot acknowledge",
+      "definition": "snapshotPage",
+      "valid": false,
+      "value": {
+        "snapshotId": "11111111-1111-4111-8111-111111111111",
+        "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+        "snapshotCursor": "cut-7",
+        "pageIndex": 0,
+        "nextPageToken": "page-2",
+        "complete": false,
+        "records": [],
+        "tombstones": [],
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        }
+      }
+    },
+    {
+      "name": "ack must match snapshot epoch and cursor",
+      "definition": "snapshotPage",
+      "valid": false,
+      "value": {
+        "snapshotId": "11111111-1111-4111-8111-111111111111",
+        "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+        "snapshotCursor": "cut-7",
+        "pageIndex": 0,
+        "nextPageToken": null,
+        "complete": true,
+        "records": [],
+        "tombstones": [],
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-6",
+          "expiresAtMs": 1890000000000
+        }
+      }
+    },
+    {
+      "name": "missing desktop queue file retained",
+      "definition": "queueImportRecord",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "44444444-4444-4444-8444-444444444444",
+        "sourceOrdinal": 2,
+        "sourceQueueItemId": "legacy-2",
+        "sourceFileName": "missing.gcode",
+        "mappedQueueItemId": "55555555-5555-4555-8555-555555555555",
+        "availability": "UNAVAILABLE_MISSING_FILE",
+        "originalIndexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceName": "sample",
+        "sourcePrinterId": null,
+        "sourceToolheadMap": [],
+        "sourceAddedAtMs": 100,
+        "rawRecordDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "malformed queue row can be quarantined",
+      "definition": "queueImportRecord",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "44444444-4444-4444-8444-444444444444",
+        "sourceOrdinal": 3,
+        "sourceQueueItemId": null,
+        "sourceFileName": null,
+        "mappedQueueItemId": "66666666-6666-4666-8666-666666666666",
+        "availability": "QUARANTINED_INVALID_RECORD",
+        "originalIndexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceName": null,
+        "sourcePrinterId": null,
+        "sourceToolheadMap": [],
+        "sourceAddedAtMs": 100,
+        "rawRecordDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "available queue row must have source fields",
+      "definition": "queueImportRecord",
+      "valid": false,
+      "value": {
+        "sourceInstallationId": "44444444-4444-4444-8444-444444444444",
+        "sourceOrdinal": 4,
+        "sourceQueueItemId": null,
+        "sourceFileName": null,
+        "mappedQueueItemId": "77777777-7777-4777-8777-777777777777",
+        "availability": "AVAILABLE",
+        "originalIndexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceName": "sample",
+        "sourcePrinterId": null,
+        "sourceToolheadMap": [],
+        "sourceAddedAtMs": 100,
+        "rawRecordDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "project save has explicit base and ack",
+      "definition": "mutationRequest",
+      "valid": true,
+      "value": {
+        "operationId": "88888888-8888-4888-8888-888888888888",
+        "installationId": "44444444-4444-4444-8444-444444444444",
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        },
+        "entityId": "99999999-9999-4999-8999-999999999999",
+        "baseRevision": 1,
+        "body": {
+          "kind": "SAVE_PROJECT",
+          "projectId": "99999999-9999-4999-8999-999999999999",
+          "parentRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "manifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "canonical3mfDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "plateIds": [
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+          ],
+          "presetSnapshotDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    {
+      "name": "mutation target cannot differ from body target",
+      "definition": "mutationRequest",
+      "valid": false,
+      "value": {
+        "operationId": "88888888-8888-4888-8888-888888888888",
+        "installationId": "44444444-4444-4444-8444-444444444444",
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        },
+        "entityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "baseRevision": 1,
+        "body": {
+          "kind": "SAVE_PROJECT",
+          "projectId": "99999999-9999-4999-8999-999999999999",
+          "parentRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "manifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "canonical3mfDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "plateIds": [
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+          ],
+          "presetSnapshotDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    {
+      "name": "published artifact result requires digest and ID",
+      "definition": "uploadFinalizeResult",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "artifactId": null,
+        "publishedDigest": null,
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": null,
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "published artifact result complete",
+      "definition": "uploadFinalizeResult",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "artifactId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": null,
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "unreviewed physical outcome",
+      "definition": "outcome",
+      "valid": true,
+      "value": {
+        "kind": "outcome",
+        "attemptId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "assessment": "UNREVIEWED",
+        "assessedAtMs": null,
+        "notes": ""
+      }
+    },
+    {
+      "name": "reviewed outcome requires timestamp",
+      "definition": "outcome",
+      "valid": false,
+      "value": {
+        "kind": "outcome",
+        "attemptId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "assessment": "SUCCESS",
+        "assessedAtMs": null,
+        "notes": ""
+      }
+    },
+    {
+      "name": "invalid alert range",
+      "definition": "alertProfile",
+      "valid": false,
+      "value": {
+        "kind": "alertProfile",
+        "profileId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "channel": "HUMIDITY",
+        "minimum": 75,
+        "maximum": 40,
+        "sustainedMillis": 1000,
+        "coverageMinimum": 1
+      }
+    },
+    {
+      "name": "completed change page advances acknowledgment",
+      "definition": "changePage",
+      "valid": true,
+      "value": {
+        "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+        "fromCursor": "cut-7",
+        "nextCursor": "cut-8",
+        "hasMore": false,
+        "events": [],
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-8",
+          "expiresAtMs": 1890000000000
+        },
+        "priorSequence": 7,
+        "lastSequence": 7
+      }
+    },
+    {
+      "name": "intermediate change page cannot acknowledge",
+      "definition": "changePage",
+      "valid": false,
+      "value": {
+        "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+        "fromCursor": "cut-7",
+        "nextCursor": "cut-8",
+        "hasMore": true,
+        "events": [],
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-8",
+          "expiresAtMs": 1890000000000
+        },
+        "priorSequence": 7,
+        "lastSequence": 7
+      }
+    },
+    {
+      "name": "change acknowledgment must match next cursor",
+      "definition": "changePage",
+      "valid": false,
+      "value": {
+        "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+        "fromCursor": "cut-7",
+        "nextCursor": "cut-8",
+        "hasMore": false,
+        "events": [],
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        },
+        "priorSequence": 7,
+        "lastSequence": 7
+      }
+    },
+    {
+      "name": "residence ordered interval",
+      "definition": "residence",
+      "valid": true,
+      "value": {
+        "kind": "residence",
+        "residenceId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "spoolId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "locationId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "fromMs": 100,
+        "untilMs": 200,
+        "source": "USER_CONFIRMED"
+      }
+    },
+    {
+      "name": "residence reversed interval",
+      "definition": "residence",
+      "valid": false,
+      "value": {
+        "kind": "residence",
+        "residenceId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "spoolId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "locationId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "fromMs": 100,
+        "untilMs": 99,
+        "source": "USER_CONFIRMED"
+      }
+    },
+    {
+      "name": "humidity observation matched unit",
+      "definition": "observation",
+      "valid": true,
+      "value": {
+        "kind": "observation",
+        "observationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sensorId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "collectorId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "bindingRevision": 1,
+        "sequence": 1,
+        "observedAtMs": 100,
+        "receivedAtMs": 110,
+        "channel": "HUMIDITY",
+        "value": 55,
+        "unit": "PERCENT_RH",
+        "quality": "VALID"
+      }
+    },
+    {
+      "name": "humidity observation wrong unit",
+      "definition": "observation",
+      "valid": false,
+      "value": {
+        "kind": "observation",
+        "observationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sensorId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "collectorId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "bindingRevision": 1,
+        "sequence": 1,
+        "observedAtMs": 100,
+        "receivedAtMs": 110,
+        "channel": "HUMIDITY",
+        "value": 55,
+        "unit": "CELSIUS",
+        "quality": "VALID"
+      }
+    },
+    {
+      "name": "humidity observation outside range",
+      "definition": "observation",
+      "valid": false,
+      "value": {
+        "kind": "observation",
+        "observationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sensorId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "collectorId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "bindingRevision": 1,
+        "sequence": 1,
+        "observedAtMs": 100,
+        "receivedAtMs": 110,
+        "channel": "HUMIDITY",
+        "value": 101,
+        "unit": "PERCENT_RH",
+        "quality": "VALID"
+      }
+    },
+    {
+      "name": "committed mutation result has event",
+      "definition": "mutationResult",
+      "valid": true,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "result": "COMMITTED",
+        "committedRevision": 2,
+        "eventId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "conflictId": null,
+        "errorCode": null,
+        "currentRevision": null
+      }
+    },
+    {
+      "name": "committed result without event",
+      "definition": "mutationResult",
+      "valid": false,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "result": "COMMITTED",
+        "committedRevision": 2,
+        "eventId": null,
+        "conflictId": null,
+        "errorCode": null,
+        "currentRevision": null
+      }
+    },
+    {
+      "name": "rejected result with event",
+      "definition": "mutationResult",
+      "valid": false,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "result": "REJECTED",
+        "committedRevision": 2,
+        "eventId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "conflictId": null,
+        "errorCode": "PRECONDITION_FAILED",
+        "currentRevision": null
+      }
+    },
+    {
+      "name": "typed tombstone",
+      "definition": "tombstone",
+      "valid": true,
+      "value": {
+        "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "workshopId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "entityKind": "spool",
+        "revision": 2,
+        "deletedAtMs": 100,
+        "datasetEpoch": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+      }
+    },
+    {
+      "name": "unknown tombstone type",
+      "definition": "tombstone",
+      "valid": false,
+      "value": {
+        "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "workshopId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "entityKind": "mystery",
+        "revision": 2,
+        "deletedAtMs": 100,
+        "datasetEpoch": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+      }
+    },
+    {
+      "name": "new project zero base permitted",
+      "definition": "mutationRequest",
+      "valid": true,
+      "value": {
+        "operationId": "88888888-8888-4888-8888-888888888888",
+        "installationId": "44444444-4444-4444-8444-444444444444",
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        },
+        "entityId": "99999999-9999-4999-8999-999999999999",
+        "baseRevision": 0,
+        "body": {
+          "kind": "SAVE_PROJECT",
+          "projectId": "99999999-9999-4999-8999-999999999999",
+          "parentRevisionId": null,
+          "manifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "canonical3mfDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "plateIds": [
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+          ],
+          "presetSnapshotDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    {
+      "name": "queue reorder zero base rejected",
+      "definition": "mutationRequest",
+      "valid": false,
+      "value": {
+        "operationId": "88888888-8888-4888-8888-888888888888",
+        "installationId": "44444444-4444-4444-8444-444444444444",
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        },
+        "entityId": "99999999-9999-4999-8999-999999999999",
+        "baseRevision": 0,
+        "body": {
+          "kind": "REORDER_QUEUE",
+          "queueId": "99999999-9999-4999-8999-999999999999",
+          "orderedJobIds": []
+        }
+      }
+    },
+    {
+      "name": "last retained history ordinal",
+      "definition": "historyImportRecord",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceHistoryIndexDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceOrdinal": 499,
+        "sourceId": "1000-1",
+        "rawTimestampMs": 1000,
+        "mappedHistoryId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "collisionState": "UNIQUE_SOURCE_ID",
+        "sourceFileName": "same.gcode",
+        "importState": "VALID",
+        "rawRecordDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "name": "next history ordinal remains representable but source may be capped",
+      "definition": "historyImportRecord",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceHistoryIndexDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceOrdinal": 500,
+        "sourceId": "1000-1",
+        "rawTimestampMs": 1000,
+        "mappedHistoryId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "collisionState": "DUPLICATE_SOURCE_ID_DISTINCT_ORDINAL",
+        "sourceFileName": "same.gcode",
+        "importState": "VALID",
+        "rawRecordDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "name": "unknown tombstone field rejected",
+      "definition": "tombstone",
+      "valid": false,
+      "value": {
+        "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "workshopId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "entityKind": "spool",
+        "revision": 2,
+        "deletedAtMs": 100,
+        "datasetEpoch": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "unexpected": "x"
+      }
+    },
+    {
+      "name": "new project cannot name parent revision",
+      "definition": "mutationRequest",
+      "valid": false,
+      "value": {
+        "operationId": "88888888-8888-4888-8888-888888888888",
+        "installationId": "44444444-4444-4444-8444-444444444444",
+        "ack": {
+          "ackId": "33333333-3333-4333-8333-333333333333",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "cursor": "cut-7",
+          "expiresAtMs": 1890000000000
+        },
+        "entityId": "99999999-9999-4999-8999-999999999999",
+        "baseRevision": 0,
+        "body": {
+          "kind": "SAVE_PROJECT",
+          "projectId": "99999999-9999-4999-8999-999999999999",
+          "parentRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "manifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "canonical3mfDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "plateIds": [
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+          ],
+          "presetSnapshotDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    {
+      "name": "invalid history row quarantined by ordinal",
+      "definition": "historyImportRecord",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceHistoryIndexDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceOrdinal": 9,
+        "sourceId": null,
+        "rawTimestampMs": 1000,
+        "mappedHistoryId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "collisionState": null,
+        "sourceFileName": null,
+        "importState": "QUARANTINED_INVALID_RECORD",
+        "rawRecordDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    {
+      "name": "matched plate identity",
+      "definition": "plateIdentityMap",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceProjectId": "legacy-p",
+        "sourceManifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourcePlateIndex": 0,
+        "stablePlateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mappingState": "MATCHED",
+        "canonical3mfDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mappedProjectId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "orphaned plate remains unresolved",
+      "definition": "plateIdentityMap",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceProjectId": "legacy-p",
+        "sourceManifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourcePlateIndex": 0,
+        "stablePlateId": null,
+        "mappingState": "ORPHANED",
+        "canonical3mfDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mappedProjectId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "collision plate remains unresolved",
+      "definition": "plateIdentityMap",
+      "valid": true,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceProjectId": "legacy-p",
+        "sourceManifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourcePlateIndex": 0,
+        "stablePlateId": null,
+        "mappingState": "COLLISION",
+        "canonical3mfDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mappedProjectId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "orphan plate cannot claim stable ID",
+      "definition": "plateIdentityMap",
+      "valid": false,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceProjectId": "legacy-p",
+        "sourceManifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourcePlateIndex": 0,
+        "stablePlateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mappingState": "ORPHANED",
+        "canonical3mfDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mappedProjectId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "sensor link ordered interval",
+      "definition": "sensorLink",
+      "valid": true,
+      "value": {
+        "kind": "sensorLink",
+        "sensorId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "bindingRevision": 1,
+        "equipmentId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "positionId": null,
+        "linkedFromMs": 100,
+        "linkedUntilMs": 200
+      }
+    },
+    {
+      "name": "sensor link inverted interval",
+      "definition": "sensorLink",
+      "valid": false,
+      "value": {
+        "kind": "sensorLink",
+        "sensorId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "bindingRevision": 1,
+        "equipmentId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "positionId": null,
+        "linkedFromMs": 100,
+        "linkedUntilMs": 99
+      }
+    },
+    {
+      "name": "drying session ordered interval",
+      "definition": "dryingSession",
+      "valid": true,
+      "value": {
+        "kind": "dryingSession",
+        "sessionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "equipmentId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "spoolIds": [
+          "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        ],
+        "startedAtMs": 100,
+        "endedAtMs": 200,
+        "notes": ""
+      }
+    },
+    {
+      "name": "drying session inverted interval",
+      "definition": "dryingSession",
+      "valid": false,
+      "value": {
+        "kind": "dryingSession",
+        "sessionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "equipmentId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "spoolIds": [
+          "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        ],
+        "startedAtMs": 100,
+        "endedAtMs": 99,
+        "notes": ""
+      }
+    },
+    {
+      "name": "temperature observation wrong unit",
+      "definition": "observation",
+      "valid": false,
+      "value": {
+        "kind": "observation",
+        "observationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sensorId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "collectorId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "bindingRevision": 1,
+        "sequence": 1,
+        "observedAtMs": 100,
+        "receivedAtMs": 110,
+        "channel": "TEMPERATURE",
+        "value": 55,
+        "unit": "PERCENT_RH",
+        "quality": "VALID"
+      }
+    },
+    {
+      "name": "branched mutation carries event",
+      "definition": "mutationResult",
+      "valid": true,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "result": "BRANCHED",
+        "committedRevision": 2,
+        "eventId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "conflictId": null,
+        "errorCode": null,
+        "currentRevision": null
+      }
+    },
+    {
+      "name": "conflict reports current revision",
+      "definition": "mutationResult",
+      "valid": true,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "result": "CONFLICT",
+        "committedRevision": null,
+        "eventId": null,
+        "conflictId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "errorCode": null,
+        "currentRevision": 3
+      }
+    },
+    {
+      "name": "entity envelope matches spool payload",
+      "definition": "entityRecord",
+      "valid": true,
+      "value": {
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "workshopId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "revision": 1,
+        "schemaVersion": 1,
+        "committedAtMs": 100,
+        "payload": {
+          "kind": "spool",
+          "spoolId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "materialType": "PLA",
+          "colorHex": "#abcdef",
+          "remainingGrams": 123.5,
+          "amountBasis": "MEASURED"
+        }
+      }
+    },
+    {
+      "name": "entity envelope rejects mismatched payload ID",
+      "definition": "entityRecord",
+      "valid": false,
+      "value": {
+        "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "workshopId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "revision": 1,
+        "schemaVersion": 1,
+        "committedAtMs": 100,
+        "payload": {
+          "kind": "spool",
+          "spoolId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "materialType": "PLA",
+          "colorHex": "#abcdef",
+          "remainingGrams": 123.5,
+          "amountBasis": "MEASURED"
+        }
+      }
+    },
+    {
+      "name": "prepared G-code upload bound to project plate",
+      "definition": "uploadStartRequest",
+      "valid": true,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "ack": {
+          "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "cursor": "cut-1",
+          "expiresAtMs": 1000
+        },
+        "sizeBytes": 100,
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "mediaType": "text/x-gcode",
+        "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "targetRevision": 1,
+        "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      }
+    },
+    {
+      "name": "prepared G-code upload missing plate",
+      "definition": "uploadStartRequest",
+      "valid": false,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "ack": {
+          "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "cursor": "cut-1",
+          "expiresAtMs": 1000
+        },
+        "sizeBytes": 100,
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "mediaType": "text/x-gcode",
+        "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "targetRevision": 1,
+        "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "plateId": null
+      }
+    },
+    {
+      "name": "published G-code result requires revision echo",
+      "definition": "uploadFinalizeResult",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "artifactId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "projectRevisionId": null,
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": null,
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "published G-code result requires plate echo",
+      "definition": "uploadFinalizeResult",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "artifactId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": null,
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": null,
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "non G-code upload has null plate binding",
+      "definition": "uploadStartRequest",
+      "valid": true,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "ack": {
+          "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "cursor": "cut-1",
+          "expiresAtMs": 1000
+        },
+        "sizeBytes": 100,
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "mediaType": "model/3mf",
+        "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "targetRevision": 1,
+        "projectRevisionId": null,
+        "plateId": null
+      }
+    },
+    {
+      "name": "non G-code upload cannot claim plate binding",
+      "definition": "uploadStartRequest",
+      "valid": false,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "ack": {
+          "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "cursor": "cut-1",
+          "expiresAtMs": 1000
+        },
+        "sizeBytes": 100,
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "mediaType": "model/3mf",
+        "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "targetRevision": 1,
+        "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      }
+    },
+    {
+      "name": "prepared G-code missing projectRevisionId",
+      "definition": "uploadStartRequest",
+      "valid": false,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "ack": {
+          "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "cursor": "cut-1",
+          "expiresAtMs": 1000
+        },
+        "sizeBytes": 100,
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "mediaType": "text/x-gcode",
+        "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "targetRevision": 1,
+        "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      }
+    },
+    {
+      "name": "prepared G-code missing plateId",
+      "definition": "uploadStartRequest",
+      "valid": false,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "ack": {
+          "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "cursor": "cut-1",
+          "expiresAtMs": 1000
+        },
+        "sizeBytes": 100,
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "mediaType": "text/x-gcode",
+        "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "targetRevision": 1,
+        "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "matched plate requires stable ID",
+      "definition": "plateIdentityMap",
+      "valid": false,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceProjectId": "legacy-p",
+        "sourceManifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourcePlateIndex": 0,
+        "stablePlateId": null,
+        "mappingState": "MATCHED",
+        "canonical3mfDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mappedProjectId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "not found API error omits version set",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "NOT_FOUND",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null
+      }
+    },
+    {
+      "name": "unsupported version lists supported versions",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "UNSUPPORTED_VERSION",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "supportedProtocolVersions": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "unsupported version without version set",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "UNSUPPORTED_VERSION",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null
+      }
+    },
+    {
+      "name": "invalid input bounded field path",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/uploadId"
+      }
+    },
+    {
+      "name": "invalid input rejects long path segment",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "unrelated error rejects version set",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "NOT_FOUND",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "supportedProtocolVersions": []
+      }
+    },
+    {
+      "name": "published reservation records artifact",
+      "definition": "uploadReservation",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "errorCode": null
+      }
+    },
+    {
+      "name": "published reservation requires artifact",
+      "definition": "uploadReservation",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "errorCode": null
+      }
+    },
+    {
+      "name": "rejected reservation is terminal without artifact",
+      "definition": "uploadReservation",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "REJECTED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": "TARGET_CHANGED"
+      }
+    },
+    {
+      "name": "unsafe JSON integer rejected",
+      "definition": "uploadStartRequest",
+      "valid": false,
+      "value": {
+        "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "ack": {
+          "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "cursor": "cut-1",
+          "expiresAtMs": 1000
+        },
+        "sizeBytes": 9007199254740992,
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "mediaType": "text/x-gcode",
+        "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "targetRevision": 1,
+        "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      }
+    },
+    {
+      "name": "unpublished reservation cannot claim artifact",
+      "definition": "uploadReservation",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "RESERVED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "errorCode": null
+      }
+    },
+    {
+      "name": "reservation requires media type",
+      "definition": "uploadReservation",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "artifactId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "errorCode": null
+      }
+    },
+    {
+      "name": "plate identity requires mapping state",
+      "definition": "plateIdentityMap",
+      "valid": false,
+      "value": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceProjectId": "legacy-p",
+        "sourceManifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourcePlateIndex": 0,
+        "stablePlateId": null,
+        "canonical3mfDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "mappedProjectId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "invalid input requires field path",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null
+      }
+    },
+    {
+      "name": "field path accepts array index",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/items/0/name"
+      }
+    },
+    {
+      "name": "expired finalize reservation_expired",
+      "definition": "uploadFinalizeResult",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "EXPIRED",
+        "artifactId": null,
+        "publishedDigest": null,
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": "RESERVATION_EXPIRED",
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "expired finalize user_aborted",
+      "definition": "uploadFinalizeResult",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "EXPIRED",
+        "artifactId": null,
+        "publishedDigest": null,
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": "USER_ABORTED",
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "aborted finalize staging_failed",
+      "definition": "uploadFinalizeResult",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "ABORTED",
+        "artifactId": null,
+        "publishedDigest": null,
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": "STAGING_FAILED",
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "aborted finalize reservation_expired",
+      "definition": "uploadFinalizeResult",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "ABORTED",
+        "artifactId": null,
+        "publishedDigest": null,
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": "RESERVATION_EXPIRED",
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "rejected finalize target_changed",
+      "definition": "uploadFinalizeResult",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "REJECTED",
+        "artifactId": null,
+        "publishedDigest": null,
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": "TARGET_CHANGED",
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "rejected finalize staging_failed",
+      "definition": "uploadFinalizeResult",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "REJECTED",
+        "artifactId": null,
+        "publishedDigest": null,
+        "projectRevisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "plateId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "targetEntityId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "targetRevision": 1,
+        "errorCode": "STAGING_FAILED",
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "rejected reservation target_changed",
+      "definition": "uploadReservation",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "REJECTED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": "TARGET_CHANGED"
+      }
+    },
+    {
+      "name": "rejected reservation user_aborted",
+      "definition": "uploadReservation",
+      "valid": false,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "REJECTED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": "USER_ABORTED"
+      }
+    },
+    {
+      "name": "expired reservation reservation_expired",
+      "definition": "uploadReservation",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "EXPIRED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": "RESERVATION_EXPIRED"
+      }
+    },
+    {
+      "name": "aborted reservation user_aborted",
+      "definition": "uploadReservation",
+      "valid": true,
+      "value": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "ABORTED",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": "USER_ABORTED"
+      }
+    },
+    {
+      "name": "root invalid input path",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": ""
+      }
+    },
+    {
+      "name": "escaped slash field path",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/model~1plate/0"
+      }
+    },
+    {
+      "name": "escaped tilde field path",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/name~0legacy"
+      }
+    },
+    {
+      "name": "unicode field path",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/café"
+      }
+    },
+    {
+      "name": "raw tilde field path rejected",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/name~legacy"
+      }
+    },
+    {
+      "name": "control character field path rejected",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/name\nlegacy"
+      }
+    },
+    {
+      "name": "empty pointer segment accepted",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/"
+      }
+    },
+    {
+      "name": "internal empty pointer segment accepted",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/a//b"
+      }
+    },
+    {
+      "name": "eight short pointer segments accepted",
+      "definition": "apiError",
+      "valid": true,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/a/b/c/d/e/f/g/h"
+      }
+    },
+    {
+      "name": "pointer over total length rejected",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    },
+    {
+      "name": "eight maximum segments exceed total pointer bound",
+      "definition": "apiError",
+      "valid": false,
+      "value": {
+        "code": "INVALID_INPUT",
+        "message": "Upload not found",
+        "requestId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "retryable": false,
+        "currentRevision": null,
+        "fieldPath": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff/gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+      }
+    }
+  ],
+  "migrationPairs": [
+    {
+      "name": "colliding source history IDs remain distinct",
+      "first": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceHistoryIndexDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceOrdinal": 499,
+        "sourceId": "1000-1",
+        "rawTimestampMs": 1000,
+        "mappedHistoryId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "collisionState": "UNIQUE_SOURCE_ID",
+        "sourceFileName": "same.gcode",
+        "importState": "VALID",
+        "rawRecordDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "second": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceHistoryIndexDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceOrdinal": 500,
+        "sourceId": "1000-1",
+        "rawTimestampMs": 1000,
+        "mappedHistoryId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "collisionState": "DUPLICATE_SOURCE_ID_DISTINCT_ORDINAL",
+        "sourceFileName": "same.gcode",
+        "importState": "VALID",
+        "rawRecordDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expectedDistinct": true
+    },
+    {
+      "name": "same import tuple maps stably on rerun",
+      "first": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceHistoryIndexDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceOrdinal": 499,
+        "sourceId": "1000-1",
+        "rawTimestampMs": 1000,
+        "mappedHistoryId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "collisionState": "UNIQUE_SOURCE_ID",
+        "sourceFileName": "same.gcode",
+        "importState": "VALID",
+        "rawRecordDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "second": {
+        "sourceInstallationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sourceHistoryIndexDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceOrdinal": 499,
+        "sourceId": "1000-1",
+        "rawTimestampMs": 1000,
+        "mappedHistoryId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "collisionState": "UNIQUE_SOURCE_ID",
+        "sourceFileName": "same.gcode",
+        "importState": "VALID",
+        "rawRecordDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expectedDistinct": false
+    }
+  ],
+  "snapshotSeries": [
+    {
+      "name": "two-page snapshot consistent",
+      "valid": true,
+      "pages": [
+        {
+          "snapshotId": "11111111-1111-4111-8111-111111111111",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "snapshotCursor": "cut-7",
+          "pageIndex": 0,
+          "nextPageToken": "page-2",
+          "complete": false,
+          "records": [],
+          "tombstones": [],
+          "ack": null
+        },
+        {
+          "snapshotId": "11111111-1111-4111-8111-111111111111",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "snapshotCursor": "cut-7",
+          "pageIndex": 1,
+          "nextPageToken": null,
+          "complete": true,
+          "records": [],
+          "tombstones": [],
+          "ack": {
+            "ackId": "33333333-3333-4333-8333-333333333333",
+            "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+            "cursor": "cut-7",
+            "expiresAtMs": 1890000000000
+          }
+        }
+      ]
+    },
+    {
+      "name": "snapshot page index gap",
+      "valid": false,
+      "pages": [
+        {
+          "snapshotId": "11111111-1111-4111-8111-111111111111",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "snapshotCursor": "cut-7",
+          "pageIndex": 0,
+          "nextPageToken": "page-2",
+          "complete": false,
+          "records": [],
+          "tombstones": [],
+          "ack": null
+        },
+        {
+          "snapshotId": "11111111-1111-4111-8111-111111111111",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "snapshotCursor": "cut-7",
+          "pageIndex": 2,
+          "nextPageToken": null,
+          "complete": true,
+          "records": [],
+          "tombstones": [],
+          "ack": {
+            "ackId": "33333333-3333-4333-8333-333333333333",
+            "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+            "cursor": "cut-7",
+            "expiresAtMs": 1890000000000
+          }
+        }
+      ]
+    },
+    {
+      "name": "mixed snapshot identity",
+      "valid": false,
+      "pages": [
+        {
+          "snapshotId": "11111111-1111-4111-8111-111111111111",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "snapshotCursor": "cut-7",
+          "pageIndex": 0,
+          "nextPageToken": "page-2",
+          "complete": false,
+          "records": [],
+          "tombstones": [],
+          "ack": null
+        },
+        {
+          "snapshotId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "snapshotCursor": "cut-7",
+          "pageIndex": 1,
+          "nextPageToken": null,
+          "complete": true,
+          "records": [],
+          "tombstones": [],
+          "ack": {
+            "ackId": "33333333-3333-4333-8333-333333333333",
+            "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+            "cursor": "cut-7",
+            "expiresAtMs": 1890000000000
+          }
+        }
+      ]
+    }
+  ],
+  "uploadPairs": [
+    {
+      "name": "finalize matches reserved content",
+      "valid": true,
+      "reservation": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "FINALIZING",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": null
+      },
+      "finalize": {
+        "operationId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "sizeBytes": 100,
+        "ack": {
+          "ackId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "datasetEpoch": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "cursor": "cut",
+          "expiresAtMs": 200
+        },
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      },
+      "result": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "artifactId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "errorCode": null,
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "finalize digest mismatch",
+      "valid": false,
+      "reservation": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "FINALIZING",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": null
+      },
+      "finalize": {
+        "operationId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "sizeBytes": 100,
+        "ack": {
+          "ackId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "datasetEpoch": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "cursor": "cut",
+          "expiresAtMs": 200
+        },
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      },
+      "result": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "artifactId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "errorCode": null,
+        "mediaType": "text/x-gcode"
+      }
+    },
+    {
+      "name": "finalize size exceeds reservation",
+      "valid": false,
+      "reservation": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "FINALIZING",
+        "reservedBytes": 100,
+        "expiresAtMs": 200,
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "mediaType": "text/x-gcode",
+        "artifactId": null,
+        "publishedDigest": null,
+        "errorCode": null
+      },
+      "finalize": {
+        "operationId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "sizeBytes": 101,
+        "ack": {
+          "ackId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "datasetEpoch": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "cursor": "cut",
+          "expiresAtMs": 200
+        },
+        "installationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      },
+      "result": {
+        "uploadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "state": "PUBLISHED",
+        "artifactId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "publishedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "projectRevisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "plateId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "targetEntityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "targetRevision": 1,
+        "errorCode": null,
+        "mediaType": "text/x-gcode"
+      }
+    }
+  ],
+  "queuePairs": [
+    {
+      "name": "same queue tuple rerun is stable",
+      "first": {
+        "sourceInstallationId": "44444444-4444-4444-8444-444444444444",
+        "sourceOrdinal": 2,
+        "sourceQueueItemId": "legacy-2",
+        "sourceFileName": "missing.gcode",
+        "mappedQueueItemId": "55555555-5555-4555-8555-555555555555",
+        "availability": "UNAVAILABLE_MISSING_FILE",
+        "originalIndexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceName": "sample",
+        "sourcePrinterId": null,
+        "sourceToolheadMap": [],
+        "sourceAddedAtMs": 100,
+        "rawRecordDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "second": {
+        "sourceInstallationId": "44444444-4444-4444-8444-444444444444",
+        "sourceOrdinal": 2,
+        "sourceQueueItemId": "legacy-2",
+        "sourceFileName": "missing.gcode",
+        "mappedQueueItemId": "55555555-5555-4555-8555-555555555555",
+        "availability": "UNAVAILABLE_MISSING_FILE",
+        "originalIndexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceName": "sample",
+        "sourcePrinterId": null,
+        "sourceToolheadMap": [],
+        "sourceAddedAtMs": 100,
+        "rawRecordDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "expectedDistinct": false
+    },
+    {
+      "name": "different raw queue ordinal remains distinct",
+      "first": {
+        "sourceInstallationId": "44444444-4444-4444-8444-444444444444",
+        "sourceOrdinal": 2,
+        "sourceQueueItemId": "legacy-2",
+        "sourceFileName": "missing.gcode",
+        "mappedQueueItemId": "55555555-5555-4555-8555-555555555555",
+        "availability": "UNAVAILABLE_MISSING_FILE",
+        "originalIndexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceName": "sample",
+        "sourcePrinterId": null,
+        "sourceToolheadMap": [],
+        "sourceAddedAtMs": 100,
+        "rawRecordDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "second": {
+        "sourceInstallationId": "44444444-4444-4444-8444-444444444444",
+        "sourceOrdinal": 3,
+        "sourceQueueItemId": "legacy-2",
+        "sourceFileName": "missing.gcode",
+        "mappedQueueItemId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "availability": "UNAVAILABLE_MISSING_FILE",
+        "originalIndexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceName": "sample",
+        "sourcePrinterId": null,
+        "sourceToolheadMap": [],
+        "sourceAddedAtMs": 100,
+        "rawRecordDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "expectedDistinct": true
+    }
+  ],
+  "changeSeries": [
+    {
+      "name": "change pages continue persisted sequence",
+      "valid": true,
+      "persistedLastSequence": 7,
+      "pages": [
+        {
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "fromCursor": "cut-7",
+          "nextCursor": "cut-8",
+          "hasMore": false,
+          "events": [],
+          "ack": {
+            "ackId": "33333333-3333-4333-8333-333333333333",
+            "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+            "cursor": "cut-8",
+            "expiresAtMs": 1890000000000
+          },
+          "priorSequence": 7,
+          "lastSequence": 7
+        },
+        {
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "fromCursor": "cut-8",
+          "nextCursor": "cut-9",
+          "hasMore": false,
+          "events": [
+            {
+              "kind": "DELETE",
+              "eventId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              "sequence": 8,
+              "operationId": null,
+              "tombstone": {
+                "entityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                "workshopId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+                "entityKind": "spool",
+                "revision": 2,
+                "deletedAtMs": 100,
+                "datasetEpoch": "22222222-2222-4222-8222-222222222222"
+              }
+            }
+          ],
+          "ack": {
+            "ackId": "33333333-3333-4333-8333-333333333333",
+            "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+            "cursor": "cut-9",
+            "expiresAtMs": 1890000000000
+          },
+          "priorSequence": 7,
+          "lastSequence": 8
+        }
+      ]
+    },
+    {
+      "name": "change pages skip persisted sequence",
+      "valid": false,
+      "persistedLastSequence": 6,
+      "pages": [
+        {
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "fromCursor": "cut-7",
+          "nextCursor": "cut-8",
+          "hasMore": false,
+          "events": [],
+          "ack": {
+            "ackId": "33333333-3333-4333-8333-333333333333",
+            "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+            "cursor": "cut-8",
+            "expiresAtMs": 1890000000000
+          },
+          "priorSequence": 7,
+          "lastSequence": 7
+        },
+        {
+          "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+          "fromCursor": "cut-8",
+          "nextCursor": "cut-9",
+          "hasMore": false,
+          "events": [
+            {
+              "kind": "DELETE",
+              "eventId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              "sequence": 8,
+              "operationId": null,
+              "tombstone": {
+                "entityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                "workshopId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+                "entityKind": "spool",
+                "revision": 2,
+                "deletedAtMs": 100,
+                "datasetEpoch": "22222222-2222-4222-8222-222222222222"
+              }
+            }
+          ],
+          "ack": {
+            "ackId": "33333333-3333-4333-8333-333333333333",
+            "datasetEpoch": "22222222-2222-4222-8222-222222222222",
+            "cursor": "cut-9",
+            "expiresAtMs": 1890000000000
+          },
+          "priorSequence": 7,
+          "lastSequence": 8
+        }
+      ]
+    }
+  ],
+  "idempotencyPairs": [
+    {
+      "name": "fresh ack is replaceable for same intent",
+      "left": {
+        "workshopId": "11111111-1111-4111-8111-111111111111",
+        "request": {
+          "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "ack": {
+            "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "cursor": "cut-1",
+            "expiresAtMs": 1000
+          },
+          "sizeBytes": 100,
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mediaType": "text/x-gcode",
+          "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "targetRevision": 1,
+          "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        }
+      },
+      "right": {
+        "workshopId": "11111111-1111-4111-8111-111111111111",
+        "request": {
+          "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "ack": {
+            "ackId": "99999999-9999-4999-8999-999999999999",
+            "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "cursor": "cut-1",
+            "expiresAtMs": 1000
+          },
+          "sizeBytes": 100,
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mediaType": "text/x-gcode",
+          "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "targetRevision": 1,
+          "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        }
+      },
+      "sameKey": true,
+      "sameFingerprint": true
+    },
+    {
+      "name": "same key changed content is reuse conflict",
+      "left": {
+        "workshopId": "11111111-1111-4111-8111-111111111111",
+        "request": {
+          "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "ack": {
+            "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "cursor": "cut-1",
+            "expiresAtMs": 1000
+          },
+          "sizeBytes": 100,
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mediaType": "text/x-gcode",
+          "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "targetRevision": 1,
+          "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        }
+      },
+      "right": {
+        "workshopId": "11111111-1111-4111-8111-111111111111",
+        "request": {
+          "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "ack": {
+            "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "cursor": "cut-1",
+            "expiresAtMs": 1000
+          },
+          "sizeBytes": 101,
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mediaType": "text/x-gcode",
+          "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "targetRevision": 1,
+          "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        }
+      },
+      "sameKey": true,
+      "sameFingerprint": false
+    },
+    {
+      "name": "same operation ID in other workshop is isolated",
+      "left": {
+        "workshopId": "11111111-1111-4111-8111-111111111111",
+        "request": {
+          "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "ack": {
+            "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "cursor": "cut-1",
+            "expiresAtMs": 1000
+          },
+          "sizeBytes": 100,
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mediaType": "text/x-gcode",
+          "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "targetRevision": 1,
+          "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        }
+      },
+      "right": {
+        "workshopId": "22222222-2222-4222-8222-222222222222",
+        "request": {
+          "operationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "installationId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "ack": {
+            "ackId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "datasetEpoch": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "cursor": "cut-1",
+            "expiresAtMs": 1000
+          },
+          "sizeBytes": 100,
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mediaType": "text/x-gcode",
+          "targetEntityId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "targetRevision": 1,
+          "projectRevisionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "plateId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        }
+      },
+      "sameKey": false,
+      "sameFingerprint": false
+    }
+  ],
+  "ackIssuanceCases": [
+    {"id": "ack_before_cursor_expiry", "issuedAtMs": 900, "ackExpiresAtMs": 999, "cursorExpiresAtMs": 1000, "expectIssue": true},
+    {"id": "ack_exact_cursor_expiry", "issuedAtMs": 900, "ackExpiresAtMs": 1000, "cursorExpiresAtMs": 1000, "expectIssue": true},
+    {"id": "ack_after_cursor_expiry", "issuedAtMs": 900, "ackExpiresAtMs": 1001, "cursorExpiresAtMs": 1000, "expectIssue": false},
+    {"id": "ack_exact_expiry_at_issue", "issuedAtMs": 900, "ackExpiresAtMs": 900, "cursorExpiresAtMs": 1000, "expectIssue": false},
+    {"id": "ack_expired_before_issue", "issuedAtMs": 900, "ackExpiresAtMs": 899, "cursorExpiresAtMs": 1000, "expectIssue": false},
+    {"id": "cursor_already_expired_at_issue", "issuedAtMs": 1000, "ackExpiresAtMs": 1000, "cursorExpiresAtMs": 1000, "expectIssue": false}
+  ]
+}

@@ -82,7 +82,7 @@ fun appMenus(state: AppState, onQuit: () -> Unit): List<AppMenu> {
             null,
             MenuAction("Save", ctrl(Key.S, "S"), enabled = p.items.isNotEmpty()) { runCatching { p.save() }.onFailure(::report) },
             MenuAction("Save as…", ctrl(Key.S, "S", shift = true), enabled = p.items.isNotEmpty()) {
-                chooseSaveFile("Save project as", p.name + ".3mf")?.let { f -> runCatching { p.file = f; p.save() }.onFailure(::report) }
+                chooseSaveFile("Save project as", p.name + ".3mf")?.let { f -> runCatching { p.saveAs(f) }.onFailure(::report) }
             },
             MenuAction("Reload from disk", enabled = p.file != null) { p.file?.let { f -> guarded { runCatching { p.open(f) }.onFailure(::report) } } },
             MenuAction("Export 3MF…", enabled = p.items.isNotEmpty()) {
@@ -160,7 +160,8 @@ fun handleMenuShortcut(menus: List<AppMenu>, e: androidx.compose.ui.input.key.Ke
 @Composable
 fun NozzleMenuBar(menus: List<AppMenu>, openIndex: Int?, onOpen: (Int?) -> Unit) {
     val c = Nz.colors
-    Row(Modifier.fillMaxWidth().height(34.dp).background(c.background).drawBehind {
+    val barHeight = (34f + 22f * (Nz.textScale - 1f)).dp
+    Row(Modifier.fillMaxWidth().height(barHeight).background(c.background).drawBehind {
         drawLine(c.line, androidx.compose.ui.geometry.Offset(0f, size.height - 0.5f), androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f), 1f)
     }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         menus.forEachIndexed { i, m ->
@@ -173,19 +174,19 @@ fun NozzleMenuBar(menus: List<AppMenu>, openIndex: Int?, onOpen: (Int?) -> Unit)
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (open) c.accent.copy(alpha = 0.16f) else if (hovered) c.surfaceRaised else c.background)
                         .hoverable(hover).clickable { onOpen(if (open) null else i) }.padding(horizontal = 12.dp, vertical = 6.dp)
                         .semantics { contentDescription = "${m.title} menu" })
-                if (open) MenuDropdown(m, onClose = { onOpen(null) }, onMove = { d -> onOpen((i + d + menus.size) % menus.size) })
+                if (open) MenuDropdown(m, barHeight, onClose = { onOpen(null) }, onMove = { d -> onOpen((i + d + menus.size) % menus.size) })
             }
         }
     }
 }
 
 @Composable
-private fun MenuDropdown(menu: AppMenu, onClose: () -> Unit, onMove: (Int) -> Unit) {
+private fun MenuDropdown(menu: AppMenu, barHeight: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onMove: (Int) -> Unit) {
     val c = Nz.colors
     val actions = menu.items.filterNotNull()
     var focus by remember(menu) { mutableStateOf(actions.indexOfFirst { it.enabled }.coerceAtLeast(0)) }
     val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-    val below = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.roundToPx() }
+    val below = with(androidx.compose.ui.platform.LocalDensity.current) { (barHeight - 2.dp).roundToPx() }
     Popup(offset = androidx.compose.ui.unit.IntOffset(0, below), onDismissRequest = onClose, properties = PopupProperties(focusable = true),
         onKeyEvent = { e ->
             if (e.type != KeyEventType.KeyDown) false else when (e.key) {

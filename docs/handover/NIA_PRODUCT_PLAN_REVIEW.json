@@ -1,0 +1,1389 @@
+{
+  "scope": "Planning only; runtime acceptance remains UNTESTED",
+  "change_id": "nia-product-plan-20261019",
+  "initial_cycle": "review-cycle-0c1a0e48d65d",
+  "initial_reviews_complete": true,
+  "dispositions": [
+    {
+      "id": "adversarial-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Fault-injection test: dispatch a side-effecting command, drop the acknowledgement, then concurrently dispatch the same command from a second client. Assert exactly one actuation occurs, the second client receives a conflict/unknown-outcome response, and the system requires deliberate recovery before any retry. Repeat for start, home, cancel, and temperature set.",
+        "area": "Command safety / concurrency / idempotency",
+        "confidence": "HIGH",
+        "consequence": "A duplicate or unsafe actuation (double start, double home, double cancel) could occur across desktop, mobile, and connector when a send succeeds but the response is lost, or when two clients dispatch concurrently. This is the highest-consequence failure mode in the plan and is currently unverifiable.",
+        "evidence": "Proposal 'Commands, connectivity and cameras' section; acceptance matrix rows Q25–Q27 and Q11–Q12; risk table row 'Lost acknowledgement or competing controllers'.",
+        "finding": "The proposal asserts 'one authorized execution route per command attempt, with request identity, expiry and an execution fence' and 'do not retry a side-effecting command merely because a network operation timed out', but does not define the fence token lifecycle, the unknown-outcome reconciliation state machine, or how a second controller (mobile + desktop + connector) is excluded when the first controller's acknowledgement is lost. Q25–Q27 acceptance rows test 'disconnect disables commands' and 'never replays stale commands' but do not test a competing-controller race or a lost-ack-after-send reconciliation.",
+        "required_correction": "Specify in P0: (a) fence token issuance/expiry/revocation rules; (b) the unknown-outcome state and the read-actual-state reconciliation procedure; (c) the rule that a second controller cannot acquire the fence while an attempt is in unknown state; (d) per-vendor deduplication capability declaration and the explicit 'no exactly-once' fallback behavior.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Partition test: client A deletes a project/spool while client B is offline; B reconnects after cursor expiry. Assert the deletion is not resurrected, no duplicate spool consumption is recorded, and B's local recovery copy is offered as a recoverable draft rather than silently merged. Repeat with a tombstone older than the retention window.",
+        "area": "Synchronization / data loss / invalid states",
+        "confidence": "HIGH",
+        "consequence": "A deleted project, spool, or job could be resurrected by a stale client, or a tombstone could be garbage-collected before all clients observe it, producing silent data loss or duplicate inventory consumption — directly contradicting Q17, Q18, Q20, Q33 and the 'preserve user data' constraint.",
+        "evidence": "Proposal 'Synchronization and conflicts' section; phase table P1 and P3 rows; D4 'Needed before P3 storage rollout / P4 history sync'.",
+        "finding": "Sync conflict handling is described qualitatively ('revision preconditions', 'recoverable revision branches', 'retain both intents for review') but tombstone, retention, and deletion semantics are deferred ('Sync exclusions, retention and deletion/tombstone rules need explicit design before data migration') while P1 is allowed to proceed with 'recovery repositories' and P3 with 'durable sync/artifacts'. There is no gate that blocks P3 sync activation on a frozen tombstone/retention design.",
+        "required_correction": "Move tombstone/retention/deletion design into P0 as a blocking deliverable for P3, and add an explicit gate: P3 sync cannot activate until tombstone lifetime, cursor-expiry resynchronization bounds, and deletion-vs-archive semantics are frozen and tested.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "With the desktop process terminated, execute each enumerated command (move, set temperature, extrude, start, pause, resume, cancel, queue reorder, history view, camera open) against each declared supported route; assert success or an explicit, owner-approved unsupported disposition. No cell may be silently omitted.",
+        "area": "Mobile independence / Q9 acceptance",
+        "confidence": "HIGH",
+        "consequence": "Q9 could be declared satisfied by a narrow matrix that excludes LAN-only printers or omits extrusion/temperature commands, silently narrowing an approved requirement — which the baseline explicitly forbids ('Do not artificially restrict printer controls because mobile is a companion').",
+        "evidence": "Requirements Q9; proposal acceptance matrix row Q9; P3 exit gate; D1 deferral.",
+        "finding": "Q9 requires mobile to be independently useful without desktop open, with full supported printer movement, temperature, extrusion, start/pause/resume/cancel, queues/history, cameras, inventory, and synchronized projects. The proposal's Q9 acceptance row says 'demonstrated for declared supported capability matrix' but the capability matrix is not defined, and the P3 exit gate says 'mobile status and authorized controls work on supported routes' without specifying which routes, which commands, or what evidence proves desktop-off independence.",
+        "required_correction": "Define the capability matrix in P0 as an explicit enumerated list of (command × printer route × desktop-state) cells, and require the P3 gate to show desktop-process-off evidence for every cell marked 'supported', with unsupported cells explicitly owner-dispositioned.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Inject a failure at each migration step boundary; assert the store is either fully rolled back or in a labeled read-only recovery state, no partial records are visible as current, and the pre-migration copy remains restorable. Verify the user-facing message names the recovery action.",
+        "area": "Migration / rollback / invalid states",
+        "confidence": "MEDIUM",
+        "consequence": "A mid-migration failure could leave the user with a partially migrated store and no defined recovery path, risking loss of project, history, or spool data — contradicting the 'preserve user data' constraint.",
+        "evidence": "Proposal 'Migration and release evidence' section; P1 exit gate 'Import copies of existing desktop/Android data without loss'.",
+        "finding": "The proposal states 'do not promise binary downgrade compatibility across new schemas' and requires a restore rehearsal including mid-migration failure, but provides no forward-recovery gate: if a migration fails midway in production, the plan does not define whether the system halts, rolls back to the pre-migration copy, or continues in a partially-migrated state, nor how the user is informed.",
+        "required_correction": "Define in P0: migration is atomic per store or resumable with an explicit checkpoint; on failure the system must either complete rollback to the pre-migration copy or enter a clearly labeled read-only recovery mode; the user must be shown the state and the recovery action.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Schema-freeze review: assert the P3 sync schema version includes spool, residence, drying, and environment observation entities with stable IDs and revision preconditions, and that P4 introduces no breaking change to those entities without a versioned migration.",
+        "area": "Phase coupling / dependency ordering",
+        "confidence": "MEDIUM",
+        "consequence": "P3 sync could ship with provisional spool/environment schemas that P4 then changes, forcing a second migration of already-synchronized user data — the exact data-loss risk the plan elsewhere tries to avoid.",
+        "evidence": "Proposal phase table P3 and P4 rows; 'Work packages may overlap only after shared interfaces and dependencies are frozen'.",
+        "finding": "The proposal states 'P4 data contracts are sketched in P0/P1 so P3 does not invent incompatible synchronization', but P3 (shared state and independent mobile) is allowed to proceed on P1/P2 foundation while P4 (workshop environment and materials) contracts are only 'sketched'. Spool/residence/drying and environment observation schemas are P4 deliverables yet must be synchronized by P3.",
+        "required_correction": "Freeze the spool/residence/drying and environment observation sync schemas in P0 as part of the shared contracts, or explicitly gate P3 sync activation on those schemas being frozen and versioned.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Gate check: assert the threat model document and D3 decision are recorded and owner-approved before any P3 account/access or remote-route code is authorized; verify the authorization scopes in the implementation match the threat model's declared trust boundaries.",
+        "area": "Security / credentials / threat model",
+        "confidence": "MEDIUM",
+        "consequence": "P3 could implement account/access and remote auth before the threat model and D3 are resolved, producing an authorization model that later must be reworked — or worse, shipped with an unexamined trust boundary for offsite LAN access.",
+        "evidence": "Proposal 'Commands, connectivity and cameras' and 'Synchronization and conflicts' sections; D3 row; P3 deliverable 'Accounts/access'.",
+        "finding": "The proposal correctly forbids printer credentials in project archives, synchronized metadata, or logs, and requires a threat model before connector implementation, but the threat model is a P0 deliverable with no explicit gate blocking P3 remote auth/revocation work. D3 (account collaboration scope) is deferred to 'P0 identity/security freeze' while P3 includes 'Accounts/access'.",
+        "required_correction": "Make the threat model and D3 resolution explicit blocking prerequisites for P3 account/access and remote-route work, not merely P0 deliverables.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-7",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Suspend the collector mid-violation, resume after the configured gap limit; assert no recovery notification fires, the group coverage shows the gap, and the violation remains unresolved until contiguous valid observations prove recovery.",
+        "area": "Optional monitoring / false assurance",
+        "confidence": "MEDIUM",
+        "consequence": "A suspended collector could produce a false 'recovered' alert or a false 'healthy' group average, contradicting Q15/Q16 and the owner's constraint that data gaps are not healthy conditions.",
+        "evidence": "Proposal 'Optional monitoring and alerts' section; acceptance matrix rows Q13–Q16; additional owner constraint on Android background monitoring.",
+        "finding": "The proposal correctly keeps monitoring optional and disabled-monitoring zero-I/O, and requires gap-aware sustained-threshold evaluation. However, the acceptance rows Q13–Q16 test 'brief/sustained/gap/loss/recovery' with fake clocks and duplicate delivery, but do not test the specific failure mode where a collector is suspended (Android background, or desktop sleep) and the system must not present stale data as current or fire a false recovery.",
+        "required_correction": "Add explicit acceptance coverage for collector suspension/resume: assert stale readings are marked stale, no recovery alert fires without contiguous valid observations, and group coverage reflects the gap.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-8",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Traceability audit: assert every Q1–Q40 ID appears as a distinct row or is explicitly grouped with a stated justification, and that each row's evidence is independently verifiable.",
+        "area": "Traceability / acceptance completeness",
+        "confidence": "HIGH",
+        "consequence": "A bundled row could pass while one constituent decision is unmet, weakening the traceability the owner explicitly required.",
+        "evidence": "Requirements 'Planning handoff' section; proposal acceptance matrix.",
+        "finding": "The acceptance matrix maps Q1–Q40 to phases and evidence, but several rows bundle multiple IDs (e.g., Q1–Q4, Q13–Q16, Q17–Q19, Q25–Q27, Q28–Q29, Q30–Q32, Q33–Q35, Q36–Q39) into single evidence statements. The baseline requires per-ID traceability of current capability evidence, gaps, components, dependencies, acceptance criteria, and milestone coverage.",
+        "required_correction": "Expand the matrix so each of Q1–Q40 has its own row with distinct acceptance evidence, or explicitly state which IDs share evidence and why that is sufficient.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "adversarial-9",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "8c5381c50167f83ee5da52d2e56e3deb84886540bf61bf03a305a2e44be31b04",
+      "reviewer": "council-synthetic-adversarial",
+      "original": {
+        "acceptance_test": "Open the maximum declared number of simultaneous camera sessions on the lowest supported device; assert operational commands remain responsive and memory stays within the declared budget; assert exceeding the limit is refused with a clear message.",
+        "area": "Performance / resource bounds",
+        "confidence": "MEDIUM",
+        "consequence": "Multi-camera view could exhaust decoder/transport resources on mobile without a defined limit, degrading the operational commands that Q9 requires to remain usable.",
+        "evidence": "Proposal 'Migration and release evidence' performance paragraph; acceptance matrix row Q24.",
+        "finding": "The proposal defers numeric performance budgets to P0 ('Establish numeric budgets on supported devices before using performance as an acceptance gate') and lists camera concurrency limits as a requirement without a number. This is acceptable for planning, but the P3 camera acceptance row (Q24) tests lifecycle without a bounded concurrency assertion.",
+        "required_correction": "Define a numeric camera concurrency and memory budget in P0 and add it to the Q24 acceptance test.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened explicit command, deletion, migration, route-matrix and lifecycle gates; these are planning requirements, not executed tests."
+    },
+    {
+      "id": "backend-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "5756350416a32398e1e5ccfa54c1d385c50ddddeed29f6a97ebd3780befe7376",
+      "reviewer": "council-synthetic-backend",
+      "original": {
+        "acceptance_test": "Concurrency test matrix exercising interleaved operations from 2+ devices (simulated) and retries: (1) simultaneous queue reorder/retarget attempts with stale revisions; (2) simultaneous spool moves into same exclusive position; (3) duplicate completion events with retries/timeouts. Expected: deterministic outcomes, conflicts returned for stale revisions, no double inventory decrements, and both intents retained when conflicts occur.",
+        "area": "Concurrency / transactional correctness (queue, spool residence, shared sync)",
+        "confidence": "High",
+        "consequence": "Without explicit invariants and idempotency constraints, distributed clients can interleave updates causing lost updates, double decrementing inventory, ambiguous queue ordering, or impossible residence states, violating objectives like 'no duplicate spool consumption' and 'queue entry revision checks'.",
+        "evidence": "Proposal sections 'QueueEntry', 'Spool / Residence / Consumption / DryingSession', and 'Synchronization and conflicts' mention revision preconditions and conflicts, but do not define atomicity boundaries (e.g., single-transaction vs saga), uniqueness constraints, or how partial failure is prevented (e.g., two queue entries referencing same job concurrently; duplicate consumption on retry).",
+        "finding": "The plan correctly requires revision checks and conflict responses, but it does not specify the transactional invariants or isolation expectations for multi-entity updates such as queue retarget/reorder, job assignment snapshot creation, spool residence moves, and inventory consumption on completion.",
+        "required_correction": "Define per-aggregate and cross-aggregate transactional invariants and conflict semantics (entity-level invariants, unique constraints, idempotency keys, and required atomic operations), including: (a) queue ordering integrity and retarget feasibility; (b) exclusive spool residence occupancy; (c) consumption recorded exactly once per attempt/job completion; (d) how conflicts are generated, persisted, and surfaced deterministically.",
+        "severity": "High"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added proposed transactional invariants, artifact validity versus dynamic readiness, ordering, alert state and importer rules; exact schemas remain P0 freeze deliverables."
+    },
+    {
+      "id": "backend-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "5756350416a32398e1e5ccfa54c1d385c50ddddeed29f6a97ebd3780befe7376",
+      "reviewer": "council-synthetic-backend",
+      "original": {
+        "acceptance_test": "Unit/property tests for readiness recomputation over a matrix of changes: preset revision bump, material change, overrides tweak, plate geometry change, engine build change, and missing artifact blob. Expected: readiness becomes invalid exactly when fingerprint tuple changes; UI on both platforms shows identical invalid state; artifact regeneration produces a new fingerprint and does not mutate old artifacts.",
+        "area": "Data model / algorithm design (readiness invalidation and artifact immutability)",
+        "confidence": "High",
+        "consequence": "Without a precise invalidation algorithm, the system risks false readiness (unsafe sends) or false invalidation (excess re-slicing), and inconsistent results across desktop/mobile, especially under sync conflicts and preset pinning rules.",
+        "evidence": "Proposal 'PreparedArtifact' section states invalidates readiness and requires new artifacts, but no definition of canonical hashing/content addressing inputs, revision resolution rules, or how readiness state transitions are computed at query-time vs stored.",
+        "finding": "The plan asserts 'a changed input invalidates readiness and requires a new artifact' but does not define the dependency graph/digest scheme that determines when inputs change (project revision, plates, profile IDs, preset revisions, overrides, engine build, firmware constraints) nor how invalidation status is computed and displayed.",
+        "required_correction": "Specify an input-fingerprint algorithm (canonical digest tuple over all readiness-relevant inputs), deterministic preset revision resolution (pinning semantics), and a readiness evaluation rule that is reproducible across platforms, including how partially-synced blobs are treated and how the UI represents invalidation and required regeneration.",
+        "severity": "High"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added proposed transactional invariants, artifact validity versus dynamic readiness, ordering, alert state and importer rules; exact schemas remain P0 freeze deliverables."
+    },
+    {
+      "id": "backend-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "5756350416a32398e1e5ccfa54c1d385c50ddddeed29f6a97ebd3780befe7376",
+      "reviewer": "council-synthetic-backend",
+      "original": {
+        "acceptance_test": "Fault-injection tests: event stream duplication, reordering, dropped cursor, and resync restore while UI streams updates. Expected: clients converge to identical entity snapshots after resync; stale revisions are ignored; derived views rebuilt deterministically; no command replay occurs.",
+        "area": "Database design / synchronization (event ordering, cursors, and replay)",
+        "confidence": "Medium",
+        "consequence": "Ambiguity in ordering and replay can regress live state (e.g., printer availability, last-known job state), show false 'ready' states, or cause subtle divergence between desktop and mobile views despite dedupe.",
+        "evidence": "Proposal 'Synchronization and conflicts' mentions immutable event IDs, cursor expiry triggers resync, and deduping duplicates, but does not define event envelopes (entity ID, revision, lamport/vector clocks if used), snapshot restoration, or how clients avoid applying stale entity revisions after resync.",
+        "finding": "Resumable event delivery, dedupe, cursor expiry, and bounded resynchronization are proposed, but there is no specified ordering model (per-entity vs global), snapshot format, or reconciliation rules for out-of-order entity updates that affect derived views (job status, printer state, inventory).",
+        "required_correction": "Define event envelope semantics, per-entity revision/application rules, resync snapshot structure, and client-side application constraints (ignore events with older revision after snapshot; ensure derived-state rebuild determinism). Clarify how commands are excluded from outboxes and cannot be replayed.",
+        "severity": "Medium"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added proposed transactional invariants, artifact validity versus dynamic readiness, ordering, alert state and importer rules; exact schemas remain P0 freeze deliverables."
+    },
+    {
+      "id": "backend-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "5756350416a32398e1e5ccfa54c1d385c50ddddeed29f6a97ebd3780befe7376",
+      "reviewer": "council-synthetic-backend",
+      "original": {
+        "acceptance_test": "Time-simulation tests over synthetic sensor feeds: brief threshold crossing; sustained violation; gap interruption; out-of-order delivery; device clock skew. Expected: alerts fire only under sustained contiguous violation, recover only after sustained recovery, and 'unknown/lost' is surfaced rather than treated as healthy.",
+        "area": "Backend algorithms / monitoring correctness (sustained alerts over gaps)",
+        "confidence": "Medium",
+        "consequence": "Inconsistent alert behavior across platforms and under reconnects can cause missed critical alerts or spurious ones, undermining accuracy claims such as brief vs sustained distinction and correct gap handling.",
+        "evidence": "Proposal 'Optional monitoring and alerts' and 'Environment' require gap interruption, freshness, and timers, but do not specify windowing/watermark logic, evaluation cadence, state machines (ok/violating/unknown/lost), or rules combining multi-sensor coverage with sustained thresholds.",
+        "finding": "Sustained-condition alert rules are described conceptually but lack a concrete algorithm for sustained violation windows over time-series data with gaps, out-of-order packets, clock skew, and multiple sensors contributing to a rule.",
+        "required_correction": "Define an alert evaluation state machine with explicit inputs (valid observation intervals, freshness policy), gap policy (what constitutes contiguous), evaluation order independent of wall clock, and deduping/ack semantics. Specify behavior under delayed/out-of-order observations and partial group coverage.",
+        "severity": "Medium"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added proposed transactional invariants, artifact validity versus dynamic readiness, ordering, alert state and importer rules; exact schemas remain P0 freeze deliverables."
+    },
+    {
+      "id": "backend-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "5756350416a32398e1e5ccfa54c1d385c50ddddeed29f6a97ebd3780befe7376",
+      "reviewer": "council-synthetic-backend",
+      "original": {
+        "acceptance_test": "Fixture-based migration tests: repeat import runs; interrupted-run resumption; orphan/incorrect references injected; verify hash-only inventory unchanged; expected: identical end-state across repeated imports, no duplicates, no silent merging of printer identities, and clear operator errors with correct rollback/forward strategy demonstrably preserving all approved data.",
+        "area": "Migration correctness / idempotency (import and integrity)",
+        "confidence": "Medium",
+        "consequence": "Ambiguous importer semantics risk duplicated/history-rewritten records, broken cross-links (jobs losing material settings or sensor names), and non-restartable partial migrations that violate data preservation objectives.",
+        "evidence": "Migration section provides goals (versioned, idempotent, preserve unknown fields, mappings for IDs) but no concrete rule set for dedupe keys (content hash vs ID), handling orphaned references, or transactional boundary for 'import copies' failures across platform datasets.",
+        "finding": "The plan mandates migration fixtures, hash-only inventory and idempotent importers, but does not specify importer keying/deduplication strategy, referential integrity handling across modules (project ↔ job ↔ spool ↔ sensor names), or how partial import failures are rolled forward/back without data loss.",
+        "required_correction": "Specify importer staging strategy (raw capture, validated staging tables, promote step), dedupe keys and conflict policies per entity type, referential integrity checks (with explicit unknown provenance markers), and deterministic restart behavior for failures midway. Include tombstone/retention semantics needed for sync exclusions.",
+        "severity": "Medium"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added proposed transactional invariants, artifact validity versus dynamic readiness, ordering, alert state and importer rules; exact schemas remain P0 freeze deliverables."
+    },
+    {
+      "id": "backend-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "5756350416a32398e1e5ccfa54c1d385c50ddddeed29f6a97ebd3780befe7376",
+      "reviewer": "council-synthetic-backend",
+      "original": {
+        "acceptance_test": "Failure injection: command send with acknowledgement loss, delayed acknowledgement, contradictory observed states, and reconnect. Expected: no automatic retry; explicit unknown status; reconciliation produces a deterministic disposition; UI restricts conflicting commands until resolved; audit logs include request identity/fence and observed state evidence.",
+        "area": "Command safety / state reconciliation (unknown acknowledgement handling)",
+        "confidence": "Medium",
+        "consequence": "Inconsistent interpretation of unknown outcomes can lead to unsafe repeats or incorrect blocking of legitimate commands, especially across vendors and under intermittent connectivity, weakening the no-duplicate/no-unsafe-actuation objective.",
+        "evidence": "Command section states not to retry on timeout and to reconcile after unknown outcomes, but does not specify reconciliation steps/state machine (pending/unknown/executed/failed), evidence sources, timeout/bounds, or how UI prevents contradictory actions during unknown state.",
+        "finding": "Unknown acknowledgement is handled conceptually, but the plan lacks a defined reconciliation algorithm and UX contract for 'mark outcome unknown, read actual state, deliberate recovery' across vendors with differing state observability.",
+        "required_correction": "Define a reconciliation state machine and bounded recovery protocol: how long unknown persists, what state reads are required, how multiple controllers are handled, and how user is guided to recovery without auto-retry. Specify audit fields (request ID, fence token, observed state hashes).",
+        "severity": "Medium"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added proposed transactional invariants, artifact validity versus dynamic readiness, ordering, alert state and importer rules; exact schemas remain P0 freeze deliverables."
+    },
+    {
+      "id": "delivery-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "c07b5c19d7d45d6ddb59f630e9138cc79d8b472df2a33e0f48ff2bb86ef8235c",
+      "reviewer": "council-synthetic-delivery",
+      "original": {
+        "acceptance_test": "For each phase transition, a reviewer can point to a named, dated evidence artifact per exit-gate clause; no gate passes on plan text alone.",
+        "area": "End-to-end acceptance",
+        "confidence": "HIGH",
+        "consequence": "Downstream phases could treat the matrix as satisfied or begin P1 before P0 gates (owner approval, D1–D3, independent design review) are met.",
+        "evidence": "Proposal: 'Each row is a proposed objective acceptance test, not a reported PASS.' Evidence field: 'No runtime builds or deployments.'",
+        "finding": "The requirement acceptance matrix (Q1–Q40) contains only proposed test descriptions; no row has executed evidence, and the package explicitly states no runtime builds or deployments occurred. Several rows (Q9, Q24, Q13–Q16) depend on hardware, connectivity routes, and fake-clock/duplicate-delivery harnesses that do not yet exist in evidence.",
+        "required_correction": "Mark every acceptance row as UNTESTED with phase-gated status; require each P-exit gate to name the concrete artifacts (test reports, fixtures, device serials) that constitute its evidence before the next phase may start.",
+        "severity": "HIGH"
+      },
+      "classification": "ALREADY MITIGATED",
+      "codex_conclusion": "Original proposal explicitly labeled future tests, not PASS. Strengthened UNTESTED and artifact-index wording; runtime evidence is outside planning scope."
+    },
+    {
+      "id": "delivery-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "c07b5c19d7d45d6ddb59f630e9138cc79d8b472df2a33e0f48ff2bb86ef8235c",
+      "reviewer": "council-synthetic-delivery",
+      "original": {
+        "acceptance_test": "P0 exit checklist shows each deliverable tagged as either decision-independent (complete) or decision-blocked (with the specific D-ID and owner status); no D-blocked item is marked complete.",
+        "area": "Owner decisions / phase gating",
+        "confidence": "HIGH",
+        "consequence": "Architecture freeze cannot occur; P1 sketching of P4 sync contracts risks baking in retention/storage assumptions that D4 later contradicts, forcing incompatible contract rework.",
+        "evidence": "Phase table P0 row: 'D1–D3 before architecture freeze'; D-decision table lists all four as 'Decision and recommendation' with no owner selection; P4 row: 'D4 before hosted history rollout'.",
+        "finding": "P0's exit gate requires D1–D3 resolution ('D1–D3 before architecture freeze'), but all four owner decisions remain open recommendations. The plan simultaneously states P4 data contracts are 'sketched in P0/P1', which depends on D4 (retention/storage policy) that is only needed 'before hosted history rollout'.",
+        "required_correction": "Split P0 deliverables into D-independent (schema/domain/state machines) and D-dependent (deployment topology, retention, collector lifecycle) tracks; explicitly block only the D-dependent artifacts on the corresponding decision, and record D1–D4 as blocking items with named owner action.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added explicit UNTESTED status, decision-dependent gates, sanitized inventory and signing/upgrade evidence requirements. No runtime acceptance claimed."
+    },
+    {
+      "id": "delivery-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "c07b5c19d7d45d6ddb59f630e9138cc79d8b472df2a33e0f48ff2bb86ef8235c",
+      "reviewer": "council-synthetic-delivery",
+      "original": {
+        "acceptance_test": "A release candidate can be rebuilt from its published provenance to matching hashes, installs over a prior version in a rehearsal, and its signature verifies on both platforms before owner release authorization.",
+        "area": "Packaging and release evidence",
+        "confidence": "MEDIUM",
+        "consequence": "P5 'owner authorizes each release/install' cannot be evaluated against verifiable artifacts; unsigned or unreproducible builds would be indistinguishable from tampered ones, and upgrade paths for existing desktop/Android installs are undefined.",
+        "evidence": "Proposal 'Migration and release evidence': 'For each authorized implementation milestone: exact source/artifact provenance; focused and full required tests on GTHost; ... installed-app visual/runtime evidence; pre/post data-preservation comparisons.' No signing, packaging, or versioning specification appears.",
+        "finding": "The release-evidence section lists provenance, tests, visual/runtime evidence, and upgrade gates as intent, but defines no packaging pipeline requirements: reproducible build inputs, desktop installer/Android APK-AAB signing and trust chain, versioning scheme, artifact checksum publication, or rollback/downgrade policy beyond 'do not promise binary downgrade compatibility'.",
+        "required_correction": "In P0, specify: version/manifest format for desktop and Android artifacts, signing and update-trust mechanism (already hinted for connectors but not apps), checksum publication, and a documented upgrade/rollback matrix per platform; add these as P5 gate rows.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added explicit UNTESTED status, decision-dependent gates, sanitized inventory and signing/upgrade evidence requirements. No runtime acceptance claimed."
+    },
+    {
+      "id": "delivery-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "c07b5c19d7d45d6ddb59f630e9138cc79d8b472df2a33e0f48ff2bb86ef8235c",
+      "reviewer": "council-synthetic-delivery",
+      "original": {
+        "acceptance_test": "P0 exit includes committed fixtures for each legacy store plus a documented importer dry-run plan; the mid-migration failure rehearsal demonstrates restore to pre-migration state on copies.",
+        "area": "Migration evidence",
+        "confidence": "HIGH",
+        "consequence": "P1's exit gate ('Import copies of existing desktop/Android data without loss') is unsizable and untestable; no calendar estimate is possible, as the plan admits, and unknown legacy formats could surface mid-implementation.",
+        "evidence": "Evidence field: source inspection only at 5d0a0cba of module boundaries; proposal: 'First inventory real schema versions, legacy files and optional modules...'",
+        "finding": "Migration planning requires hash-only inventory, approved backups, versioned idempotent importers, and a mid-migration failure rehearsal, but no current schema versions, legacy file formats, or data volumes are inventoried in this package; the proposal itself concedes 'A complete backend/account/sync implementation has not been established by this bounded inspection'.",
+        "required_correction": "Make the legacy data/format inventory a named P0 deliverable with a checklist (desktop queue/history.json schema, ProjectLibrary layout, Android Project entities, manifest unknown-field handling), each with a sample fixture committed to the migration fixture set.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added explicit UNTESTED status, decision-dependent gates, sanitized inventory and signing/upgrade evidence requirements. No runtime acceptance claimed."
+    },
+    {
+      "id": "delivery-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "c07b5c19d7d45d6ddb59f630e9138cc79d8b472df2a33e0f48ff2bb86ef8235c",
+      "reviewer": "council-synthetic-delivery",
+      "original": {
+        "acceptance_test": "For each printer in the supported matrix, a documented duplicate-command and lost-acknowledgement test shows at most one physical actuation per authorized attempt and an 'unknown outcome' state requiring deliberate recovery.",
+        "area": "Physical command safety / unvalidated routes",
+        "confidence": "HIGH",
+        "consequence": "P3's gate ('Desktop-off mobile status and authorized controls work on supported routes') has no defined supported-route matrix; unsafe duplicate actuation or unsupported camera routes could ship if P3 proceeds on assumptions.",
+        "evidence": "Proposal: 'Vendors lacking deduplication cannot support a universal exactly-once promise'; 'Vendor protocol/browser/Android background constraints need current primary-document validation during P0'.",
+        "finding": "Command-safety design (single authorized route, fencing, no retry on timeout, dispatch-time revalidation) is sound but entirely unimplemented and untested; the plan also explicitly defers vendor camera protocol and Android background constraints to 'current primary-document validation during P0' with 'no compatibility guarantee for untested routes'.",
+        "required_correction": "Require P0 to produce the supported-route/capability matrix (per printer model: LAN, connector, vendor cloud, camera protocol, command dedup behavior) as a gated deliverable, and require fault-injection tests for lost-acknowledgement and duplicate-dispatch before any P3 hardware acceptance.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added explicit UNTESTED status, decision-dependent gates, sanitized inventory and signing/upgrade evidence requirements. No runtime acceptance claimed."
+    },
+    {
+      "id": "delivery-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "c07b5c19d7d45d6ddb59f630e9138cc79d8b472df2a33e0f48ff2bb86ef8235c",
+      "reviewer": "council-synthetic-delivery",
+      "original": {
+        "acceptance_test": "Instrumented runs on the named supported devices record metrics within the ratified budgets, with results attached to the P5 gate evidence.",
+        "area": "Performance and operational budgets",
+        "confidence": "MEDIUM",
+        "consequence": "P5's 'performance... gates satisfied' is unmeasurable; Q8 visual acceptance and Q24 multi-camera lifecycle could pass on fast hardware while failing on the owner's actual devices.",
+        "evidence": "Proposal 'Migration and release evidence': 'Proposed performance budgets to ratify in P0: responsive input during slicing/sync, bounded camera count/memory, bounded telemetry/history queries...'",
+        "finding": "Performance budgets are proposed but not ratified: 'Establish numeric budgets on supported devices before using performance as an acceptance gate.' No device class, memory ceiling, camera concurrency limit, or telemetry query bound is specified.",
+        "required_correction": "In P0, ratify numeric budgets per named supported device (input latency during slice, camera session memory/count cap, sync backlog bound, telemetry query latency) and add them as measurable P5 gate rows.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added explicit UNTESTED status, decision-dependent gates, sanitized inventory and signing/upgrade evidence requirements. No runtime acceptance claimed."
+    },
+    {
+      "id": "design-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "ab614fe6fdb57aae37285578a4ad8285ff0b93082b0061bb590d16b3a321d10b",
+      "reviewer": "council-synthetic-design",
+      "original": {
+        "acceptance_test": "With the desktop application closed and the mobile device connected to the network, the mobile app must be able to list, open, and render a synchronized project's 3MF preview and manifest data from the backend without error.",
+        "area": "API Design / Mobile Independence",
+        "confidence": "High",
+        "consequence": "If the mobile client relies on the desktop to sync or push project files, the mobile app will be non-functional for job preparation/review when the desktop is offline, violating Q9 and the core 'independent mobile operations' goal.",
+        "evidence": "Proposal section 'Component and data boundaries' shows 'Mobile operations UI' connecting to 'versioned sync API'. Proposal section 'Synchronization and conflicts' mentions 'Large projects/artifacts use resumable, checksum-verified transfers'. Requirement Q9 states: 'Mobile remains independently useful without desktop being open.'",
+        "finding": "The plan states that the mobile app must never depend on the desktop process for normal printer control and must be independently useful (Q9). However, the 'Component and data boundaries' section describes a 'versioned sync API' but does not explicitly define the API surface for mobile access to synchronized project files (3MF/manifests) and prepared artifacts. It implies a 'shared backend' but does not clarify if the mobile client fetches these large binary assets directly from the backend or if there is a dependency on the desktop to 'push' them. If the mobile client cannot fetch the 3MF/manifest directly from the backend, it violates the independence requirement when the desktop is offline.",
+        "required_correction": "Explicitly define the backend API endpoints for mobile clients to fetch project manifests, 3MF files, and prepared artifacts directly from the shared backend. Ensure the mobile client has read access to these resources without any dependency on the desktop process being active.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Made direct mobile artifact retrieval and bounded resumable transfer explicit; no desktop dependency for synchronized data."
+    },
+    {
+      "id": "design-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "ab614fe6fdb57aae37285578a4ad8285ff0b93082b0061bb590d16b3a321d10b",
+      "reviewer": "council-synthetic-design",
+      "original": {
+        "acceptance_test": "On a supported mobile device with a simulated slow network, opening a large synchronized project (e.g., >50MB 3MF) must not freeze the UI for more than 100ms, and the transfer must be resumable if the network drops mid-download.",
+        "area": "Performance / API Design",
+        "confidence": "Medium",
+        "consequence": "Mobile users may experience UI freezes, excessive battery drain, or failed syncs when accessing large 3MF files, leading to a poor user experience and potential data integrity issues if transfers are interrupted without proper recovery.",
+        "evidence": "Proposal section 'Synchronization and conflicts' states: 'Large projects/artifacts use resumable, checksum-verified transfers'. Proposal section 'Migration and release evidence' states: 'Proposed performance budgets to ratify in P0: responsive input during slicing/sync...'.",
+        "finding": "The plan mentions 'resumable, checksum-verified transfers' for large projects/artifacts but does not specify the API mechanism for handling large binary payloads (3MF files) in the context of mobile network constraints. It is unclear if the backend serves these as direct HTTP downloads or if they are streamed through a specific sync protocol. Without explicit performance budgets for download/upload times and memory usage during these transfers, the mobile UI may become unresponsive or crash on low-end devices.",
+        "required_correction": "Define the specific API strategy for large file transfers (e.g., direct HTTP Range requests vs. chunked sync protocol). Establish explicit performance budgets for mobile download/upload speeds and memory usage during artifact synchronization. Ensure the mobile UI remains responsive during these operations.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Made direct mobile artifact retrieval and bounded resumable transfer explicit; no desktop dependency for synchronized data."
+    },
+    {
+      "id": "design-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "ab614fe6fdb57aae37285578a4ad8285ff0b93082b0061bb590d16b3a321d10b",
+      "reviewer": "council-synthetic-design",
+      "original": {
+        "acceptance_test": "The API documentation must show distinct versioning schemes for the Projects and Fleet modules, allowing for independent updates without breaking changes to the other.",
+        "area": "Architecture / Maintainability",
+        "confidence": "Low",
+        "consequence": "If the modules are tightly coupled in their API versioning, changes to the job domain may force unnecessary updates to the fleet domain, increasing the risk of regressions and slowing down development.",
+        "evidence": "Proposal section 'Component and data boundaries' lists 'Projects/jobs | Fleet/queue' as separate modules. Proposal section 'Synchronization and conflicts' mentions 'versioned HTTPS resource APIs'.",
+        "finding": "The plan proposes a 'modular monolith' backend but does not explicitly define the module boundaries for the 'Projects/jobs' and 'Fleet/queue' domains in terms of API versioning. It is unclear if these modules will share a single API version or if they will have independent versioning. This could lead to coupling issues if one module needs to evolve faster than the other.",
+        "required_correction": "Clarify the API versioning strategy for the backend modules. Recommend independent versioning for each domain module to allow for decoupled evolution.",
+        "severity": "LOW"
+      },
+      "classification": "NOT APPLICABLE",
+      "codex_conclusion": "Independent major API versions per module are an optional preference, not necessary for modularity; proposed compatibility envelope and versioned schemas preserve evolution."
+    },
+    {
+      "id": "frontend-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "e36cd5962d217dc68b46347b88d6f1ac2e031965dae6640be50df2b02e3e5141",
+      "reviewer": "council-synthetic-frontend",
+      "original": {
+        "acceptance_test": "P2 exit gate demonstrates representative existing projects reopen unchanged with no clipped values or overlapping labels incl. keyboard/screen-reader checks; P3/P4 gates include physical qualified-hardware tests and feature-disabled zero-I/O validation.",
+        "area": "Planning completeness / runtime validation",
+        "confidence": "High",
+        "consequence": "Risk that architecture recommendations could overlook unobserved runtime seams or regressions in camera sessions, sync state handling, or migration boundaries.",
+        "evidence": "Proposal anchor commit 5d0a0cba plus statement: 'Current runtime not tested in this planning turn' and 'git diff --check passed. No runtime builds or deployments.'",
+        "finding": "The proposal repeatedly notes that current runtime has not been tested and relies on source inspection only.",
+        "required_correction": "Schedule explicit installed-app visual/runtime evidence collection in P2/P3 gates as already proposed; treat planning findings as non-final until those gates execute.",
+        "severity": "LOW"
+      },
+      "classification": "ALREADY MITIGATED",
+      "codex_conclusion": "Added early native accessibility and wireframe gates. Runtime checks remain future phase acceptance."
+    },
+    {
+      "id": "frontend-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "e36cd5962d217dc68b46347b88d6f1ac2e031965dae6640be50df2b02e3e5141",
+      "reviewer": "council-synthetic-frontend",
+      "original": {
+        "acceptance_test": "P0 design review includes wireframes matching Q3 job cards and Q4 stage bar at agreed sizes; Q8 acceptance evidence then uses owner-reviewed screenshots from installed apps.",
+        "area": "Visual regression coverage for Q8",
+        "confidence": "Medium-High",
+        "consequence": "Potential late discovery of layout regressions in compact cards or stage navigation between desktop and mobile.",
+        "evidence": "Q8 acceptance evidence row: 'Owner-reviewed populated/empty/stale/error screenshots at agreed desktop/mobile sizes; no clipped values or overlapping labels.' P0 gate promises visual wireframes but does not reproduce prior baseline screenshots.",
+        "finding": "Proposal defers owner-reviewed screenshots to P2/P5 without initial wireframes in P0.",
+        "required_correction": "Add explicit P0 wireframe artifact reference to Q8 traceability row without altering approved requirement scope.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added early native accessibility and wireframe gates. Runtime checks remain future phase acceptance."
+    },
+    {
+      "id": "frontend-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "e36cd5962d217dc68b46347b88d6f1ac2e031965dae6640be50df2b02e3e5141",
+      "reviewer": "council-synthetic-frontend",
+      "original": {
+        "acceptance_test": "All 40 acceptance rows pass or receive explicit owner disposition at P5; no requirement disappears into an untracked backlog (Q40).",
+        "area": "Overall requirements fidelity",
+        "confidence": "High",
+        "consequence": "None; plan remains planning-only and does not authorize implementation.",
+        "evidence": "Requirement acceptance matrix maps every Q1–Q40 ID to a phase and objective acceptance evidence; proposal explicitly preserves desktop/runtime seams, versioned sync, revision preconditions, explicit Start/no auto-resume, on-demand cameras, distinct machine status/outcome, and unresolved D1–D4 owner decisions.",
+        "finding": "NO FINDINGS against the 40 approved decisions, dependencies, migration safety, mobile independence, optional monitoring, or useful acceptance gates.",
+        "required_correction": "Maintain current discipline: no protocol/database selection, hardware purchase, or data migration in P0.",
+        "severity": "NONE"
+      },
+      "classification": "NOT APPLICABLE",
+      "codex_conclusion": "Informational no-finding statement; no remediation required."
+    },
+    {
+      "id": "maintainer-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "Traceability audit: every Q1–Q40 row maps to a phase whose exit gate names that requirement; no Q9-listed mobile capability first appears in a phase later than the phase that claims 'full supported mobile operations'; owner sign-off recorded on any explicitly narrowed phase scope.",
+        "area": "Phase sequencing vs. approved requirements (Q9, Q13–Q17, Q38, Q36)",
+        "confidence": "HIGH",
+        "consequence": "If P3 exits with a mobile app lacking alerts, inventory and care reminders, the P3 gate would certify 'full supported mobile operations' against an incomplete Q9 scope, and Q36's contextual onboarding would be retrofitted rather than designed in. Q40's 'no requirement disappears into an untracked backlog' is at risk.",
+        "evidence": "Proposal phase table: P3 deliverable covers 'full supported mobile operations' but lists only queue/history/recovery/camera; P4 covers environment and materials; P5 covers 'care view, contextual onboarding'. Requirements Q9 explicitly includes 'environmental monitoring/alerts; filament inventory, spool tracking and material management; notifications, warnings and error recovery' as mobile scope, and Q36 requires discovery 'when relevant' during setup, not at end of roadmap.",
+        "finding": "Several approved mobile capabilities are deferred to P4/P5 even though Q9 makes them part of the independently useful mobile application: environmental monitoring/alerts (Q9, Q13–Q16 → P4), filament inventory/spool tracking/material management (Q9, Q17–Q19 → P4), and the care view with contextual readiness reminders (Q38 → P5). Contextual discovery (Q36, 'short setup and contextual discovery') is also placed in P5, after all features it is supposed to introduce contextually already exist.",
+        "required_correction": "Either (a) split P3/P4 so environment/materials contracts and minimal mobile surfaces land with P3, or (b) restate the P3 exit gate as 'mobile operations excluding environment/materials/care, with explicit Q9 partial-scope disposition approved by owner', and move Q36 discovery design into P2/P3 rather than P5.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "maintainer-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "D1/D2 decision records each contain a clause stating which approved requirement IDs constrain the choice and that selecting an option conflicting with Q9 (or the desktop-monitoring constraint) requires a documented baseline amendment, not a silent substitution.",
+        "area": "Owner decision framing (D1/D2) vs. Q9 mobile independence",
+        "confidence": "HIGH",
+        "consequence": "An owner choosing a D1/D2 alternative under time pressure could silently narrow an already-approved requirement, violating the baseline rule that 'alternatives must not silently replace requirements'.",
+        "evidence": "Proposal D1 alternatives include 'vendor-only remote routes limit supported remote capabilities'; D2 alternative is 'report gaps and provide foreground monitoring only'. Requirements Q9 (approved) mandates independent mobile usefulness and full supported controls; additional constraints state Android background monitoring is outside current authorization and desktop monitoring continues across app switching.",
+        "finding": "D1 and D2 are framed as open owner decisions, but Q9 is already an approved decision stating 'Mobile remains independently useful without desktop being open' with full supported controls. Presenting 'vendor-only remote routes' or 'foreground-only monitoring' as live alternatives risks re-litigating an approved requirement as if it were an open choice.",
+        "required_correction": "Reframe D1/D2 as implementation-mechanism decisions within the fixed Q9 constraint: any selected option must still satisfy desktop-off mobile control and desktop-survives-minimize monitoring, or else require an explicit owner amendment to the baseline, recorded as such.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "maintainer-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "Each of Q8, Q37, Q39, Q40 has a named, executable-or-observable acceptance procedure in the matrix before P0 exit; the Q37 test distinguishes preview undo from accepted-edit undo.",
+        "area": "Acceptance matrix gaps (Q8, Q37, Q39, Q40)",
+        "confidence": "HIGH",
+        "consequence": "Q37's undoable-accepted-edits requirement could pass a gate that only tested preview undo; Q39's customization persistence could ship untested; Q8's visual criteria reduce to subjective screenshot review.",
+        "evidence": "Matrix rows: 'Q8 | P2/P5 | Owner-reviewed populated/empty/stale/error screenshots...'; Q37 appears only inside the Q36–Q39 row as 'no-AI workflow complete; preview changes undoable' — note this says 'preview changes', not 'accepted edits' as Q37 requires; Q39 appears only as 'customization retains identity/warnings/staleness', omitting resizing/collapse/ordering/filters persistence.",
+        "finding": "The requirement acceptance matrix under-specifies tests for several decisions: Q8 is only 'owner-reviewed screenshots' with no test for the restrained-border/typography/chart-precision criteria; Q37's 'accepted edits undoable' and 'suggestions never automatically command printers' have no named test; Q39's 'panel resizing, section collapse, card ordering and saved filters' persistence has no test; Q40's milestone traceability has no concrete audit artifact.",
+        "required_correction": "Add explicit acceptance rows: Q37 — accept an AI edit, undo it, verify model returns to prior state and that no printer command is emitted during suggestion generation (log/assert); Q39 — resize/collapse/reorder/save-filter, restart, verify persistence; Q8 — checklist of typography/border/chart criteria reviewed against rendered UI at agreed sizes; Q40 — machine-checkable traceability table (Q-ID → phase → gate evidence) reviewed at each milestone.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "maintainer-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "P0 review cannot close while any 'existing capability' claim in the architecture document lacks a cited inventory entry or an explicit 'absent, verified' marker.",
+        "area": "Evidence gap: backend/account/sync inventory deferred without gate",
+        "confidence": "MEDIUM",
+        "consequence": "P1 could begin designing sync contracts on an unverified assumption of backend absence or presence, repeating the pattern the plan itself warns against ('before claiming reuse or absence').",
+        "evidence": "Proposal 'Current source evidence and gaps' section, final paragraph; P0 exit gate row in the delivery phases table contains no inventory-completeness clause.",
+        "finding": "The plan acknowledges 'A complete backend/account/sync implementation has not been established by this bounded inspection; inventory it in P0' but no P0 exit criterion explicitly blocks on that inventory. The P0 gate lists 'All 40 IDs mapped; owner choices explicit; independent design review' without a data/evidence-completeness condition.",
+        "required_correction": "Add to the P0 exit gate: 'hash-verified inventory of existing backend/account/sync/storage artifacts completed and reviewed; any reuse or absence claim cites it'.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "maintainer-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "Feature-disabled zero-I/O and local mixed-provider fixture tests are runnable at P4a without any P3 backend; P3 exit demonstrates a retention/quota policy (even minimal) on job history and artifacts, not only on environmental data.",
+        "area": "Dependency ordering: P4 hard dependency on P3 may be over-strict and under-strict simultaneously",
+        "confidence": "MEDIUM",
+        "consequence": "Local-only monitoring and spool features could be needlessly blocked behind P3 (delaying owner-visible value), while P3's history/artifact storage could ship before any retention policy (D4) applies to it, creating unbounded storage growth the D4 gate was meant to prevent.",
+        "evidence": "Phase table: P4 dependencies 'P3 sync contracts; D4 before hosted history rollout'; P3 deliverable includes 'durable sync/artifacts' and 'queue/history/recovery'. Narrative: 'P4 data contracts are sketched in P0/P1'.",
+        "finding": "P4 (environment/materials) is gated on 'P3 sync contracts', but the plan also says 'P4 data contracts are sketched in P0/P1 so P3 does not invent incompatible synchronization'. Meanwhile local-only environment monitoring (already existing per evidence: environment-api/environment-core exist) and local spool records need not wait for hosted sync. Conversely, P4's 'D4 before hosted history rollout' is the only retention gate, yet P3 already rolls out durable artifacts and job history storage subject to retention.",
+        "required_correction": "Split P4 into P4a (local environment/materials on existing boundaries, parallelizable after P1) and P4b (synchronized environment/materials history, gated on P3 sync contracts and D4). Apply D4 (or a P3-scoped retention minimum) to P3's artifact/history storage as well.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "maintainer-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "P1/P2 evidence for Q28–Q29 cites fixture-based tests explicitly labeled as non-hardware; P3 evidence includes at least one real externally started print reconciled after simulated disconnect, with origin tag and unknown-provenance handling verified.",
+        "area": "Q29 external-job acceptance placed in P1/P2 before mobile/reconnection routes exist",
+        "confidence": "MEDIUM",
+        "consequence": "Either the P1/P2 gate is untestable as written (blocking) or it is satisfied by a mock, which the plan itself says 'do not prove physical commands' — weakening the gate.",
+        "evidence": "Matrix row 'Q28–Q29 | P1/P2'; P1 gate: 'no hardware commands'; P3 is where connection routes and fleet status land.",
+        "finding": "The matrix assigns Q28–Q29 (externally started prints, reconnect reconciliation) to P1/P2, but external jobs are primarily observed via printer adapters during mobile/fleet operations (P3). P1 explicitly runs 'no hardware commands', so a P1/P2 test of reconnect reconciliation against a real externally started print may be impossible without hardware or a simulator whose fidelity is undefined.",
+        "required_correction": "Split Q28–Q29: record-model/origin-tagging logic and immutability tested in P1/P2 against recorded fixtures; live reconnect reconciliation against a real externally started print tested at P3 hardware acceptance.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "maintainer-7",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "On job completion, next queue entry transitions to Ready and a notification is recorded, while no start/pause/resume command is dispatched; explicit Start is still required and logged as a distinct authorized action.",
+        "area": "Dead-path risk: 'no auto-start scheduler' vs. Q12 queue release notification",
+        "confidence": "MEDIUM",
+        "consequence": "An implementation could interpret 'no auto-start scheduler' as also forbidding automatic Ready-transition, leaving Q12's notification with no producing component — a dead path in the queue design.",
+        "evidence": "Domain ownership: 'QueueEntry: ... Ready is distinct from authorized execution ... No auto-start scheduler.' Q12: 'next job becomes Ready with notification; wait for explicit Start.'",
+        "finding": "The plan repeatedly states 'No auto-start scheduler' and 'completing one job never starts the next', which is correct per Q12, but the QueueEntry domain model defines 'Ready is distinct from authorized execution' without specifying who/what transitions a queue entry to Ready or how the Q12 notification is generated if no scheduler exists.",
+        "required_correction": "Specify in the queue contract that machine-completion events may automatically mark the next entry Ready and emit a notification (no start command), while Start remains a separate explicit authorized action; add this distinction to the Q11–Q12 acceptance test.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "maintainer-8",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3f368efac0defb233c047c8399237aaa0a6e88d6dfe9703ea778d7a42f6c3ecf",
+      "reviewer": "council-synthetic-maintainer",
+      "original": {
+        "acceptance_test": "P4 design doc cites the register and contains no acceptance criterion derived from the superseded foreground-only wording; desktop monitoring survives minimize/app-switch in the P4 test plan.",
+        "area": "Historical-docs hazard acknowledged but not gated",
+        "confidence": "MEDIUM",
+        "consequence": "A P4 implementer consulting older module docs could reinstate the foreground-only desktop shutdown behavior, regressing the owner's app-switch requirement.",
+        "evidence": "Proposal evidence table row: 'Existing environmental architecture notes contain historical statements... Do not copy those passages into new acceptance criteria.'",
+        "finding": "The plan correctly notes that environmental architecture notes contain superseded statements (foreground-only shutdown wording) and says not to copy them into acceptance criteria, but no mechanism prevents downstream phase documents from doing so.",
+        "required_correction": "Add a P0 deliverable: a short 'superseded statements' register listing known-stale doc passages with their replacing decisions, referenced by later phase docs.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Clarified partial Q9 delivery, early contextual setup/notification contracts, P4 local versus sync work, external-print evidence and historical statement register."
+    },
+    {
+      "id": "repo-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "P0 exit gate includes a machine-checkable traceability table containing Q1–Q40 plus each retained constraint ID; each retained constraint has at least one planned acceptance test and an assigned phase; reviewer can confirm no retained constraint is unmapped.",
+        "area": "Traceability / requirement acceptance matrix completeness",
+        "confidence": "HIGH",
+        "consequence": "Acceptance can be declared complete while violating or never validating retained constraints (e.g., vendor-neutral monitoring, 70°C accuracy verification, Android background BLE prohibition), creating scope ambiguity and late-stage redesign.",
+        "evidence": "requirements: ‘Additional owner constraints retained’ (vendor-neutral monitoring without manufacturer/service; S4 as validation target; U1/Centauri overlays follow Q7; sensor replacement at 70°C; Android background monitoring remains outside authorization; preserve user data). proposal: acceptance matrix rows reference only Q1–Q40 and phase gates; no explicit rows for each retained constraint.",
+        "finding": "The acceptance matrix maps Q1–Q40 but the baseline’s separately listed ‘Additional owner constraints retained’ are not mapped to acceptance evidence rows. That creates a risk of unowned constraints and silent non-delivery even if Q-rows are completed.",
+        "required_correction": "Add explicit traceability IDs and acceptance evidence entries for each retained constraint (e.g., C1–C6) and include them in P0 traceability deliverable and per-phase gates. Ensure these constraints are covered in P4/P5 acceptance tests and the P5 ‘all acceptance rows pass’ gate.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "repo-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "Hardware acceptance test performs a factory-reset mobile device onboarding, account/device pairing, printer route configuration, and a supported control command while desktop is absent; then repeats after app kill/restart and after backend outage with clear staleness indicators and no command replay.",
+        "area": "Q9 interpretation / mobile independence acceptance test",
+        "confidence": "MEDIUM",
+        "consequence": "A test harness could satisfy ‘desktop off’ while still relying on an assumption that desktop configured sync or routes (first-run dependence), violating product intent for ‘independently useful’ mobile operations.",
+        "evidence": "proposal acceptance row Q9: ‘Desktop process off: mobile status and authorized controls work on supported routes…’. requirements Q9: ‘Mobile remains independently useful without desktop being open… Both applications share unified backend…’. proposal_notes: D1 implies mobile direct LAN and/or connector; no desktop dependency.",
+        "finding": "Proposal correctly requires desktop-off independence, but the acceptance row for Q9 can be read as ‘desktop process off’ only, without explicitly testing phone-background/suspended behavior and independently active routes when the desktop has never run.",
+        "required_correction": "Tighten Q9 acceptance to include: (a) mobile-only onboarding to backend/accounts without desktop; (b) mobile app restart + OS-level background/suspend + relaunch with cached data safe; (c) desktop never installed/ran in the test environment; (d) supported routes matrix validated for direct LAN and any connector route.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "repo-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "P0 exit cannot pass unless the inventory artifact exists, references concrete files/modules from the supplied repo structure, and explicitly states whether an existing backend exists; if none, states this as an evidence-backed conclusion.",
+        "area": "Current backend/account/sync inventory gap is acknowledged but must be a P0 gate",
+        "confidence": "HIGH",
+        "consequence": "Architecture freeze can proceed with unknown duplication/conflicts vs existing code paths; risks wrong API contracts and migration strategy.",
+        "evidence": "proposal: ‘A complete backend/account/sync implementation has not been established by this bounded inspection; inventory it in P0 before claiming reuse or absence.’ P0 gate currently lists capability inventory generally but not ‘backend/account/sync inventory’ as a named gating artifact.",
+        "finding": "Proposal notes that bounded inspection did not establish whether backend/account/sync already exists, but the P0 deliverable ‘inventory it’ is not expressed as a blocking exit-gate requirement.",
+        "required_correction": "Add an explicit P0 blocking artifact: inventory of any existing backend/account/sync/remote-control code, endpoints, schemas, auth mechanisms, and deployment assumptions; mark reuse/absence with evidence and trace to interfaces.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "repo-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "Fault-injection harness drops ACKs after successful start/pause/cancel; verifies no second actuation occurs from client retry, server dedup triggers conflict/unknown state, and UI requires deliberate recovery with refreshed state before enabling further disruptive controls.",
+        "area": "Physical command safety / duplicate execution and unknown outcome",
+        "confidence": "HIGH",
+        "consequence": "Without tests, the architecture can converge toward unsafe retries, double-start, or replay after reconnect—especially under mobile-offline scenarios and multiple controllers.",
+        "evidence": "proposal: ‘request identity, expiry and an execution fence… outcome unknown… do not retry… vendors lacking deduplication cannot support universal exactly-once.’ requirements Q26/Q27 emphasize confirmations, disabled commands on disconnect, and no replay of pending commands.",
+        "finding": "Command safety is described qualitatively but lacks measurable acceptance tests for deduplication, fencing, and unknown-outcome reconciliation across desktop/mobile/concurrent controllers.",
+        "required_correction": "Define concrete protocol invariants and tests: idempotency keys per attempt; server-side dedup for synchronous operations; explicit per-attempt execution fence TTL; reconciliation algorithm after timeout; incompatible-command blocking while outcome unknown; and UI state transitions for unknown/outcome-confirmed.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "repo-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "Test opens N cameras, pauses one, backgrounds the app, relaunches, and confirms exactly the expected number of active streams (0 or configured), no orphan sockets, and no impact to job status; camera failure induces no print status change or command enablement.",
+        "area": "Camera on-demand sessions / Q24 acceptance test completeness",
+        "confidence": "MEDIUM",
+        "consequence": "Implementation can leak sockets/decoders, exceed memory/network budgets, or allow ‘multi-view’ without pause controls, while still claiming acceptance.",
+        "evidence": "proposal: ‘Multi-camera view gets explicit concurrency limits and individual pause controls.’ acceptance row Q24: ‘explicit open/full view/multi-view lifecycle tested; camera failure leaves job status independent.’",
+        "finding": "Q24 acceptance focuses on not opening feeds from overview and on explicit lifecycle, but lacks explicit negative assertions around resource release, concurrency caps, and multi-camera pausing per-camera across platforms.",
+        "required_correction": "Expand Q24 acceptance to include resource-profiling tests (streams count, memory/graph), per-camera pause/stop behavior, enforced concurrency caps, and deterministic teardown on view exit/app backgrounding.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "repo-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "Migration test imports representative desktop project library and Android project entities; verifies unknown manifest fields preserved verbatim; verifies no printer credentials appear in exported artifacts/logs via automated scan; and demonstrates restore from backup after simulated mid-migration crash.",
+        "area": "Data migration / preservation acceptance tests need explicit negative paths and confidentiality constraints",
+        "confidence": "HIGH",
+        "consequence": "Risk of credential leakage during sync/export or partial data loss (geometry, settings, unknown fields) discovered only after rollout.",
+        "evidence": "requirements retained constraint: ‘Preserve user data.’ proposal: ‘Never place printer credentials in project archives, synchronized public metadata or logs.’ acceptance matrix lacks a dedicated C-row or P1 gate that demonstrates credential-exclusion and no-loss across migrations.",
+        "finding": "Migration plan mentions hash-only inventory and not exposing credentials, but the acceptance gates do not require tests that ensure secrets never enter artifacts, logs, or sync metadata, and do not require ‘no-loss’ verification beyond a broad statement.",
+        "required_correction": "Add explicit migration acceptance: deterministic inventory, idempotent import tests, unknown-field round-trip tests, credential secret-scanning as part of migration artifacts, and irreversible-failure rehearsal with restore steps.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "repo-7",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "Contract tests verify that client local caches cannot mutate authoritative fields without server confirmation; conflict fixtures produce explicit conflict states per the matrix.",
+        "area": "OpenClaw/backend boundary statement clarity",
+        "confidence": "MEDIUM",
+        "consequence": "Engineers may implement divergent conflict rules per entity (projects vs queue vs spools), undermining revision preconditions and resumable event delivery design.",
+        "evidence": "proposal architecture: ‘one logical authority for synchronized records and policy’ but also proposes ‘local drafts’ and local caches and branch conflicts; no minimal table of authoritative fields vs local-only fields.",
+        "finding": "The plan says ‘Shared backend’ is one logical authority, but does not explicitly define what is authoritative vs advisory (e.g., which fields client is allowed to trust locally), which can cause inconsistent conflict resolution semantics.",
+        "required_correction": "Add a concise authority matrix in P0 contracts: per domain entity which system is authoritative, which fields are sync-authoritative, and what local-only caches/drafts are forbidden from claiming (e.g., ‘current job state’).",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "repo-8",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "fb1241d014dd1227be20843bf083916c7bc3ffd5161a2dceb8ef3e77396d4852",
+      "reviewer": "council-synthetic-repo",
+      "original": {
+        "acceptance_test": "Threat model + controls matrix exists at P0 freeze; P3 includes tests that revoked devices cannot send commands, expired sessions fail closed, and all disruptive actions create auditable events with request identity and actor.",
+        "area": "Initial hardening controls for API/auth/transport are implied but not named as P0 deliverables",
+        "confidence": "HIGH",
+        "consequence": "A threat model can be produced without enforceable controls; missing acceptance tests for revocation/expiry/least-privilege can surface during P3 hardware tests.",
+        "evidence": "proposal: ‘Connector pairing/revocation, encrypted transport, authorization scopes, command audit and update trust require a threat model before implementation.’ P0 deliverables include ‘threat model’ but not a named security-controls artifact or tests.",
+        "finding": "The plan proposes pairing/revocation, encrypted transport, authorization scopes, and command audit, but P0 does not explicitly require a security control list mapped to a threat model (STRIDE-ish or equivalent) with acceptance tests.",
+        "required_correction": "Add P0 deliverable: security control catalog (authN/authZ model, device pairing, revocation, TLS/cert pinning policy, command audit requirements, secure update signing, rate limiting) mapped to components and threats; define acceptance tests early.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added C1-C5 constraints, mobile-only onboarding without device reset, security catalog, inventory gate and authority distinctions."
+    },
+    {
+      "id": "systems-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "d7f59f28cef4c847e91d770f9d63e6258961b662def8809b8c0a9666e2d74211",
+      "reviewer": "council-synthetic-systems",
+      "original": {
+        "acceptance_test": "P0 design review includes a state machine covering: connector restart mid-command, route failover mid-attempt, expired fence presentation, and lost acknowledgement — each showing at most one physical execution or a deliberate unknown-outcome recovery, demonstrated later via fault-injection tests in the P3 gate.",
+        "area": "Distributed systems — command safety",
+        "confidence": "high",
+        "consequence": "A restarted connector or a route switch could reissue or accept a command under a stale/expired fence, causing duplicate actuation (homing, heating, extrusion) — precisely the hazard the plan says vendors cannot deduplicate.",
+        "evidence": "Proposal section 'Commands, connectivity and cameras': 'Maintain one authorized execution route for each command attempt, with request identity, expiry and an execution fence.' No fence lifecycle, token authority, or route-change semantics appear anywhere in the plan; D1 (route footprint) is deferred to P0/P3.",
+        "finding": "The execution fence for physical commands is named but not specified: the plan requires 'request identity, expiry and an execution fence' and a single authorized route per attempt, but does not define fence token allocation, persistence across connector/backend restarts, or how a fence is invalidated when the authorized route itself changes (e.g., LAN direct vs connector failover).",
+        "required_correction": "In P0, specify fence token minting authority, storage lifetime (surviving process restart), expiry semantics under clock skew, and invalidation rules on route change or printer identity revalidation failure. Tie the unknown-acknowledgement recovery procedure to fence state.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added persistent command epochs, event identity/ordering, consumption authority, early desktop-free contract tests and bounded camera lifecycle."
+    },
+    {
+      "id": "systems-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "d7f59f28cef4c847e91d770f9d63e6258961b662def8809b8c0a9666e2d74211",
+      "reviewer": "council-synthetic-systems",
+      "original": {
+        "acceptance_test": "P1 gate's 'duplicate/reordered events' test is specified to include events from two devices with colliding local sequences and a re-delivered event after resynchronization, asserting single application and no live-state regression.",
+        "area": "Distributed systems — event identity and ordering",
+        "confidence": "high",
+        "consequence": "Independent desktop and mobile clients (and a future connector) could collide or fragment event identity, breaking deduplication and enabling double-applied spool consumption or regressed queue state — the exact failures the plan promises to prevent.",
+        "evidence": "Proposal 'Synchronization and conflicts': 'Client outboxes may queue metadata edits... Duplicate deliveries are deduplicated by immutable event IDs... Cross-device wall-clock time alone is not authority for ordering or alert duration.' No ID namespace, allocation scheme, or hybrid logical clock / server-ordering authority is specified.",
+        "finding": "Duplicate delivery is to be deduplicated 'by immutable event IDs', but the plan does not define who allocates event IDs across multiple independent clients and outboxes, nor the interaction between event ordering, revision preconditions, and the statement that wall-clock time alone is not authority.",
+        "required_correction": "In P0, define event ID allocation (e.g., per-device namespace plus monotonic sequence or server-assigned IDs on receipt), the canonical ordering authority, and how revision preconditions interact with out-of-order redelivery.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added persistent command epochs, event identity/ordering, consumption authority, early desktop-free contract tests and bounded camera lifecycle."
+    },
+    {
+      "id": "systems-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "d7f59f28cef4c847e91d770f9d63e6258961b662def8809b8c0a9666e2d74211",
+      "reviewer": "council-synthetic-systems",
+      "original": {
+        "acceptance_test": "P4 gate test: deliver the same completion event twice and via two devices; assert exactly one consumption decrement, provenance retained, and pending-not-current display during partition.",
+        "area": "Lifecycle and ownership — spool consumption idempotency",
+        "confidence": "high",
+        "consequence": "With P3 multi-device sync and P4 inventory, a completion event processed by both mobile and backend, or redelivered after cursor resynchronization, could double-decrement remaining filament — a silent data-corruption failure with no user-visible conflict.",
+        "evidence": "Proposal 'Domain ownership': 'Estimates carry provenance and must not decrement inventory twice on duplicate completion.' No ownership assignment (backend vs client) or idempotency key derived from job/attempt/observation identity is defined; sync conflict rules cover spool moves but not consumption application.",
+        "finding": "The plan requires that estimates 'must not decrement inventory twice on duplicate completion' but gives no idempotency mechanism linking a completion observation to a consumption record, and does not state which component owns consumption accounting when a job completes while a device is offline.",
+        "required_correction": "Assign consumption application to a single owner (recommended: backend, keyed by attempt/observation identity), define the idempotency key, and state offline behavior (pending consumption, never falsely current) consistent with the existing outage rule.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added persistent command epochs, event identity/ordering, consumption authority, early desktop-free contract tests and bounded camera lifecycle."
+    },
+    {
+      "id": "systems-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "d7f59f28cef4c847e91d770f9d63e6258961b662def8809b8c0a9666e2d74211",
+      "reviewer": "council-synthetic-systems",
+      "original": {
+        "acceptance_test": "P1/P2 review evidence shows interface-level consumption of project, job, and queue contracts by a non-desktop test harness with no desktop process running and no access to desktop-local file layouts, before P3 begins.",
+        "area": "Agent architecture / boundaries — mobile independence sequencing",
+        "confidence": "medium",
+        "consequence": "Two phases of desktop-first implementation could embed desktop-owned assumptions (e.g., Fleet.kt's local queue/history/file semantics promoted into shared contracts) that are expensive to unwind at P3, contradicting the plan's own warning not to 'merely upload mutable files'.",
+        "evidence": "Requirements handoff: 'Lead with the job-first foundation while accounting for Q9's shared backend and independently useful mobile application from the outset. Do not defer those constraints into an incompatible desktop-only architecture.' Plan gates: first mobile/desktop-off test appears at P3 ('Desktop process off: mobile status and authorized controls work'); P1/P2 exit gates test only import, recovery, and desktop flows.",
+        "finding": "Q9 requires mobile to be independently useful and the handoff says the shared backend and independent mobile must be accounted for 'from the outset', but no mobile-independence acceptance evidence exists until P3; P1/P2 gates contain no test that desktop-extracted repositories and contracts actually admit a second, desktop-free client.",
+        "required_correction": "Add an early structural gate (P1 or P2): a contract-level conformance test or reference second client proving job/queue/repository interfaces are consumable without any desktop process or desktop-local storage format; keep Fleet local files strictly behind repositories through P2.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added persistent command epochs, event identity/ordering, consumption authority, early desktop-free contract tests and bounded camera lifecycle."
+    },
+    {
+      "id": "systems-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "d7f59f28cef4c847e91d770f9d63e6258961b662def8809b8c0a9666e2d74211",
+      "reviewer": "council-synthetic-systems",
+      "original": {
+        "acceptance_test": "Q24 P3 test extended to include: background the app mid-session, kill the process mid-session, and drop connectivity — assert resources are released or reclaimed within a bounded time and no stream persists without an active view.",
+        "area": "Lifecycle — camera session resource ownership",
+        "confidence": "medium",
+        "consequence": "Without a stated invariant (e.g., sessions are explicitly closed or time-bounded on app background/process death), P3 could ship leaked decoder sessions or battery-draining streams on mobile, and the Q24 acceptance test would not catch it.",
+        "evidence": "Proposal: 'closing it releases transport/decoder resources... Vendor protocol/browser/Android background constraints need current primary-document validation during P0; this plan makes no compatibility guarantee for untested routes.' Q24 acceptance is scheduled at P3.",
+        "finding": "Camera session lifecycle is specified for open/close and concurrency limits, but ownership of decoder/transport resources across Android activity lifecycle events (backgrounding, process death, connectivity change) is deferred wholesale to P0 with no interim constraint, despite cameras being a P3 deliverable.",
+        "required_correction": "Add a plan-level invariant now: every camera session has a bounded lifetime and a defined disposition on app background, process death, and connection loss; P0 validates the mechanism per platform.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added persistent command epochs, event identity/ordering, consumption authority, early desktop-free contract tests and bounded camera lifecycle."
+    },
+    {
+      "id": "systems-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "d7f59f28cef4c847e91d770f9d63e6258961b662def8809b8c0a9666e2d74211",
+      "reviewer": "council-synthetic-systems",
+      "original": {
+        "acceptance_test": "P0 exit gate explicitly includes a backend/account/sync capability inventory with per-capability evidence status, and any P1/P3 gate whose dependency changes as a result is re-baselined before implementation authorization.",
+        "area": "Evidence boundaries — backend existence and traceability claims",
+        "confidence": "high",
+        "consequence": "Effort estimates and P1/P3 dependency claims in the plan are built on an unverified backend starting point; if P0 inventory finds partial or divergent existing sync code, phase scoping and the 'no calendar estimate' caveat hold, but dependency ordering may need revision.",
+        "evidence": "Evidence field: 'Source inspection only at 5d0a0cba: module boundaries, ProjectManifest, ProjectLibrary, Fleet local queue/history, Android Project and environmental Contracts.' No backend, account, or sync module appears in the inspected seams; P0 deliverable includes 'Current capability inventory'.",
+        "finding": "The plan correctly states that 'a complete backend/account/sync implementation has not been established by this bounded inspection' and defers inventory to P0, but the acceptance matrix and phase gates are written as if backend capabilities (accounts, durable sync, artifact storage) are deliverables whose interfaces already exist; the evidence set contains no source evidence for any backend module.",
+        "required_correction": "Mark all backend-dependent gates as conditional on the P0 inventory; require the P0 traceability artifact to record, per Q-ID, whether current evidence is source-verified, absent, or unknown for backend/account/sync capabilities.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added persistent command epochs, event identity/ordering, consumption authority, early desktop-free contract tests and bounded camera lifecycle."
+    },
+    {
+      "id": "ux-product-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "738014d4205773a08de034890f6104838cebcd76417958364ff29b4a89fbe9a8",
+      "reviewer": "council-synthetic-ux-product",
+      "original": {
+        "acceptance_test": "P2 exit gate must include: (1) Automated accessibility audit (axe-core or equivalent) passing with zero critical violations on all job workspace screens; (2) Manual keyboard navigation test completing prepare→slice→monitor flow without pointer input; (3) Screen reader (TalkBack/VoiceOver) successfully announcing all job statuses, printer states, and alert severities; (4) Focus visible indicators present on all interactive elements including stage bar tabs and printer cards.",
+        "area": "Accessibility",
+        "confidence": "HIGH",
+        "consequence": "Introducing accessibility requirements at P5 (Product completion) after UI patterns are established in P2/P3 will require expensive retrofitting of focus order, ARIA landmarks, and keyboard handlers across the persistent stage bar, context panels, and equipment overlays. This creates risk of shipping inaccessible print job controls, particularly for users relying on switch control or screen readers for safety-critical printer operations.",
+        "evidence": "Proposal acceptance matrix assigns Q8 to P5 with criteria 'no clipped values or overlapping labels; keyboard/screen-reader checks' but provides no WCAG 2.1 AA/AAA targets, focus management specifications, screen reader labeling requirements, or keyboard navigation flow definitions for the unified job workspace, stage bars, or complex data tables proposed in P2.",
+        "finding": "Accessibility requirements are bundled into late-phase visual review (Q8/P5) rather than established as foundational acceptance criteria for P2 UI components, and lack specific WCAG conformance targets or assistive technology (AT) compatibility requirements.",
+        "required_correction": "Define explicit accessibility acceptance criteria in P0/P1 including: (1) WCAG 2.1 AA conformance for all interactive elements in the job workspace; (2) Keyboard navigation flowcharts for the persistent stage bar and job cards; (3) Screen reader labels for all status indicators, progress bars, and connection states; (4) Focus management requirements for modal dialogs (e.g., readiness review, confirmations); (5) Touch target sizes (minimum 44x44pt) for mobile queue management and camera controls.",
+        "severity": "CRITICAL"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened early native accessibility/readiness and migration gates without importing desktop editors into mobile or authorizing Android background services."
+    },
+    {
+      "id": "ux-product-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "738014d4205773a08de034890f6104838cebcd76417958364ff29b4a89fbe9a8",
+      "reviewer": "council-synthetic-ux-product",
+      "original": {
+        "acceptance_test": "P2 exit must include: (1) Side-by-side navigation flow comparison (desktop vs. mobile) demonstrating equivalent stage accessibility within 3 taps/clicks; (2) State restoration test where closing and reopening the app preserves the active job stage and context; (3) Wayfinding test where users can identify their current stage and navigate to any previous stage without using browser back button; (4) IA validation against Q4 requirements showing accessibility of all preparation stages from any point in the job workflow.",
+        "area": "Information Architecture",
+        "confidence": "HIGH",
+        "consequence": "Without explicit IA definitions, desktop and mobile implementations may diverge in navigation patterns (e.g., desktop using sidebar tabs vs. mobile using bottom sheets), violating the 'unified backend, synchronized state' requirement (Q9) from a user experience perspective. This creates cognitive load for users switching between desktop creation and mobile operations.",
+        "evidence": "Proposal P0 deliverables include 'visual wireframes' as evidence, but P2 acceptance criteria reference 'unified stages,' 'persistent stage bar,' and 'context/tool panels' without defining the navigation state machine, deep-linking structure, or mobile-specific navigation patterns (e.g., bottom navigation vs. tabs for job stages). Q4 requires 'earlier stages remain accessible' but the mechanism (tabs, breadcrumbs, stepper) is unspecified.",
+        "finding": "Navigation patterns and screen hierarchy for the unified job workspace (Q4) and cross-platform information architecture lack concrete wireframes or flow definitions in P0, creating ambiguity for P2 implementation.",
+        "required_correction": "Produce P0 IA artifacts including: (1) Cross-platform navigation state diagrams showing transitions between job overview, workspace stages, and fleet/environment views; (2) Information hierarchy specifications for stage persistence (e.g., URL patterns or navigation graph defining how 'return to earlier stage' is achieved); (3) Mobile-specific navigation adaptation rules (e.g., when does the stage bar collapse to a dropdown or bottom navigation); (4) Deep-linking and state restoration specifications for job cards and printer contexts.",
+        "severity": "MAJOR"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened early native accessibility/readiness and migration gates without importing desktop editors into mobile or authorizing Android background services."
+    },
+    {
+      "id": "ux-product-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "738014d4205773a08de034890f6104838cebcd76417958364ff29b4a89fbe9a8",
+      "reviewer": "council-synthetic-ux-product",
+      "original": {
+        "acceptance_test": "P3 exit must include: (1) Doze mode simulation test verifying either sustained real-time connection via foreground service OR explicit user notification that live monitoring is unavailable; (2) App standby bucket test confirming that background restrictions do not cause stale data to be presented as current (timestamps must reflect actual last update); (3) Background-to-foreground transition test verifying state reconciliation within 5 seconds without requiring full app restart.",
+        "area": "Mobile Independence",
+        "confidence": "MEDIUM",
+        "consequence": "Users monitoring prints from mobile devices will experience silent disconnections or stale status updates when the app is backgrounded, violating Q13 (persistent fault visibility) and Q27 (last-known state with timestamps). This creates safety risks if users assume the print has failed when the connection drops, or conversely, assume it is running normally when the app is suspended.",
+        "evidence": "Requirement Q9 mandates 'Mobile remains independently useful without desktop being open' including 'live status, progress, temperatures/cameras.' Proposal Section 'Commands, connectivity and cameras' states 'Direct LAN mobile control can operate with desktop closed,' but the 'Optional monitoring and alerts' section explicitly restricts Android background BLE collection. No mechanism is defined for maintaining active WebSocket/MQTT connections for real-time printer status when the Android app is in background or device is in Doze mode.",
+        "finding": "The architecture prohibits Android background environmental monitoring (D2) and requires desktop-off mobile control via LAN, but the interaction between Android Doze mode/App Standby buckets and sustained LAN socket connections for printer control is not addressed, potentially breaking independent mobile operation when the app is backgrounded or the device sleeps.",
+        "required_correction": "Define explicit mobile connectivity behavior in P0 including: (1) Foreground Service requirements for Android when printer control or monitoring is active (with user-visible notification icons); (2) Graceful degradation patterns when background execution restrictions apply (e.g., periodic high-latency polling vs. real-time sockets); (3) Push notification integration for critical alerts when real-time connection is unavailable; (4) Battery optimization exemption user consent flows required for reliable live status.",
+        "severity": "MAJOR"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened early native accessibility/readiness and migration gates without importing desktop editors into mobile or authorizing Android background services."
+    },
+    {
+      "id": "ux-product-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "738014d4205773a08de034890f6104838cebcd76417958364ff29b4a89fbe9a8",
+      "reviewer": "council-synthetic-ux-product",
+      "original": {
+        "acceptance_test": "P4 exit must include: (1) Fresh install test verifying zero environmental I/O occurs before explicit feature activation; (2) Upgrade test with pre-existing local environmental data showing zero background scanning during P3 operation; (3) One-time import wizard test demonstrating user-controlled migration of historical data upon first feature activation, with accurate audit logging of what was imported.",
+        "area": "Environmental Monitoring",
+        "confidence": "HIGH",
+        "consequence": "Contradictory requirements create architecture risk: either the system violates the zero-I/O guarantee by scanning local files to sync existing data, or users lose access to historical environmental trends when enabling the feature late, violating the intent of Q16 (visible status plus optional loss alerts) which relies on historical context for gap detection.",
+        "evidence": "Proposal P4 exit gate requires feature-disabled zero-I/O, but P4 deliverables include 'spools/residence/drying records' synchronized via 'P3 sync contracts.' If a user enables environmental monitoring in P4 after having it disabled in P3, the 'no automatic history migration' requirement prohibits scanning existing local files, yet the synchronization contracts established in P3 may expect historical environmental data for trend analysis (Q5, Q14-16).",
+        "finding": "P4 exit gate requires 'Feature-disabled zero-I/O test' but the migration strategy (P4 dependencies: 'P3 sync contracts') conflicts with 'Disabled monitoring performs no... automatic history migration' if users upgrade from P3 to P4 with existing local environmental data.",
+        "required_correction": "Clarify the migration boundary in P0: (1) Define that environmental monitoring enablement is an explicit, user-initiated action that authorizes one-time local data inventory; (2) Specify that P3 sync contracts must be strictly forward-looking (no retroactive migration) or require explicit per-batch user confirmation for historical import; (3) Document that 'zero-I/O when disabled' refers to background scanning/network calls, not user-initiated import wizards.",
+        "severity": "MAJOR"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened early native accessibility/readiness and migration gates without importing desktop editors into mobile or authorizing Android background services."
+    },
+    {
+      "id": "ux-product-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "738014d4205773a08de034890f6104838cebcd76417958364ff29b4a89fbe9a8",
+      "reviewer": "council-synthetic-ux-product",
+      "original": {
+        "acceptance_test": "P2 exit must include: (1) Blocking state test verifying Start is completely disabled (not just visually styled) when nozzle/material/bed incompatibilities are detected; (2) Warning acknowledgment test confirming explicit user action is required and logged; (3) Accessibility test verifying blocking vs. warning distinction is perceivable without relying solely on color; (4) Emotional design test ensuring warnings do not cause alert fatigue (max 3 warnings displayed without grouping).",
+        "area": "User Experience",
+        "confidence": "HIGH",
+        "consequence": "Ambiguous readiness review UI could allow users to start prints with critical hardware incompatibilities (e.g., wrong nozzle size, missing build plate) if blocking indicators are unclear, or conversely, create false blocking states that prevent valid prints. This violates safety requirements and Q11's explicit start intent.",
+        "evidence": "Q11 requires 'blocking incompatibilities distinguished from acknowledgeable warnings' with 'explicit Start remains required.' The proposal mentions 'readiness review' in P2 but provides no wireframe, state machine, or interaction pattern defining how blocking vs. warning items are visually distinguished, whether warnings can be acknowledged, or how the UI prevents Start when blocking issues exist.",
+        "finding": "The exception-first readiness review (Q11) lacks UI specifications for distinguishing blocking incompatibilities from acknowledgeable warnings, creating risk of unsafe print starts or user alert fatigue.",
+        "required_correction": "Define readiness review UX specifications in P0/P1 including: (1) Visual distinction taxonomy (color, iconography, placement) for blocking vs. warning states that is accessible to colorblind users; (2) Interaction flow for acknowledging warnings (checkboxes, swipe actions) with persistent audit trail; (3) Hardware-software state verification preventing Start button activation when blocking issues exist (not just visual styling); (4) Presentation of estimated time/material impacts for warned states to support informed user decisions.",
+        "severity": "MAJOR"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened early native accessibility/readiness and migration gates without importing desktop editors into mobile or authorizing Android background services."
+    },
+    {
+      "id": "ux-product-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "738014d4205773a08de034890f6104838cebcd76417958364ff29b4a89fbe9a8",
+      "reviewer": "council-synthetic-ux-product",
+      "original": {
+        "acceptance_test": "P3 exit must include: (1) Memory stress test with maximum concurrent cameras verifying no ANR/crash on Android and no memory pressure warnings; (2) Bandwidth adaptation test showing frame rate reduction without connection drops when network degrades; (3) Background transition test verifying camera streams pause and releases resources when app loses focus, resuming correctly when foregrounded.",
+        "area": "Camera Architecture",
+        "confidence": "MEDIUM",
+        "consequence": "Mobile users activating multiple camera feeds simultaneously may experience app crashes due to memory pressure, or network congestion causing control command latency, violating the reliability requirements for printer control (Q25-27).",
+        "evidence": "Proposal states 'Multi-camera view gets explicit concurrency limits and individual pause controls' but provides no concrete limits (e.g., max 2 streams on mobile, 4 on desktop), adaptive bitrate behavior, or memory management for background stream cleanup. Q9 requires mobile to support 'cameras' independently, but mobile devices have stricter memory constraints than desktop.",
+        "finding": "Q24 requires on-demand camera feeds, but mobile concurrency limits and bandwidth adaptation strategies are unspecified, risking memory exhaustion or network saturation when multiple feeds are activated.",
+        "required_correction": "Specify camera resource budgets in P0: (1) Maximum concurrent streams per platform (e.g., mobile max 2, desktop max 4) with graceful degradation UI; (2) Adaptive bitrate algorithms for constrained networks; (3) Background stream suspension policy when app is backgrounded; (4) Memory ceiling monitoring with automatic stream prioritization (e.g., active job camera prioritized over idle printer cameras).",
+        "severity": "MINOR"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened early native accessibility/readiness and migration gates without importing desktop editors into mobile or authorizing Android background services."
+    },
+    {
+      "id": "ux-product-7",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "738014d4205773a08de034890f6104838cebcd76417958364ff29b4a89fbe9a8",
+      "reviewer": "council-synthetic-ux-product",
+      "original": {
+        "acceptance_test": "P1 exit must include: (1) Interrupted migration test (process killed at 50% completion) verifying restart completes successfully without duplicate records; (2) Backup verification test confirming pre-migration snapshots are immutable and complete; (3) Rollback test demonstrating ability to restore original application state and data if user declines migration or migration fails validation.",
+        "area": "Data Migration",
+        "confidence": "HIGH",
+        "consequence": "Users upgrading from existing desktop/Android installations to P1/P2 job-first architecture risk losing print history, project files, or environmental data if migration fails midway, with no defined recovery path or data salvage procedures.",
+        "evidence": "Proposal Section 'Migration and release evidence' mentions 'Restore rehearsal must include a failure midway through migration' and 'do not promise binary downgrade compatibility across new schemas,' but lacks specific rollback mechanisms, data preservation guarantees during upgrade, or user communication patterns for migration failures.",
+        "finding": "P1 exit gate requires 'Import copies of existing desktop/Android data without loss,' but rollback and downgrade compatibility for failed migrations are not specified, risking permanent user data loss if P1/P2 upgrades fail.",
+        "required_correction": "Specify migration safety protocols in P0: (1) Immutable backup requirement before any migration begins (separate from source data); (2) Migration transaction logs allowing resume from last checkpoint; (3) User-visible migration status indicators with pause/cancel capability; (4) Explicit data salvage procedures for interrupted migrations (e.g., partial import recovery, original file preservation).",
+        "severity": "MINOR"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Strengthened early native accessibility/readiness and migration gates without importing desktop editors into mobile or authorizing Android background services."
+    },
+    {
+      "id": "verification-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3c3fab6d32e814fdd1c56e9c8bef62e0f7eb90342aef591fd1fdda388c19133d",
+      "reviewer": "council-synthetic-verification",
+      "original": {
+        "acceptance_test": "Verify that the compiled desktop and Android binaries successfully start, load existing projects, and expose the declared contracts without runtime errors.",
+        "area": "Evidence Quality",
+        "confidence": "0.85",
+        "consequence": "Cannot confirm that the proposed modular backend, synchronization APIs, or mobile‑independent control will function as described; risk of hidden incompatibilities and data loss.",
+        "evidence": "Package states \"Source inspection only at 5d0a0cba... No runtime builds or deployments.\"",
+        "finding": "All architectural claims are based solely on a single commit snapshot (5d0a0cba) and documentation; no runtime builds, integration tests, or deployment artifacts were examined.",
+        "required_correction": "Provide additional evidence such as compiled binaries, integration test results, or verified build artifacts for each major component before asserting functional behavior.",
+        "severity": "HIGH"
+      },
+      "classification": "NOT APPLICABLE",
+      "codex_conclusion": "Runtime evidence is explicitly absent because the owner authorized planning only. Future tests are gates, not successes; the proposal explicitly rejects a universal exactly-once guarantee. No implementation or physical test will be performed to satisfy a planning-only review."
+    },
+    {
+      "id": "verification-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3c3fab6d32e814fdd1c56e9c8bef62e0f7eb90342aef591fd1fdda388c19133d",
+      "reviewer": "council-synthetic-verification",
+      "original": {
+        "acceptance_test": "Execute a simulated multi‑client workload that generates concurrent project edits, queue reorders, and command dispatches; verify no data loss or duplicate side‑effects.",
+        "area": "Independent Verification",
+        "confidence": "0.70",
+        "consequence": "Potential for undetected race conditions, duplicate command execution, or lost revisions during real‑world operation.",
+        "evidence": "Statements like \"Persistent entity IDs and revision preconditions prevent last-writer-wins corruption\" and \"Duplicate deliveries are deduplicated by immutable event IDs\" are made without supporting test data.",
+        "finding": "The plan asserts that versioned HTTPS APIs, exactly‑once command execution, and conflict‑free synchronization will prevent data corruption, yet no independent verification (e.g., fault‑injection tests, concurrency simulations) is presented.",
+        "required_correction": "Include documented test plans and results for synchronization conflict scenarios, command idempotency, and event deduplication.",
+        "severity": "MEDIUM"
+      },
+      "classification": "NOT APPLICABLE",
+      "codex_conclusion": "Runtime evidence is explicitly absent because the owner authorized planning only. Future tests are gates, not successes; the proposal explicitly rejects a universal exactly-once guarantee. No implementation or physical test will be performed to satisfy a planning-only review."
+    },
+    {
+      "id": "verification-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3c3fab6d32e814fdd1c56e9c8bef62e0f7eb90342aef591fd1fdda388c19133d",
+      "reviewer": "council-synthetic-verification",
+      "original": {
+        "acceptance_test": "Start mobile client, disconnect desktop, perform a full print job (queue edit, start, pause, cancel) and confirm all commands succeed and state remains consistent.",
+        "area": "Multi‑Agent Orchestration",
+        "confidence": "0.65",
+        "consequence": "Unclear whether mobile can reliably operate without desktop, leading to possible command routing failures or stale state exposure.",
+        "evidence": "Diagram and description of shared contracts, but no runtime orchestration logs, state‑machine diagrams, or proof of correct hand‑off when desktop is closed.",
+        "finding": "The architecture proposes coordinated desktop, mobile, and optional workshop connectors but does not provide evidence of orchestrated state management across these agents.",
+        "required_correction": "Supply a state‑machine model with transition proofs and, if possible, a sandboxed orchestration test demonstrating mobile control with desktop off.",
+        "severity": "MEDIUM"
+      },
+      "classification": "NOT APPLICABLE",
+      "codex_conclusion": "Runtime evidence is explicitly absent because the owner authorized planning only. Future tests are gates, not successes; the proposal explicitly rejects a universal exactly-once guarantee. No implementation or physical test will be performed to satisfy a planning-only review."
+    },
+    {
+      "id": "verification-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3c3fab6d32e814fdd1c56e9c8bef62e0f7eb90342aef591fd1fdda388c19133d",
+      "reviewer": "council-synthetic-verification",
+      "original": {
+        "acceptance_test": "Inspect the built application configuration to confirm camera recording flags are disabled and that no video files are persisted after a session.",
+        "area": "Unsupported Success Claims",
+        "confidence": "0.55",
+        "consequence": "Regulatory or privacy compliance could be unintentionally violated if defaults differ in actual builds.",
+        "evidence": "Only narrative statements; no configuration files, policy definitions, or audit logs are included.",
+        "finding": "The document claims \"no camera recording by default\" and \"no automatic video retention\" as safety guarantees, yet no evidence of policy enforcement or configuration validation is provided.",
+        "required_correction": "Include concrete policy files or test results that demonstrate default settings enforce the claimed behavior.",
+        "severity": "LOW"
+      },
+      "classification": "NOT APPLICABLE",
+      "codex_conclusion": "Runtime evidence is explicitly absent because the owner authorized planning only. Future tests are gates, not successes; the proposal explicitly rejects a universal exactly-once guarantee. No implementation or physical test will be performed to satisfy a planning-only review."
+    },
+    {
+      "id": "verification-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "3c3fab6d32e814fdd1c56e9c8bef62e0f7eb90342aef591fd1fdda388c19133d",
+      "reviewer": "council-synthetic-verification",
+      "original": {
+        "acceptance_test": "Run the migration on a copy of production data, interrupt midway, then execute the rollback procedure and verify original data integrity.",
+        "area": "Migration Safety",
+        "confidence": "0.60",
+        "consequence": "Risk of irreversible data loss or schema incompatibility during real migration.",
+        "evidence": "Described in prose under \"Migration and release evidence\" without accompanying scripts or test logs.",
+        "finding": "Migration plan outlines hash‑only inventory and idempotent importers but provides no evidence of actual migration scripts, rollback procedures, or failure‑midway tests.",
+        "required_correction": "Attach migration scripts, test run logs, and documented rollback steps for at least one representative data set.",
+        "severity": "LOW"
+      },
+      "classification": "NOT APPLICABLE",
+      "codex_conclusion": "Runtime evidence is explicitly absent because the owner authorized planning only. Future tests are gates, not successes; the proposal explicitly rejects a universal exactly-once guarantee. No implementation or physical test will be performed to satisfy a planning-only review."
+    },
+    {
+      "id": "workflow-1",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "P0 deliverable contains a route matrix with at least one row per supported route and per printer class; every P3/Q9 acceptance row cites a specific matrix row; no P3 gate references an undefined 'supported route'.",
+        "area": "External integration contract — mobile independence and connectivity routes",
+        "confidence": "HIGH",
+        "consequence": "P3 cannot be objectively gated because 'supported routes' is undefined; mobile independence may be claimed for scenarios the architecture cannot actually serve, and the D1 decision may retroactively invalidate P3 acceptance criteria.",
+        "evidence": "Proposal: 'Direct LAN mobile control can operate with desktop closed. Offsite control of LAN-only printers requires a separately running connector or a supported vendor route... Which operational footprint to support is owner decision D1.' P3 exit gate: 'Desktop process off: mobile status and authorized controls work on supported routes.' Q9 acceptance row: 'Desktop-off mobile controls... demonstrated for declared supported capability matrix.'",
+        "finding": "The proposal asserts 'The mobile app must never depend on the desktop process for normal printer control' and Q9 requires desktop-off mobile operation, but the only concrete route described for offsite/LAN-only printers is a connector whose existence is deferred to owner decision D1. No supported-route matrix (direct LAN, connector, vendor route) is defined with per-route capability, authentication, and failure semantics.",
+        "required_correction": "Define in P0 a route capability matrix enumerating each supported route (direct LAN, connector, vendor), the printer classes it serves, required authentication/authorization, and the exact mobile capabilities available per route. Bind P3 exit gates to that matrix and mark D1-dependent rows as conditional until D1 is resolved.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    },
+    {
+      "id": "workflow-2",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "P0 includes a command state machine diagram and reconciliation record schema; P1/P3 tests inject lost-ack, duplicate-delivery, and reconnect scenarios and assert the state machine transitions and reconciliation records match the specification; no command is retried without an explicit fence check.",
+        "area": "Workflow recovery — command dispatch, unknown outcome, and reconciliation",
+        "confidence": "HIGH",
+        "consequence": "Implementers may invent incompatible unknown-outcome handling across desktop, mobile, and connector; duplicate actuation or silently dropped commands remain possible; Q27 ('never replay pending motion/heating/print commands') cannot be verified without a defined state machine.",
+        "evidence": "Proposal: 'If acknowledgement is lost after send, mark outcome unknown, read actual state and require deliberate recovery. Do not retry a side-effecting command merely because a network operation timed out.' Also: 'Reconnection reconciliation uses source identity and observation evidence, not filename alone.' No state diagram, fence token format, or reconciliation record schema is provided.",
+        "finding": "The proposal correctly forbids blind retry and requires 'outcome unknown' handling, but does not define the command state machine, the execution fence semantics, or the reconciliation procedure that converts an unknown outcome into a resolved state. 'Reconnection reconciliation uses source identity and observation evidence' is stated without a contract for what evidence is authoritative or how conflicts between local intent and observed state are recorded.",
+        "required_correction": "Specify in P0 a command lifecycle state machine (e.g., requested → dispatched → acknowledged | unknown | failed | superseded), the execution fence token and its scope, and a reconciliation record that captures local intent, observed state, evidence source, and resolution. Define which observations are authoritative per route.",
+        "severity": "HIGH"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    },
+    {
+      "id": "workflow-3",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "P1/P3 partition tests produce conflict records for concurrent spool move, queue reorder, and printer assignment; both intents are retrievable until resolution; resolution writes an audit entry; no silent overwrite occurs in any test.",
+        "area": "Synchronization contract — conflict records for queue, spool, and printer assignment",
+        "confidence": "MEDIUM",
+        "consequence": "Inventory and queue state may diverge silently across devices; Q17/Q18/Q31 acceptance cannot be objectively evaluated; audit trail for who resolved a conflict and how is absent.",
+        "evidence": "Proposal: 'Concurrent spool moves, queue edits and printer assignments return conflicts and retain both intents for review.' No schema, no resolution UI contract, no audit requirement is specified. Contrast with project saves, where 'recoverable revision branches with explicit user resolution' is at least named.",
+        "finding": "The proposal states that concurrent spool moves, queue edits, and printer assignments 'return conflicts and retain both intents for review,' but does not define the conflict record shape, the resolution workflow, or how a resolved conflict is audited. Without this, 'retain both intents' is not testable and may be implemented as last-writer-wins with a warning.",
+        "required_correction": "Define a conflict record schema (entity, base revision, competing intents, source device, timestamps, resolution state) and a resolution workflow that preserves both intents until an explicit user choice is recorded. Require an audit entry for each resolution.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    },
+    {
+      "id": "workflow-4",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "Each of Q8, Q9, Q40 has a written pass/fail criterion that a third party can evaluate without owner judgment; the traceability artifact lists all 40 IDs with phase and test references.",
+        "area": "Acceptance gates — objectivity of Q8, Q9, and Q40 rows",
+        "confidence": "MEDIUM",
+        "consequence": "Gates may be declared passed on subjective review; traceability to Q1–Q40 is weakened; the owner cannot distinguish satisfied from assumed requirements.",
+        "evidence": "Acceptance matrix rows: Q8 'Owner-reviewed populated/empty/stale/error screenshots at agreed desktop/mobile sizes; no clipped values or overlapping labels; keyboard/screen-reader checks'; Q9 'demonstrated for declared supported capability matrix'; Q40 'Milestone acceptance shows P1/P2 foundation before broader delivery; no requirement disappears into an untracked backlog.'",
+        "finding": "Several acceptance rows are not objectively evaluable as written. Q8 relies on 'owner-reviewed populated/empty/stale/error screenshots at agreed desktop/mobile sizes' without defined sizes or criteria. Q9 references a 'declared supported capability matrix' that does not yet exist. Q40 ('Milestone acceptance shows P1/P2 foundation before broader delivery') is a sequencing statement, not a test.",
+        "required_correction": "For Q8, enumerate target viewport sizes and pass/fail criteria (e.g., no clipping at 100% zoom, WCAG 2.1 AA contrast, keyboard reachability of every interactive element). For Q9, bind to the route matrix from Finding 1. For Q40, replace with a traceability artifact check (every Q ID mapped to a phase and a test).",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    },
+    {
+      "id": "workflow-5",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "P4 tests simulate collector heartbeat loss, phone suspension, and revocation; UI shows distinct states; sustained-violation and loss-alert timers behave per specification; no alert fires on stale data as if it were fresh.",
+        "area": "Optional monitoring — collector lifecycle and gap semantics",
+        "confidence": "MEDIUM",
+        "consequence": "Q15/Q16 acceptance ('missing/stale data cannot prove continued violation or recovery') cannot be verified; users may receive false 'healthy' or false 'loss' alerts; D2 decision is made without a concrete lifecycle to evaluate.",
+        "evidence": "Proposal: 'Remote observations require an independently active, consented collector—not a claim that a suspended phone keeps sampling.' Also: 'A gap interrupts proof of sustained violation/recovery; loss alerts have their own timers.' No heartbeat, lease, or collector-state schema is specified.",
+        "finding": "The proposal correctly keeps monitoring optional and forbids false continuity across gaps, but the collector lifecycle contract is incomplete: it does not define how a collector's liveness is proven to the backend, how a suspended phone is distinguished from a failed collector, or how 'no data' is represented versus 'stale data' versus 'collector offline'.",
+        "required_correction": "Define collector liveness (heartbeat or lease with expiry), a collector-state enum (active, suspended, offline, revoked), and the mapping from collector state plus observation timestamps to the freshness states shown in UI and used by alert rules.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    },
+    {
+      "id": "workflow-6",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "P1 migration tests inject failure at multiple checkpoints; the system resumes or restores per the documented procedure; re-running the importer on already-migrated records produces no duplicates; the pre-migration copy is verifiably unchanged.",
+        "area": "Migration and recovery — importer idempotency and rollback boundary",
+        "confidence": "MEDIUM",
+        "consequence": "A failed migration may leave the system in an undefined state; operators may not know whether to resume, roll back, or restore; idempotency cannot be tested without a defined key.",
+        "evidence": "Proposal: 'Create hash-only inventory and approved backups, then migrate copies through versioned, idempotent importers... Restore rehearsal must include a failure midway through migration; do not promise binary downgrade compatibility across new schemas.'",
+        "finding": "The proposal requires 'versioned, idempotent importers' and a 'restore rehearsal... including a failure midway through migration,' but does not define the idempotency key, the checkpoint granularity, or the boundary between 'migrated copy' and 'authoritative data.' It also states 'do not promise binary downgrade compatibility across new schemas' without specifying the forward-only recovery path for a failed migration.",
+        "required_correction": "Specify the importer idempotency key (e.g., source record identity plus schema version), checkpoint granularity, and the explicit recovery procedure for a mid-migration failure (resume from checkpoint vs. restore from backup). State that the pre-migration copy remains authoritative until migration is verified.",
+        "severity": "MEDIUM"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    },
+    {
+      "id": "workflow-7",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "P2 exit review confirms either Q5 context panel present or a documented placeholder with a P4 completion gate; Q12 notification behavior is specified and tested against the Q13 contract before P2 exit.",
+        "area": "Traceability — Q5–Q7 and Q13–Q16 phase placement",
+        "confidence": "LOW",
+        "consequence": "P2 may ship a job workspace that lacks the context panel Q5 requires, forcing rework in P4; queue release notifications (Q12) may be implemented without the tiered notification contract (Q13).",
+        "evidence": "Acceptance matrix: Q5–Q7 → P4; Q11–Q12 → P2/P3; Q13–Q16 → P4. Proposal P2 deliverable: 'Job overview, unified stages, context/tool panels...' without explicit environmental summary.",
+        "finding": "Q5–Q7 (context expansion, saved links, positionable markers) are placed in P4, but Q5's 'selected printer and linked environmental summary beside the job' is a job-workspace concern that P2 (desktop job-first experience) may need to partially satisfy. Similarly, Q13 (tiered notifications) is placed in P4 while Q11–Q12 (readiness review, manual queue release) are in P2/P3, creating a gap where queue notifications may be undefined during P2/P3.",
+        "required_correction": "Either move the minimal Q5 context-panel contract into P2 (with full overlay/trend expansion in P4) or explicitly document that P2 ships a placeholder and P4 completes Q5. Define the notification contract needed by Q12 before P2 exit.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    },
+    {
+      "id": "workflow-8",
+      "source_cycle": "review-cycle-0c1a0e48d65d",
+      "source_response_sha256": "154f9f16873c33d4e12d3da65c38ae7d63958a12bb47993c072c2dcd67e4a1fc",
+      "reviewer": "council-synthetic-workflow",
+      "original": {
+        "acceptance_test": "Capability contract includes the flag; command policy tests demonstrate that retry is permitted only when the flag is true; vendor matrix documents the flag value per supported vendor.",
+        "area": "External integration — vendor capability contract for exactly-once claims",
+        "confidence": "LOW",
+        "consequence": "Command policy may assume deduplication where none exists, or may over-restrict capable vendors; Q25–Q27 acceptance cannot be evaluated per vendor.",
+        "evidence": "Proposal: 'Vendors lacking deduplication cannot support a universal exactly-once promise.' Also: 'Versioned capabilities feed both UI and command policy.' No capability field for deduplication or idempotency support is named.",
+        "finding": "The proposal correctly refuses a universal exactly-once promise, but does not define how per-vendor deduplication capability is declared, versioned, or surfaced to command policy. Without this, the 'single authorized execution route' and 'execution fence' cannot be enforced consistently across vendors.",
+        "required_correction": "Add an explicit capability flag (e.g., supportsIdempotentCommands) to the versioned capability contract, and require command policy to consult it before permitting retry or fence-based recovery.",
+        "severity": "LOW"
+      },
+      "classification": "CONFIRMED WITH NARROWER SCOPE",
+      "codex_conclusion": "Added conflict audit records, command/route contracts, early context/notification interfaces and objective coverage plus separate owner visual acceptance."
+    }
+  ],
+  "remaining_owner_decisions": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "targeted_review": "review-cycle-cdeea995292a",
+  "targeted_reviews_complete": true,
+  "closure_status": "OWNER_DECISION_REQUIRED; planning deliverable only; P0 and implementation remain pending",
+  "final_editorial_corrections": "Codex checked after targeted review; not represented as a new reviewer approval",
+  "targeted_dispositions": [
+  {
+    "reviewer": "council-synthetic-adversarial",
+    "original": {
+      "findings": [
+        {
+          "ACCEPTANCE TEST": "Inspect the Q9 matrix row and confirm it is labeled partial at P3 and complete only at P4/P5, and that the row text explicitly states Q9 is not closed at P3. Confirm no other matrix row or phase gate asserts Q9 closure before P4/P5.",
+          "AREA": "Requirement fidelity / Q9 phase labeling",
+          "CONFIDENCE": "HIGH",
+          "CONSEQUENCE": "A future implementer or reviewer could cite the Q9 matrix row as evidence that Q9 is closed at P3, enabling a narrowed mobile companion that omits inventory/environment/care dependencies, contrary to Q9 and Q40.",
+          "EVIDENCE": "Proposal: 'P3 Shared state and independent mobile foundation ... Q9 remains partially delivered until P4/P5; this is not approval to ship a narrowed companion.' Proposal: 'P3 delivers the mobile control/synchronization foundation; Q9 is not completely accepted until its inventory/environment/care dependencies are delivered and tested in P4/P5.' Proposal matrix: '| Q9 | P3 | Desktop-off mobile controls, queues, cameras, inventory/projects and state sync demonstrated for declared supported capability matrix; no desktop editor replication requirement |'.",
+          "FINDING": "The Q9 acceptance matrix row is labeled Phase P3 and states 'Desktop-off mobile controls, queues, cameras, inventory/projects and state sync demonstrated for declared supported capability matrix; no desktop editor replication requirement.' This conflicts with the body text which states 'Q9 remains partially delivered until P4/P5; this is not approval to ship a narrowed companion' and 'Q9 is not completely accepted until its inventory/environment/care dependencies are delivered and tested in P4/P5.' A reader using only the matrix could treat Q9 as fully satisfied at P3.",
+          "REQUIRED CORRECTION": "Change the Q9 matrix row phase to 'P3 (partial) / P4-P5 (complete)' and add explicit text that the P3 row is a partial-delivery checkpoint, not Q9 closure, and that Q9 closure requires the P4/P5 inventory/environment/care dependencies.",
+          "SEVERITY": "MEDIUM"
+        },
+        {
+          "ACCEPTANCE TEST": "Confirm the plan contains a stated invariant that durable-epoch loss/corruption forces fail-closed dispatch for the affected printer, and that the command matrix includes a durable-epoch-loss/corruption test asserting no duplicate dispatch.",
+          "AREA": "Concurrency / command fence authority",
+          "CONFIDENCE": "HIGH",
+          "CONSEQUENCE": "If the durable epoch store is lost or corrupted while a command is in flight, an implementer could reinitialize the epoch and dispatch a competing equivalent action, violating the single-route-per-attempt invariant and risking duplicate actuation.",
+          "EVIDENCE": "Proposal: 'The route authority grants a monotonically fenced per-printer control epoch; expiry/revocation disallows new dispatch but never proves an already dispatched action failed.' Proposal: 'Fence authority persists across restarts; loss of its durable epoch or unproven route transfer disables new conflicting dispatch until reconciliation.' Proposal: 'Include competing-client dispatch, lost acknowledgement after send, stale epoch, revoked credentials, connector crash and route failover tests; assert NIA does not dispatch a duplicate, not that every external vendor guarantees exactly-once actuation.'",
+          "FINDING": "The plan asserts a monotonically fenced per-printer control epoch and states that 'loss of its durable epoch or unproven route transfer disables new conflicting dispatch until reconciliation,' but it does not specify the fail-closed invariant for the case where the durable epoch store is lost or corrupted while a command may already be in flight, nor does it define the acceptance test for that specific failure mode. The matrix lists 'stale epoch' and 'route failover' tests but not durable-epoch-loss or corrupted-epoch-store.",
+          "REQUIRED CORRECTION": "Add an explicit planning invariant that loss or corruption of the durable epoch store forces the affected printer into a fail-closed state (no new conflicting dispatch) until reconciliation, and add a corresponding acceptance test to the command matrix.",
+          "SEVERITY": "MEDIUM"
+        },
+        {
+          "ACCEPTANCE TEST": "Confirm the plan states the stale-client resurrection invariant and that the sync acceptance matrix includes a test where a client with an expired cursor attempts to write a deleted entity and is forced into full reconciliation without resurrecting the entity.",
+          "AREA": "Invalid states / sync deletion and rollback",
+          "CONFIDENCE": "HIGH",
+          "CONSEQUENCE": "Without a stated invariant and acceptance test, a stale client could re-upload a deleted entity during the interim before P0 freezes tombstone lifetimes, causing resurrection of deleted records and violating Q20/Q21 history preservation and Q40 traceability.",
+          "EVIDENCE": "Proposal: 'Sync activation is additionally gated on D4 and explicit archive/deletion/tombstone lifetimes, cursor expiry and full-resync rules. A returning stale client cannot resurrect deleted entities; expired cursors require full reconciliation with deletion authority, while unsynchronized user work is preserved as a recoverable draft.' Proposal: 'Sync exclusions, retention and deletion/tombstone rules need explicit design before data migration.'",
+          "FINDING": "The plan names deletion/tombstone lifetimes and cursor expiry as P0 freeze gates but does not state a planning-level invariant that a stale client cannot resurrect a deleted entity before those lifetimes are frozen. The body says 'A returning stale client cannot resurrect deleted entities' but this is asserted as a design goal, not tied to a concrete invariant or acceptance test in the matrix.",
+          "REQUIRED CORRECTION": "Add a planning invariant that any client presenting a cursor older than the tombstone retention window must be forced into full reconciliation with deletion authority before any write is accepted, and add an acceptance test for stale-client resurrection attempts.",
+          "SEVERITY": "MEDIUM"
+        },
+        {
+          "ACCEPTANCE TEST": "Confirm the Q9 matrix row enumerates isolated-profile onboarding, restart/suspend/relaunch and backend-outage cases, and that the route matrix is referenced as a required P0 artifact with desktop-off/online/offline cells.",
+          "AREA": "Mobile-only contract / onboarding / route matrix",
+          "CONFIDENCE": "MEDIUM",
+          "CONSEQUENCE": "A future reviewer could accept Q9 evidence that omits the isolated-profile, restart/suspend/relaunch and backend-outage cases because the matrix row does not require them, weakening the mobile-only contract.",
+          "EVIDENCE": "Proposal: 'Q9 also requires mobile-only onboarding in an isolated test profile with desktop never running, plus restart/suspend/relaunch and backend outage cases.' Proposal: 'Freeze a command × printer/model/firmware × route × desktop-off/online/offline matrix. Every supported cell needs physical or protocol-backed evidence and explicit unsupported reasons; lack of a test does not mean unsupported.' Proposal matrix: '| Q9 | P3 | Desktop-off mobile controls, queues, cameras, inventory/projects and state sync demonstrated for declared supported capability matrix; no desktop editor replication requirement |'.",
+          "FINDING": "The plan describes Q9 mobile-only onboarding in an isolated test profile with desktop never running, plus restart/suspend/relaunch and backend outage cases, but the Q9 matrix row does not enumerate these cases, and the route matrix is described as a P0 freeze artifact without a planning-level enumeration of the desktop-off/online/offline cells that must be covered.",
+          "REQUIRED CORRECTION": "Expand the Q9 matrix row to explicitly require isolated-profile mobile-only onboarding, restart/suspend/relaunch, and backend-outage cases, and reference the route matrix cells that must be covered.",
+          "SEVERITY": "LOW"
+        }
+      ],
+      "summary": "The remediation package is a planning-only architecture document that materially closes the prior cycle's gaps: it explicitly disclaims vendor-independent exactly-once execution, defines command state/fence authority, sync deletion/conflict/tombstone rules, a mobile-only contract/onboarding/route matrix, Q9 partial-phase labeling, early accessibility gates, disabled environmental migration, and a 40-row Q matrix plus C1-C5. No runtime or implementation claims are made. Remaining material planning defects are limited to: (1) the Q9 acceptance row and P3 exit gate still permit a reading that Q9 is satisfied at P3 despite the document's own statement that Q9 is only partially delivered until P4/P5; (2) the command fence/epoch semantics are asserted but the durable-epoch loss and route-transfer failure modes are not fully specified as a fail-closed invariant with an explicit acceptance test; (3) the sync deletion/tombstone lifetimes are named as P0 gates but no planning-level invariant prevents a stale client from resurrecting deleted entities in the interim; (4) the mobile-only onboarding/route matrix is described but the acceptance evidence for Q9 does not enumerate the isolated-profile, restart/suspend/relaunch and backend-outage cases in the matrix row itself. These are planning defects, not implementation defects, and none require implementation evidence to close. The package is ready for owner decisions D1-D4, not implementation."
+    },
+    "disposition": "CONFIRMED WITH NARROWER SCOPE: corrected Q9 phase/acceptance row and explicit epoch-loss/deleted-entity negative tests."
+  },
+  {
+    "reviewer": "council-synthetic-ux-product",
+    "original": {
+      "findings": [
+        {
+          "ACCEPTANCE TEST": "Review the updated proposal text for P2 and Q5 to confirm the scope of 'context panel' is explicitly defined. Verify that the Q5 acceptance test in P4 clearly states the prerequisite (P2) and does not require re-testing of P2 functionality.",
+          "AREA": "Product Requirements (Q5 Phase Assignment)",
+          "CONFIDENCE": "MEDIUM",
+          "CONSEQUENCE": "If P2 delivers the desktop job workspace without environmental context support, the Q5 requirement for 'context plus full views' may be incomplete until P4, potentially delaying owner acceptance of the Q1–Q4 job-first workflow. Alternatively, if P2 includes environmental context, the P4 boundary for equipment overlays and markers may be blurred.",
+          "EVIDENCE": "Requirements Q5, Q6, and Q7 are defined and approved in the planning baseline. The proposal's Requirement Acceptance Matrix assigns Q5 to P4 and Q6, Q7 to P4, while P2 is defined as 'Desktop job-first experience' and P4 as 'Workshop environment and materials.' The Component and data boundaries section describes environmental collectors as optional and separately enabled.",
+          "FINDING": "Potential phase misalignment between Q5 and Q6/Q7/Q18/Q19 requirements. The Requirements Authority (Q5) specifies 'selected printer and linked environmental summary beside the job' as part of the job workspace, while Q6 explicitly references 'S4 and other equipment' and Q7 requires U1/Carbon markers. These environmental marker capabilities are assigned to P4, yet the desktop job foundation (P2) appears to include environmental context.",
+          "REQUIRED CORRECTION": "Clarify in the P2 exit gate or the Q5 acceptance criteria whether the 'context panel shell' in P2 includes a placeholder or minimal environmental summary, or explicitly defer all environmental context to P4. Ensure the Q5 acceptance row in P4 is unambiguous and does not overlap with P2 deliverables.",
+          "SEVERITY": "LOW"
+        },
+        {
+          "ACCEPTANCE TEST": "Verify the updated proposal explicitly names a WCAG standard (e.g., WCAG 2.1 AA) in the P5 exit gate and in the Q8 acceptance row. Confirm the standard is referenced consistently in the accessibility gates section.",
+          "AREA": "Accessibility (WCAG Conformance Language)",
+          "CONFIDENCE": "HIGH",
+          "CONSEQUENCE": "Without a defined WCAG version and conformance level, the P5 acceptance test for accessibility is subjective. This may lead to disputes during implementation review or inconsistent application of accessibility criteria across platforms.",
+          "EVIDENCE": "The proposal's Requirement Acceptance Matrix for Q8 includes 'keyboard/screen-reader checks.' The Interaction and accessibility gates section states 'Adopt WCAG AA contrast principles as design criteria.' The P5 exit gate requires 'accessibility gates satisfied' but does not cite a specific WCAG version or level.",
+          "FINDING": "The proposal references 'WCAG AA contrast principles' and 'screen-reader checks' (in the Q8 acceptance row) but does not specify a formal WCAG conformance target (e.g., WCAG 2.1 Level AA) in the P5 exit gate. This creates ambiguity about the objective accessibility criteria to be validated.",
+          "REQUIRED CORRECTION": "Specify the target WCAG version and conformance level (e.g., WCAG 2.1 Level AA) in the P5 exit gate and in the Q8 acceptance evidence. This provides a measurable, objective standard for accessibility validation.",
+          "SEVERITY": "MEDIUM"
+        }
+      ],
+      "summary": "REMEDIATION_REVIEW: The proposed architecture and phased plan is planning-only and demonstrates strong requirement fidelity to the Q1–Q40 baseline and C1–C5 constraints. It explicitly disclaims implementation, preserves owner decision gates D1–D4, incorporates the Bambu Handy reference without overriding approved requirements, and maintains all strengthened gates including command fencing, sync conflict handling, mobile independence, and accessibility. No material planning defects were identified that require correction before owner review. The plan is ready for owner decisions, not implementation."
+    },
+    "disposition": "CONFIRMED WITH NARROWER SCOPE: clarified Q5 partial/completion gates and numeric WCAG 2.2 AA contrast criteria; no full native conformance claim."
+  },
+  {
+    "reviewer": "council-synthetic-verification",
+    "original": {
+      "findings": [
+        {
+          "ACCEPTANCE_TEST": "A reviewer can locate and inspect a contract file named in the P0 deliverable list; the file must contain versioned API endpoints, request/response schemas, and a documented threat‑model with mitigations. The test passes if the file exists and matches the described scope.",
+          "AREA": "Evidence of Backend Contracts",
+          "CONFIDENCE": "0.92",
+          "CONSEQUENCE": "Without verifiable contract artifacts, reviewers cannot confirm that the planned backend satisfies the required synchronization, fencing, and security guarantees, violating the baseline requirement for traceable design evidence.",
+          "EVIDENCE": "The only concrete artifacts listed are source file paths (e.g., `settings.gradle.kts`, `DeviceAdapter.kt`). No contract files, API schemas, or threat‑model documents are present in the package.",
+          "FINDING": "The proposal references \"current capability inventory, schema/API/state‑machine designs, threat model, migration fixture specifications\" as P0 exit artifacts, yet no concrete artifacts (e.g., interface definitions, OpenAPI specs, threat‑model documents) are included in the evidence set.",
+          "REQUIRED_CORRECTION": "Provide the actual contract artifacts (e.g., OpenAPI/Proto definitions, data‑model diagrams, threat‑model matrix) referenced in the P0 deliverables, or explicitly state that they are pending and cannot be considered complete for this review.",
+          "SEVERITY": "HIGH"
+        },
+        {
+          "ACCEPTANCE_TEST": "Run the provided migration script against the synthetic fixture; verify that pre‑ and post‑migration hashes match and that any injected failure triggers a full rollback without data loss.",
+          "AREA": "Data‑Migration Evidence",
+          "CONFIDENCE": "0.85",
+          "CONSEQUENCE": "Stakeholders cannot assess whether the migration approach preserves data integrity, leading to potential data loss or inconsistency if implementation proceeds.",
+          "EVIDENCE": "The “Migration and release evidence” section lists intended tests (e.g., hash/semantic comparison) but no actual test artifacts or results are included.",
+          "FINDING": "The plan describes migration steps (hash‑only inventory, resumable importers, failure‑midway rehearsal) but provides no synthetic fixtures, migration scripts, or verification results.",
+          "REQUIRED_CORRECTION": "Include representative synthetic migration fixtures and a documented test plan (or test results) that demonstrate successful hash comparison, rollback on failure, and preservation of unknown fields.",
+          "SEVERITY": "MEDIUM"
+        },
+        {
+          "ACCEPTANCE_TEST": "A reviewer checks that all statements about invariants are clearly prefixed with \"proposed\" or \"to be validated\" and that no sentence asserts they are already met.",
+          "AREA": "Potential Implicit Success Claim",
+          "CONFIDENCE": "0.78",
+          "CONSEQUENCE": "May be interpreted as a premature assertion of compliance, which conflicts with the requirement to avoid functional‑success claims in planning.",
+          "EVIDENCE": "The wording mixes \"proposed\" with \"require review before implementation\" without providing the reviewed artifacts.",
+          "FINDING": "Section \"Proposed consistency rules to elaborate in P0\" states \"These are proposed architectural invariants, not schema/code changes\" but later says \"Exact APIs, algorithms, fault‑injection cases and compatibility matrices are P0 exit artifacts requiring review before implementation.\" This could be read as an implicit claim that the invariants are already satisfied.",
+          "REQUIRED_CORRECTION": "Clarify that the invariants are *proposed* and *unvalidated* at this stage, and remove any language that could be read as a claim of satisfaction.",
+          "SEVERITY": "LOW"
+        },
+        {
+          "ACCEPTANCE_TEST": "The traceability table includes all 40 Q‑ids, each with a non‑empty reference to a file, diagram, or design description. The reviewer confirms completeness.",
+          "AREA": "Traceability to Q1‑Q40",
+          "CONFIDENCE": "0.81",
+          "CONSEQUENCE": "Makes it difficult to verify that the planning stage has accounted for every approved decision, risking missed requirements later.",
+          "EVIDENCE": "The requirement acceptance matrix lists future tests but does not show current evidence linking existing code artifacts to each Q.",
+          "FINDING": "While the proposal lists Q‑identifiers, the mapping between each requirement and concrete design elements (e.g., which module satisfies Q24) is not explicitly documented.",
+          "REQUIRED_CORRECTION": "Add a traceability table that links each Q1‑Q40 to the specific source artifact or design element that currently satisfies (or will satisfy) it.",
+          "SEVERITY": "LOW"
+        }
+      ],
+      "summary": "The submitted package is a planning‑only architecture and milestone proposal. It correctly avoids asserting implementation success, but it lacks concrete, verifiable evidence for several required artifacts (e.g., backend contract existence, threat‑model completeness, and data‑migration validation) and contains a few statements that could be interpreted as unsupported functional claims."
+    },
+    "disposition": "CONFIRMED WITH NARROWER SCOPE for explicit pending P0 artifact wording. NOT APPLICABLE to demands for executed migration evidence: implementation is prohibited. Traceability is supplied by phase design descriptions plus all 40 acceptance rows, not a claim of current implementation."
+  }
+]
+}

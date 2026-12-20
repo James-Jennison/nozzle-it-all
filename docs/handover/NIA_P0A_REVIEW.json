@@ -1,0 +1,1097 @@
+{
+  "change_id": "nia-p0a-inventory-20261020",
+  "initial_cycle": "review-cycle-068159d90b23",
+  "initial_result": "COMPLETE: all 11 Synthetic seats, 57 returned entries; no reviewer conclusion substitutes for objective validation",
+  "initial_responses": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "response_sha256": "5ea7b674ce7ab25afdbd9c9de044d28ada0ff05385d31d6d26f479d90449b003",
+      "finding_count": 7
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "response_sha256": "4ab79b8db2f7b168d60e051c1e5d968d0251892cf4d34d35292eb099042eff6f",
+      "finding_count": 6
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "response_sha256": "4afab3f6d0569abdcf9f3872083eccda991524d1a368eb4ed3ee0b8bc255b572",
+      "finding_count": 6
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "response_sha256": "466fbd95edb4b77b414d7ef6f92f3006389043251e35dab84058f3bce54e2381",
+      "finding_count": 3
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "response_sha256": "3e5e0ee10fd1f7bfd9e605efeb3465bc41a483add8bb09fef541301e92179f7e",
+      "finding_count": 7
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "response_sha256": "c247008778fcb9fc37369be3abd19009a50dfec4d60dd0b686201ed176bdeea1",
+      "finding_count": 5
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "response_sha256": "ac68fed49cf38eda8e3184f3ac60b208d7dfed4f59923219692677266a97249c",
+      "finding_count": 1
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "response_sha256": "e88ee444c7834495875ea7a2083821f3cee5844ae4f8973227490da29b692ac1",
+      "finding_count": 6
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "response_sha256": "e01f2b60df9ca0a537dd92383f603b80fdf77cbcea5f9c60607e26aa00422624",
+      "finding_count": 2
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "response_sha256": "03baf29e4ef738fdbd4725ae7183bf1aad1e0a393116f404e510674b5353a559",
+      "finding_count": 5
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "response_sha256": "df32d99760bd0c363e87d9126812016612a8c7c94407c5bc5e4f21b0a6310ac6",
+      "finding_count": 9
+    }
+  ],
+  "source_commit": "5d0a0cba568a2cdaf154bf86ce4ba03894a2b030",
+  "revised_document_sha256": "31e4592b28a2d9f4502b12a256228a91551bb9ccc3982bc67204feb266f2ddaa",
+  "owner_confirmation": "2026-10-20: Owner stated no separate NIA service exists",
+  "evidence_cycle": "evidence-cycle-2ef1774577b7",
+  "evidence_note": "Broker planning-document-format PASS is tracked-diff only; separate local script checked all 22 source digests, Q1-Q40, links and whitespace",
+  "dispositions": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 0,
+      "severity": "HIGH",
+      "area": "Traceability / external-service reconciliation",
+      "finding": "The Q9 traceability row and the security-control table present the absence of a hosted sync backend as an established seam/gap, while the narrative section correctly marks the outside-repository service question as OPEN. The Q9 row states 'E1/E8; no identified hosted sync' and the cross-workshop threat row states 'No hosted service identified (E1/E8)' without the OPEN qualifier or the 'in-repository finding only' caveat. A reader using only the tables could conclude the backend inventory is complete.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 1,
+      "severity": "MEDIUM",
+      "area": "Migration preservation / queue records",
+      "finding": "The migration source list for P1 does not explicitly include the raw missing-file queue records that E6 and the malicious-project threat row require to be preserved as unavailable. The list says 'raw desktop queue/history including missing-file records (E6/E7)', which is ambiguous: it could be read as including them, but the E6 observation and the threat row both treat preservation of missing-file records as a distinct, non-obvious requirement because load() filters them out. The ambiguity risks a P1 implementer using the filtered view.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 2,
+      "severity": "MEDIUM",
+      "area": "Source observation accuracy / E6",
+      "finding": "The E6 observation asserts specific runtime behavior of PrintQueue.load() ('filters records whose file is missing') and that the queue 'never auto-starts', but the evidence set provides only a SHA-256 digest and a prose observation, with no cited code excerpt, test, or line reference. The local_checks confirm digest match, not behavioral verification. The observation is therefore an unverified claim presented as fact.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 3,
+      "severity": "MEDIUM",
+      "area": "Security gate completeness / acceptance tests",
+      "finding": "The security-control table lists required proofs (e.g., 'substitute-ID negative tests', 'replay/revocation tests', 'partition/reboot/lost-ack tests', 'SSRF/DNS-rebind tests', 'stale/partition tests', 'concurrent/saturated-tenant tests', 'failure tests on synthetic copies') but does not define pass/fail criteria, expected outcomes, or the artifact each test must produce. The document elsewhere requires 'artifact-backed acceptance' (Q40), so the absence of defined criteria is a gap.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 4,
+      "severity": "LOW",
+      "area": "Invalid states / rollback",
+      "finding": "The document addresses rollback for backup/migration ('staged atomic promotion and failure tests on synthetic copies') but does not address rollback or invalid-state handling for the proposed shared revision publication (E5) or for the identity map between manifest index and stable plate ID (E2/E4, Q31). These are the two seams where a partial failure could leave inconsistent state.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 5,
+      "severity": "LOW",
+      "area": "Concurrency",
+      "finding": "Q12 references 'concurrent edits' and Q18 references 'exclusive moves/conflict confirmation', but the document does not state the concurrency model (e.g., optimistic locking, epoch, last-writer-wins) or where the conflict resolution authority resides. The E9 in-memory guard is explicitly noted as insufficient for cross-device safety, leaving the concurrency contract undefined.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 6,
+      "severity": "LOW",
+      "area": "Scope discipline / optional improvement",
+      "finding": "The document correctly states it is planning-only and does not authorize implementation, but it does not explicitly state that the twelve digests and Q-row checks are the only verification performed, nor does it list what was deliberately not inspected (e.g., uncommitted files, generated schemas, test fixtures). The limitations are in the evidence block, not the document.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 0,
+      "severity": "INFO",
+      "area": "Traceability completeness",
+      "finding": "Q1-Q40 are each present exactly once, each maps to at least one E-source or an explicit gap, and accepted D1-D7 and pending F1-F6 are not re-decided. The document explicitly disclaims freezing F1-F6 and authorizing implementation, consistent with P0_limits.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 1,
+      "severity": "INFO",
+      "area": "Preservation / data-loss gates",
+      "finding": "The potentially highest-impact preservation hazard — PrintQueue.load() filtering out records whose G-code file is missing — is explicitly captured both in E6's observation and in the migration source list ('raw desktop queue/history including missing-file records'), so the change_summary's note that 'queue load omits missing-file entries' is not silently dropped.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 2,
+      "severity": "INFO",
+      "area": "Concurrency / authority boundary claims",
+      "finding": "The document does not overclaim cross-device action safety: E9's ActionGuard is described as in-memory and requiring reviewed confirmation, and the threat table requires durable attempt/epoch plus single-executor-per-route for any remote executor. Q26/Q27 correctly route this to P0 contracts before P3 tests.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 3,
+      "severity": "INFO",
+      "area": "Database / migration correctness",
+      "finding": "The Room migration risk is bounded and disclosed: AppDatabase v9 with explicit migrations but only exported schemas 7-9 found, with 'earlier schema reconstruction remains a migration gate' stated explicitly. This is a correctly labeled gap, not a closure claim.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 4,
+      "severity": "INFO",
+      "area": "Open reconciliation item",
+      "finding": "Owner-required open item is correctly carried: a separately maintained backend is neither identified nor ruled out, with reconciliation required before P0-B/P0-C freeze. The web/storage observations (browser storage, local-only site copy) are bounded as in-repository findings.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The Owner answer or existing referenced plan resolves this item for P0-A; future implementation evidence remains required."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 5,
+      "severity": "LOW",
+      "area": "Evidence verifiability (process, not content)",
+      "finding": "All twelve SHA-256 digests and the source commit are attested by local_checks but are not independently verifiable by this reviewer from the sanitized package (no source bytes included). Negative claims derived from those bytes ('No NIA hosted account/sync module is listed', E1; 'only exported schemas 7–9', E3; camera endpoints in E10) inherit this limitation. This is an inherent scope limit, not a defect, but consumers of the inventory should treat these as attested observations pending any later re-verification.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 0,
+      "severity": "MEDIUM",
+      "area": "Traceability completeness",
+      "finding": "Bounded-inspection sources cited in the narrative (web/src/storage/projects.ts, web/src/app/state.ts, web/src/printers/connector.ts, site/index.html, site/privacy/index.html, web/src/design/glossary.ts, infra/ai/README.md, infra/testgrid-inbox, site/mmf-auth) have no SHA-256 digests, unlike E1–E12. The document's own standard ('the commit alone does not identify uncommitted documentation') is not applied to these sources.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 1,
+      "severity": "MEDIUM",
+      "area": "Preservation gate / migration planning",
+      "finding": "E6 correctly identifies that PrintQueue.load() filters missing-file records, and the threat table says 'preserve raw missing-file queue records as unavailable', but the P1 migration source list entry ('raw desktop queue/history including missing-file records (E6/E7)') has no corresponding Q row or named acceptance gate; Q12 maps only to P2 queued-Ready semantics.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 2,
+      "severity": "MEDIUM",
+      "area": "Open-question governance",
+      "finding": "The outside-repository service question is marked OPEN with 'The Owner has been asked for its location', but no response deadline, escalation path, or freeze-blocking rule is recorded, even though the document says P0-B/P0-C contracts 'must' be reconciled first.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The Owner answer or existing referenced plan resolves this item for P0-A; future implementation evidence remains required."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 3,
+      "severity": "LOW",
+      "area": "Traceability quality",
+      "finding": "Q40's gate ('Every phase records artifact-backed acceptance before completion') is self-referential process language, not a testable product criterion; it cannot fail an artifact review the way Q1–Q39 seams can.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 4,
+      "severity": "LOW",
+      "area": "Security gate traceability",
+      "finding": "Q26/Q27 depend on a 'P0 durable route authority / reconnection-attempt contract', but no P0 artifact or owner decision (D1–D7 or F1–F6) is named as the vehicle for that contract; the threat table requires 'durable attempt/epoch, one executor per route' before P3 acceptance, yet the contract's authoring location is unspecified.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 5,
+      "severity": "INFO",
+      "area": "Scope confirmation",
+      "finding": "No packaging, release, build, install, migration, or runtime evidence exists in the package, and the document makes no closure claims requiring it — consistent with the planning-only owner requirement. E3's 'only exported schemas 7–9 found' and E2's index-vs-plate-ID mapping are correctly recorded as open gates, not resolved.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 0,
+      "severity": "LOW",
+      "area": "Security Controls & Preservation Gates",
+      "finding": "The 'Quota race or tenant starvation' threat row cites 'No hosted reservation lane found' as existing evidence but does not explicitly link to a specific source ID (E1-E12) or a specific Q-row dependency for the *contract* definition, unlike other rows which cite specific E-IDs. While logically implied by the absence of a hosted service, the traceability is less precise than the rest of the table.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 1,
+      "severity": "LOW",
+      "area": "Q1-Q40 Traceability",
+      "finding": "Q9 (Account/Sync) maps to 'E1/E8; no identified hosted sync' and depends on 'P0 account/sync/route contracts'. However, the 'Existing seam or gap' column does not explicitly mention the *web* storage seams (`web/src/storage/projects.ts`, `web/src/app/state.ts`) which are noted in the 'Additional bounded inspection' section as using browser storage. This creates a slight disconnect between the detailed inspection notes and the Q-row traceability for the current state of mobile/web data persistence.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 2,
+      "severity": "INFO",
+      "area": "Architecture & API Design",
+      "finding": "The document correctly identifies that `LocalConnector` (E8) is loopback/desktop-dependent and not a remote authorization service. It also correctly notes that `ActionGuard` (E9) is in-memory and not proof of cross-device safety. This is a strong architectural observation that prevents over-reliance on local guards for future distributed systems. No correction required, but this should be highlighted in the P0-B contract design to ensure the new remote executor does not inherit the in-memory guard's limitations.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 0,
+      "severity": "MEDIUM",
+      "area": "Traceability completeness (Q37)",
+      "finding": "Q37 asserts an existing Android ‘AI Auto-paint’ seam, but the sanitized evidence set here does not include any source exhibit proving that feature exists or is reachable in-app; it is only mentioned in the row text and as “existing Android AI Auto-paint”.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 1,
+      "severity": "MEDIUM",
+      "area": "Documentation wording that could be interpreted as over-claiming closure",
+      "finding": "The P0-A result section says the inventory maps seams and next gates, but the phrasing around “Repository source seams, Q1–Q40 traceability ... are inventoried” plus “all gates are UNTESTED” elsewhere can be misread as implying P0-A is effectively complete even though the outside-repository backend remains OPEN and could invalidate hosted-contract assumptions.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 2,
+      "severity": "MEDIUM",
+      "area": "Security/preservation gates (operational verification expectations)",
+      "finding": "The security controls table enumerates required proofs (e.g., substitute-ID negative tests, SSRF/DNS-rebind, partition/reboot/lost-ack), but it does not explicitly bind each control to objective acceptance criteria/evidence artifacts (e.g., expected logs, test IDs, reproducible harness, threat matrix linkage). In a planning-only phase this is acceptable as a goal statement, but as written it can be treated as actionable acceptance without defined outputs.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 3,
+      "severity": "LOW",
+      "area": "Migration/data-loss prevention detail (E6 queue import)",
+      "finding": "The document correctly warns that queue `load()` filters missing files and import must read raw index and retain such records as unavailable, but it does not specify how to disambiguate “record intentionally removed” vs “file temporarily unavailable” at inventory time, nor any minimum metadata to persist to support reconciliation.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 4,
+      "severity": "LOW",
+      "area": "Accessibility evidence expectations for UI claims",
+      "finding": "Q8/Q39 reference future visual/accessibility evidence and persisted layout with critical state visible, but the document does not state the target accessibility standard, expected assistive technology coverage, or specific acceptance checks (focus order, keyboard operability, contrast, reduced motion). This is not a claim of compliance, but it leaves follow-up acceptance under-defined.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The Owner answer or existing referenced plan resolves this item for P0-A; future implementation evidence remains required."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 5,
+      "severity": "INFORMATIONAL",
+      "area": "Scope limitation acknowledgment",
+      "finding": "No UI screenshots, rendered DOM, or interactive traces are supplied; all UI-related statements are asserted from planning text and code-path references, so visual regressions and interaction correctness cannot be verified in this phase.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 6,
+      "severity": "NO FINDING",
+      "area": "Owner decisions separation (F1–F6)",
+      "finding": "The inventory does not attempt to resolve F1–F6, provider/region, or vendor/firmware route decisions; it consistently marks them pending and Owner-owned.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 0,
+      "severity": "MEDIUM",
+      "area": "Q1–Q40 traceability (Q9)",
+      "finding": "Q9's seam cell states 'no identified hosted sync' as if it were an established observation, while the same document's P0-A result section declares the outside-repository service question OPEN and explicitly declines to claim absence. The Q-row wording is stronger than the evidence supports and could be cited during P0-B/P0-C contract freeze as closure.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 1,
+      "severity": "MEDIUM",
+      "area": "Traceability completeness (Q40)",
+      "finding": "Q40 maps to 'E1–E12 integration boundaries' with dependency 'Every phase records artifact-backed acceptance before completion.' This is a process gate applied to all rows, not a concrete existing seam or known gap for a specific requirement; it duplicates the document's general acceptance rule rather than tracing a distinct requirement.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 2,
+      "severity": "MEDIUM",
+      "area": "Preservation/migration gate (E3, P1 source list)",
+      "finding": "E3 records that only exported Room schemas 7–9 exist and that 'earlier schema reconstruction remains a migration gate,' and the P1 migration list includes 'Android Room versions and entities (E3/E4).' However, no acceptance test is attached to this gate anywhere in the document, unlike the missing-file queue case which appears in the threat table.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 3,
+      "severity": "LOW",
+      "area": "Preservation gate (E6) — test placement",
+      "finding": "E6 correctly warns that load() filters missing-file records and that future import 'must read the raw index and retain such records as unavailable.' The corresponding requirement does appear in the threat table ('preserve raw missing-file queue records as unavailable') and the P1 list ('raw desktop queue/history including missing-file records'), but no objective acceptance test (e.g., a fixture with a missing G-code file) is defined for it.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 4,
+      "severity": "INFO",
+      "area": "Observation vs. requirement framing (E12)",
+      "finding": "E12's observation cell mixes a factual description ('Environmental SQL schema 1 records history/conflicts/gaps') with a normative constraint ('Disabled monitoring/history must not be opened or migrated as a side effect of project sync'). The constraint is a preservation requirement, not a source observation, and is not cross-referenced from the Q rows or the threat table as a named gate.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 0,
+      "severity": "NONE",
+      "area": "Cross-document consistency and supplied evidence",
+      "finding": "NO SUBSTANTIVE FINDINGS. The supplied document is internally consistent with the provided evidence and contracts: it is explicitly planning-only; does not claim implementation authority; preserves Q1–Q40 and D1–D7 authority; leaves F1–F6 and P1 decisions pending; identifies current seams versus future acceptance gates; keeps the outside-repository backend question open; and frames security controls as required future proof rather than existing hosted capability.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 0,
+      "severity": "MEDIUM",
+      "area": "Traceability completeness / evidence integrity",
+      "finding": "The 'Additional bounded inspection' sources (web/src/storage/projects.ts, web/src/app/state.ts, web/src/printers/connector.ts, infra/ai/README.md, infra/testgrid-inbox, site/mmf-auth, site/index.html, site/privacy/index.html, web/src/design/glossary.ts) are cited as evidence but are given no SHA-256 digests, unlike E1–E12. The document's own principle — 'the commit alone does not identify uncommitted documentation' — is therefore not applied to these sources.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 1,
+      "severity": "MEDIUM",
+      "area": "Open-question governance / contract freeze gating",
+      "finding": "The outside-repository service question is declared OPEN and 'must be reconciled before... freezing P0-B/P0-C contracts', but no acceptance gate, owner-decision deadline, or defined reconciliation artifact is specified — only that 'The Owner has been asked for its location if one exists.'",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The Owner answer or existing referenced plan resolves this item for P0-A; future implementation evidence remains required."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 2,
+      "severity": "MEDIUM",
+      "area": "Security gate coverage / system boundaries",
+      "finding": "The threat/control matrix has no row covering the in-repository AI evaluation and tester-intake surfaces (infra/ai, infra/testgrid-inbox) or the site/mmf-auth redirect, even though these are acknowledged components that could become confused-deputy, data-intake, or redirect-trust boundaries once an account/sync backend exists.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 3,
+      "severity": "LOW",
+      "area": "Migration gate / lifecycle ownership",
+      "finding": "E3 records that only Room schemas 7–9 were found for a database at version 9, and flags 'earlier schema reconstruction remains a migration gate', but the P1 migration source list does not state which Android schema versions are actually in scope, nor who owns reconstructing schemas 1–6 or deciding they are out of scope.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 4,
+      "severity": "LOW",
+      "area": "Verification claims hygiene",
+      "finding": "The evidence block asserts 'PASS: 12 source digests match, Q1-Q40 exactly once, local links and whitespace; git diff --check exit 0' as a self-attested local check, while the reviewer receives only the sanitized document and cannot reproduce any of it; the document's own framing ('All gates are UNTESTED') makes this the only positive verification claim in the package.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 5,
+      "severity": "LOW",
+      "area": "Q-row traceability precision",
+      "finding": "Q9's mapping ('E1/E8; no identified hosted sync') presents the absence of a hosted backend as an existing seam, while the same document states the outside-repository question is OPEN — the Q9 row does not carry the provisional/open status that the narrative does.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 0,
+      "severity": "HIGH",
+      "area": "Planning traceability / product requirements",
+      "finding": "Q9 traceability is internally inconsistent and materially overstates the state of backend exclusion. The Q1-Q40 table says Q9 has \"E1/E8; no identified hosted sync\" while the same document records that the outside-repository service question remains OPEN and must be reconciled before asserting a complete backend inventory.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 1,
+      "severity": "INFO",
+      "area": "Evidence accessed for this review",
+      "finding": "This INITIAL_REVIEW assessed only the supplied sanitized package text and did not access the workspace, source files, screenshots, a running product, hosted services, devices, migrations, backups, or build artifacts.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 0,
+      "severity": "HIGH",
+      "area": "Traceability",
+      "finding": "Q1‑Q40 rows are marked as \"UNTESTED\" and several rows reference seams that are not demonstrated in the inventory (e.g., Q9 – account/sync backend, Q26‑Q27 – durable route authority).",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 1,
+      "severity": "MEDIUM",
+      "area": "External Service Identification",
+      "finding": "The inventory states that no hosted NIA account/sync service is identified, yet it also claims the repository contains the complete bounded source inventory without confirming the existence or absence of external services.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 2,
+      "severity": "MEDIUM",
+      "area": "Security – Durable Command Execution",
+      "finding": "E9 (ActionGuard) and related rows (Q26‑Q27) rely on an in‑memory guard and acknowledge the need for a durable attempt/epoch mechanism, but no design or evidence for such durability is provided.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 3,
+      "severity": "LOW",
+      "area": "Queue Missing‑File Handling",
+      "finding": "E6 notes that the queue loader filters out records whose file is missing, but the requirement is to retain such records as unavailable rather than discarding them.",
+      "disposition": "DUPLICATE",
+      "rationale": "Same underlying issue was dispositioned in another initial finding and addressed by the same P0-A correction."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 4,
+      "severity": "LOW",
+      "area": "Documentation Consistency",
+      "finding": "The change summary mentions \"twelve source-byte digests and all forty Q rows were locally checked\" but the evidence section only lists a generic \"PASS: 12 source digests match, Q1‑Q40 exactly once\" without providing the actual digest list for verification.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 0,
+      "severity": "HIGH",
+      "area": "External integration contract / hosted backend inventory",
+      "finding": "The document correctly marks the outside-repository service question OPEN, but the P0-A acceptance criterion in the change summary and relevant_contracts ('separately maintained services reconciled before freeze') is not yet satisfiable from the supplied evidence. The inventory only rules out an in-repository hosted account/sync module (E1, E8) and explicitly declines to claim outside-repository absence.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The Owner answer or existing referenced plan resolves this item for P0-A; future implementation evidence remains required."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 1,
+      "severity": "HIGH",
+      "area": "Recovery boundary / queue load semantics",
+      "finding": "The document identifies that PrintQueue.load() filters records whose file is missing and instructs future import to read the raw index and retain such records as unavailable. This is a correct observation, but the inventory does not name the raw-index read path, the record schema, or the unavailable-state representation as a contract dependency with an acceptance gate. The gap is between the observation (E6) and the P1 migration source list, which mentions 'raw desktop queue/history including missing-file records' without a defined unavailable-state contract.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 2,
+      "severity": "HIGH",
+      "area": "Recovery boundary / durable command authority",
+      "finding": "The document correctly states that the local in-memory ActionGuard is not proof of cross-device safety and that a future remote executor needs durable attempt/epoch protection. However, Q26 and Q27 map to 'P0 durable route authority' and 'P0 reconnection/attempt contract' without defining the recovery boundary: what happens to an in-flight attempt across process restart, partition, or lost acknowledgement, and who is the single executor per route.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 3,
+      "severity": "MEDIUM",
+      "area": "Traceability completeness / plate identity mapping",
+      "finding": "Q31 maps the E2 index versus E4 stable plate ID conflict to 'P0 identity map; P2 plate/job progress.' The inventory names the conflict but does not define the identity map's direction, collision rule, or behavior when a manifest index has no corresponding stable plate ID (or vice versa).",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 4,
+      "severity": "MEDIUM",
+      "area": "Preservation gate / environmental history side effects",
+      "finding": "E12 states that disabled monitoring/history must not be opened or migrated as a side effect of project sync, and the migration source list limits environmental history to 'explicitly authorized environmental history only.' The inventory does not define how authorization is recorded or how a disabled store is detected before any open/migrate attempt.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 5,
+      "severity": "MEDIUM",
+      "area": "External integration contract / connector boundary",
+      "finding": "E8 and the security table correctly constrain the connector to loopback with pairing/Host checks and require SSRF/DNS-rebind tests with no generic proxy. The inventory does not state whether the pairing/Host check is sufficient against DNS rebinding when the browser origin is attacker-controlled, nor does it name the endpoint policy as a contract artifact.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The concern applies to a later P0-B/C/D or implementation acceptance gate, or to the reviewed package evidence limit. P0-A now names that boundary without claiming the later contract or test is complete."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 6,
+      "severity": "LOW",
+      "area": "Traceability completeness / Q-row to gate mapping",
+      "finding": "Several Q rows map to phase gates (P2/P3/P4/P5) without naming the specific acceptance artifact or the seam that will produce it. This is acceptable for a planning inventory, but it means the traceability table alone cannot be used to confirm that every Q row has a verifiable gate.",
+      "disposition": "NOT APPLICABLE",
+      "rationale": "Positive observation, no concrete P0-A defect, or optional detail outside this inventory milestone; no requirement was removed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 7,
+      "severity": "LOW",
+      "area": "Public copy / launch boundary",
+      "finding": "The document correctly notes that current public copy describes an account-free/local product and that Q9 selects a future shared backend, requiring copy and privacy review before launch. It does not name the review owner or the gate that blocks launch if copy is not updated.",
+      "disposition": "CONFIRMED",
+      "rationale": "The revised P0-A document adds the requested source, contract handoff, or objective future gate; this is a planning correction, not a runtime PASS."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 8,
+      "severity": "LOW",
+      "area": "Evidence limitations / digest scope",
+      "finding": "The document states that SHA-256 identifies source bytes at inventory time and that the commit alone does not identify uncommitted documentation. This is a correct limitation, but the inventory does not state whether the twelve digests cover the full set of sources referenced by E1-E12 or only a subset.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The Owner answer or existing referenced plan resolves this item for P0-A; future implementation evidence remains required."
+    }
+  ],
+  "closure_cycle": "review-cycle-b6e2e7a3430a",
+  "scope_limits": [
+    "P0-A planning only",
+    "No runtime, physical device, hosted service, migration, backup, build, install, deployment or release verification",
+    "F1-F6 and P1 implementation authority remain pending"
+  ],
+  "closure_result": "COMPLETE: all 11 Synthetic seats; no accepted material P0-A defect remains after Codex disposition. Verification-seat objections are preserved as DISPUTED, not erased.",
+  "closure_responses": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "response_sha256": "fd06a5953c6854a3c4112106a8bc419e4c7d0ba46afcaaeb32ddf67bcb1d0f19",
+      "finding_count": 11
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "response_sha256": "df8c6c85db1c77360159b71264e20aa403512e6f1027c8256cf04aa81ed9814a",
+      "finding_count": 1
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "response_sha256": "18df3cef8cec45a2f1276f96474f6f179ffd60661695bea6a33e41d67eed50e7",
+      "finding_count": 5
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "response_sha256": "039d32a136ed90c44e0cce383db6046fe50af196bd9e3f33f3eb4bfd0733a281",
+      "finding_count": 4
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "response_sha256": "5d2bfe3696395f207d0399db3533b743a7352364d96a85b817bba501ccdf048d",
+      "finding_count": 5
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "response_sha256": "042e81c202c9ba9ca43d6f7c002d48f01c5ae1af8e3bc8c98fe1b7480d29cd4c",
+      "finding_count": 0
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "response_sha256": "bfd5ad730240c0cd97c283e7d12c43456f6ebe89f70c5c237e667139772c323b",
+      "finding_count": 0
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "response_sha256": "e878ed49e3973b2c2ed136f3c8c32083090283072d61c6cd180d8170175e8d7e",
+      "finding_count": 2
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "response_sha256": "6173a53d5d9d68767034f72737453439c49aef2c0737354a932a37a910485d1a",
+      "finding_count": 8
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "response_sha256": "d6a9d97fa5ae47973c3e0292dd1440fcd8720b7cc5714acdbd527cb4741ad7da",
+      "finding_count": 5
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "response_sha256": "3c4114397ef00ddb5e33fc269c0cfda2e85e56281cf11166ba96c156bfcb59cb",
+      "finding_count": 8
+    }
+  ],
+  "closure_dispositions": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 0,
+      "severity": "INFO",
+      "area": "P0-A scope / external-service status",
+      "finding": "Q9 external-service status rests on an Owner statement, not independent inspection; the document correctly labels this and does not claim proof that no undeclared service is running.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 1,
+      "severity": "INFO",
+      "area": "P0-B queue importer handoff",
+      "finding": "The raw-index requirement and unavailable-file state are correctly specified as a later P0-B deliverable, not a P0-A implementation claim.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 2,
+      "severity": "INFO",
+      "area": "P0-B plate identity handoff",
+      "finding": "Manifest index vs. stable plate ID mapping is correctly deferred to P0-B with explicit collision/orphan handling and byte preservation.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 3,
+      "severity": "INFO",
+      "area": "P0-C route/attempt authority handoff",
+      "finding": "Durable attempt/epoch protection and one-executor-per-route are correctly identified as proposed and gated on P0-C/F5, not as P0-A implementation.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 4,
+      "severity": "INFO",
+      "area": "P0-C connector endpoint policy handoff",
+      "finding": "Existing loopback/Host/pairing checks are correctly characterized as an existing local boundary, not sufficient for a future remote route.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 5,
+      "severity": "INFO",
+      "area": "P0-D/P4 environmental consent handoff",
+      "finding": "Disabled-store non-access and explicit authorization are correctly specified as a requirement with a pre-open check, not as P0-A implementation.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 6,
+      "severity": "INFO",
+      "area": "P5 launch copy / privacy gate",
+      "finding": "Public copy and privacy explanation are correctly flagged as requiring update and Owner release disposition before any hosted account/sync launch.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 7,
+      "severity": "INFO",
+      "area": "Q40 cross-phase evidence index",
+      "finding": "Q40 correctly identifies the absence of a cross-phase Q/C evidence index as a gap and assigns a P1-P5 audit requirement.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 8,
+      "severity": "INFO",
+      "area": "Android Room migration coverage",
+      "finding": "The document correctly discloses that only schemas 7-9 are exported and that 1-6 require schema-faithful reconstruction before upgrade claims.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 9,
+      "severity": "INFO",
+      "area": "Auxiliary service trust boundary",
+      "finding": "Auxiliary paths (infra/testgrid-inbox, site/mmf-auth) are correctly recorded as separate, unqualified boundaries with no absence claim depending on them.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 10,
+      "severity": "INFO",
+      "area": "P0-A evidence limits",
+      "finding": "The document and evidence package correctly bound P0-A as planning-only with no build, runtime, device, external service, migration or release proof.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 0,
+      "severity": "INFO",
+      "area": "P0-A traceability, external service, migration and security handoffs",
+      "finding": "All prior material findings are resolved within the supplied evidence; no concrete contradiction or missing P0-A requirement remains in the document text.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 0,
+      "severity": "INFO",
+      "area": "External-service status basis",
+      "finding": "The 'no separate NIA service exists' conclusion rests on an Owner statement, not independent inspection; the document itself acknowledges this and that undeclared services could exist. This is correctly handled for P0-A scope but remains an unverified premise for later hosted contracts.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 1,
+      "severity": "INFO",
+      "area": "Uninspected repository paths",
+      "finding": "infra/testgrid-inbox and site/mmf-auth were identified by path but not inspected; the inventory explicitly scopes them as separate, unqualified boundaries. This is a deliberate, documented scope exclusion, not a defect.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 2,
+      "severity": "INFO",
+      "area": "Android Room upgrade coverage",
+      "finding": "Exported schemas cover only versions 7–9; versions 1–6 upgrade coverage is correctly deferred to P1 with a schema-faithful reconstruction requirement. This is a named later-contract dependency, not a P0-A gap.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 3,
+      "severity": "INFO",
+      "area": "Command authority (Q26/Q27)",
+      "finding": "The durable route/attempt/epoch contract remains proposed and gated on P0-C and the F5 Owner policy decision; the inventory correctly does not claim the in-memory ActionGuard proves cross-device safety. This is later-contract work, correctly separated.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 4,
+      "severity": "INFO",
+      "area": "Android AI Auto-paint review-before-Apply",
+      "finding": "E20–E22 establish source reachability of the Auto-paint dialog only; the inventory correctly states this is not installed-app proof or an approved review-before-Apply flow, deferring acceptance to P5 (Q37).",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 0,
+      "severity": "INFO",
+      "area": "External Service Attribution",
+      "finding": "The document correctly distinguishes between the absence of an NIA module in the repository (E1) and the Owner's confirmation that no separate external service exists. It explicitly states this is an Owner statement, not independent infrastructure inspection.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 1,
+      "severity": "INFO",
+      "area": "Migration and Data Integrity",
+      "finding": "The document correctly identifies that `PrintQueue.load()` filters out records with missing files, and mandates that the P0-B importer must use the raw `queue.json` index to preserve unavailable records rather than silently dropping them.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 2,
+      "severity": "INFO",
+      "area": "Security and Command Authority",
+      "finding": "The document correctly identifies that the existing `ActionGuard` in `Actions.kt` is in-memory and local, and explicitly states it is not proof of cross-device safety or sufficient for a future remote executor.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 3,
+      "severity": "INFO",
+      "area": "Traceability and Scope",
+      "finding": "The Q1-Q40 traceability matrix accurately maps each requirement to an existing source seam or known gap, and clearly labels all acceptance gates as 'UNTESTED' and 'proposed'.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 0,
+      "severity": "OBSERVATION",
+      "area": "Document consistency",
+      "finding": "The document states E16 is 'Current account-free product copy' (site/index.html) and E17 is 'Current account-free privacy copy' (site/privacy/index.html), and separately E18 is 'Current local/no-account description' (web/src/design/glossary.ts). These are factual claims about current public content derived from file hashes at a single commit. The inventory does not include a snapshot or digest of the actual rendered copy content (text), only the source file digests. If the site copy is generated or templated from other files not listed (e.g., layout includes, i18n), the 'account-free' characterization may be incomplete.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 1,
+      "severity": "OBSERVATION",
+      "area": "Threat model completeness",
+      "finding": "The threat-control table addresses 'Cross-workshop data access', 'Quota race or tenant starvation', and 'Connector used as network proxy' but does not explicitly enumerate a control or proof for 'compromised NIA service operator or supply-chain compromise of the hosted backend itself'. While 'Supply-chain or capability mismatch' covers artifact signing, there is no explicit row for 'malicious operator reading tenant data at rest' or 'operator privilege escalation across workshops'. This may be intentional (out of P0-A scope) but leaves a known threat class un-named in the traceability matrix.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 2,
+      "severity": "OBSERVATION",
+      "area": "Traceability to F-gates",
+      "finding": "The document states 'F1–F6 remain an Owner policy gate' and 'P0-C must turn these into a per-route contract with attempt ID/epoch'. While F5 is named in the threat table (offline limit for pairing hijack), F1–F4 and F6 are not individually mapped to any threat control or acceptance gate in the Q1–Q40 or threat sections. The document's conclusion correctly states F1–F6 remain pending, but there is no per-F traceability showing which existing seams or threats each F-gate bears upon.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 3,
+      "severity": "OBSERVATION",
+      "area": "E6/E7 raw-index contract specificity",
+      "finding": "The P0-B queue importer handoff specifies that import must read `queue/queue.json` (E7 line 68), not `PrintQueue.load()`'s filtered view, and defines `QueueItem` fields. The P0-B gate states a P1 synthetic fixture must retain missing-file ID/order, mark it unavailable, and be idempotent. However, the contract does not specify behavior for records that exist in the raw index but have a missing copied file AND are simultaneously referenced in history (E6/E7). It is unclear whether such a record should be imported as 'unavailable' in the queue or as 'completed-but-missing' in history, creating potential duplicate or conflicting artifacts.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 4,
+      "severity": "OBSERVATION",
+      "area": "Accessibility and Q8/Q39 gate traceability",
+      "finding": "The document states Q8/Q39 use 'proposed viewport fixtures, keyboard/focus and TalkBack/desktop assistive-technology checks, non-color status, and applicable WCAG 2.2 AA contrast targets' and that 'P0-A records dependencies; P0-E supplies wireframes'. However, no concrete acceptance gate or artifact type is named for these accessibility requirements in the Q1–Q40 table (P2/P5 visual/accessibility evidence is generic). This leaves the specific evidence format (e.g., Axe-core scan, manual keyboard trace, TalkBack script output) undefined at the P0-A level.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 0,
+      "severity": "LOW",
+      "area": "Evidence precision / traceability",
+      "finding": "The E22 line citation is hedged rather than exact: \"Editor opens the dialog (around lines 836–867)\". Every other line-level citation in the package (E6 lines 31–40, E7 line 68) is exact, so this one seam lacks the same precision, and the excerpt itself only confirms the range approximately.",
+      "disposition": "CONFIRMED",
+      "rationale": "A low-impact wording precision issue was corrected after the closure package: exact E22 line citation, clarified auxiliary-path qualifier, or explicit later operator-privilege gate. No requirement or source claim changed."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 1,
+      "severity": "LOW",
+      "area": "External-boundary reconciliation scope",
+      "finding": "The document simultaneously states \"no external NIA source needs reconciliation on the current known inventory\" and that `infra/testgrid-inbox` and `site/mmf-auth` were \"identified by path but their contents were not inspected\". The no-reconciliation conclusion is therefore conditional on the uninspected directories not containing NIA-relevant authority, which is asserted but not evidenced.",
+      "disposition": "CONFIRMED",
+      "rationale": "A low-impact wording precision issue was corrected after the closure package: exact E22 line citation, clarified auxiliary-path qualifier, or explicit later operator-privilege gate. No requirement or source claim changed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 0,
+      "severity": "INFO",
+      "area": "Traceability",
+      "finding": "Q9/external-service status now attributes Owner confirmation, resolving the prior ambiguity about whether the no-service claim was independently verified.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 1,
+      "severity": "INFO",
+      "area": "Source Evidence",
+      "finding": "Secondary sources and Android AI Auto-paint now have byte fingerprints (E13–E22), closing prior gaps where only E1–E12 had SHA-256 digests.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 2,
+      "severity": "INFO",
+      "area": "Migration / P0-B Handoff",
+      "finding": "E6 now cites source lines (31–40) and names the raw queue index and P1 unavailable-record fixture requirement, resolving the prior lack of specific evidence for why PrintQueue.load() must not be used as a migration source.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 3,
+      "severity": "INFO",
+      "area": "Contract Handoffs",
+      "finding": "P0-B/C/D contract handoffs are now explicitly named for queue import, plate identity, command authority and connectivity, connector endpoint policy, and environmental consent, resolving the prior absence of clear next-phase deliverables.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 4,
+      "severity": "INFO",
+      "area": "Security Controls",
+      "finding": "Threat controls now state future expected outcomes and named artifact requirements, and Q40 names an audit, resolving prior vagueness about pass criteria and traceability.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 5,
+      "severity": "INFO",
+      "area": "Release Gating",
+      "finding": "Public copy/privacy release gate is now named and tied to Owner disposition, resolving the prior lack of explicit gating for account/sync product launch.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 6,
+      "severity": "INFO",
+      "area": "Scope Discipline",
+      "finding": "The document consistently distinguishes P0-A planning inventory from P0 freeze, implementation, and runtime acceptance, satisfying the requirement to separate planning from later-phase contracts and tests.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 7,
+      "severity": "INFO",
+      "area": "No Findings",
+      "finding": "NO MATERIAL FINDINGS. The revised document resolves all eleven material corrections identified in the initial review cycle and correctly scopes later-contract and runtime acceptance work to P0-B/C/D and beyond.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 0,
+      "severity": "HIGH",
+      "area": "External Service Verification",
+      "finding": "The document asserts that no separate NIA service exists based solely on an Owner statement, without independent inspection of external infrastructure or service definitions.",
+      "disposition": "DISPUTED",
+      "rationale": "The claim contradicts the revised document or demands external/runtime proof beyond P0-A: the Owner statement is explicitly attributed; Room 1-6 are expressly unverified; PrintQueue.load() is expressly prohibited as import source; AI review-before-Apply is a later acceptance gate."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 1,
+      "severity": "MEDIUM",
+      "area": "Migration Schema Coverage",
+      "finding": "The inventory claims migration coverage for Android Room schemas but only includes exported schemas 7‑9; schemas 1‑6 are missing and the document acknowledges the need for reconstruction.",
+      "disposition": "DISPUTED",
+      "rationale": "The claim contradicts the revised document or demands external/runtime proof beyond P0-A: the Owner statement is explicitly attributed; Room 1-6 are expressly unverified; PrintQueue.load() is expressly prohibited as import source; AI review-before-Apply is a later acceptance gate."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 2,
+      "severity": "MEDIUM",
+      "area": "Queue Import Path",
+      "finding": "The document still references the filtered `PrintQueue.load()` method as the source for queue import, which discards records with missing files, contrary to the required raw‑index import semantics.",
+      "disposition": "DISPUTED",
+      "rationale": "The claim contradicts the revised document or demands external/runtime proof beyond P0-A: the Owner statement is explicitly attributed; Room 1-6 are expressly unverified; PrintQueue.load() is expressly prohibited as import source; AI review-before-Apply is a later acceptance gate."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 3,
+      "severity": "LOW",
+      "area": "AI Auto‑paint Safety Gate",
+      "finding": "The inventory notes the presence of AI Auto‑paint source code but does not demonstrate a review‑before‑apply or undo mechanism, which is required for safe operation.",
+      "disposition": "DISPUTED",
+      "rationale": "The claim contradicts the revised document or demands external/runtime proof beyond P0-A: the Owner statement is explicitly attributed; Room 1-6 are expressly unverified; PrintQueue.load() is expressly prohibited as import source; AI review-before-Apply is a later acceptance gate."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 4,
+      "severity": "INFO",
+      "area": "Handled Defect",
+      "finding": "The document already addresses the need for a synthetic raw‑index fixture for missing queue files and notes the requirement for schema‑faithful reconstruction of Android Room schemas 1‑6.",
+      "disposition": "ALREADY MITIGATED",
+      "rationale": "The closure response confirms the revised P0-A text addresses this item or correctly labels its evidence limit; no further P0-A correction is needed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 0,
+      "severity": "LOW",
+      "area": "External integration contract / hosted service absence",
+      "finding": "The absence of a hosted NIA account/sync service rests on an Owner statement plus non-inspection of two named paths, not on independent infrastructure inspection. The document states this limitation explicitly.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 1,
+      "severity": "LOW",
+      "area": "Migration / Android schema coverage",
+      "finding": "Android upgrade coverage for Room versions 1-6 is not evidenced; only exported schemas 7-9 were found. The document correctly flags this as a P1 reconstruction requirement rather than a P0-A defect.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 2,
+      "severity": "LOW",
+      "area": "Workflow usability / queue import fidelity",
+      "finding": "The raw queue index is the required import source, and missing-file records must be retained as unavailable rather than filtered. This is correctly deferred to P0-B but is a hard precondition for any queue import.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 3,
+      "severity": "LOW",
+      "area": "Recovery boundaries / command authority",
+      "finding": "The in-memory ActionGuard is not proof of cross-device safety; durable attempt/epoch protection is deferred to P0-C and gated by F5. This is correctly identified as a later-contract dependency.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 4,
+      "severity": "LOW",
+      "area": "External integration contract / connector endpoint policy",
+      "finding": "The existing loopback/Host/pairing checks are not asserted sufficient for a future remote route; endpoint policy is deferred to P0-C.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 5,
+      "severity": "LOW",
+      "area": "Workflow usability / environmental consent boundary",
+      "finding": "Disabled environmental monitoring/history must not be opened or migrated as a side effect of project sync; explicit authorization is deferred to P0-D/P4.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 6,
+      "severity": "LOW",
+      "area": "External integration contract / public copy and privacy",
+      "finding": "Current public copy and privacy text describe an account-free/local product; launch of a hosted account/sync product requires copy and privacy review before publication.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 7,
+      "severity": "LOW",
+      "area": "Traceability / cross-phase evidence index",
+      "finding": "No cross-phase Q/C evidence index was identified in the inspected sources; Q40 requires each Q/C ID to have a phase, artifact reference, and disposition before completion.",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "rationale": "The response describes a future P0-B/C/D/E or implementation acceptance detail, not a remaining P0-A inventory defect. The document names its downstream gate and does not claim it passed."
+    }
+  ],
+  "closure_reviewed_document_sha256": "1040c3f34cab469b42ebcbc6ce87fcd5c2934b23bd86e07c20d85cfddba70d29",
+  "final_document_sha256": "31e4592b28a2d9f4502b12a256228a91551bb9ccc3982bc67204feb266f2ddaa",
+  "post_review_editorial_changes": [
+    "E22 citation changed from approximate range to exact invocation/action lines",
+    "Result text clarifies uninspected auxiliary paths remain P0-C boundary check",
+    "P0-C handoff explicitly names hosted operator/support privilege review"
+  ],
+  "closure_limits": "Synthetic reviewer text review is advisory; local source-digest/ID/link/whitespace checks provide the objective P0-A documentation evidence. No P0 freeze or runtime acceptance."
+}

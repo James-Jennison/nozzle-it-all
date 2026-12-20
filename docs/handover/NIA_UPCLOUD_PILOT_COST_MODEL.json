@@ -1,0 +1,52 @@
+{
+  "status": "PLANNING_ONLY_NOT_A_QUOTE_OR_SPENDING_APPROVAL",
+  "decision": "D5 dedicated UpCloud PostgreSQL 2GB private pilot",
+  "currency": "USD",
+  "scenario": {
+    "workshops": 25,
+    "primaryObjectGBPerWorkshop": 11.5,
+    "independentFileBackupFactor": 1.3,
+    "dbExportGB": 2.5,
+    "dailyExportPoints": 31,
+    "proposedDatabaseDiskGiB": 30
+  },
+  "rates": {
+    "databaseComputeMonthly": 17,
+    "independentRecoveryGBMonth": 0.00695,
+    "productionStandardComputePerNode": 69
+  },
+  "unquotedMonthlyReserves": {
+    "databaseDisk": 15,
+    "applicationAndBackupWorker": 20,
+    "restoreResources": 5,
+    "identityEmail": 10,
+    "logsMetricsAlerts": 10,
+    "relayNetwork": 10
+  },
+  "results": {
+    "primaryObjectGB": 287.5,
+    "independentFileBackupGB": 373.75,
+    "independentDatabaseBackupGB": 77.5,
+    "combinedIndependentRecoveryGB": 451.25,
+    "primaryStorageChoice": "D7 existing server disk, subject to qualification",
+    "incrementalPrimaryDiskMonthly": null,
+    "incrementalPrimaryDiskSymbol": "D",
+    "independentRecoveryMonthlyUnrounded": 3.1361875,
+    "pricedPortionMonthlyUnrounded": 20.1361875,
+    "unquotedReservesMonthly": 70,
+    "subtotalExcludingPrimaryDiskMonthlyUnrounded": 90.1361875,
+    "contingencyFraction": 0.25,
+    "envelopeExcludingPrimaryDiskMonthlyRounded": 112.67,
+    "fullEnvelopeFormula": "(90.1361875 + D) * 1.25, rounded to cents; D is unknown, not zero",
+    "productionComputeFloorTwoNodes": 138
+  },
+  "exclusions": ["tax", "operator hours times agreed hourly rate", "one-time implementation and recovery engineering", "payment processing and compliance if applicable"],
+  "recovery": {
+    "nativePitrDays": 3,
+    "proposedDailySnapshotWindowDays": 30,
+    "olderSnapshotRpoHours": 24,
+    "ownerAcceptanceOfGranularity": true,
+    "acceptanceScope": "Private pilot only; production upgrade gate retained; no provisioning or budget approval",
+    "continuous30DayPitrClaimed": false
+  }
+}

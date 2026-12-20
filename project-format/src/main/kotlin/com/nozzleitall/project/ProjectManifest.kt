@@ -2,6 +2,8 @@ package com.nozzleitall.project
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.util.UUID
 
 /**
  * The Nozzle project manifest, schema `nozzle.project` 1.x (schemas/project-manifest/project-manifest-1.schema.json).
@@ -38,7 +40,8 @@ data class ProjectManifest(
      */
     data class PrinterTarget(val model: String, val firmware: String? = null, val printerId: String? = null, val nozzleDiameters: List<Double> = emptyList(),
                              val unknown: JSONObject = JSONObject(), val profileId: String? = null, val family: String? = null)
-    data class PlateEntry(val index: Int, val name: String = "", val objects: List<ObjectEntry> = emptyList(), val unknown: JSONObject = JSONObject())
+    data class PlateEntry(val index: Int, val name: String = "", val objects: List<ObjectEntry> = emptyList(), val unknown: JSONObject = JSONObject(),
+                          val id: String? = null)
     /**
      * [objectId] is the 3MF `<object id>` of a build item on this plate. [materialSlot] is 1-based, like Orca's filament index.
      * [paintSlots] maps the object's painted colours to slots: entry N-1 is the slot that the file's filament N prints with.
@@ -83,6 +86,10 @@ data class ProjectManifest(
         const val META_REVISION = "nozzle:Revision"
         const val META_MANIFEST_SHA256 = "nozzle:ManifestSha256"
 
+        /** Stable in-memory identity for an older manifest with positional plates and no stored plate UUID. */
+        fun legacyPlateId(projectId: String, index: Int): String = UUID.nameUUIDFromBytes(
+            "nozzle-plate:$projectId:$index".toByteArray(StandardCharsets.UTF_8)).toString()
+
         private fun JSONObject.rest(vararg known: String): JSONObject {
             val out = JSONObject()
             keySet().filter { it !in known }.forEach { out.put(it, get(it)) }
@@ -118,7 +125,7 @@ data class ProjectManifest(
                             HeightRange(q.optDouble("from"), q.optDouble("to"), q.optJSONObject("settings")?.let { st -> st.keySet().filter { st.opt(it) is String }.associateWith { st.getString(it) } } ?: emptyMap()) } } ?: emptyList(),
                         e.optJSONArray("layerProfile")?.let { a -> (0 until a.length()).map { a.optDouble(it) } } ?: emptyList(),
                         e.intOrNull("instanceOf")) } } ?: emptyList(),
-                    p.rest("index", "name", "objects")) } } ?: emptyList()
+                    p.rest("index", "name", "objects", "id"), p.strOrNull("id")) } } ?: emptyList()
             val materials = o.optJSONArray("materials")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { m ->
                 MaterialSlot(m.optInt("slot"), m.strOrNull("type"), m.strOrNull("vendor"), m.strOrNull("subType"), m.strOrNull("colorHex"), m.intOrNull("toolhead"),
                     m.rest("slot", "type", "vendor", "subType", "colorHex", "toolhead", "filamentProfile"), m.strOrNull("filamentProfile")) } } ?: emptyList()
@@ -143,7 +150,7 @@ data class ProjectManifest(
         printer?.let { p -> o.put("printer", merge(JSONObject().put("model", p.model).putOpt("firmware", p.firmware).putOpt("printerId", p.printerId)
             .putOpt("profileId", p.profileId).putOpt("family", p.family)
             .apply { if (p.nozzleDiameters.isNotEmpty()) put("nozzleDiameters", JSONArray(p.nozzleDiameters)) }, p.unknown)) }
-        o.put("plates", JSONArray(plates.map { p -> merge(JSONObject().put("index", p.index).put("name", p.name)
+        o.put("plates", JSONArray(plates.map { p -> merge(JSONObject().put("index", p.index).put("name", p.name).putOpt("id", p.id)
             .put("objects", JSONArray(p.objects.map { e -> merge(JSONObject().put("objectId", e.objectId).put("name", e.name).putOpt("materialSlot", e.materialSlot)
                 .apply { if (e.paintSlots.isNotEmpty()) put("paintSlots", JSONArray(e.paintSlots)); if (e.settings.isNotEmpty()) put("settings", JSONObject(e.settings.toSortedMap()))
                     if (e.parts.isNotEmpty()) put("parts", JSONArray(e.parts.map { q -> JSONObject().put("kind", q.kind).put("shape", q.shape).put("center", JSONArray(q.center)).put("size", JSONArray(q.size))

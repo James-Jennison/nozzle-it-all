@@ -12,10 +12,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
 import kotlin.math.*
 
 /** The engine key the user's own flushing-volume matrix is kept under in the project's settings. */
 private const val FLUSH_KEY = "flush_volumes_matrix"
+
+/** Values from one editor generation, before asynchronous preset resolution or engine dispatch. */
+private data class SliceInputSnapshot(
+    val project: Project3mf,
+    val preset: QualityPreset,
+    val supports: Boolean,
+    val infill: Int,
+    val materials: List<ProjectManifest.MaterialSlot>,
+    val applyPreset: Boolean,
+    val flush: List<Int>?,
+    val overrides: Map<String, String>,
+    val mixRows: List<MixedFilamentFormat.Row>,
+    val physical: List<Pair<String, String?>>,
+    val mixSublayers: Boolean,
+    val presetSelection: PrepareState.PresetSelection,
+)
 
 /**
  * An object on the plate. [slot] is what it prints with where it isn't painted. A painted model keeps the file's own
@@ -110,7 +128,9 @@ class PrepItem(val id: Int, name: String, val mesh: Mesh, x: Float, y: Float, ro
 sealed class SliceState {
     object Idle : SliceState()
     data class Running(val progress: Float, val stage: String) : SliceState()
-    data class Done(val result: SliceOutcome.Done, val preview: GcodePreview?) : SliceState()
+    data class Done(val result: SliceOutcome.Done, val preview: GcodePreview?,
+                    val savedProjectId: String? = null, val savedProjectRevision: Long? = null,
+                    val savedPlateId: String? = null, val targetProfileId: String? = null) : SliceState()
     data class Failed(val message: String) : SliceState()
     object Cancelled : SliceState()
 }
@@ -162,10 +182,13 @@ class PrepareState(private val app: AppState) {
     var manifest by mutableStateOf<ProjectManifest?>(null)
     var name by mutableStateOf("Untitled project")
     private var dirtyFlag by mutableStateOf(false)
+    /** Changes whenever the editor content is replaced or edited, including another project opening. */
+    var editorGeneration by mutableStateOf(0L)
+        private set
     /** Setting it true is what every edit does: that also records the change for Undo ([history]). */
     var dirty: Boolean
         get() = dirtyFlag
-        set(v) { dirtyFlag = v; if (v) history.recordChange() }
+        set(v) { dirtyFlag = v; editorGeneration++; if (v) history.recordChange() }
     val history = PlateHistory(this)
     var passthrough: Map<String, ByteArray> = emptyMap()
     var metadata: Map<String, String> = emptyMap()
@@ -173,6 +196,10 @@ class PrepareState(private val app: AppState) {
     /** The slicing profile. Independent of any printer connection: every bundled profile can be sliced and exported. */
     var profileId by mutableStateOf(ProfileCatalog.DEFAULT_ID)
     var preset by mutableStateOf(QualityPreset.STANDARD)
+    internal var presetSnapshot by mutableStateOf<PresetSnapshot?>(null)
+        private set
+    var presetSnapshotProblem by mutableStateOf<String?>(null)
+        private set
     var supports by mutableStateOf(false)
     var infill by mutableStateOf(15)
     /** Settings changed in All settings, in the engine's serialized form; applied after the preset and quick controls. */
@@ -183,6 +210,14 @@ class PrepareState(private val app: AppState) {
     var settingsScope by mutableStateOf(com.nozzleitall.desktop.settings.Scope.PROCESS)
     /** Everything (on) or only the essential settings (off). */
     var advancedSettings by mutableStateOf(false)
+    var settingsLayoutSaveProblem by mutableStateOf(false)
+        private set
+    private fun settingGroupKey(group: com.nozzleitall.desktop.settings.SettingGroup) = "${group.scope.name}:${group.id}"
+    fun isSettingGroupCollapsed(group: com.nozzleitall.desktop.settings.SettingGroup) =
+        settingGroupKey(group) in app.fleet.settings.value.collapsedSettingGroups
+    fun toggleSettingGroup(group: com.nozzleitall.desktop.settings.SettingGroup) {
+        settingsLayoutSaveProblem = !app.fleet.updateSettingGroupCollapsed(settingGroupKey(group), !isSettingGroupCollapsed(group))
+    }
 
     /** What a setting is before any change for this project: the quality preset's value, else the printer profile's. */
     fun baseSetting(key: String, profile: com.nozzleitall.desktop.settings.ProfileValues): String? = preset.overrides[key] ?: profile[key]
@@ -226,14 +261,15 @@ class PrepareState(private val app: AppState) {
     private var nextId = 1
     internal val nextItemId get() = nextId
     /** Puts the plates back as [history] kept them. */
-    internal fun restorePlate(restored: List<PrepItem>, restoredOverrides: Map<String, String>, names: List<String>, current: Int, select: Int?, next: Int, selection: Set<Int> = select?.let { setOf(it) }.orEmpty()) {
+    internal fun restorePlate(restored: List<PrepItem>, restoredOverrides: Map<String, String>, names: List<String>, ids: List<String>, current: Int, select: Int?, next: Int, selection: Set<Int> = select?.let { setOf(it) }.orEmpty()) {
         items.clear(); items.addAll(restored)
         overrides.clear(); overrides.putAll(restoredOverrides)
         plateNames.clear(); plateNames.addAll(names); currentPlate = current.coerceIn(0, plateNames.lastIndex)
+        plateIds.clear(); plateIds.addAll(ids)
         setSelection(selection, select)
         nextId = next
         paintHistory.clear()
-        syncInstances(); dirtyFlag = true; invalidateSlice(); refreshRules()
+        syncInstances(); dirtyFlag = true; editorGeneration++; invalidateSlice(); refreshRules()
     }
 
     val profile: PrinterProfileInfo? get() = ProfileCatalog.byId(profileId)
@@ -242,19 +278,24 @@ class PrepareState(private val app: AppState) {
 
     // --- Plates (Orca's plate list): names in order, the one shown, and the objects on it.
     val plateNames = androidx.compose.runtime.mutableStateListOf("Plate 1")
+    val plateIds = androidx.compose.runtime.mutableStateListOf(UUID.randomUUID().toString())
     var currentPlate by mutableStateOf(0)
+    var showPlateOverview by mutableStateOf(false)
     init { history.reset() }   // after the fields it records
     fun plateItems(plate: Int = currentPlate): List<PrepItem> = items.filter { it.plate == plate }
 
     /** Shows plate [i]; a slice result belongs to the plate it was made for. */
-    fun showPlate(i: Int) { if (i in plateNames.indices && i != currentPlate) { currentPlate = i; selected = null; invalidateSlice() } }
+    fun showPlate(i: Int) { if (i in plateNames.indices) {
+        showPlateOverview = false
+        if (i != currentPlate) { currentPlate = i; selected = null; invalidateSlice() }
+    } }
 
-    fun addPlate() { plateNames += "Plate ${plateNames.size + 1}"; currentPlate = plateNames.lastIndex; selected = null; changed() }
+    fun addPlate() { plateNames += "Plate ${plateNames.size + 1}"; plateIds += UUID.randomUUID().toString(); currentPlate = plateNames.lastIndex; selected = null; changed() }
     fun renamePlate(i: Int, name: String) { if (i in plateNames.indices) { plateNames[i] = name; changed() } }
     /** Removes an empty plate; the plates after it move up one. */
     fun removePlate(i: Int) {
         if (plateNames.size <= 1 || plateItems(i).isNotEmpty()) return
-        plateNames.removeAt(i); items.forEach { if (it.plate > i) it.plate -= 1 }
+        plateNames.removeAt(i); plateIds.removeAt(i); items.forEach { if (it.plate > i) it.plate -= 1 }
         currentPlate = currentPlate.coerceAtMost(plateNames.lastIndex).let { if (it > i) it - 1 else it }.coerceAtLeast(0); changed()
     }
     fun moveToPlate(item: PrepItem, plate: Int) {
@@ -350,9 +391,82 @@ class PrepareState(private val app: AppState) {
         return manualSlots.take(tools)
     }
 
-    /** The engine's profile folder: the family's machine and process when the printer has a library, else its pack. */
-    fun profileDir(): File = library()?.let { lib -> lib.materialize(app.paths.cache, lib.machineFor(nozzle), processId) }
-        ?: ProfileCatalog.materialize(app.paths.cache, profileId)
+    internal data class PresetSelection(val profileId: String, val nozzle: String?, val processId: String?,
+        val saved: PresetSnapshot?, val problem: String?)
+
+    internal fun presetSelection() = PresetSelection(profileId, nozzle, processId, presetSnapshot, presetSnapshotProblem)
+
+    private fun bundledProfileDir(selection: PresetSelection): File =
+        PrinterLibrary.of(selection.profileId)?.let { lib ->
+            lib.materialize(app.paths.cache, lib.machineFor(selection.nozzle), selection.processId)
+        } ?: ProfileCatalog.materialize(app.paths.cache, selection.profileId)
+
+    private fun bundledProfileDir(): File = bundledProfileDir(presetSelection())
+
+    private fun selectedPresetSnapshot(bundled: File, selection: PresetSelection = presetSelection()): PresetSnapshot? =
+        selection.saved?.takeIf { it.appliesTo(selection.profileId, bundled) }
+
+    private fun resolvedPreset(selection: PresetSelection = presetSelection()): Pair<File, PresetSnapshot?> {
+        val bundled = bundledProfileDir(selection)
+        if (selection.problem != null) return bundled to null
+        val saved = selectedPresetSnapshot(bundled, selection)
+        return (saved?.materialize(app.paths.cache) ?: bundled) to saved
+    }
+
+    /** The project keeps using its saved preset files until the available update is explicitly applied. */
+    fun profileDir(): File {
+        // The UI can still display current choices for repair; Slice and Save reject the unreadable saved snapshot.
+        return resolvedPreset().first
+    }
+
+    internal fun profileDir(selection: PresetSelection): File = resolvedPreset(selection).first
+
+    internal data class MaterialSelection(val slot: Int, val type: String?, val vendor: String?, val subType: String?,
+        val colorHex: String?, val toolhead: Int?, val filamentProfile: String?)
+
+    internal fun materialSelection() = materials().map { MaterialSelection(it.slot, it.type, it.vendor, it.subType,
+        it.colorHex, it.toolhead, it.filamentProfile) }
+
+    internal data class PresetUpdateReview(val saved: PresetSnapshot, val candidate: PresetSnapshot,
+        val profileId: String, val nozzle: String?, val processId: String?, val materials: List<MaterialSelection>,
+        val qualityPreset: QualityPreset, val overrides: Map<String, String>,
+        val changes: List<String>)
+
+    /** Capture the reviewed candidate so Apply can reject a stale comparison. */
+    internal fun presetUpdateReview(): PresetUpdateReview? {
+        val bundled = bundledProfileDir()
+        val saved = selectedPresetSnapshot(bundled) ?: return null
+        val selectedMaterials = materials()
+        val candidate = PresetSnapshot.capture(profileId, bundled, selectedMaterials)
+        val selection = selectedMaterials.map { MaterialSelection(it.slot, it.type, it.vendor, it.subType,
+            it.colorHex, it.toolhead, it.filamentProfile) }
+        return PresetUpdateReview(saved, candidate, profileId, nozzle, processId, selection, preset, overrides.toMap(),
+            saved.changes(candidate))
+    }
+
+    /** Changed fields in a newer bundled preset; empty means the saved version still matches. */
+    fun presetUpdate(): List<String> = presetUpdateReview()?.changes.orEmpty()
+
+    internal fun reviewSelectionMatches(review: PresetUpdateReview): Boolean =
+        presetSnapshot == review.saved && profileId == review.profileId && nozzle == review.nozzle &&
+            processId == review.processId && materialSelection() == review.materials &&
+            preset == review.qualityPreset && overrides.toMap() == review.overrides
+
+    internal fun applyPresetUpdate(review: PresetUpdateReview? = null) {
+        val bundled = bundledProfileDir()
+        check(review != null || presetSnapshot == null || presetSnapshotProblem != null ||
+            presetSnapshot?.appliesTo(profileId, bundled) == false) {
+            "Review the bundled preset changes before applying them."
+        }
+        val candidate = PresetSnapshot.capture(profileId, bundled, materials())
+        check(candidate.appliesTo(profileId, bundled)) { "The selected printer preset changed before it could be recorded." }
+        if (review != null) check(reviewSelectionMatches(review) && candidate == review.candidate &&
+            candidate.appliesTo(profileId, bundled)) { "The preset or material selection changed. Review the comparison again before applying." }
+        presetSnapshot = candidate
+        presetSnapshotProblem = null
+        machineCache = null
+        changed()
+    }
 
     // --- Flushing volumes (Snapmaker Orca's Flushing volumes dialog, FlushVolumes). Worked out from the slot colours unless the
     // user edited the matrix; an edited matrix is kept with the project's settings, and a slot whose colour changes later is
@@ -515,26 +629,54 @@ class PrepareState(private val app: AppState) {
 
     fun newProject() {
         bedType = null; nozzleFlows.clear(); nozzle = null; processId = null
+        presetSnapshot = null; presetSnapshotProblem = null
+        machineCache = null
         overrides.clear(); mixed.clear(); mixedSettings = emptyMap(); mixSublayers = true; mixProblem = null; headProfiles.clear()
         items.clear(); selected = null; file = null; manifest = null; name = "Untitled project"; dirty = false; passthrough = emptyMap(); metadata = emptyMap()
-        plateNames.clear(); plateNames += "Plate 1"; currentPlate = 0
+        plateNames.clear(); plateNames += "Plate 1"; plateIds.clear(); plateIds += UUID.randomUUID().toString(); currentPlate = 0
+        showPlateOverview = false
         slice = SliceState.Idle; showPreview = false; nextId = 1; calibration = null
         history.reset()
     }
 
     fun open(f: File) {
         val p = ThreeMf.read(f)
-        newProject()
-        file = f; manifest = p.manifest; name = p.manifest?.name ?: p.metadata["Title"] ?: f.nameWithoutExtension
-        passthrough = p.passthrough; metadata = p.metadata
-        val entries = p.manifest?.plates?.flatMap { it.objects }?.associateBy { it.objectId } ?: emptyMap()
         // Plates: Nozzle's own from the manifest, another slicer's from its plate list. Objects are stored where that
         // slicer puts its plates side by side (Plates.origin), so each is brought back onto its own plate.
-        val ownPlates = p.manifest?.plates?.sortedBy { it.index }?.takeIf { it.size > 1 || it.firstOrNull()?.name?.isNotBlank() == true }
+        val ownPlates = p.manifest?.plates?.sortedBy { it.index }?.takeIf { it.isNotEmpty() }
         val plateOf: (ModelObject) -> Int = if (ownPlates != null) { o -> ownPlates.indexOfFirst { pl -> pl.objects.any { it.objectId == o.id } }.coerceAtLeast(0) } else { o -> o.plate ?: 0 }
         val names = ownPlates?.map { it.name } ?: p.plateNames
         val count = maxOf(names.size, (p.objects.maxOfOrNull(plateOf) ?: 0) + 1, 1)
+        val foreignDigest = if (p.manifest == null) {
+            val digest = MessageDigest.getInstance("SHA-256")
+            f.inputStream().buffered().use { input ->
+                val bytes = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(bytes)
+                    if (read < 0) break
+                    digest.update(bytes, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } else null
+        val openedPlateIds = (0 until count).map { i ->
+            ownPlates?.getOrNull(i)?.id
+                ?: p.manifest?.let { ProjectManifest.legacyPlateId(it.projectId, ownPlates?.getOrNull(i)?.index ?: i + 1) }
+                ?: UUID.nameUUIDFromBytes("nozzle-foreign-plate:$foreignDigest:$i".toByteArray(Charsets.UTF_8)).toString()
+        }
+        check(openedPlateIds.all { it.isNotBlank() } && openedPlateIds.size == openedPlateIds.toSet().size) {
+            "This project has blank or duplicate plate identities. Its plates cannot be opened safely."
+        }
+        val openedPreset = runCatching { p.manifest?.extensions?.let(PresetSnapshot::fromExtensions) }
+        newProject()
+        file = f; manifest = p.manifest; name = p.manifest?.name?.trim()?.takeIf(String::isNotEmpty)
+            ?: p.metadata["Title"]?.trim()?.takeIf(String::isNotEmpty) ?: f.nameWithoutExtension
+        presetSnapshot = openedPreset.getOrNull()
+        presetSnapshotProblem = openedPreset.exceptionOrNull()?.let { "The saved preset snapshot cannot be read: ${it.message}. Review this project before slicing." }
+        passthrough = p.passthrough; metadata = p.metadata
+        val entries = p.manifest?.plates?.flatMap { it.objects }?.associateBy { it.objectId } ?: emptyMap()
         plateNames.clear(); plateNames.addAll((0 until count).map { i -> names.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "Plate ${i + 1}" })
+        plateIds.clear(); plateIds.addAll(openedPlateIds)
         val layoutBed = (if (ownPlates != null) p.manifest?.printer?.profileId?.let { ProfileCatalog.byId(it) }?.let { it.bedW.toDouble() to it.bedD.toDouble() } else p.sourceBed)
             ?: bed.let { it.first.toDouble() to it.second.toDouble() }
         p.objects.forEach { o ->
@@ -568,9 +710,15 @@ class PrepareState(private val app: AppState) {
             m.filamentProfile?.let { headProfiles[m.slot] = it }
         }
         p.manifest?.printer?.printerId?.takeIf { it in app.fleet.printers }?.let { printerId = it }
-        notice = p.manifestProblem
+        presetSnapshot?.let { saved ->
+            if (!saved.appliesTo(profileId, bundledProfileDir())) {
+                presetSnapshotProblem = "The saved printer or process preset is unavailable in this app version. Review the current choices before slicing."
+            }
+        }
+        notice = listOfNotNull(p.manifestProblem, presetSnapshotProblem).joinToString(" ").ifBlank { null }
         dirty = false
         history.reset()
+        showPlateOverview = count > 1
     }
 
     /** Reverses [PrepItem.placement] for a mesh loaded from a 3MF: recovers bed position, Z rotation and uniform scale. */
@@ -611,8 +759,29 @@ class PrepareState(private val app: AppState) {
         dirty = true; invalidateSlice()
     }
 
-    fun importModel(f: File) {
-        val loaded = MeshIO.load(f)
+    fun importModel(f: File) = importLoadedModel(f, MeshIO.load(f))
+
+    /** Prepare every object before replacing an open draft; a malformed later mesh cannot discard it. */
+    fun newProjectWithLoadedModels(loaded: List<Pair<File, MeshIO.Loaded>>) {
+        require(loaded.isNotEmpty())
+        val (bw, bd) = bed
+        val prepared = loaded.mapIndexed { index, (file, model) ->
+            PrepItem(index + 1, file.nameWithoutExtension, model.mesh, bw / 2, bd / 2,
+                sources = model.filaments, plate = 0).also { item ->
+                if (item.painted.isNotEmpty() || model.filament != null) matchColours(item, model.filament)
+            }
+        }
+        newProject()
+        items.addAll(prepared)
+        nextId = prepared.size + 1
+        name = loaded.first().first.nameWithoutExtension
+        dirty = true
+        invalidateSlice()
+        arrange()
+    }
+
+    /** Accept an already parsed model into the current project. */
+    fun importLoadedModel(f: File, loaded: MeshIO.Loaded) {
         val (bw, bd) = bed
         val item = PrepItem(nextId++, f.nameWithoutExtension, loaded.mesh, bw / 2, bd / 2, sources = loaded.filaments, plate = currentPlate)
         if (item.painted.isNotEmpty() || loaded.filament != null) matchColours(item, loaded.filament)
@@ -717,7 +886,8 @@ class PrepareState(private val app: AppState) {
             if (i.layerProfile.toList() != src.layerProfile.toList()) { i.layerProfile.clear(); i.layerProfile.addAll(src.layerProfile) }
         }
     }
-    private fun invalidateSlice() { if (slice !is SliceState.Running) { slice = SliceState.Idle; showPreview = false } }
+    private var sliceGeneration = 0L
+    private fun invalidateSlice() { sliceGeneration++; if (slice !is SliceState.Running) { slice = SliceState.Idle; showPreview = false } }
 
     /** Shelf packing by footprint, largest first, with a 6 mm gap, centred on the bed. Objects that can't fit are reported. */
     // --- Plate tools (PlateOps): Orca's Arrange, Auto orient, Split and Cut, run on the engine off the UI thread.
@@ -770,7 +940,7 @@ class PrepareState(private val app: AppState) {
                 item.x += p.dx.toFloat(); item.y += p.dy.toFloat(); item.rotZ = (item.rotZ + p.rotationDeg.toFloat()) % 360f
                 if (p.plate > 0) {
                     val target = firstNew + p.plate - 1
-                    while (plateNames.size <= target) plateNames += "Plate ${plateNames.size + 1}"
+                    while (plateNames.size <= target) { plateNames += "Plate ${plateNames.size + 1}"; plateIds += UUID.randomUUID().toString() }
                     item.plate = target; moved++
                 }
             }
@@ -1089,6 +1259,7 @@ class PrepareState(private val app: AppState) {
      * slicers too), or [forSlice]: the current plate alone, on its own bed.
      */
     fun toProject(forSlice: Boolean = false): Project3mf {
+        check(presetSnapshotProblem == null) { presetSnapshotProblem ?: "The saved preset needs review." }
         val (bw, bd) = bed
         val plates = if (forSlice) listOf(currentPlate) else plateNames.indices.toList()
         // Sliced for a printer that offers no mixing, an object or painted area on a mixed filament prints with the
@@ -1097,7 +1268,13 @@ class PrepareState(private val app: AppState) {
         fun sliceSlot(slot: Int) = if (slot in unoffered) 1 else slot
         val m = (manifest ?: app.library.newManifest(name, app.version)).let { base ->
             val p = printer()
-            base.copy(name = name, revision = base.revision + if (dirty || manifest == null) 1 else 0,
+            val bundled = bundledProfileDir()
+            val applicablePreset = selectedPresetSnapshot(bundled)
+            check(presetSnapshot == null || applicablePreset != null) {
+                "The selected printer or variant differs from the saved preset. Review it and use selected printer presets before saving or slicing."
+            }
+            val savedPreset = applicablePreset ?: PresetSnapshot.capture(profileId, bundled, materials())
+            base.copy(name = name, revision = base.revision + if (manifest != null && dirty) 1 else 0,
                 modifiedBy = ProjectManifest.Producer("Nozzle It All", "desktop", app.version), modifiedAtMillis = System.currentTimeMillis(),
                 printer = ProjectManifest.PrinterTarget(profile?.model ?: p?.config?.identity?.model ?: "Unknown printer", base.printer?.firmware, p?.config?.identity?.id,
                     unknown = base.printer?.unknown ?: org.json.JSONObject(), profileId = profileId,
@@ -1105,8 +1282,10 @@ class PrepareState(private val app: AppState) {
                     nozzleDiameters = machineVariant()?.let { m -> PrinterSetup.nozzles(machineJson()).map { it.toDoubleOrNull() ?: 0.4 } } ?: base.printer?.nozzleDiameters.orEmpty()),
                 plates = plates.mapIndexed { n, i -> ProjectManifest.PlateEntry(n + 1, plateNames[i], plateItems(i).map {
                     ProjectManifest.ObjectEntry(it.id, it.name, sliceSlot(it.slot), paintSlots = it.paintSlots.map { s -> if (s in unoffered) sliceSlot(it.slot) else s }, settings = it.settings.toMap(), parts = it.parts.toList(), heightRanges = it.ranges.toList(), layerProfile = it.layerProfile.toList(), instanceOf = it.instanceOf) },
-                    base.plates.getOrNull(i)?.unknown ?: org.json.JSONObject()) },
+                    base.plates.firstOrNull { old -> (old.id ?: ProjectManifest.legacyPlateId(base.projectId, old.index)) == plateIds[i] }?.unknown ?: org.json.JSONObject(),
+                    plateIds[i]) },
                 materials = materials(),
+                extensions = PresetSnapshot.withSnapshot(base.extensions, savedPreset),
                 settings = ProjectManifest.SettingsChoice(currentProcess()?.let { "process:${it.id}" } ?: preset.name.lowercase(),
                     mapOf("sparse_infill_density" to "$infill%", "enable_support" to if (supports) "1" else "0") + (if (library() == null) preset.overrides else emptyMap()) + overrides +
                     (if (mixed.isEmpty()) emptyMap() else mixedSettings) + printerOverrides(),
@@ -1123,38 +1302,105 @@ class PrepareState(private val app: AppState) {
     }
 
     fun save(): File {
-        val target = file ?: app.library.fileFor(name)
+        if (!dirty) file?.let { return it }
         val project = toProject()
-        app.library.save(project, target)
+        val target = file?.also { app.library.save(project, it) } ?: app.library.saveNew(project, name)
         file = target; manifest = project.manifest; dirty = false
         return target
     }
 
+    /** A library Save As becomes a new project identity; an outside destination is an export copy. */
+    fun saveAs(target: File): File {
+        if (file?.canonicalFile == target.canonicalFile) return save()
+        check(!target.exists()) { "Save as will not replace an existing file. Choose a new name." }
+        check(target.name.endsWith(".3mf", ignoreCase = true)) { "Choose a .3mf filename." }
+        val project = toProject()
+        val libraryRoot = app.library.dir.canonicalFile
+        val parent = target.canonicalFile.parentFile
+        check(parent == libraryRoot || !parent.toPath().startsWith(libraryRoot.toPath())) {
+            "Projects must be saved directly in the project library, not one of its subfolders."
+        }
+        val original = requireNotNull(project.manifest) { "The project has no manifest to copy." }
+        val extensions = JSONObject(original.extensions.toString())
+        val desktop = JSONObject(extensions.optJSONObject("desktop")?.toString() ?: "{}")
+        manifest?.let { source -> desktop.put("saveAsSource", JSONObject().put("projectId", source.projectId)
+            .put("revision", source.revision).put("name", source.name)) }
+        extensions.put("desktop", desktop)
+        val fork = project.copy(manifest = original.copy(projectId = UUID.randomUUID().toString(), revision = 1,
+            name = target.nameWithoutExtension, modifiedAtMillis = System.currentTimeMillis(), extensions = extensions),
+            metadata = project.metadata + ("Title" to target.nameWithoutExtension))
+        if (parent == libraryRoot) {
+            app.library.save(fork, target)
+            open(target)
+        } else {
+            ThreeMf.writeAtomicallyNew(fork, target)
+            notice = "A copy was saved outside the project library. The current project remains open here."
+        }
+        return target
+    }
+
     fun slice(scope: kotlinx.coroutines.CoroutineScope) {
-        val bin = SliceEngine.locateEngine() ?: run { slice = SliceState.Failed("The slicing engine isn't installed with this copy of Nozzle It All. Reinstall the Desktop package."); return }
+        if (slice is SliceState.Running) return
+        presetSnapshotProblem?.let { slice = SliceState.Failed(it); return }
+        val bin = SliceEngine.locateEngine() ?: run { slice = SliceState.Failed("The slicing engine is missing, invalid, or cannot run. Check the Desktop installation and engine permissions."); return }
         if (plateItems().isEmpty()) { slice = SliceState.Failed("Add a model to ${plateNames.getOrNull(currentPlate) ?: "the plate"} first."); return }
         outOfBounds().takeIf { it.isNotEmpty() }?.let { slice = SliceState.Failed("${it.joinToString { o -> o.name }} is off the plate. Move it or use Arrange."); return }
         val e = SliceEngine(bin, app.paths.slices).also { engine = it }
-        val mixRows = offeredMixed(); val physical = typedPhysical(); val sublayer = mixSublayers
+        val generation = sliceGeneration
+        val saved = manifest?.takeIf { !dirty }
+        val savedPlateId = saved?.let { plateIds[currentPlate] }
+        val selectedProfileId = profileId
+        val calibrationAtStart = calibration
         slice = SliceState.Running(0f, "Starting")
         scope.launch {
+            val input = runCatching { withContext(Dispatchers.Main.immediate) {
+                val project = toProject(forSlice = true)
+                SliceInputSnapshot(project, preset, supports, infill, project.manifest?.materials.orEmpty(),
+                    library() == null, editedFlush()?.toList(), printerOverrides() + (overrides.toMap() - FLUSH_KEY),
+                    offeredMixed(), typedPhysical(), mixSublayers, presetSelection())
+            } }.getOrElse { error ->
+                slice = SliceState.Failed("The slice inputs could not be prepared: ${error.message}")
+                return@launch
+            }
+            if (generation != sliceGeneration) { slice = SliceState.Idle; showPreview = false; return@launch }
             val outcome = withContext(Dispatchers.IO) {
                 // The engine works out the per-filament settings of the mixed filaments (colours, components, ratios, gradients).
-                val mixSettings = if (mixRows.isEmpty()) Result.success(emptyMap()) else runCatching { MixedFilament.sliceOverrides(physical, mixRows, sublayer) }
+                val mixSettings = if (input.mixRows.isEmpty()) Result.success(emptyMap()) else runCatching {
+                    MixedFilament.sliceOverrides(input.physical, input.mixRows, input.mixSublayers)
+                }
                 mixSettings.fold({ settings ->
-                    val req = SliceRequest(toProject(forSlice = true), profileDir(), preset, supports, infill, materials(), applyPreset = library() == null, flushMatrix = editedFlush(),
-                        extraOverrides = printerOverrides() + (overrides.toMap() - FLUSH_KEY) + settings)
-                    e.slice(req) { p, s -> slice = SliceState.Running(p, s) }
+                    val (profileDirectory, selectedPreset) = resolvedPreset(input.presetSelection)
+                    val req = SliceRequest(input.project, profileDirectory, input.preset, input.supports, input.infill,
+                        input.materials, applyPreset = input.applyPreset, flushMatrix = input.flush,
+                        savedFilamentProfiles = selectedPreset?.filamentProfiles.orEmpty(),
+                        extraOverrides = input.overrides + settings)
+                    if (generation != sliceGeneration) SliceOutcome.Failed("The project changed before slicing began.", "")
+                    else e.slice(req) { p, s -> slice = SliceState.Running(p, s) }
                 }, { SliceOutcome.Failed(it.message ?: "Mixed filaments could not be set up.", "") })
             }
-            slice = when (outcome) {
-                is SliceOutcome.Done -> SliceState.Done(outcome, withContext(Dispatchers.IO) {
-                    calibration?.let { c -> runCatching { net.jamesjennison.klippercompanion.Calibration.applyToFile(outcome.gcode, c) } }
-                    runCatching { GcodePreview.parse(outcome.gcode) }.getOrNull() })
-                    .also { previewLayer = (it.preview?.layers?.size ?: 1) - 1; showPreview = true }
+            if (generation != sliceGeneration) { slice = SliceState.Idle; showPreview = false; return@launch }
+            val completed = when (outcome) {
+                is SliceOutcome.Done -> {
+                    val applied = withContext(Dispatchers.IO) { runCatching {
+                        calibrationAtStart?.let { net.jamesjennison.klippercompanion.Calibration.applyToFile(outcome.gcode, it) }
+                    } }
+                    if (applied.isFailure) SliceState.Failed("Calibration instructions could not be applied: ${applied.exceptionOrNull()?.message}")
+                    else {
+                        val completeInput = if (calibrationAtStart == null || outcome.inputSha256 == null) outcome.inputSha256
+                            else java.security.MessageDigest.getInstance("SHA-256").digest(
+                                "slice-input-and-calibration-v1\n${outcome.inputSha256}\n${calibrationAtStart.encode()}".toByteArray(Charsets.UTF_8)
+                            ).joinToString("") { "%02x".format(it) }
+                        SliceState.Done(outcome.copy(inputSha256 = completeInput), withContext(Dispatchers.IO) {
+                            runCatching { GcodePreview.parse(outcome.gcode).takeIf { it.layers.isNotEmpty() } }.getOrNull()
+                        }, saved?.projectId, saved?.revision, savedPlateId, selectedProfileId)
+                    }
+                }
                 is SliceOutcome.Failed -> SliceState.Failed(outcome.message)
                 SliceOutcome.Cancelled -> SliceState.Cancelled
             }
+            if (generation != sliceGeneration) { slice = SliceState.Idle; showPreview = false; return@launch }
+            slice = completed
+            if (completed is SliceState.Done) { previewLayer = (completed.preview?.layers?.size ?: 1) - 1; showPreview = true }
         }
     }
 
@@ -1163,12 +1409,18 @@ class PrepareState(private val app: AppState) {
     /** Uploads the sliced plate to the printer. Starting the print is a separate, confirmed action. */
     suspend fun upload(entry: PrinterEntry): UploadResult {
         val done = slice as? SliceState.Done ?: return UploadResult.Failed("Slice the plate first.")
+        if (done.targetProfileId != null && entry.config.identity.profileId != null &&
+            done.targetProfileId != entry.config.identity.profileId)
+            return UploadResult.Failed("This file was sliced for another printer profile. Choose a matching printer or slice again.")
+        if (entry.guard?.needsReconcile == true)
+            return UploadResult.Failed("The previous printer command has an unknown outcome. Check the printer before sending another file.")
+        if (entry.status.value.state !in PrinterAction.StartJob("x").allowedStates)
+            return UploadResult.Failed("${entry.config.identity.displayName} is not ready to receive this job.")
         val session = entry.session ?: return UploadResult.Failed("${entry.config.identity.displayName} isn't connected.")
         val remote = "nozzle/" + name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60) + ".gcode"
         uploadProgress = 0f
-        val r = withContext(Dispatchers.IO) { session.upload(done.result.gcode, remote) { s, t -> uploadProgress = if (t > 0) s.toFloat() / t else null } }
-        uploadProgress = null
-        return r
+        return try { withContext(Dispatchers.IO) { session.upload(done.result.gcode, remote) { s, t -> uploadProgress = if (t > 0) s.toFloat() / t else null } } }
+            finally { uploadProgress = null }
     }
 }
 

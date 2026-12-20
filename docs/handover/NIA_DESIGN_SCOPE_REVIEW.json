@@ -1,0 +1,1579 @@
+{
+  "change_id": "nia-design-review-20261019",
+  "scope": "planning documentation only",
+  "initial_cycle": "review-cycle-2add7969f4bd",
+  "initial_cycle_result": "COMPLETE, 11 Synthetic reviewer jobs; 54 findings separately classified below",
+  "targeted_routine_cycle": "review-cycle-1f85d00489fc",
+  "targeted_routine_result": "Historical non-gating OpenRouter experiment: DeepSeek COMPLETE with zero findings; Grok and Gemini FAILED HTTP 402. It does not block Synthetic review.",
+  "evidence_cycle": "evidence-cycle-655f967bfe3a",
+  "evidence_result": "planning-document-format PASS, exit 0; tracked diff only",
+  "touched_document_sha256": {
+    "docs/NIA_INTERACTION_DESIGN_AND_ACCEPTANCE.md": "2a2b590ae3c717626e6a62681f8d954a61192780e858e0a884899fc5bcc6c4fa",
+    "docs/NIA_DESKTOP_SLICER_SCOPE_AND_ACCEPTANCE.md": "cf3e9c9b9f4afe962e1896ebdb064a293106a019e4a196907a5d247137119f08",
+    "docs/NIA_PRODUCT_BASELINE.md": "136749f9e51283681d72945c97bd196296d16f4826be801787bd3898898a7d48",
+    "docs/NIA_ARCHITECTURE_AND_PHASED_PLAN.md": "0b879a741524263c2aa9ce6789297c7298d15cb6f226c6dd97ba8e0116b053a9"
+  },
+  "limitations": [
+    "Document hashes identify the four planning texts after remediation; handover and work log are not included in this digest set.",
+    "Four Synthetic cycles completed all 11 seats. Final targeted cycle reviewed the exact U01/U09/A13 edits; low wording notes are classified separately. OpenRouter failures are historical and non-gating.",
+    "No build, installed-app, hardware, vendor compatibility or AI-provider runtime evidence is claimed."
+  ],
+  "finding_dispositions": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 1,
+      "severity": "HIGH",
+      "finding_sha256": "fb22c6bfb0eed7285b2d27bd6d7860a8aab5cad620e747884c29e664d0b9fc63",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Separated desktop S01-S21/A01-A12/A14 from retained Android S22/A13; a documented software gap cannot pass either gate."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 2,
+      "severity": "HIGH",
+      "finding_sha256": "abc8ca98e9c0ef473e1d4127cd4af0f1c77aaac4a230227563242e0f472f229d",
+      "disposition": "CONFIRMED",
+      "reason": "Separated desktop S01-S21/A01-A12/A14 from retained Android S22/A13; a documented software gap cannot pass either gate."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "242659e33e0afd1944881426a94569c48cac6a18bd0fd676702162c5b0b01f18",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 4,
+      "severity": "MEDIUM",
+      "finding_sha256": "920a4cefdcd873e84dcf8c3541ac64e1bc3317b1da87860f325b175ab8da349b",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified version authority, draft versus saved state, conflict resolution, pinned slice/send inputs and explicit Start recheck; P0 owns exact protocol."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 5,
+      "severity": "MEDIUM",
+      "finding_sha256": "98d304d6747946766717c1c705bb837a6314fa47f619cac4de2e794365388e4f",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified version authority, draft versus saved state, conflict resolution, pinned slice/send inputs and explicit Start recheck; P0 owns exact protocol."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 6,
+      "severity": "LOW",
+      "finding_sha256": "e03337c6e297d51b684afbd2456ced79ac48a1edd188b0df2860e3141e18d4b8",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Added source-file hashes or narrowed evidence claims; targeted package included cited architecture and source excerpts."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 7,
+      "severity": "LOW",
+      "finding_sha256": "e24743a6486a5417e2ccefe64603943fa9d499c9c77b9cb5581c3f49c5c984f8",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 1,
+      "severity": "high",
+      "finding_sha256": "1520151fbeacfc2a510716b2b361dd686806a0f6dda819bb6a0f4af728c4d381",
+      "disposition": "CONFIRMED",
+      "reason": "Added Q-to-S traceability, precedence and scenario ownership without changing Q1-Q40."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 2,
+      "severity": "high",
+      "finding_sha256": "355d1096b6d9cbacdcbb2e5d39053cfbc31a32f9dc23b852b004f397ba294c12",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added Q-to-S traceability, precedence and scenario ownership without changing Q1-Q40."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 3,
+      "severity": "high",
+      "finding_sha256": "3e3fd206beed4d379fec44f6cfbcc58a3f68e704dc63c806cebd086340700b94",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added Q-to-S traceability, precedence and scenario ownership without changing Q1-Q40."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 4,
+      "severity": "medium",
+      "finding_sha256": "254a7aef71de19a1960213bef1af32b0417a722ae4ebe3eecdf511452d478e12",
+      "disposition": "CONFIRMED",
+      "reason": "Added a planning gate and minimum contract; exact schema, numerical tolerance or capability inventory is deliberately frozen during P0."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 5,
+      "severity": "medium",
+      "finding_sha256": "296b425d99b3a6348b5e7da17798473dac8056662ad1564776f4a0538b8e5378",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 6,
+      "severity": "medium",
+      "finding_sha256": "d2d9fdc1b6b37650a5cb686af0ed687e51a12450cfcfa4d5e965e2a14611d49d",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified version authority, draft versus saved state, conflict resolution, pinned slice/send inputs and explicit Start recheck; P0 owns exact protocol."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 7,
+      "severity": "medium",
+      "finding_sha256": "517d848ce2618fa44fa71c128fed5a7892717ebc9fc090c6a8b3b71883053190",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 8,
+      "severity": "low",
+      "finding_sha256": "be4a5c1222929ddff2455b2255548beaf8868fb82d4001524c6138a1becd2405",
+      "disposition": "CONFIRMED",
+      "reason": "Added Q-to-S traceability, precedence and scenario ownership without changing Q1-Q40."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 9,
+      "severity": "low",
+      "finding_sha256": "0141ea7e5c500ae6f2d25d345d2aca804be502a6a77f63c9a5ccaaf2c5c57b12",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 10,
+      "severity": "low",
+      "finding_sha256": "fa3fdcb2c088dd469feee7f76017c3d468ba5fc5463577980fd7c6e772fa8354",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified version authority, draft versus saved state, conflict resolution, pinned slice/send inputs and explicit Start recheck; P0 owns exact protocol."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "3e8e2b81cf948e32c4f715f331ff328315e6ed34ad9171bc84b0ca32b6c6f58a",
+      "disposition": "CONFIRMED",
+      "reason": "Separated desktop S01-S21/A01-A12/A14 from retained Android S22/A13; a documented software gap cannot pass either gate."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "30f5716fb206e842e547f2ff85034ea24db651991a47d92ba689c9256eeff668",
+      "disposition": "CONFIRMED",
+      "reason": "Added installed-desktop A14 evidence and kept distribution/release gates separate."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "90b9f2a40c1a1cfb5bee412e1d94aa344c55aab1fdc1a736628eba052570b0a1",
+      "disposition": "CONFIRMED",
+      "reason": "Added AI preconditions, outbound disclosure, mock/offline failure checks, explicit review and digest-preserving Discard."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "60ae85e17cc9cd59b312a991f29e8d392239c8556fa6412d4d156fdc6713de8e",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Added source-file hashes or narrowed evidence claims; targeted package included cited architecture and source excerpts."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "9b42dc4f9ac649ae4c3ce9733803eec1babc8c91aa24f0ea9c9fb9fff1e3ac44",
+      "disposition": "CONFIRMED",
+      "reason": "Expanded relevant interaction or acceptance journey; exact copy and graphic treatment remain design-stage details."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 1,
+      "severity": "HIGH",
+      "finding_sha256": "0fadf0638989f90b3e0b3fb62aabe465b87f2b7541f0df6ca56e465b63de8638",
+      "disposition": "CONFIRMED",
+      "reason": "Added AI preconditions, outbound disclosure, mock/offline failure checks, explicit review and digest-preserving Discard."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "cf40f281801a59244786b93af2e24cddd9c92967be5a1f7813aa246f02601c98",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified version authority, draft versus saved state, conflict resolution, pinned slice/send inputs and explicit Start recheck; P0 owns exact protocol."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "f2e94ab2d9f6ff7350ba75a810d782c853236b48d6d29e966bcb2120aaa10409",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "ef8ea5ab81821728c770b98d55b443ac0ec5b481cced98d8d04cb2c4b0246c9b",
+      "disposition": "CONFIRMED",
+      "reason": "Expanded relevant interaction or acceptance journey; exact copy and graphic treatment remain design-stage details."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "9fa0eed563308a8a3d5af82cd590957222585e6a963c0e85e1c4e1da799e07f8",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added source-file hashes or narrowed evidence claims; targeted package included cited architecture and source excerpts."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "6a19545b4abbc8cf1518d7fe3aa626cad130c2abbba4c214bfc92d0d05c01c87",
+      "disposition": "CONFIRMED",
+      "reason": "Added AI preconditions, outbound disclosure, mock/offline failure checks, explicit review and digest-preserving Discard."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "7534adc084075d591c7480459ab243f4127193db5ed9cd62250a33dfd0ba7d4d",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified version authority, draft versus saved state, conflict resolution, pinned slice/send inputs and explicit Start recheck; P0 owns exact protocol."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "787101479ae48fb455abb0bb76489e82ad9cfed96f5e866deca7a46abeb1b173",
+      "disposition": "CONFIRMED",
+      "reason": "Added a planning gate and minimum contract; exact schema, numerical tolerance or capability inventory is deliberately frozen during P0."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "4eaeeffe90232734583f1e5324753b49d018ca5b06497ed3db86e69c99c8dc18",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added source-file hashes or narrowed evidence claims; targeted package included cited architecture and source excerpts."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "28c12d4c0466af9d412fd525214c6bb1d43143b97344f78f983d2f6f993c6965",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "e5a0b121df1c806d7aedad4545fc44a4e445b511664c54c24dc894f7d07bfe6e",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added AI preconditions, outbound disclosure, mock/offline failure checks, explicit review and digest-preserving Discard."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "591762acfb82a558393a2ef1ba92cc735a3c4ac9666a545c6d049c913670f6d7",
+      "disposition": "CONFIRMED",
+      "reason": "Expanded relevant interaction or acceptance journey; exact copy and graphic treatment remain design-stage details."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "3a641ce197a6d0ae11ac0f5f98f6305614696011b35f3c961757ebc8bc451ab8",
+      "disposition": "CONFIRMED",
+      "reason": "Added a planning gate and minimum contract; exact schema, numerical tolerance or capability inventory is deliberately frozen during P0."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "dce38549a69e0b5a0ad61df18914fb038b2ff0de21a5cfd558dea0cd6e07f264",
+      "disposition": "DUPLICATE",
+      "reason": "Added AI preconditions, outbound disclosure, mock/offline failure checks, explicit review and digest-preserving Discard."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 6,
+      "severity": "LOW",
+      "finding_sha256": "e1775c35800f156bcf5e23090c34079166e5c74075e8622878caebea2b96206d",
+      "disposition": "CONFIRMED",
+      "reason": "Added a planning gate and minimum contract; exact schema, numerical tolerance or capability inventory is deliberately frozen during P0."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 7,
+      "severity": "LOW",
+      "finding_sha256": "f5e3992b7de9a2de399cc357bcc03dc8cf4bc38036005eacd23c5ed621ed3db2",
+      "disposition": "CONFIRMED",
+      "reason": "Expanded relevant interaction or acceptance journey; exact copy and graphic treatment remain design-stage details."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 8,
+      "severity": "LOW",
+      "finding_sha256": "ba46b170fb15be3cb717230cf936445fb89fca2a9e0a29849f0ebdff8030572a",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added source-file hashes or narrowed evidence claims; targeted package included cited architecture and source excerpts."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 1,
+      "severity": "MAJOR",
+      "finding_sha256": "1a37a9a15eb70e8a20749d76bd959f0cacb7448ccd353a356cb501a7b3384475",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 2,
+      "severity": "MAJOR",
+      "finding_sha256": "d28858868f63923f70824c97d65393fce19890d0367bd04ad9baa93ca8db820a",
+      "disposition": "CONFIRMED",
+      "reason": "Expanded relevant interaction or acceptance journey; exact copy and graphic treatment remain design-stage details."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 3,
+      "severity": "MAJOR",
+      "finding_sha256": "be3e3e6e3024edcc166050f253a589dd4d7a09db9b8f69f6ef6408c4d46e7896",
+      "disposition": "CONFIRMED",
+      "reason": "Expanded relevant interaction or acceptance journey; exact copy and graphic treatment remain design-stage details."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 4,
+      "severity": "MINOR",
+      "finding_sha256": "1f71140e21c701bc1e8873447b58d4f8cdb07acc8af2aa8374dece484c0f66c9",
+      "disposition": "CONFIRMED",
+      "reason": "Expanded relevant interaction or acceptance journey; exact copy and graphic treatment remain design-stage details."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 5,
+      "severity": "MAJOR",
+      "finding_sha256": "bcc7dc8d6ee275eeb705e907ebc4ae81ffb561784049b54cac30d0c599fc0d17",
+      "disposition": "CONFIRMED",
+      "reason": "Separated desktop S01-S21/A01-A12/A14 from retained Android S22/A13; a documented software gap cannot pass either gate."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 6,
+      "severity": "MINOR",
+      "finding_sha256": "80099faa5a819c872256a6cd7e7f868b5cd3ea68074e7d18f6061e7b390f4db9",
+      "disposition": "CONFIRMED",
+      "reason": "Separated desktop S01-S21/A01-A12/A14 from retained Android S22/A13; a documented software gap cannot pass either gate."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 1,
+      "severity": "HIGH",
+      "finding_sha256": "022098fd2a26648eae299b7eed58b008071bbffc5b5e2838f85838699c6896c3",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "30cf1ca268d6ba8e9250175e91e7146fdfcec61278961eba9b2de90af090f04f",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Implementation or exact UI copy was requested in a planning-only documentation task; requirement remains recorded for future authorized work."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "b88266a93fc75ecda49518b6d592b045e56665c81524d0d9db8334a096293d1b",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Implementation or exact UI copy was requested in a planning-only documentation task; requirement remains recorded for future authorized work."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "ba457e6496748a43819ba0ed932340b35b0fb7119b79671699258c38a98efe44",
+      "disposition": "CONFIRMED",
+      "reason": "Added Q-to-S traceability, precedence and scenario ownership without changing Q1-Q40."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "b9a4b2dbd6063eade4ba0f7db0e2c0c043e0a83e4b8959fcd69214e0149c299a",
+      "disposition": "DUPLICATE",
+      "reason": "Separated desktop S01-S21/A01-A12/A14 from retained Android S22/A13; a documented software gap cannot pass either gate."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "f8b0972ee9e36c84ce0cce30520cc831ae4d95669498550af318935200785054",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "4154b360ba0f85d485fce7592572152b64aaa8f13821c0811c1d31db73a5ac1d",
+      "disposition": "CONFIRMED",
+      "reason": "Added versioned capability/evidence matrix and narrow verified hardware or firmware branch; unknown external/provider/format support withholds completion."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "7e6c69d9bbddedd376867dff18557be566e851d8f39b9b55ec1e318eca59d70b",
+      "disposition": "CONFIRMED",
+      "reason": "Added Q-to-S traceability, precedence and scenario ownership without changing Q1-Q40."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "a19b4d8e317467c15398c6415beddcd0aa6b1f82a2e3bc8a021e85e7405b3d34",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified version authority, draft versus saved state, conflict resolution, pinned slice/send inputs and explicit Start recheck; P0 owns exact protocol."
+    }
+  ],
+  "convergence_id": "convergence-6583b9f7374b",
+  "synthetic_remediation_cycle": "review-cycle-fa9887a38b6f",
+  "synthetic_remediation_status": "COMPLETE: all 11 Synthetic seats; findings classified in synthetic_remediation_finding_dispositions. Targeted post-edit closure check pending.",
+  "review_routing_correction": "Owner directed Synthetic for this planning review. Initial 11-seat Synthetic cycle is the required initial review; the later OpenRouter Grok/Gemini HTTP402 experiment is historical and not a completion gate.",
+  "nonblocking_misclassified_risk_id": "risk-d424e062c549",
+  "routing_correction_convergence_id": "convergence-b6a05ce39c80",
+  "synthetic_remediation_finding_dispositions": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "d9e37e0e6b71f7f2b7ca49d57f312d8868fea52b3933a6bc8a3c5742a57f7132",
+      "disposition": "CONFIRMED",
+      "reason": "Clarified independent platform labels and combined-app claim."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "3e3251df36b44d58d05b778c3f6a455f6fb9f4510b145912d546090cc6c7ccea",
+      "disposition": "CONFIRMED",
+      "reason": "A11 now marks fingerprint evidence UNKNOWN until P0 contract is frozen."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "b9234d4401d3c863b16c32cd8a8f4c115285937ba3276e0d50f8e0053e5fb481",
+      "disposition": "CONFIRMED",
+      "reason": "Specified conflict comparison, keep-both, explicit save, and deferral behavior."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 4,
+      "severity": "MEDIUM",
+      "finding_sha256": "c8e9890c6eba29ebb152ed28a88cf2eaed01fca74328b89dea663effa548eef2",
+      "disposition": "CONFIRMED",
+      "reason": "Limited unsupported branch to a named machine-specific test; core software remains required."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "d947c0093f7e76543780e7e95024fc37167fe561d6bbddef2942ac04dab69505",
+      "disposition": "CONFIRMED",
+      "reason": "Defined acknowledged, ongoing, resolved and newly changed alert states."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 6,
+      "severity": "LOW",
+      "finding_sha256": "f3292134b6f743dd17b27b1aca360a12ad23f2b08e3375be7d56bd2cfbeb933b",
+      "disposition": "CONFIRMED",
+      "reason": "Named compatibility/privacy evidence and Owner provider-selection acceptance."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 7,
+      "severity": "LOW",
+      "finding_sha256": "6ce6e1352537ae0a8c180e5b30559c83401629f17ce805f5615201a208b3777e",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "P0 must freeze versioned freshness and exclusion thresholds; no invented value."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 8,
+      "severity": "LOW",
+      "finding_sha256": "83a4e70c2f798eb4000bd11bbc0891642cd974e25d2011b77501a45aa6c3b92e",
+      "disposition": "CONFIRMED",
+      "reason": "Stable event IDs deduplicate spool and dryer events; corrections are linked new events."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 9,
+      "severity": "LOW",
+      "finding_sha256": "1619e9516b05071357b61c07f603318abb7298c228fc875ee1b84ef2b4e02af0",
+      "disposition": "CONFIRMED",
+      "reason": "Mobile Pending sync label cannot be Ready for Start."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "607978633a8050a238e3fba15f1128090fbb594841cc4fc957847c60ac3a3598",
+      "disposition": "CONFIRMED",
+      "reason": "Explicitly dated source hashes as point-in-time snapshots."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 1,
+      "severity": "HIGH",
+      "finding_sha256": "8079b05e417fdf044c259f572606b1ad12ebfd2a0de1fbb8017f03d4cc06e047",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Project handover and Owner instructions explicitly require GTHost for builds; D6 concerns the future application host, not the build host."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 2,
+      "severity": "HIGH",
+      "finding_sha256": "cf14f7e3abd1e29ba3d7c91391914c580e924fd53bea5c2b90a5077078b17d5a",
+      "disposition": "CONFIRMED",
+      "reason": "F4 now names Android direct-apply remediation and A13 exact-build gate."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "09e594072e7be944e2706b2ca392cf0b89a826a9c49ce299a292d0ca3fefafa5",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "P0 detailed plan already exists; added an explicit contract freeze and approval row."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "4e8f6d98e1e7f0552a3f7a042787497ee7148b3b8041ab7644a16730424ec417",
+      "disposition": "CONFIRMED",
+      "reason": "Closure package will include disposition JSON and digest."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "a1830749fad3b55942b3a8f666acf49415762742c6946097829ed6c54670a18e",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Observation is explicitly a planning gap, not an accepted implementation pass."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "ac8c72309984239e786aacbf47a0178f3e1369d6070853cbac49e7e486c26de9",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Exact API contract is correctly deferred to P0."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "a248f78ba0a4e34cda25a2c9814a17fac7ab11647f01256dee8d65420f0d62ca",
+      "disposition": "CONFIRMED",
+      "reason": "Corrected scenario ownership by milestone and retained F0 dependencies."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "4194d1e68862e191e7ced03888cd1b92f3b8be1eabc006c724ceea4090c7b7aa",
+      "disposition": "DUPLICATE",
+      "reason": "Same GTHost claim as delivery finding 1; project build-host instruction resolves it."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "764ee491e57e13dbc1f7a9a40467166a3560f8a989e828ff78a1f3e44458bea4",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Targeted closure package will include omitted planning/disposition context where relevant."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 1,
+      "severity": "HIGH",
+      "finding_sha256": "2ed9e4644a3b79a2c6b3d9724404964a37c2a806826edc7c51f63ff7820fddad",
+      "disposition": "CONFIRMED",
+      "reason": "A13 and U09 now require Android Undo before Start, preserved revision history and desktop sync evidence."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "7d0e5d1d0cd868d57ea13c77db0ec398d19c7d8c8f373d552f1d9125c2d96d11",
+      "disposition": "CONFIRMED",
+      "reason": "A13 now requires fresh exact-source/build inspection; dated source observation is not gate evidence."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 1,
+      "severity": "NONE",
+      "finding_sha256": "65381c524f983cd14fdf5935cc3d93b88109f4ffff94f65c3b507e6b3341e340",
+      "disposition": "NOT APPLICABLE",
+      "reason": "No finding reported."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 1,
+      "severity": "CRITICAL",
+      "finding_sha256": "b0e9ad84ae3b15ce80d636bfa5e12d283ad4f797b21b638a61508b8f869d4088",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Owner explicitly selected in-job expandable equipment sections; labels preserve equipment source."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 2,
+      "severity": "HIGH",
+      "finding_sha256": "ec277455e2b837dc68b83b876d84d8bff44fa970a70a2bb77290f29200bb6bba",
+      "disposition": "CONFIRMED",
+      "reason": "Collapsed navigation now supports keyboard, touch and accessible names."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 3,
+      "severity": "HIGH",
+      "finding_sha256": "2eb9f9ebb30b6070a45aa7e47f87c848b9d6a7bf94f7d635854b437dca626aa1",
+      "disposition": "CONFIRMED",
+      "reason": "Z timeline now requires keyboard, focus and announced values."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 4,
+      "severity": "HIGH",
+      "finding_sha256": "28b861f6a42d30d37f884a134386ae967f1e8c6c8128c2611dfffcb54c6df9d3",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Reprint creates a draft before readiness; queue/Ready follows review."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 5,
+      "severity": "HIGH",
+      "finding_sha256": "77f5071a25a4a0606f1c4c92f6b7031b8a217704518348325441e56e9701ff70",
+      "disposition": "CONFIRMED",
+      "reason": "Three-way recovery now preserves copies and defines Restore, Keep and defer."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 6,
+      "severity": "HIGH",
+      "finding_sha256": "a29c1da5a6829fd86336aa572a782f8753a1b49dadee18dfbb1c7c5d65db1ca1",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Marker position is a labeled layout edit, not a reading or physical move; no evidence supports forbidding edits during prints."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 7,
+      "severity": "MEDIUM",
+      "finding_sha256": "97866cb51ce461112cb097985746ca1f6a489dad9b1e3f346b53951e5381be7f",
+      "disposition": "CONFIRMED",
+      "reason": "A spool active in another dryer session must be resolved; event deduplication required."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 8,
+      "severity": "MEDIUM",
+      "finding_sha256": "fea1968d83ef239269885cd69e529dcea209195be6814058dc82c557daae56ca",
+      "disposition": "CONFIRMED",
+      "reason": "Camera/model mode now has visible and accessible name."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 9,
+      "severity": "MEDIUM",
+      "finding_sha256": "a5206ae9c37f7d26e0548f29c04918711c1f4205ebe62216fb24e301dadc1d78",
+      "disposition": "CONFIRMED",
+      "reason": "External job link records attribution evidence without claiming project-generated provenance."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 10,
+      "severity": "MEDIUM",
+      "finding_sha256": "dcada0b48efd001c2c8514b8f6fefedd7aa70b9975914d005a32bb302fc010bf",
+      "disposition": "CONFIRMED",
+      "reason": "Plate strip exposes names/status to keyboard and assistive technology."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 11,
+      "severity": "MEDIUM",
+      "finding_sha256": "9ea5755f6680d2de70ab15764974d1128cd9b66981059929d133a5987b63ebd6",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Conflict UI offers keep-both drafts and explicit revision save; P0 owns safe field merge policy."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 12,
+      "severity": "MEDIUM",
+      "finding_sha256": "5fbe59800f1705b68afa1fc7fcc2081eece75c30f843c2c2f741a1d63be733e6",
+      "disposition": "DUPLICATE",
+      "reason": "Adversarial finding 5 covers alert acknowledgement and resolution states."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "bdd49d417b91131fc56a5ccee7062f283e1577c3480a17645b266758e9432833",
+      "disposition": "NOT APPLICABLE",
+      "reason": "No material defect reported."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "0c6f61b9eeffd1c2324e6d1b9550633c8697e773e5d971c606be56a0ff1da80e",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "External qualifications remain explicit evidence gates; no false pass."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "236a82f09744fa22a1c1e402cf8b08e43f1e12b2510305fdb51e89bf9fe648d4",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Recovery choices clarified; schema remains P0."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "8e0ab6389be7cf19d692c8601f484252d044f0c6be40c3efa5912ac77da4e62a",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Queue event/revision semantics remain an explicit P0 contract."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "a7d8698ba38195442657fa7d42c5b7c650f471bda1c8dcc9043a09950f2ee3c5",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Artifact transport paths remain an explicit P0 contract."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "040918bb2648b59e3f9a4af226dafc2a926c2aa2097976dc8ccf1f2e3359bf00",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Review confirms future journeys were not falsely claimed as run."
+    }
+  ],
+  "synthetic_postedit_cycle": "review-cycle-221294dcbe82",
+  "synthetic_postedit_status": "COMPLETE: all 11 Synthetic seats; subsequent clarification edits are classified below and locally validated.",
+  "synthetic_postedit_finding_dispositions": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "22d649c85374c029db4405634531f748a225591389dad4e1c1a6696327337449",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "A13 and completion rule now explicitly block Android acceptance/release."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "5ece5ec0b3181400f8265df26d8a3464e10c046b0b51728fdc0f46726aac558f",
+      "disposition": "CONFIRMED",
+      "reason": "A11 and preamble now prohibit PASS with UNKNOWN fingerprint."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 3,
+      "severity": "MEDIUM",
+      "finding_sha256": "51d02fd10bbb63286ccdb237ea35a233a67219164ec081ddbb93e94e9957c7dd",
+      "disposition": "CONFIRMED",
+      "reason": "Acceptance record now includes exact conditional branch and Owner decision."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "0b89c0b68e458daf5d99ce7a60edd0a726d76b4f78cbfdeb2eeaaf984e376e1d",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "A13 exact Android build/install gate governs U09."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "ad6c7ea0422d434904bc3e2a4e122abc4c0e9756ceea9a9d8a0aa4d0654b73f4",
+      "disposition": "CONFIRMED",
+      "reason": "Slicer traceability now repeats unresolved-conflict Ready block."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 6,
+      "severity": "LOW",
+      "finding_sha256": "287cd0a8993f5db13bb9c3e309112c9fd401adf12ddee7f246030d731b3a06af",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "P0 freshness threshold and unknown-gap requirements already govern U07."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 1,
+      "severity": "Medium",
+      "finding_sha256": "9d14196e6aa3cc0ac2b511f713a894ea0e8322a0ed329ff5d82acae73a4adf2a",
+      "disposition": "CONFIRMED",
+      "reason": "Undo after Apply is now a new restoring revision; history retains both."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 2,
+      "severity": "Low",
+      "finding_sha256": "938dbd5e7181112f0c808f1ec94e949739387401959a83402104ce74b1703dc5",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Unresolved same-object paint conflict permits draft work but blocks Ready/publishing; P0 sets granularity."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 3,
+      "severity": "Low",
+      "finding_sha256": "070e2412283fac9de1070d403779556af9042b8b8143e18789f99910e15b6830",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "Dated source path is now explicitly scoped to inspected path; current build must be rechecked."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "ac27a850323207f0806e50524afc724a6fa3c878dc7434fe79008247d472cffa",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Implementation and Android installed-app evidence remain future A13 gate, not a planning-document defect."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 2,
+      "severity": "MEDIUM",
+      "finding_sha256": "47feedcbc5010711c7194c3949192dd0b6ed0c699f400a3a9eb78f4ca0c5ecbd",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Provider and library qualification remain future complete-desktop gates; no acceptance claimed."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "8287626e9c9b56201fce84e90239cdb309b11657820c87a11ef4112f28469b0a",
+      "disposition": "DISPUTED",
+      "reason": "Package included the disposition list and artifact digest; final local artifact digest is checked separately."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "6a5cdccfbd8667bb25d3dfc52441cba8b60d1042fc522d7a4751138a54c4d26b",
+      "disposition": "NOT APPLICABLE",
+      "reason": "No material finding reported."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "2c8d1d7835998930dc8351cf262aaafb59a8cd5dfe5b4243d8dffaf26f295131",
+      "disposition": "CONFIRMED",
+      "reason": "U04 now covers three-way recovery and all choices."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "76856dea9e4046bb150dc1fa557b93edd5b1816fddc9d62e5b90584ba53009b2",
+      "disposition": "CONFIRMED",
+      "reason": "U03 now covers layout adjustment and Reset."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "af36da437dda0132f750b11fd0394549a7d4ccf0284380e178179ba3aef3b932",
+      "disposition": "CONFIRMED",
+      "reason": "U03 now covers desktop multi-camera return to same job."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "2cef6b9e9f05bb35ef9204eccb7ea7413afad49d1ee668fb5c50cba83474c46d",
+      "disposition": "DISPUTED",
+      "reason": "Package included 40 prior finding dispositions separately; final local JSON digest is checked."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "21dac081a88fec198ebc2971a367f28417136670bf47e43f1e9ef49b76bf85ce",
+      "disposition": "CONFIRMED",
+      "reason": "A11 explicitly cannot PASS until P0 fingerprint contract is frozen/tested."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "5856c75db194890d26403b9bffaf5be433c9d16d8d3ad6a98d30405f6cdc76c1",
+      "disposition": "CONFIRMED WITH NARROWER SCOPE",
+      "reason": "A12 now assigns evidence to implementation/validation lead, with Owner provider acceptance."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "3ac2d5defcb60d209efe511f56e4e3070263487e79633e7abf4e45da77f07c5a",
+      "disposition": "CONFIRMED",
+      "reason": "Interaction traceability now distinguishes service alerts from Android phone sensor collection."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "60efbb292f58d1aa01f0e180c0b2e89a7681eaf8f59ac2447838415b6ce45ade",
+      "disposition": "DISPUTED",
+      "reason": "Closure package contained prior_finding_dispositions and digest; final artifact is available locally."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "a900299ac373ef85c2a88ba2a3f31312fee9a226740334aa6e45880044f4e046",
+      "disposition": "CONFIRMED",
+      "reason": "A12 now requires two distinguishable editable regions and independent correction."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "c96aaec3346bf6f74a3e7aff38030415d37c3ed423438eb23b183c6f14fa190a",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "P0 row explicitly requires Owner architecture approval before dependent acceptance."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "2df8aea4f5568cf6b6ce3eec5cef8fac968d42d696ce1c606092b13e37497d1b",
+      "disposition": "DUPLICATE",
+      "reason": "Same agent-role wording as maintainer finding 2; corrected in A12."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "63faa11c016d351fd359f8d6923d3119c504b97bb8a70516703350247a51de02",
+      "disposition": "NOT APPLICABLE",
+      "reason": "No finding reported."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "5284c820d4675dd44b74660f78fe85d490b4917aac26cfd0346da3674fb7f2ad",
+      "disposition": "CONFIRMED",
+      "reason": "Completion rule now explicitly withholds label for unfrozen P0 and UNKNOWN components."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "008735a87c18b31044affb8a3a32422594fe42dacec6ceca4f777bcee433c856",
+      "disposition": "CONFIRMED",
+      "reason": "Review and Start now opens review; separate Start control follows."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "8a49db101e9367d177f5334a595fdaed0612e8d2aac1265c491e1769c717347a",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "An unqualified required provider already withholds complete-desktop label; completion rule now repeats this."
+    }
+  ],
+  "synthetic_final_cycle": "review-cycle-cc11be71ec97",
+  "synthetic_final_status": "COMPLETE: all 11 Synthetic seats; material findings classified and three targeted wording fixes applied.",
+  "synthetic_final_finding_dispositions": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "568afbfb86db5671331c1931370aa8abe7021d92d6deb2656e82442d930fb711",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "P0 row and scenario-specific rules identify dependencies; exact contracts remain P0 deliverables."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "e87f0b8eb4f52091a8626d26f50137bf6637939250b201e72d6e4fa17e156da0",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Granularity and protocol are explicitly deferred to P0; no premature test pass is claimed."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 3,
+      "severity": "LOW",
+      "finding_sha256": "e72a8a4feb21df3cf7ae3c9ac1687a522c380eb2a0f387af09d558f85d2657fc",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Unqualified provider correctly withholds the desktop label; future acceptance distinguishes UNKNOWN from FAIL."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "657fc329e4f36454d6e974b12c7b611228eabba032e8ea6c3ffe243f655fb5f0",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "A13 explicitly checks both Android and desktop after restoring Undo."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "d97d26aae3698b31a5d7056a31658b74b34af9e953c1c4de9eb690c1e543490f",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Project instructions and review package distinguish build host from app host; A14 does not select D6."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 1,
+      "severity": "NONE",
+      "finding_sha256": "7fc6551691fde98b79c9cbc968f123a6bed8e35692163ee9aade582a7a41d594",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "8729cf7c2c89e6c91c47a75ea426fdce119799af3f87bab2f97878aaceeb9618",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "7f580c34c7f1062f3ffd3e955c3c4b3b5b73e0449a8a4006c38827f8dca84631",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "f141abebd1fa2297caf58fd4c44cda490bd96d16f9842cb51798983c38a099b4",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 1,
+      "severity": "MEDIUM",
+      "finding_sha256": "d3c3c59770d0b2214ac4b8959b4702f1fc26debc59776e429bbdb3e54979e908",
+      "disposition": "CONFIRMED",
+      "reason": "U01 now exercises queued Ready transition, review entry point, and distinct Start."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "8b4c755439a53fafa56196c3a8da5cc577ff680209999beadfd3f6c160f91331",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Reviewer confirms prior U03/U04 fixes."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "85eaaec40bb7e51571cfa00ed9f2046ad2138e1fc730bbb22d4b447bc6cc6795",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Reviewer confirms Owner requirements are preserved."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "ba712212c9b7a2d5afb550691e70014df91b49870525256d14143ac91abe53d0",
+      "disposition": "CONFIRMED",
+      "reason": "U09 now checks restored state on both platforms and retained history in exact installed Android build."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "5618dcf5a776e095832664eede795ba26965fd7f0f59491502de81ae2cf1fa7b",
+      "disposition": "CONFIRMED",
+      "reason": "A13 now requires actionable error as well as unchanged digest on provider failure."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 1,
+      "severity": "LOW (advisory, non-blocking)",
+      "finding_sha256": "4004111d9161c4eecb019ee1375e3f2dfc40cd2bd54ddd2f2fb772fdc4ea59e9",
+      "disposition": "DUPLICATE",
+      "reason": "Same U09 disclosure/destination gap as maintainer finding 1; U09 now includes it."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "63faa11c016d351fd359f8d6923d3119c504b97bb8a70516703350247a51de02",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "8d7d0884d6891f0200aec633d6ceced270fc698afad3f76734d56ebb65b5c161",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "a05348e86d98669cb46feaddc0b4ed32a2c72a13bfc047ca79db4674f2ba9347",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "584f700594ea8aff531ba89e099d9ae2e23f6bd501c112cec47fac3f33725b2e",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "225f1142d9f804511efcf77ad350f829ee5f27fe2259808b0ba4f2679edbb671",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 5,
+      "severity": "INFO",
+      "finding_sha256": "26ebdf7f65687422b7992423c2a71a85e5e7b2b198e9d5457922ebc5a17eee25",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 6,
+      "severity": "INFO",
+      "finding_sha256": "52fbf42bab71b84820a75222b112c2c65f7f9d7b565ed87c71f5368a934863d6",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 7,
+      "severity": "INFO",
+      "finding_sha256": "75e92bd9fbdd14ad34d3fb9215569fa5c748299a1b6fc7b0c2ea90aab5e22d53",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 8,
+      "severity": "INFO",
+      "finding_sha256": "ac477e31f3df4b6a8f29e63e75650e7021329e785247f5479a5dd161574302bb",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 9,
+      "severity": "INFO",
+      "finding_sha256": "8a59950ef6fac6bb9f853d3a1a01b728716061aca115d89fcb5e867695fade41",
+      "disposition": "NOT APPLICABLE",
+      "reason": "Informational confirmation or no finding; no correction requested."
+    }
+  ],
+  "synthetic_targeted_cycle": "review-cycle-be19f4ddcfbb",
+  "synthetic_targeted_status": "COMPLETE: all 11 Synthetic seats; targeted U01/U09/A13 corrections confirmed; no material new contradiction.",
+  "synthetic_targeted_finding_dispositions": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "cfd8c206806f5d88aeaf8e0ebc4e56c19f4368a71bfc99f4bce74301c5e6e16c",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "73cdd99cf6335342b7c84d20706e80b937f95929e1801eef0b9459c116a064ca",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "0a453a3b830a00932e3334e59cdda12ac39aa2d6240cdde373b90fc3622c0aad",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "index": 4,
+      "severity": "LOW",
+      "finding_sha256": "ee789cf96453cd14e9f0a0887f4ac9ffb97d1b374dcad1fb08e764f9d6db31f0",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Reviewer states no new material contradiction; U01 already forbids automatic Start."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 1,
+      "severity": "CLOSED",
+      "finding_sha256": "1d1920144d86de038d2c3281d1af7dc634d6e29a657b82be1e06236d728260cb",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 2,
+      "severity": "CLOSED",
+      "finding_sha256": "158dad24ed84830f626b1c0584d459762709140c55e6dd7c1580c28642e47e69",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 3,
+      "severity": "CLOSED",
+      "finding_sha256": "52a81591d4c7af6510304a4679cb9b5d1be8addeef1288d2ca524f63010f8634",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "6f0607059194bab9225bcc32688be88699d67316aecd52a0f05803d6d0b67ef8",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "index": 5,
+      "severity": "NOTE",
+      "finding_sha256": "7c1caac421fb443947c89d0ddfaa38ab45650fb1b8aa5a74f5ce1dfd1fa1732e",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "ed88f9f035c9d92da379411014e6c67ef05d9e2fc1c898ed83c9eb306ec39e50",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "ef8ce817696a05e4e494f262852ac8981604496910069eb8017f9db5997bfbd9",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "9266265a71822d8352dc32df094dec363cd0cc66e4f21bfbaaa9a4678c97ae19",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "aae3a0bca245f73a544b5588f315abe04d6af5819cce7c4654e7eaf7bdacefe2",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "cf66d1740fb70dc3b4b1f9758294e6cd1d52e5f50b4218ac9874d59ee77ebefe",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "5a31348466941dfcf23be44e5580fd551b9c31edb8a0b3578308263d0d6c0824",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "3976af529f06b29d41823f3a732eabae23d5593c6909a1885d163a1a75620273",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "e23e11d825963d3839deeb1543b5dddf727dd10d174baf83d40c015069f235c1",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "c73120849a760c7ec7e9be79d9030a926015e98bbd0ac8bb438048e487128ab7",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "cab48c6beb4563ded1a54568378e5a10ee382be3ba3f3c63c6098b72b1ca1fa5",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "7070fb47c26ab30ee34c78bd61d27b17136433cc55b5600b72aea1bc17de20d3",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "768b1fbfce87f0fe16f830854e170eacae463e990d487808196f3a780d07bf00",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "c48bbe6481352ecfe2738c5865d248c5e89151f25df949f762f1bee773adea11",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "a95f4f729e58f306db707f4a8ffc81cd56c81a367c775360edeb56337084309d",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "3ff658c7c92e9bff84cb8d8adead9172dd66aec7e14f87301056c9333adfe6ed",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "28b07d796b8a492a866a2015a92606fa9f343f81c8d7c132b2e46966be74f14e",
+      "disposition": "DISPUTED",
+      "reason": "U09 says the applied revision remains in history; A13 calls that same revision superseded. No conflicting behavior."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "40e5bc5108c10f0df007e6593e3d3611c1c47fb1b51cac95d6f0445e33fa5fc5",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "07df757a96ce2b8835714ebd37ef95f9725979d5f5ba4d0510f724fd7e697a13",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "e63a06ea10ed258f75591d1d810f9f95c6149c9423c784ec922027be34f876b5",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "ac6986c93d590fce6e6c32c75d00d8e48295f4989aa5a060debaa4c97f804508",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 1,
+      "severity": "LOW",
+      "finding_sha256": "d2e76e103c57fe8abd107825da96c16d630ba4677878994eab9a223b4a08c201",
+      "disposition": "NOT APPLICABLE",
+      "reason": "First note reflects a deliberately changed-lines-only package; the full document contains the cited observation. Second is a future wording-drift risk, not a current contradiction."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 2,
+      "severity": "LOW",
+      "finding_sha256": "3b038862fd01eb11b61608911b5e24b465d3c66f4f6ae720f9e3a440a731bfaa",
+      "disposition": "NOT APPLICABLE",
+      "reason": "First note reflects a deliberately changed-lines-only package; the full document contains the cited observation. Second is a future wording-drift risk, not a current contradiction."
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "5afbf24ddd8ef931b365195a681e7c8d13af4f09993d83c97b71f7b9b8d5331e",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 1,
+      "severity": "P2",
+      "finding_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 2,
+      "severity": "P2",
+      "finding_sha256": "81f8f19dc0396270c9b248e659b1ed0d146c9dae89f396d9e28bfb994321cb69",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 3,
+      "severity": "P2",
+      "finding_sha256": "f68260db7a7301ed025c1cbdfecb71aba5e4df6e4410dcf1aff7903041664cf7",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "index": 4,
+      "severity": "P3",
+      "finding_sha256": "27359acb74c1f0e9352e73ca88973f734e61124772128d0a0cbfb83e36f06fb2",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "8d13f7e0724001583488f213f11a536c386f1904067977278ade6a93de403d2e",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "b93014d23e158982691f51f263cec7b7955b719fa4235106cdd4b7886642689d",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "19bb254d04b37f6eb3bac6811ec45bdc13df017f3da9b61e22dffd538dce49b6",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 1,
+      "severity": "INFO",
+      "finding_sha256": "b89b190b751d0372105bd9eadc4d91fa57d4c12c6a57e81ac656e065a1bb7259",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 2,
+      "severity": "INFO",
+      "finding_sha256": "258d2d869276078ec8296d80741e466f34b7de19c3df90ff20bbd4fbf17be7d7",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 3,
+      "severity": "INFO",
+      "finding_sha256": "ad0f6e483ccfb85eeb10c1300a36eb693eff02ed69299352e146a46bdd5db8d7",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 4,
+      "severity": "INFO",
+      "finding_sha256": "e6375712c85f278afab03dff038b23cd52086a639d63c8bed5aec166dc8142c2",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "Targeted reviewer response confirms the named acceptance correction or reports no material finding."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 5,
+      "severity": "LOW",
+      "finding_sha256": "8ae74b657bba94a920abcdbb3bea9bfe6789103b7864688709df88558d4aff0e",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "The U09/A13 history terms are compatible; actionable error and digest preservation are explicit planning acceptance outcomes."
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "index": 6,
+      "severity": "LOW",
+      "finding_sha256": "94c51e7f07a2ccbbb68ac6579e02fc47feb280d8adbb45f1c677aeb977368f99",
+      "disposition": "ALREADY MITIGATED",
+      "reason": "The U09/A13 history terms are compatible; actionable error and digest preservation are explicit planning acceptance outcomes."
+    }
+  ]
+}

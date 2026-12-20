@@ -1,0 +1,1218 @@
+{
+  "contractRevision": 1,
+  "status": "PROPOSED_PLANNING_ONLY",
+  "machines": {
+    "syncClient": {
+      "initial": "UNINITIALIZED",
+      "states": [
+        "UNINITIALIZED",
+        "SNAPSHOT_STAGING",
+        "CURRENT",
+        "MUST_RECONCILE"
+      ],
+      "transitions": [
+        {
+          "from": "UNINITIALIZED",
+          "event": "BEGIN_SNAPSHOT",
+          "guard": "none",
+          "to": "SNAPSHOT_STAGING",
+          "effect": "stage_separately"
+        },
+        {
+          "from": "SNAPSHOT_STAGING",
+          "event": "COMPLETE_SNAPSHOT",
+          "guard": "validated_complete_cut",
+          "to": "CURRENT",
+          "effect": "atomic_snapshot_and_cursor_swap"
+        },
+        {
+          "from": "SNAPSHOT_STAGING",
+          "event": "SNAPSHOT_FAILED",
+          "guard": "hasCommittedSnapshot_false",
+          "to": "UNINITIALIZED",
+          "effect": "discard_staging_keep_drafts"
+        },
+        {
+          "from": "SNAPSHOT_STAGING",
+          "event": "SNAPSHOT_FAILED",
+          "guard": "hasCommittedSnapshot_true",
+          "to": "MUST_RECONCILE",
+          "effect": "discard_staging_keep_drafts"
+        },
+        {
+          "from": "CURRENT",
+          "event": "VALID_CHANGE_PAGE",
+          "guard": "contiguous_sequence_and_valid_ack",
+          "to": "CURRENT",
+          "effect": "atomic_page_and_cursor_commit"
+        },
+        {
+          "from": "CURRENT",
+          "event": "SYNC_INVALIDATED",
+          "guard": "gap_or_expired_ack_or_cursor_or_epoch_change",
+          "to": "MUST_RECONCILE",
+          "effect": "freeze_mutations_keep_drafts"
+        },
+        {
+          "from": "MUST_RECONCILE",
+          "event": "BEGIN_SNAPSHOT",
+          "guard": "none",
+          "to": "SNAPSHOT_STAGING",
+          "effect": "stage_separately_keep_drafts"
+        },
+        {
+          "from": "SNAPSHOT_STAGING",
+          "event": "SYNC_INVALIDATED",
+          "guard": "hasCommittedSnapshot_true",
+          "to": "MUST_RECONCILE",
+          "effect": "discard_staging_keep_drafts"
+        },
+        {
+          "from": "CURRENT",
+          "event": "INVALID_CHANGE_PAGE",
+          "guard": "gap_or_invalid_ack_or_epoch_change",
+          "to": "MUST_RECONCILE",
+          "effect": "freeze_mutations_keep_drafts"
+        },
+        {
+          "from": "MUST_RECONCILE",
+          "event": "SYNC_INVALIDATED",
+          "guard": "already_reconciling",
+          "to": "MUST_RECONCILE",
+          "effect": "keep_drafts_and_freeze_mutations"
+        },
+        {
+          "from": "SNAPSHOT_STAGING",
+          "event": "SYNC_INVALIDATED",
+          "guard": "hasCommittedSnapshot_false",
+          "to": "UNINITIALIZED",
+          "effect": "discard_staging_keep_drafts"
+        },
+        {
+          "from": "CURRENT",
+          "event": "REQUEST_RECONCILE",
+          "guard": "explicit_user_refresh_or_suspected_divergence",
+          "to": "MUST_RECONCILE",
+          "effect": "freeze_mutations_keep_committed_snapshot_and_drafts"
+        },
+        {
+          "from": "UNINITIALIZED",
+          "event": "REJECT_CHANGE_PAGE",
+          "guard": "page_received_outside_CURRENT",
+          "to": "UNINITIALIZED",
+          "effect": "discard_page_without_cursor_or_snapshot_commit_keep_drafts"
+        },
+        {
+          "from": "SNAPSHOT_STAGING",
+          "event": "REJECT_CHANGE_PAGE",
+          "guard": "page_received_outside_CURRENT",
+          "to": "SNAPSHOT_STAGING",
+          "effect": "discard_page_without_cursor_or_snapshot_commit_keep_drafts"
+        },
+        {
+          "from": "MUST_RECONCILE",
+          "event": "REJECT_CHANGE_PAGE",
+          "guard": "page_received_outside_CURRENT",
+          "to": "MUST_RECONCILE",
+          "effect": "discard_page_without_cursor_or_snapshot_commit_keep_drafts"
+        }
+      ],
+      "writeAllowedOnlyIn": [
+        "CURRENT"
+      ],
+      "forbiddenEffects": [
+        "delete_local_draft",
+        "replay_printer_command"
+      ],
+      "guardFailurePolicy": "Failed page/snapshot guards commit no page, snapshot or cursor. SNAPSHOT_FAILED includes interruption, timeout and invalid cut. During SNAPSHOT_STAGING, persisted hasCommittedSnapshot selects exactly one failure/invalidation branch; false returns UNINITIALIZED, true enters MUST_RECONCILE. INVALID_CHANGE_PAGE and SYNC_INVALIDATED preserve local drafts. A repeated invalidation while reconciling is idempotent. A candidate VALID_CHANGE_PAGE whose sequence or shape check fails is classified as INVALID_CHANGE_PAGE; a failed ack, cursor or epoch check is classified as SYNC_INVALIDATED. Neither failure writes a page or cursor.",
+      "recoveryPolicy": "MUST_RECONCILE can return to CURRENT only through a complete validated snapshot and atomic cursor swap; no partial reconciliation shortcut.",
+      "contextFields": {
+        "hasCommittedSnapshot": "Persisted boolean, false on first install; becomes true only with atomic COMPLETE_SNAPSHOT commit; remains true while staging or reconciling for this dataset. An explicit dataset replacement starts a new machine instance through a separately reviewed migration that preserves local drafts."
+      },
+      "unexpectedChangePagePolicy": "A VALID_CHANGE_PAGE or INVALID_CHANGE_PAGE received outside CURRENT is classified as REJECT_CHANGE_PAGE: discard it without cursor or snapshot mutation, keep local drafts, and do not buffer it across a snapshot cut. Fetch a fresh page only after COMPLETE_SNAPSHOT returns the client to CURRENT.",
+      "serializationRule": "A single durable client-store transaction orders COMPLETE_SNAPSHOT and VALID_CHANGE_PAGE against SYNC_INVALIDATED, INVALID_CHANGE_PAGE and REQUEST_RECONCILE. hasCommittedSnapshot is read and written in that transaction. If invalidation commits before completion, the staged cut is discarded and COMPLETE_SNAPSHOT is ineligible; if completion commits first, a later invalidation enters MUST_RECONCILE from CURRENT. No interleaving may leave CURRENT with an invalidated cursor or publish a partial cut.",
+      "raceDecisionCases": [
+        {
+          "name": "initial invalidation before completion",
+          "priorCommitted": false,
+          "completionFirst": false,
+          "expected": "UNINITIALIZED"
+        },
+        {
+          "name": "stale invalidation before completion",
+          "priorCommitted": true,
+          "completionFirst": false,
+          "expected": "MUST_RECONCILE"
+        },
+        {
+          "name": "completion then invalidation",
+          "priorCommitted": false,
+          "completionFirst": true,
+          "expected": "MUST_RECONCILE"
+        },
+        {
+          "name": "replacement completion then invalidation",
+          "priorCommitted": true,
+          "completionFirst": true,
+          "expected": "MUST_RECONCILE"
+        }
+      ]
+    },
+    "uploadReservation": {
+      "initial": "RESERVED",
+      "states": [
+        "RESERVED",
+        "UPLOADING",
+        "FINALIZING",
+        "PUBLISHED",
+        "REJECTED",
+        "EXPIRED",
+        "ABORTED"
+      ],
+      "terminal": [
+        "PUBLISHED",
+        "REJECTED",
+        "EXPIRED",
+        "ABORTED"
+      ],
+      "transitions": [
+        {
+          "from": "RESERVED",
+          "event": "FIRST_BYTE",
+          "guard": "reservation_valid",
+          "to": "UPLOADING",
+          "effect": "stage_unreferenced_bytes"
+        },
+        {
+          "from": "UPLOADING",
+          "event": "BEGIN_FINALIZE",
+          "guard": "reservation_valid",
+          "to": "FINALIZING",
+          "effect": "fence_concurrent_finalizers"
+        },
+        {
+          "from": "FINALIZING",
+          "event": "COMMIT_PUBLICATION",
+          "guard": "unexpired_revalidated_bytes_digest_parser_target_revision_workshop_authority_and_fence",
+          "to": "PUBLISHED",
+          "effect": "atomic_reference_and_quota_conversion"
+        },
+        {
+          "from": "FINALIZING",
+          "event": "REJECT_FINALIZE",
+          "guard": "validation_or_target_or_authority_failed",
+          "to": "REJECTED",
+          "effect": "set_specific_REJECTED_cause_and_durable_no_artifact_then_release_reserved_quota"
+        },
+        {
+          "from": "RESERVED",
+          "event": "DEADLINE",
+          "guard": "deadline_passed",
+          "to": "EXPIRED",
+          "effect": "set_RESERVATION_EXPIRED_and_durable_no_artifact_then_release_reserved_quota"
+        },
+        {
+          "from": "UPLOADING",
+          "event": "DEADLINE",
+          "guard": "deadline_passed",
+          "to": "EXPIRED",
+          "effect": "set_RESERVATION_EXPIRED_and_durable_no_artifact_then_release_reserved_quota"
+        },
+        {
+          "from": "FINALIZING",
+          "event": "DEADLINE",
+          "guard": "deadline_passed_before_commit",
+          "to": "EXPIRED",
+          "effect": "set_RESERVATION_EXPIRED_and_durable_no_artifact_then_release_reserved_quota"
+        },
+        {
+          "from": "RESERVED",
+          "event": "CANCEL_OR_STAGING_FAILURE",
+          "guard": "unexpired_explicit_cancel_or_unrecoverable_failure",
+          "to": "ABORTED",
+          "effect": "set_USER_ABORTED_or_STAGING_FAILED_and_durable_no_artifact_then_release_reserved_quota"
+        },
+        {
+          "from": "UPLOADING",
+          "event": "CANCEL_OR_STAGING_FAILURE",
+          "guard": "unexpired_explicit_cancel_or_unrecoverable_failure",
+          "to": "ABORTED",
+          "effect": "set_USER_ABORTED_or_STAGING_FAILED_and_durable_no_artifact_then_release_reserved_quota"
+        },
+        {
+          "from": "FINALIZING",
+          "event": "CANCEL_OR_STAGING_FAILURE",
+          "guard": "unexpired_explicit_cancel_or_unrecoverable_failure_before_commit",
+          "to": "ABORTED",
+          "effect": "set_USER_ABORTED_or_STAGING_FAILED_and_durable_no_artifact_then_release_reserved_quota"
+        },
+        {
+          "from": "FINALIZING",
+          "event": "RECOVER_FINALIZE",
+          "guard": "durable_nonterminal_unexpired_after_restart",
+          "to": "FINALIZING",
+          "effect": "resume_validation_without_republishing"
+        },
+        {
+          "from": "RESERVED",
+          "event": "RECOVER_RESERVATION",
+          "guard": "durable_nonterminal_unexpired_after_restart_no_staged_bytes",
+          "to": "RESERVED",
+          "effect": "restore_deadline_and_quota_reservation_without_publication"
+        },
+        {
+          "from": "UPLOADING",
+          "event": "RECOVER_UPLOAD",
+          "guard": "durable_nonterminal_unexpired_after_restart",
+          "to": "UPLOADING",
+          "effect": "verify_staged_bytes_and_resume_or_take_guarded_terminal_transition"
+        },
+        {
+          "from": "RESERVED",
+          "event": "RECOVER_DIRTY_RESERVATION",
+          "guard": "durable_nonterminal_unexpired_with_uncommitted_staged_bytes_after_restart",
+          "to": "ABORTED",
+          "effect": "quarantine_unreferenced_bytes_set_STAGING_FAILED_and_release_reserved_quota"
+        },
+        {
+          "from": "UPLOADING",
+          "event": "RESUME_UPLOAD",
+          "guard": "unexpired_staged_bytes_verified_after_recovery",
+          "to": "UPLOADING",
+          "effect": "resume_upload_without_republishing"
+        }
+      ],
+      "invariants": [
+        "terminal_state_is_immutable",
+        "one_publication_per_reservation",
+        "nonpublished_terminal_has_no_artifact",
+        "no_referenced_byte_reclamation"
+      ],
+      "serializationRule": "For each reservation, one durable compare-and-swap orders COMMIT_PUBLICATION, REJECT_FINALIZE, DEADLINE and CANCEL_OR_STAGING_FAILURE. Each active terminal attempt rechecks expiry in that CAS: if the deadline has passed, only DEADLINE is eligible; otherwise publication or cancel may compete and the first terminal write wins. Any later request returns the stored terminal state and cannot release committed artifact usage or publish again.",
+      "crashRecovery": "On restart inspect durable reservation, staging digest, deadline and publication reference for every state. Terminal states return their stored result. Check the deadline before any recovery or terminal action; if passed, take DEADLINE to EXPIRED. A RESERVED reservation with no staged bytes may restore its quota/deadline; it cannot finalize until FIRST_BYTE durably enters UPLOADING. one with uncommitted staged bytes is quarantined and ABORTED as STAGING_FAILED. UPLOADING verifies staged bytes before resume; a failed verification takes CANCEL_OR_STAGING_FAILURE while unexpired. FINALIZING resumes validation if still nonterminal and unexpired. Never infer publication from staged bytes alone. UPLOADING may resume only from a server-persisted verified byte offset or chunk map; compare persisted length and digest metadata with staged bytes. An unverifiable or truncated prefix takes guarded CANCEL_OR_STAGING_FAILURE while unexpired. A partial prefix never satisfies finalize or publication guards.",
+      "terminalCauseMapping": {
+        "explicit_user_cancel": "USER_ABORTED",
+        "unrecoverable_staging_failure": "STAGING_FAILED",
+        "deadline_before_commit": "RESERVATION_EXPIRED",
+        "finalize_validation_or_target_or_authority_failure": "REJECTED_errorCode_from_schema"
+      },
+      "recoveryDecisionCases": [
+        {
+          "name": "reserved clean resumes",
+          "state": "RESERVED",
+          "expired": false,
+          "dirtyReserved": false,
+          "expectedEvent": "RECOVER_RESERVATION"
+        },
+        {
+          "name": "reserved dirty aborts",
+          "state": "RESERVED",
+          "expired": false,
+          "dirtyReserved": true,
+          "expectedEvent": "RECOVER_DIRTY_RESERVATION"
+        },
+        {
+          "name": "reserved expired expires",
+          "state": "RESERVED",
+          "expired": true,
+          "dirtyReserved": false,
+          "expectedEvent": "DEADLINE"
+        },
+        {
+          "name": "reserved dirty expired expires first",
+          "state": "RESERVED",
+          "expired": true,
+          "dirtyReserved": true,
+          "expectedEvent": "DEADLINE"
+        },
+        {
+          "name": "uploading resumes",
+          "state": "UPLOADING",
+          "expired": false,
+          "dirtyReserved": false,
+          "expectedEvent": "RECOVER_UPLOAD"
+        },
+        {
+          "name": "uploading expired expires",
+          "state": "UPLOADING",
+          "expired": true,
+          "dirtyReserved": false,
+          "expectedEvent": "DEADLINE"
+        },
+        {
+          "name": "finalizing resumes",
+          "state": "FINALIZING",
+          "expired": false,
+          "dirtyReserved": false,
+          "expectedEvent": "RECOVER_FINALIZE"
+        },
+        {
+          "name": "finalizing expired expires",
+          "state": "FINALIZING",
+          "expired": true,
+          "dirtyReserved": false,
+          "expectedEvent": "DEADLINE"
+        }
+      ],
+      "uploadVerificationCases": [
+        {
+          "name": "valid staged bytes resume after inspection",
+          "expired": false,
+          "stagedBytesValid": true,
+          "expectedEvent": "RESUME_UPLOAD"
+        },
+        {
+          "name": "invalid staged bytes abort after inspection",
+          "expired": false,
+          "stagedBytesValid": false,
+          "expectedEvent": "CANCEL_OR_STAGING_FAILURE"
+        },
+        {
+          "name": "expired staged bytes expire first",
+          "expired": true,
+          "stagedBytesValid": false,
+          "expectedEvent": "DEADLINE"
+        }
+      ],
+      "finalizeRecoveryCases": [
+        {
+          "name": "expired finalizing expires",
+          "expired": true,
+          "validationFailed": false,
+          "expectedEvent": "DEADLINE"
+        },
+        {
+          "name": "unexpired finalizing resumes validation",
+          "expired": false,
+          "validationFailed": false,
+          "expectedEvent": "RECOVER_FINALIZE"
+        },
+        {
+          "name": "unexpired finalizing validation failure rejects after inspection",
+          "expired": false,
+          "validationFailed": true,
+          "expectedEvent": "REJECT_FINALIZE"
+        },
+        {
+          "name": "expired and failed validation expires first",
+          "expired": true,
+          "validationFailed": true,
+          "expectedEvent": "DEADLINE"
+        }
+      ],
+      "terminalRecoveryCases": [
+        {
+          "state": "PUBLISHED",
+          "expected": "RETURN_STORED_RESULT"
+        },
+        {
+          "state": "REJECTED",
+          "expected": "RETURN_STORED_RESULT"
+        },
+        {
+          "state": "EXPIRED",
+          "expected": "RETURN_STORED_RESULT"
+        },
+        {
+          "state": "ABORTED",
+          "expected": "RETURN_STORED_RESULT"
+        }
+      ],
+      "recoverySelectionOrder": "At restart, inspect durable terminal state and return it first; otherwise check deadline and take DEADLINE if passed. For RESERVED, inspect whether any uncommitted staged bytes exist; clean resumes as RESERVED, dirty quarantines to ABORTED. For UPLOADING, RECOVER_UPLOAD starts staged-byte verification while remaining UPLOADING; after inspection, valid bytes resume and invalid bytes take CANCEL_OR_STAGING_FAILURE. For FINALIZING, RECOVER_FINALIZE resumes validation; after inspection, failed validation takes REJECT_FINALIZE and valid validation may take COMMIT_PUBLICATION. Each terminal step rechecks deadline in the durable CAS.",
+      "publicationAuthorityRule": "The COMMIT_PUBLICATION durable CAS rechecks the staged-byte digest, parser result, authenticated workshop authority, reserved target ID and expected target revision, reservation ownership/fence, and deadline at publication time, including after crash recovery. No pre-crash validation result is publication authority. A newer reservation alone does not supersede an older one; if either changes the target revision or wins a single-current-reference CAS, the other must fail REJECT_FINALIZE with the specific target/authority cause. Distinct artifact references may coexist only where the target contract explicitly permits them.",
+      "publicationDecisionCases": [
+        {
+          "name": "valid current target may publish",
+          "expired": false,
+          "targetChanged": false,
+          "authorityLost": false,
+          "fenceLost": false,
+          "expectedEvent": "COMMIT_PUBLICATION"
+        },
+        {
+          "name": "expired valid target expires",
+          "expired": true,
+          "targetChanged": false,
+          "authorityLost": false,
+          "fenceLost": false,
+          "expectedEvent": "DEADLINE"
+        },
+        {
+          "name": "changed target rejects",
+          "expired": false,
+          "targetChanged": true,
+          "authorityLost": false,
+          "fenceLost": false,
+          "expectedEvent": "REJECT_FINALIZE"
+        },
+        {
+          "name": "lost authority rejects",
+          "expired": false,
+          "targetChanged": false,
+          "authorityLost": true,
+          "fenceLost": false,
+          "expectedEvent": "REJECT_FINALIZE"
+        },
+        {
+          "name": "lost fence rejects",
+          "expired": false,
+          "targetChanged": false,
+          "authorityLost": false,
+          "fenceLost": true,
+          "expectedEvent": "REJECT_FINALIZE"
+        },
+        {
+          "name": "expiry wins over changed target",
+          "expired": true,
+          "targetChanged": true,
+          "authorityLost": false,
+          "fenceLost": false,
+          "expectedEvent": "DEADLINE"
+        }
+      ]
+    },
+    "deletionReview": {
+      "initial": "ISSUED",
+      "states": [
+        "ISSUED",
+        "CONSUMED",
+        "EXPIRED",
+        "STALE"
+      ],
+      "terminal": [
+        "CONSUMED",
+        "EXPIRED",
+        "STALE"
+      ],
+      "transitions": [
+        {
+          "from": "ISSUED",
+          "event": "DELETE_COMMIT",
+          "guard": "unexpired_matching_revision_and_references",
+          "to": "CONSUMED",
+          "effect": "commit_tombstone_once"
+        },
+        {
+          "from": "ISSUED",
+          "event": "DEADLINE",
+          "guard": "review_expired",
+          "to": "EXPIRED",
+          "effect": "reject_without_deletion"
+        },
+        {
+          "from": "ISSUED",
+          "event": "TARGET_CHANGED",
+          "guard": "unexpired_revision_or_references_changed",
+          "to": "STALE",
+          "effect": "reject_without_deletion"
+        },
+        {
+          "from": "ISSUED",
+          "event": "DELETE_ATTEMPT_EXPIRED",
+          "guard": "review_expired",
+          "to": "EXPIRED",
+          "effect": "record_expired_review_cause_reject_REVISION_CONFLICT_without_deletion"
+        },
+        {
+          "from": "ISSUED",
+          "event": "DELETE_ATTEMPT_STALE",
+          "guard": "unexpired_revision_or_references_changed",
+          "to": "STALE",
+          "effect": "record_stale_review_cause_reject_REVISION_CONFLICT_without_deletion"
+        }
+      ],
+      "invariants": [
+        "single_use_review_id",
+        "no_implicit_history_cascade"
+      ],
+      "guardFailurePolicy": "At the durable serialization point, authenticate and authorize first. An active delete attempt checks expiry first, then aggregate revision and reference set; decisionPriority selects exactly one DELETE_COMMIT or DELETE_ATTEMPT_* event. A passive TARGET_CHANGED observed after expiry is reclassified to DEADLINE before commit. Any event delivered after a terminal state returns that stored state and cause without a new transition or tombstone. A failed check commits no tombstone. Terminal review IDs remain consumed/invalid; a new review has a new ID.",
+      "serializationRule": "A single durable compare-and-swap orders DELETE_COMMIT, DEADLINE, TARGET_CHANGED and failed delete attempts for each review ID. The transaction rechecks expiry, aggregate revision and references at its serialization point: expired wins at that point; otherwise changed revision/references prevents deletion. A passive event already committed before an active attempt returns its stored terminal state. If an active commit wins first, later passive events cannot change CONSUMED or add another tombstone. The first terminal write wins; no second tombstone or reference loss.",
+      "eventSemantics": {
+        "DEADLINE": "passive expiry while review is ISSUED",
+        "TARGET_CHANGED": "passive invalidation while review is ISSUED and not expired",
+        "DELETE_ATTEMPT_EXPIRED": "active delete attempt after expiry",
+        "DELETE_ATTEMPT_STALE": "active delete attempt while unexpired with changed revision or references",
+        "DELETE_COMMIT": "active delete attempt while unexpired with matching revision and references"
+      },
+      "decisionPriority": [
+        "review_expired",
+        "unexpired_revision_or_references_changed",
+        "unexpired_matching_revision_and_references"
+      ],
+      "decisionCases": [
+        {
+          "name": "matching live review commits",
+          "expired": false,
+          "changed": false,
+          "expectedEvent": "DELETE_COMMIT"
+        },
+        {
+          "name": "expired review fails",
+          "expired": true,
+          "changed": false,
+          "expectedEvent": "DELETE_ATTEMPT_EXPIRED"
+        },
+        {
+          "name": "stale review fails",
+          "expired": false,
+          "changed": true,
+          "expectedEvent": "DELETE_ATTEMPT_STALE"
+        },
+        {
+          "name": "expired and stale uses expiry first",
+          "expired": true,
+          "changed": true,
+          "expectedEvent": "DELETE_ATTEMPT_EXPIRED"
+        }
+      ],
+      "passiveDecisionCases": [
+        {
+          "name": "unchanged unexpired remains issued",
+          "expired": false,
+          "changed": false,
+          "expectedEvent": null
+        },
+        {
+          "name": "changed unexpired becomes stale",
+          "expired": false,
+          "changed": true,
+          "expectedEvent": "TARGET_CHANGED"
+        },
+        {
+          "name": "expired becomes expired",
+          "expired": true,
+          "changed": false,
+          "expectedEvent": "DEADLINE"
+        },
+        {
+          "name": "expired and changed uses expiry first",
+          "expired": true,
+          "changed": true,
+          "expectedEvent": "DEADLINE"
+        }
+      ],
+      "terminalReplayCases": [
+        {
+          "state": "EXPIRED",
+          "incomingEvent": "DELETE_COMMIT",
+          "expected": "RETURN_STORED_TERMINAL"
+        },
+        {
+          "state": "EXPIRED",
+          "incomingEvent": "TARGET_CHANGED",
+          "expected": "RETURN_STORED_TERMINAL"
+        },
+        {
+          "state": "STALE",
+          "incomingEvent": "DELETE_COMMIT",
+          "expected": "RETURN_STORED_TERMINAL"
+        },
+        {
+          "state": "CONSUMED",
+          "incomingEvent": "DELETE_COMMIT",
+          "expected": "RETURN_STORED_TERMINAL"
+        },
+        {
+          "state": "CONSUMED",
+          "incomingEvent": "DEADLINE",
+          "expected": "RETURN_STORED_TERMINAL"
+        },
+        {
+          "state": "CONSUMED",
+          "incomingEvent": "TARGET_CHANGED",
+          "expected": "RETURN_STORED_TERMINAL"
+        }
+      ],
+      "crashRecovery": "A delete attempt checks and writes its tombstone or terminal failure in one durable transaction; there is no persisted half-decision. After restart, a terminal review returns its stored state and cause. If no terminal write committed, the review remains ISSUED and any retry reauthenticates and rechecks expiry, revision and references at its new serialization point.",
+      "scopePreflight": "Authenticate and authorize the caller for the server-derived workshop before looking up the review ID or evaluating expiry, revision or references. Bind the issued review ID to that workshop, target entity and permitted scope; foreign or unauthorized IDs return the same nondisclosing authorization/not-found response as unknown IDs. This preflight occurs before decisionPriority and does not expose review occupancy.",
+      "terminalAuthCases": [
+        {
+          "name": "authorized terminal replay",
+          "authorized": true,
+          "expected": "RETURN_STORED_TERMINAL"
+        },
+        {
+          "name": "unauthorized terminal replay",
+          "authorized": false,
+          "expected": "UNAUTHORIZED_WITHOUT_TERMINAL_DISCLOSURE"
+        }
+      ],
+      "terminalCauseMapping": {
+        "EXPIRED": {
+          "internalCause": "REVIEW_EXPIRED",
+          "wireCode": "REVISION_CONFLICT"
+        },
+        "STALE": {
+          "internalCause": "REVIEW_STALE",
+          "wireCode": "REVISION_CONFLICT"
+        },
+        "CONSUMED": {
+          "internalCause": "DELETE_COMMITTED",
+          "wireCode": null
+        }
+      }
+    }
+  },
+  "examplePaths": [
+    {
+      "machine": "syncClient",
+      "name": "first snapshot",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT"
+      ],
+      "expected": "CURRENT"
+    },
+    {
+      "machine": "syncClient",
+      "name": "gap then fresh snapshot",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "SYNC_INVALIDATED",
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT"
+      ],
+      "expected": "CURRENT"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "successful publication",
+      "steps": [
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "COMMIT_PUBLICATION"
+      ],
+      "expected": "PUBLISHED"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "rejected finalize",
+      "steps": [
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "REJECT_FINALIZE"
+      ],
+      "expected": "REJECTED"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "deadline during transfer",
+      "steps": [
+        "FIRST_BYTE",
+        "DEADLINE"
+      ],
+      "expected": "EXPIRED"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "review consumed once",
+      "steps": [
+        "DELETE_COMMIT"
+      ],
+      "expected": "CONSUMED"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "review stale after reference change",
+      "steps": [
+        "TARGET_CHANGED"
+      ],
+      "expected": "STALE"
+    },
+    {
+      "machine": "syncClient",
+      "name": "snapshot invalidated during staging",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "SYNC_INVALIDATED",
+        "BEGIN_SNAPSHOT",
+        "SYNC_INVALIDATED"
+      ],
+      "expected": "MUST_RECONCILE"
+    },
+    {
+      "machine": "syncClient",
+      "name": "change page rejected into reconciliation",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "INVALID_CHANGE_PAGE"
+      ],
+      "expected": "MUST_RECONCILE"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "recover finalizing after restart",
+      "steps": [
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "RECOVER_FINALIZE",
+        "COMMIT_PUBLICATION"
+      ],
+      "expected": "PUBLISHED"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "expired delete attempt",
+      "steps": [
+        "DELETE_ATTEMPT_EXPIRED"
+      ],
+      "expected": "EXPIRED"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "stale delete attempt",
+      "steps": [
+        "DELETE_ATTEMPT_STALE"
+      ],
+      "expected": "STALE"
+    },
+    {
+      "machine": "syncClient",
+      "name": "first snapshot failed retains drafts",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "SNAPSHOT_FAILED"
+      ],
+      "expected": "UNINITIALIZED"
+    },
+    {
+      "machine": "syncClient",
+      "name": "resnapshot failed retains stale committed snapshot",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "SYNC_INVALIDATED",
+        "BEGIN_SNAPSHOT",
+        "SNAPSHOT_FAILED"
+      ],
+      "expected": "MUST_RECONCILE"
+    },
+    {
+      "machine": "syncClient",
+      "name": "first staging invalidated returns uninitialized",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "SYNC_INVALIDATED"
+      ],
+      "expected": "UNINITIALIZED"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "recover reserved after restart",
+      "steps": [
+        "RECOVER_RESERVATION",
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "COMMIT_PUBLICATION"
+      ],
+      "expected": "PUBLISHED"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "recover upload after restart",
+      "steps": [
+        "FIRST_BYTE",
+        "RECOVER_UPLOAD",
+        "BEGIN_FINALIZE",
+        "REJECT_FINALIZE"
+      ],
+      "expected": "REJECTED"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "deadline wins after finalizing recovery",
+      "steps": [
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "RECOVER_FINALIZE",
+        "DEADLINE"
+      ],
+      "expected": "EXPIRED"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "passive expiry invalidates review",
+      "steps": [
+        "DEADLINE"
+      ],
+      "expected": "EXPIRED"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "passive target change invalidates review",
+      "steps": [
+        "TARGET_CHANGED"
+      ],
+      "expected": "STALE"
+    },
+    {
+      "machine": "syncClient",
+      "name": "explicit manual reconciliation then fresh snapshot",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "REQUEST_RECONCILE",
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT"
+      ],
+      "expected": "CURRENT"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "dirty reserved bytes after restart are quarantined",
+      "steps": [
+        "RECOVER_DIRTY_RESERVATION"
+      ],
+      "expected": "ABORTED"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "passive expiry before target change",
+      "steps": [
+        "DEADLINE"
+      ],
+      "expected": "EXPIRED"
+    },
+    {
+      "machine": "syncClient",
+      "name": "wrong-state page rejected during staging",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "REJECT_CHANGE_PAGE",
+        "COMPLETE_SNAPSHOT"
+      ],
+      "expected": "CURRENT"
+    },
+    {
+      "machine": "syncClient",
+      "name": "wrong-state page rejected during reconciliation",
+      "steps": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "SYNC_INVALIDATED",
+        "REJECT_CHANGE_PAGE"
+      ],
+      "expected": "MUST_RECONCILE"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "failed staged bytes after upload recovery",
+      "steps": [
+        "FIRST_BYTE",
+        "RECOVER_UPLOAD",
+        "CANCEL_OR_STAGING_FAILURE"
+      ],
+      "expected": "ABORTED"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "verified staged bytes after upload recovery",
+      "steps": [
+        "FIRST_BYTE",
+        "RECOVER_UPLOAD",
+        "RESUME_UPLOAD"
+      ],
+      "expected": "UPLOADING"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "dirty reserved expired before recovery",
+      "steps": [
+        "DEADLINE"
+      ],
+      "expected": "EXPIRED"
+    }
+  ],
+  "invalidPaths": [
+    {
+      "machine": "syncClient",
+      "name": "gap forbids change-page commit",
+      "prefix": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "SYNC_INVALIDATED"
+      ],
+      "forbiddenEvent": "VALID_CHANGE_PAGE"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "published upload cannot restart",
+      "prefix": [
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "COMMIT_PUBLICATION"
+      ],
+      "forbiddenEvent": "FIRST_BYTE"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "consumed review cannot delete again",
+      "prefix": [
+        "DELETE_COMMIT"
+      ],
+      "forbiddenEvent": "DELETE_COMMIT"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "reserved upload cannot publish without finalizing",
+      "prefix": [],
+      "forbiddenEvent": "COMMIT_PUBLICATION"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "expired review cannot commit deletion",
+      "prefix": [
+        "DELETE_ATTEMPT_EXPIRED"
+      ],
+      "forbiddenEvent": "DELETE_COMMIT"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "stale review cannot commit deletion",
+      "prefix": [
+        "DELETE_ATTEMPT_STALE"
+      ],
+      "forbiddenEvent": "DELETE_COMMIT"
+    },
+    {
+      "machine": "syncClient",
+      "name": "invalid page blocks later change page",
+      "prefix": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "INVALID_CHANGE_PAGE"
+      ],
+      "forbiddenEvent": "VALID_CHANGE_PAGE"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "deadline winner cannot publish later",
+      "prefix": [
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "DEADLINE"
+      ],
+      "forbiddenEvent": "COMMIT_PUBLICATION"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "published upload cannot recover finalizing",
+      "prefix": [
+        "FIRST_BYTE",
+        "BEGIN_FINALIZE",
+        "COMMIT_PUBLICATION"
+      ],
+      "forbiddenEvent": "RECOVER_FINALIZE"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "passively stale review cannot delete",
+      "prefix": [
+        "TARGET_CHANGED"
+      ],
+      "forbiddenEvent": "DELETE_COMMIT"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "target change cannot reopen expired review",
+      "prefix": [
+        "DEADLINE"
+      ],
+      "forbiddenEvent": "TARGET_CHANGED"
+    },
+    {
+      "machine": "syncClient",
+      "name": "change page cannot commit during first staging",
+      "prefix": [
+        "BEGIN_SNAPSHOT"
+      ],
+      "forbiddenEvent": "VALID_CHANGE_PAGE"
+    },
+    {
+      "machine": "syncClient",
+      "name": "invalid change page cannot alter first staging",
+      "prefix": [
+        "BEGIN_SNAPSHOT"
+      ],
+      "forbiddenEvent": "INVALID_CHANGE_PAGE"
+    },
+    {
+      "machine": "syncClient",
+      "name": "invalid change page cannot alter reconciliation",
+      "prefix": [
+        "BEGIN_SNAPSHOT",
+        "COMPLETE_SNAPSHOT",
+        "SYNC_INVALIDATED"
+      ],
+      "forbiddenEvent": "INVALID_CHANGE_PAGE"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "reserved reservation cannot use upload recovery event",
+      "prefix": [],
+      "forbiddenEvent": "RECOVER_UPLOAD"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "reserved cannot finalize before durable first byte",
+      "prefix": [],
+      "forbiddenEvent": "BEGIN_FINALIZE"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "passive expiry prevents later active delete commit",
+      "prefix": [
+        "DEADLINE"
+      ],
+      "forbiddenEvent": "DELETE_COMMIT"
+    },
+    {
+      "machine": "uploadReservation",
+      "name": "expired dirty reserved cannot later abort",
+      "prefix": [
+        "DEADLINE"
+      ],
+      "forbiddenEvent": "RECOVER_DIRTY_RESERVATION"
+    },
+    {
+      "machine": "deletionReview",
+      "name": "consumed delete cannot accept passive change",
+      "prefix": [
+        "DELETE_COMMIT"
+      ],
+      "forbiddenEvent": "TARGET_CHANGED"
+    }
+  ],
+  "mutationPreflight": {
+    "orderedChecks": [
+      "AUTHENTICATE_AND_AUTHORIZE_WORKSHOP",
+      "LOOKUP_IDEMPOTENCY_KEY_AND_COMPARE_NORMALIZED_INTENT",
+      "CHECK_SNAPSHOT_ACK",
+      "CHECK_CURSOR",
+      "CHECK_BASE_REVISION"
+    ],
+    "cases": [
+      {
+        "name": "authorized new operation with fresh state",
+        "authorized": true,
+        "storedIntent": "NONE",
+        "ackValid": true,
+        "cursorValid": true,
+        "baseRevisionValid": true,
+        "expected": "ACCEPT_FOR_COMMIT"
+      },
+      {
+        "name": "identical retry with expired ack and cursor",
+        "authorized": true,
+        "storedIntent": "SAME",
+        "ackValid": false,
+        "cursorValid": false,
+        "baseRevisionValid": false,
+        "expected": "RETURN_STORED_RESULT"
+      },
+      {
+        "name": "changed intent on used key",
+        "authorized": true,
+        "storedIntent": "CHANGED",
+        "ackValid": true,
+        "cursorValid": true,
+        "baseRevisionValid": true,
+        "expected": "IDEMPOTENCY_KEY_REUSE"
+      },
+      {
+        "name": "unauthorized retry cannot see stored result",
+        "authorized": false,
+        "storedIntent": "SAME",
+        "ackValid": true,
+        "cursorValid": true,
+        "baseRevisionValid": true,
+        "expected": "UNAUTHORIZED"
+      },
+      {
+        "name": "both ack and cursor expired",
+        "authorized": true,
+        "storedIntent": "NONE",
+        "ackValid": false,
+        "cursorValid": false,
+        "baseRevisionValid": true,
+        "expected": "SNAPSHOT_ACK_EXPIRED"
+      },
+      {
+        "name": "cursor expired after valid ack",
+        "authorized": true,
+        "storedIntent": "NONE",
+        "ackValid": true,
+        "cursorValid": false,
+        "baseRevisionValid": true,
+        "expected": "CURSOR_EXPIRED"
+      },
+      {
+        "name": "stale base after valid sync",
+        "authorized": true,
+        "storedIntent": "NONE",
+        "ackValid": true,
+        "cursorValid": true,
+        "baseRevisionValid": false,
+        "expected": "REVISION_CONFLICT"
+      },
+      {
+        "name": "unauthorized changed key cannot reveal occupancy",
+        "authorized": false,
+        "storedIntent": "CHANGED",
+        "ackValid": false,
+        "cursorValid": false,
+        "baseRevisionValid": false,
+        "expected": "UNAUTHORIZED"
+      },
+      {
+        "name": "unauthorized unknown key has same error",
+        "authorized": false,
+        "storedIntent": "NONE",
+        "ackValid": true,
+        "cursorValid": true,
+        "baseRevisionValid": true,
+        "expected": "UNAUTHORIZED"
+      },
+      {
+        "name": "changed used key wins before expired ack",
+        "authorized": true,
+        "storedIntent": "CHANGED",
+        "ackValid": false,
+        "cursorValid": false,
+        "baseRevisionValid": false,
+        "expected": "IDEMPOTENCY_KEY_REUSE"
+      },
+      {
+        "name": "expired ack with valid cursor",
+        "authorized": true,
+        "storedIntent": "NONE",
+        "ackValid": false,
+        "cursorValid": true,
+        "baseRevisionValid": true,
+        "expected": "SNAPSHOT_ACK_EXPIRED"
+      },
+      {
+        "name": "duplicate stored request with currently valid sync returns stored result",
+        "authorized": true,
+        "storedIntent": "SAME",
+        "ackValid": true,
+        "cursorValid": true,
+        "baseRevisionValid": true,
+        "expected": "RETURN_STORED_RESULT"
+      },
+      {
+        "name": "expired ack outranks stale base",
+        "authorized": true,
+        "storedIntent": "NONE",
+        "ackValid": false,
+        "cursorValid": true,
+        "baseRevisionValid": false,
+        "expected": "SNAPSHOT_ACK_EXPIRED"
+      }
+    ],
+    "storedResultReplayPolicy": "After workshop authorization and identical normalized-intent lookup, return the previously committed semantic result and error code without re-evaluating ack, cursor, base revision or current aggregate state and without a second mutation. Request-scoped transport metadata may be regenerated without changing the stored operation outcome."
+  }
+}

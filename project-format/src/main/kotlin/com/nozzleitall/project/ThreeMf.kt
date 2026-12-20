@@ -375,6 +375,18 @@ object ThreeMf {
         } finally { tmp.delete() }
     }
 
+    /** Publish a fully verified new file without replacing a path created after the caller checked it. */
+    fun writeAtomicallyNew(project: Project3mf, target: File) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, ".${target.name}.${System.nanoTime()}.part")
+        try {
+            tmp.outputStream().use { it.write(write(project)); it.flush(); it.fd.sync() }
+            read(tmp)
+            // The link operation is an atomic exclusive create on the same filesystem.
+            java.nio.file.Files.createLink(target.toPath(), tmp.toPath())
+        } finally { tmp.delete() }
+    }
+
     fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     /** The bed size from an Orca/Bambu project_settings.config's printable_area ("0x0","270x0",...). */

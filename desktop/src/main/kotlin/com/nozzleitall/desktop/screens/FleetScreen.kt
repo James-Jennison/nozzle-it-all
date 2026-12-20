@@ -57,12 +57,8 @@ fun FleetScreen(state: AppState) {
                 }
             }
         } else {
-            // The cards, with the print queue beside them once there is something in it.
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(ids, key = { it }) { id -> fleet.printers[id]?.let { PrinterCard(it, onEdit = { editing = id }, onPrepare = { state.prepare.choosePrinter(id); state.destination = com.nozzleitall.desktop.Destination.PREPARE }) { state.openPrinter(id) } } }
-                }
-                if (fleet.queue.value.isNotEmpty()) Column(Modifier.width(400.dp).fillMaxHeight().verticalScroll(rememberScrollState())) { QueuePanel(state) }
+            LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                items(ids, key = { it }) { id -> fleet.printers[id]?.let { PrinterCard(it, onEdit = { editing = id }, onPrepare = { state.prepare.choosePrinter(id); state.destination = com.nozzleitall.desktop.Destination.PREPARE }) { state.openPrinter(id) } } }
             }
         }
     }

@@ -1,0 +1,117 @@
+{
+  "schema": "baseline-zero-v1",
+  "captured_at": "2026-10-25T22:02:08.345710+00:00",
+  "authority": "Current-chat Owner directive R6 productivity evaluation and development resumption 2026-10-25",
+  "writer": "Codex",
+  "measurement_limits": "Historical accepted-outcome rate, active implementation time, blocked duration, attributed cash, tokens/cache and subscription capacity UNKNOWN unless exact existing receipts support them. No retrospective productivity claim. Baseline capture precedes implementation changes.",
+  "projects": {
+    "NIA": {
+      "repository": "/mnt/faststorage/Nozzle It All",
+      "branch": "feat/engine-orca-2.5",
+      "commit": "5d0a0cba568a2cdaf154bf86ce4ba03894a2b030",
+      "working_tree_status": " M desktop/build.gradle.kts\n M desktop/src/main/kotlin/com/nozzleitall/desktop/AppMenus.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/Fleet.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/Main.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/history/JobHistory.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/prepare/FilamentLibrary.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/prepare/GcodePreview.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/prepare/PlateHistory.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/prepare/PrepareScreen.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/prepare/PrepareState.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/prepare/SliceEngine.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/projects/ProjectLibrary.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/projects/ProjectsScreen.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/queue/PrintQueue.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/Actions.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/AddPrinterDialog.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/FleetScreen.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/HistoryScreen.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/JobBar.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/MaterialsScreen.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/MonitorScreen.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/QueuePanel.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/screens/SettingsScreen.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/settings/SettingsSheet.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/ui/Components.kt\n M desktop/src/main/kotlin/com/nozzleitall/desktop/ui/Theme.kt\n M desktop/src/test/kotlin/com/nozzleitall/desktop/DesktopAcceptanceTest.kt\n M desktop/src/test/kotlin/com/nozzleitall/desktop/EditPrinterTest.kt\n M desktop/src/test/kotlin/com/nozzleitall/desktop/GcodePreviewTest.kt\n M desktop/src/test/kotlin/com/nozzleitall/desktop/JobHistoryTest.kt\n M desktop/src/test/kotlin/com/nozzleitall/desktop/PrintQueueTest.kt\n M desktop/src/test/kotlin/com/nozzleitall/desktop/SliceEngineTest.kt\n M docs/HANDOVER_CODEX.md\n M docs/handover/NIA_WORK_LOG.md\n M engine/fork/ENGINE_PIN.json\n M engine/fork/PROVENANCE.txt\n M project-format/src/main/kotlin/com/nozzleitall/project/ProjectManifest.kt\n M project-format/src/main/kotlin/com/nozzleitall/project/ThreeMf.kt\n?? .attach_pid1889266\n?? .codex-attachments/\n?? NIA_ENGINE_MIGRATION.md\n?? PORT_PLAN.md\n?? PR_DRAFT_ai_auto_paint.md\n?? TFT_Locomotive_painted.3mf\n?? TFT_Locomotive_painted_preview.png\n?? desktop/src/main/kotlin/com/nozzleitall/desktop/LocalFileDurability.kt\n?? desktop/src/main/kotlin/com/nozzleitall/desktop/jobs/\n?? desktop/src/main/kotlin/com/nozzleitall/desktop/prepare/PresetSnapshot.kt\n?? desktop/src/main/kotlin/com/nozzleitall/desktop/projects/AndroidArchiveCopies.kt\n?? desktop/src/main/kotlin/com/nozzleitall/desktop/projects/ProjectRevisionArchive.kt\n?? desktop/src/main/kotlin/com/nozzleitall/desktop/screens/JobStageBar.kt\n?? desktop/src/main/kotlin/com/nozzleitall/desktop/screens/JobsScreen.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/ActionFlowTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/AndroidArchiveCopiesTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/HistoryRouteTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/JobsImportTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/JobsLayoutRenderTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/LocalJobStoreTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/PreparedArtifactStoreTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/PresetSnapshotTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/ProjectLibraryImportTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/ProjectListTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/ProjectPlateProgressTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/ProjectPreviewTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/ProjectRevisionTest.kt\n?? desktop/src/test/kotlin/com/nozzleitall/desktop/SaveAsTest.kt\n?? docs/NIA_ARCHITECTURE_AND_PHASED_PLAN.md\n?? docs/NIA_DESKTOP_SLICER_SCOPE_AND_ACCEPTANCE.md\n?? docs/NIA_EXISTING_INFRASTRUCTURE_ASSESSMENT.md\n?? docs/NIA_INTERACTION_DESIGN_AND_ACCEPTANCE.md\n?? docs/NIA_P0A_SOURCE_INVENTORY_AND_TRACEABILITY.md\n?? docs/NIA_P0B_DOMAIN_SYNC_CONTRACT.md\n?? docs/NIA_P0C_ROUTE_SECURITY_CONTRACT.md\n?? docs/NIA_P0D_STORAGE_RETENTION_CONTRACT.md\n?? docs/NIA_P0E_VISUAL_ACCESSIBILITY_PROPOSAL.md\n?? docs/NIA_P0F_FREEZE_AND_OWNER_DECISIONS.md\n?? docs/NIA_P0_DETAILED_PLAN.md\n?? docs/NIA_PRODUCT_BASELINE.md\n?? docs/NIA_STORAGE_COST_PROPOSAL.md\n?? docs/NIA_UPCLOUD_PILOT_COST_AND_RECOVERY.md\n?? docs/contracts/\n?? docs/handover/NIA_DESIGN_SCOPE_REVIEW.json\n?? docs/handover/NIA_P0A_REVIEW.json\n?? docs/handover/NIA_P0B_REVIEW.json\n?? docs/handover/NIA_P0C_REVIEW.json\n?? docs/handover/NIA_P0D_REVIEW.json\n?? docs/handover/NIA_P0EF_REVIEW.json\n?? docs/handover/NIA_P0_COST_MODEL.json\n?? docs/handover/NIA_P0_F5_OFFLINE_CLASSES_APPROVAL_2026-10-21.md\n?? docs/handover/NIA_P0_F5_OFFLINE_REVIEW.json\n?? docs/handover/NIA_P0_LOCAL_FIRST_REVIEW.json\n?? docs/handover/NIA_P0_LOCAL_FIRST_TRANSITION_2026-10-21.md\n?? docs/handover/NIA_P0_OWNER_APPROVAL_2026-10-20.md\n?? docs/handover/NIA_P0_OWNER_POLICY_INTEGRATION_REVIEW.json\n?? docs/handover/NIA_P0_OWNER_POLICY_SOURCE_DELTA.json\n?? docs/handover/NIA_PRODUCT_PLAN_REVIEW.json\n?? docs/handover/NIA_UPCLOUD_PILOT_COST_MODEL.json\n?? docs/handover/NIA_UPCLOUD_PILOT_REVIEW_STATUS.json\n?? docs/wireframes/\n?? hs_err_pid929415.log\n?? project-format/src/test/kotlin/com/nozzleitall/project/PlateIdentityTest.kt\n?? scripts/verify_p1_import_remote_evidence.py\n",
+      "tracked_diff_sha256": "94df37ad75defc71d0559458a9308dabfe17c84272d5255b3194d9b92d8115fe",
+      "history": [
+        "5d0a0cba568a2cdaf154bf86ce4ba03894a2b030 2026-10-19T16:03:32-07:00 Record live ninth-sensor verification and preserved desktop history",
+        "f36a010ba536efaea309086310dec1839139c9ed 2026-10-19T15:59:03-07:00 Record H5179 final validation review and verified desktop installation",
+        "464b7de7c30f0bfee8080470533ff15393176a77 2026-10-19T15:52:25-07:00 Reuse bounded alias pattern on BLE advertisement path",
+        "3acbdde7d01361810524b27df9ab1bd5a07489af 2026-10-19T15:52:08-07:00 Pin canonical H5179 framing without widening observed alias fix",
+        "c9402877c2f70ee1ac8da0e25d7d8c2576e7178b 2026-10-19T15:51:35-07:00 Record H5179 scope evidence and retained initial test failure",
+        "6a9938e3c9260a3061ea81806d8bd9c27a75f405 2026-10-19T15:50:40-07:00 Correct captured payload humidity expectation to 44.8 percent",
+        "ace66bf270966a125f74304f2d2917a2fe2e20d3 2026-10-19T15:49:43-07:00 Recognize observed GV5179 advertisement alias as H5179",
+        "2f9bf40cb7bb7c32d57a967dd8c0152372046f3e 2026-10-19T15:46:57-07:00 Record unchanged Razr Play installation follow-up",
+        "51a8a54efb11a297bd71e4faebb9f8f57a5ca054 2026-10-19T15:32:16-07:00 Record genuine Play installer identity on Razr",
+        "26f9a8f35af05cba0f8e4df339af24c62244a7ac 2026-10-19T15:22:57-07:00 Record installed 0.1.20 and verified data preservation",
+        "07905e0f42b55afd0d0f176ce269046352571dab 2026-10-19T15:17:47-07:00 Record Alpha 782 publication and pending genuine Store update",
+        "63adf5dd5021558a373fd53d3f837fcfcf745ea6 2026-10-19T15:16:07-07:00 Record verified tight overlay candidate awaiting safe installation"
+      ],
+      "active_candidates_live_query": "codex/p3-desktop-offline-20261025\nc14a5b9ecec1fef90292d5cb2c44693b3c2e0e86\ncodex/p3-mobile-fleet-visual-20261025\neec58b709fd8e18be80f9fbea2fce0738482463e\n",
+      "last_completed_milestone": "P0 local-first planning entry closed; installed smooth-motion owner acceptance recorded 2026-10-18. P1/P2 implementation exists; full product acceptance not established.",
+      "unfinished_milestone": "P3 local mobile operations/fleet/on-demand cameras; earlier P2 accessibility/visual acceptance remains applicable.",
+      "acceptance_criteria": [
+        "docs/NIA_ARCHITECTURE_AND_PHASED_PLAN.md Q8,Q9,Q22-Q27,Q40",
+        "docs/NIA_INTERACTION_DESIGN_AND_ACCEPTANCE.md",
+        "docs/HANDOVER_CODEX.md current P3 checkpoints"
+      ],
+      "outstanding": [
+        "Exact legacy mandatory reviews for desktop c14a5b9 and mobile eec58b7",
+        "Real camera resource and supported physical-device route proof",
+        "Keyboard/screen-reader and Owner visual acceptance",
+        "Hosted sync deferred; P0-C command contract unfrozen"
+      ],
+      "blockers": [
+        "Prior actual Go HTTP 402 insufficient funds; current capacity requires fresh supported query",
+        "Physical acceptance cannot be replaced with emulator evidence",
+        "Hosted work remains Owner-deferred"
+      ],
+      "recorded_tests": {
+        "desktop": {
+          "tests": 447,
+          "skipped": 9,
+          "failures": 0,
+          "project_format_tests": 23,
+          "evidence": "evidence-cycle-125d79802672"
+        },
+        "android": {
+          "unit_tests": 772,
+          "skipped": 1,
+          "test_grid_tests": 103,
+          "device_tests": 8,
+          "additional_fixture_checks": "onboarding offline, independent Moonraker, MJPEG; recorded passes",
+          "evidence": "evidence-cycle-5e5168e2bb4b"
+        }
+      },
+      "build_release": "Desktop Deb b4f4f4ef90b3662284412ea6ee199cd1d5a8e59f8d6d142a4db0b8126f48b684 side-by-side; Android APK 0db9d75ed55641095dea6bef1de78f18a96d26befd905c5d4d459050863e434e emulator only; no P3 release/Owner acceptance.",
+      "regressions": "Session-observability/stream cleanup defect remediated before baseline; no additional regression established.",
+      "historical_review": "review-cycle-1db625799057: DeepSeek COMPLETE, Grok/Gemini FAILED HTTP402; not a valid review of later c14a5b9.",
+      "owner_interventions": "Existing work log records scope corrections and physical gates; exhaustive count/time UNKNOWN."
+    },
+    "F&F": {
+      "repository": "/mnt/faststorage/Fog-Flour-Recipe-Studio",
+      "branch": "main",
+      "commit": "a4b707fbe8c17cdee92ce4ff10182a3fd981e79b",
+      "working_tree_status": "",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "history": [
+        "a4b707fbe8c17cdee92ce4ff10182a3fd981e79b 2026-10-25T14:36:40-07:00 Prepare exact formula-check release for owner review and activation",
+        "d0fd06d8b44fa79a4bd371a77e525908df97b121 2026-10-25T14:33:49-07:00 Record formula validation, review dispositions and live revision evidence",
+        "0f97891f92289f6ae0877c4da8b7e717f755a6b8 2026-10-25T14:26:12-07:00 Add advisory formula checks and preserve unbaked shortbread correction",
+        "39c8a7af50ae09f2119672bae7ed734b1cc2a5d1 2026-10-25T13:42:18-07:00 Record public Android cellular and installed acceptance",
+        "0b827773e6c051c25924778a9086c1d1c7967db3 2026-10-25T12:38:12-07:00 Deploy reviewed studio to public HTTPS and verify isolated host boundaries",
+        "7a096ee8ec382535d7c655ee87d6a0f8024ff9d8 2026-10-25T11:40:45-07:00 Record authorized private source authority and passing hosting preflight",
+        "42a0070833f27128cfe1bc453442393b8d065a3c 2026-10-25T11:26:55-07:00 Record reviewed hosted candidate and precise activation prerequisites",
+        "edc902bc290980c1ce97d61f14a2411ff2a639ec 2026-10-25T11:23:47-07:00 Reserve login attempts before asynchronous body reads",
+        "c7315acb82600e81889dec1063dc6a0f7c67a507 2026-10-25T11:22:09-07:00 Prepare isolated Webuzo hosting and trusted proxy authentication boundary",
+        "3b44f3360c701220475002058f5f685c8e174603 2026-10-25T10:42:05-07:00 docs: record verified private HTTPS and live Android Synthetic acceptance",
+        "33e57dd533f5b290ced25adf5bdfa3c2a0c70965 2026-10-25T10:32:14-07:00 fix: reveal Bake Mode controls on entry and record real tablet validation",
+        "26b4d10a91026e3625c124218922eb08e7e6edae 2026-10-25T10:23:44-07:00 feat: prepare private Android HTTPS access and recipe recovery safeguards"
+      ],
+      "last_completed_milestone": "M2 public Android deployment; physical Razr cellular and Samsung installation/acceptance recorded.",
+      "unfinished_milestone": "Formula-quality advisory checks: implementation/tested, release waiting for mandatory review and exact production approval.",
+      "acceptance_criteria": [
+        "docs/DELIVERY.md formula-quality checkpoint",
+        "Preserve historical versions, advisory-only checks, no AI calls/status promotion, real bake required for tested status",
+        "49 Node and 6 browser flows; exact source/artifact preflight; mandatory legacy reviews; production candidate approval"
+      ],
+      "outstanding": [
+        "Resolve legacy review requirement without retroactive R6 downgrade",
+        "Exact prepared d0fd06d artifact production approval/activation",
+        "Actual bake validation remains Owner physical work"
+      ],
+      "blockers": [
+        "Grok/Gemini HTTP402 mandatory reviews failed",
+        "New production upload/promotion/restart needs candidate-specific approval"
+      ],
+      "recorded_tests": {
+        "node": 49,
+        "browser_flows": 6,
+        "evidence": "evidence-cycle-55d516589660",
+        "scope": "recorded pre-baseline evidence, not rerun"
+      },
+      "regressions": "Cold-rest false-positive corrected before baseline; remaining disputed LOW findings preserved in ledger.",
+      "build_release": "Public source 42a0070833f27128cfe1bc453442393b8d065a3c per last receipt; prepared source d0fd06d8b44fa79a4bd371a77e525908df97b121, artifact 579238931d015096a9e6df1b9ffe2e0382e270e0be0934b940aa6f51b3359db3; no current live query yet.",
+      "historical_review": "change-566f0b9407f0; review-cycle-3e42de44ccaa Go FAILED402 / DeepSeek COMPLETE; review-cycle-197844a8fcbf DeepSeek closure and focused Claude closure complete per DELIVERY.",
+      "owner_interventions": "Password/provider entry, tablet unlock, physical installation/network action, DNS confirmation necessary; earlier output-boundary correction avoidable. Counts/times UNKNOWN."
+    }
+  }
+}

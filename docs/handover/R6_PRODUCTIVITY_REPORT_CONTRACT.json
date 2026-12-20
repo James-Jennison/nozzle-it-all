@@ -1,0 +1,63 @@
+{
+  "schema": "accepted-development-outcome-v1",
+  "instructions": "Implementation-neutral optional reporting format. Use existing project records; update only at meaningful outcome boundaries. Null means unknown. No software install, telemetry, service, cross-agent dependency or retroactive estimate required. Claude independently captures and verifies its own LCARS PADD baseline; Codex does not modify that project or send this contract without explicit messaging authorization.",
+  "project_identifier": null,
+  "lead_agent": null,
+  "authority_reference": null,
+  "baseline_commit": null,
+  "baseline_timestamp": null,
+  "baseline_dirty_identity": null,
+  "current_milestone": null,
+  "accepted_scope_and_criteria": [],
+  "completed_deliverables": [],
+  "source_commit": null,
+  "source_dirty_identity": null,
+  "artifact_sha256": null,
+  "verification_evidence": [],
+  "r6_review_evidence": {
+    "change_id": null,
+    "candidate_sha256": null,
+    "risk_tier": null,
+    "required_count": null,
+    "exact_routes": [],
+    "cycles": [],
+    "completed_reviewers": [],
+    "findings_and_dispositions": [],
+    "legacy_gates_retained": []
+  },
+  "observed_time_seconds": {
+    "active_implementation": null,
+    "review": null,
+    "blocked": null,
+    "task_start_to_verified_completion": null,
+    "unsuccessful_attempts_and_rework": null,
+    "owner_intervention": null
+  },
+  "owner_interventions": [],
+  "autonomously_resolved_problems": [],
+  "provider_consumption": {
+    "requests": [],
+    "tokens": null,
+    "cached_tokens": null,
+    "actual_marginal_cash_charge": null,
+    "subscription_commitment": null,
+    "subscription_consumption": null,
+    "shared_quota_observations": [],
+    "errors": [],
+    "unattributable_or_unused_capacity": null
+  },
+  "quality": {
+    "tests": [],
+    "introduced_regressions": [],
+    "rework": [],
+    "failed_reviews": [],
+    "post_acceptance_defects": [],
+    "rollback_or_recovery": []
+  },
+  "owner_acceptance": null,
+  "release_acceptance": null,
+  "remaining_gates": [],
+  "current_development_status": null,
+  "next_authorized_action": null,
+  "measurement_limits": "Review activity is not delivery. Count each accepted outcome once; retain reopened outcomes and failed evidence. Do not treat list-price valuation as cash or shared quota counters as task consumption. No uplift claim without comparable accepted-outcome evidence."
+}

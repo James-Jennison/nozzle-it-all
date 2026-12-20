@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -71,6 +72,7 @@ fun SettingsSheet(catalog: SettingsCatalog, profile: ProfileValues, p: PrepareSt
                 Txt("Reset", Nz.type.label, c.textMuted, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { p.overrides.clear(); p.changed() }.padding(4.dp))
             }
         }
+        if (p.settingsLayoutSaveProblem) Txt("Group layout couldn't be saved. Select the group again to retry.", Nz.type.bodySmall, c.danger)
         // What Orca tells you about the current combination: a value it resets (OK) and a clash it asks about (pick one).
         p.ruleChecks?.let { checks -> RuleNotices(p, checks) }
         if (searching) DenseInput(query, { query = it }, "Find a setting", Modifier.fillMaxWidth(), placeholder = "seam, brim, gyroid…")
@@ -87,8 +89,8 @@ fun SettingsSheet(catalog: SettingsCatalog, profile: ProfileValues, p: PrepareSt
                     modifier = Modifier.padding(vertical = 12.dp))
             }
             rows.forEach { (g, list) ->
-                item("h-${g.id}") { GroupHeader(g) }
-                items(list, key = { "${g.id}:${it.key}" }) { s ->
+                item("h-${g.scope.name}:${g.id}") { GroupHeader(g, p.isSettingGroupCollapsed(g)) { p.toggleSettingGroup(g) } }
+                if (!p.isSettingGroupCollapsed(g) || query.isNotBlank()) items(list, key = { "${g.scope.name}:${g.id}:${it.key}" }) { s ->
                     val state = rules?.states?.get(s.key); val override = rules?.overrides?.get(s.key)
                     if (state?.visible == false || override?.visible == false) return@items
                     // A dropdown whose contents depend on other settings (the IDEX tool layout) takes the engine's choices.
@@ -143,12 +145,13 @@ private fun TabStrip(tabs: List<SettingTab>, selected: String?, onSelect: (Strin
 }
 
 @Composable
-private fun GroupHeader(g: SettingGroup) {
+private fun GroupHeader(g: SettingGroup, collapsed: Boolean, onToggle: () -> Unit) {
     val c = Nz.colors
     TooltipArea(tooltip = { Tip(g.summary) }, delayMillis = 500) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(c.accent))
-            Txt(g.title, Nz.type.label, c.text, maxLines = 1)
+            NzButton((if (collapsed) "› " else "⌄ ") + g.title, onToggle,
+                modifier = Modifier.semantics { stateDescription = if (collapsed) "Collapsed" else "Expanded" },
+                kind = ButtonKind.QUIET, testTag = "settings-group-${g.scope.name}-${g.id}")
             Box(Modifier.weight(1f).height(1.dp).background(c.line))
         }
     }

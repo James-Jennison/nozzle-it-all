@@ -24,6 +24,7 @@ class GcodePreview(val layers: List<Layer>, val truncated: Boolean) {
 
     companion object {
         const val MAX_SEGMENTS = 4_000_000
+        private val COMPACT_WORD_BOUNDARY = Regex("(?<=[0-9.])(?=[XYZEF])")
         /** Slicer line types, with the colour each is drawn in (ARGB). The last index, [OTHER], is anything unnamed. */
         val FEATURES: List<Pair<String, Long>> = listOf(
             "Outer wall" to 0xFFFF7D38, "Inner wall" to 0xFFFFD84A, "Overhang wall" to 0xFF3D5BFF, "Sparse infill" to 0xFFC0463E, "Internal solid infill" to 0xFFB46AD8,
@@ -66,18 +67,26 @@ class GcodePreview(val layers: List<Layer>, val truncated: Boolean) {
                 if (raw.startsWith(";LAYER_CHANGE") || raw.startsWith("; CHANGE_LAYER")) { flush(); layerZ = z; continue }
                 if (raw.startsWith(";TYPE:")) { kind = featureIndex(raw.substring(6)); continue }
                 val line = raw.substringBefore(';').trim(); if (line.isEmpty()) continue
-                val cmd = line.substringBefore(' ')
+                val words = line.replace(COMPACT_WORD_BOUNDARY, " ").split(' ', '\t')
+                val cmd = words[0]
                 when {
                     cmd == "G90" -> absolute = true
                     cmd == "G91" -> absolute = false
                     cmd == "M82" -> relativeE = false
                     cmd == "M83" -> relativeE = true
                     cmd.length in 2..3 && cmd[0] == 'T' && cmd.substring(1).all(Char::isDigit) -> tool = cmd.substring(1).toInt()
-                    cmd == "G92" -> line.split(' ').forEach { if (it.startsWith("E")) e = it.substring(1).toFloatOrNull() ?: e }
+                    cmd == "G92" -> words.forEach { if (it.startsWith("E")) e = it.substring(1).toFloatOrNull()?.takeIf(Float::isFinite) ?: e }
                     cmd == "G0" || cmd == "G1" -> {
-                        var nx = x; var ny = y; var nz = z; var ne: Float? = null
-                        line.split(' ').drop(1).forEach { w -> val v = w.substring(1).toFloatOrNull() ?: return@forEach
-                            when (w[0]) { 'X' -> nx = if (absolute) v else x + v; 'Y' -> ny = if (absolute) v else y + v; 'Z' -> nz = if (absolute) v else z + v; 'E' -> ne = v; 'F' -> feed = v / 60f } }
+                        var nx = x; var ny = y; var nz = z; var ne: Float? = null; var nextFeed = feed
+                        var invalidMove = false
+                        words.drop(1).forEach { w ->
+                            if (w.length < 2) return@forEach // G-code may separate words with repeated spaces or tabs.
+                            if (w[0] !in "XYZEF") return@forEach
+                            val v = w.substring(1).toFloatOrNull()?.takeIf(Float::isFinite)
+                            if (v == null) { invalidMove = true; return@forEach }
+                            when (w[0]) { 'X' -> nx = if (absolute) v else x + v; 'Y' -> ny = if (absolute) v else y + v; 'Z' -> nz = if (absolute) v else z + v; 'E' -> ne = v; 'F' -> nextFeed = v / 60f } }
+                        if (invalidMove || !nx.isFinite() || !ny.isFinite() || !nz.isFinite() || !nextFeed.isFinite()) continue
+                        feed = nextFeed
                         val extruding = ne?.let { if (relativeE) it > 0f else it > e } ?: false
                         ne?.let { if (!relativeE) e = it }
                         if (nz != z) { if (layerZ < 0) layerZ = nz; z = nz }

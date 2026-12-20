@@ -1,5 +1,22 @@
-nozzle-engine (native Linux x86_64) built on gthost-build01 by nozzle-engine CI (run 36853299329), 2026-10-01T11:12:32Z from 5e8396c87026c280cdf1a02879b463d6bb7df7e9
-engine source: nozzle-engine 490e5b5255ffb96b1d8740677e4a6196acc3cca5 (engine/fork/ENGINE_PIN.json); built from pull request #11's test merge 5e8396c, whose tree 6ff689c is identical to 490e5b5's
-bridge: /home/jjennison/actions-runner-nozzle-engine/_work/nozzle-engine/nozzle-engine/engine/nozzle/bridge/native
-deps: /home/jjennison/nozzle-engine-ci/desktop-deps
-0d851ce739ef85127b4c2cb59d72dfe974e8ff7c604eadd26053546d94ef7e81  nozzle-engine
+nozzle-engine (native Linux x86_64, nozzle-engine base) built 2026-10-23 on GTHost
+engine source: nozzle-engine bc99f8022678e5bb3f7909ea112029e2cdf26490 (engine/fork/ENGINE_PIN.json), bridges from the engine (nozzle/bridge)
+base source: 9cc8f78391800bd99d2a8c0cea80c784ced40fee plus isolated committed patch series through bc99f8022678e5bb3f7909ea112029e2cdf26490
+build host: gthost-build01
+build image: sha256:e1e4c697261e9072b02398c5bd48d9a9b29e24cebbea21105d7c5e786eda8f1a
+toolchain: c++ Ubuntu 13.3.0-6ubuntu2~24.04.1 13.3.0; CMake 3.28.3
+config: RelWithDebInfo, SLIC3R_GUI=OFF SLIC3R_CAD=OFF SLIC3R_ASAN=OFF BUILD_TESTS=ON ANDROID_JNI_BRIDGE_DIR=/OrcaSlicer/nozzle/bridge/native
+CMakeCache.txt sha256: fa44a08aff50281fc9fc8ed4b1c68130641d1ea710470916a71aaa322aff01db
+build invocation: docker run --rm --memory=24g --memory-swap=24g --cpus=8 -v /home/jjennison/nia-p2-elegoo-fix-source:/OrcaSlicer -v /home/jjennison/nia-p2-elegoo-fix-release-build:/build -v /home/jjennison/combined-orca/src/deps/build:/OrcaSlicer/deps/build -w /build e1e4c697261e9072b02398c5bd48d9a9b29e24cebbea21105d7c5e786eda8f1a cmake --build /build --target nozzle-engine fff_print_tests -- -j8; exited 0
+build path: /home/jjennison/nia-p2-elegoo-fix-release-build/android_jni/nozzle-engine, stripped to /home/jjennison/nia-p2-elegoo-fix-release-build/dist-bc99f80/nozzle-engine
+build id: 8167bd06a9a7f052b9490cee5a2631e26d3d37fa
+deps: /home/jjennison/combined-orca/src/deps/build/OrcaSlicer_dep/usr/local
+deps prefix 34001-file sha256 manifest: 04a3861a76e3de155a0fa85b14aac28583ba5251a3beff436071faf0322ffe11  /home/jjennison/nia-p2-elegoo-fix-release-build/deps-prefix-sha256.txt
+verification-only source variation: tests/CMakeLists.txt sha256 e5355bc4d7bb2164550f8190929f68fa02d9a492d43adf17c9e6d3adbc35ed3a skips GUI-only slic3rutils under SLIC3R_GUI=OFF; no production source change
+focused tests: bc99f80-focused-test.log 7 cases/15 assertions; bc99f80-gcode-timing-test.log 18 cases/86 assertions
+exact prior-crash request replay: 30/30 successful nonempty G-code; summary sha256 df75ebf760be7b901dec51f443f3284b33679c112ae438170b2fdf1fb94c8fb2; request-file path was explicitly passed
+invalid map recovery: CLI exit 1, no G-code, diagnostic retained in bc99f80-invalid-map/invalid-map.log
+source sha256: 81cf34657a4f121d9e3f538a55131bb8dd026d6c45678cbc5ac961541e0073e5  src/libslic3r/GCode/GCodeProcessor.cpp
+source sha256: 2e292d43c3027e3d87e7592319c36a4ffbf0575e44f7bacfb5cfe3ba529da0ce  src/libslic3r/GCode/ElegooGCodeProcessorHelper.cpp
+source sha256: c5a7a47cfd43f342feb7a19f86f9d6fcd04ff01ae72703d0977111de081ce5ba  src/libslic3r/Print.cpp
+source sha256: e0196507737e8012ea226c821e842cbd2912a8113c066329a42da6fbfaa0726c  tests/fff_print/test_gcode_timing.cpp
+0173788f9c5fb3a106513cac3774a94cfc92ab6c200c8625370f3ec0321e2a29  nozzle-engine

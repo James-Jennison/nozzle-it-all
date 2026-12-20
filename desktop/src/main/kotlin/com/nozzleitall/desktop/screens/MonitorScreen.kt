@@ -44,7 +44,7 @@ fun PrinterHeader(state: AppState, on: com.nozzleitall.desktop.Destination, what
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NzButton("Printers", { state.destination = com.nozzleitall.desktop.Destination.FLEET }, kind = ButtonKind.QUIET, icon = NzIcon.FLEET)
         Spacer(Modifier.weight(1f))
-        listOf(com.nozzleitall.desktop.Destination.MONITOR to "Monitor", com.nozzleitall.desktop.Destination.MATERIALS to "Materials & toolheads", com.nozzleitall.desktop.Destination.HISTORY to "History").forEach { (d, label) ->
+        listOf(com.nozzleitall.desktop.Destination.MONITOR to "Monitor", com.nozzleitall.desktop.Destination.PRINTER_MATERIALS to "Materials & toolheads", com.nozzleitall.desktop.Destination.HISTORY to "History").forEach { (d, label) ->
             NzButton(label, { state.destination = d }, kind = if (d == on) ButtonKind.PRIMARY else ButtonKind.SECONDARY, testTag = "printer-tab-${d.name.lowercase()}")
         }
     }
@@ -65,6 +65,27 @@ fun NoPrinterYet(state: AppState, what: String) = Card(Modifier.fillMaxWidth()) 
 fun MonitorScreen(state: AppState) {
     Column(Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         val entry = PrinterHeader(state, com.nozzleitall.desktop.Destination.MONITOR, "Watch a job and control the printer. Every command asks first.") ?: run { NoPrinterYet(state, "live status, cameras and controls"); return@Column }
+        val sameWorkspacePrinter = state.prepare.printer()?.config?.identity?.id == entry.config.identity.id
+        JobStageBar(JobStage.MONITOR,
+            canSlice = sameWorkspacePrinter && state.prepare.plateItems().isNotEmpty(),
+            canSend = sameWorkspacePrinter && state.prepare.slice is com.nozzleitall.desktop.prepare.SliceState.Done, canMonitor = true,
+            onPrepare = { state.requestedJobStage = JobStage.PREPARE; state.destination = com.nozzleitall.desktop.Destination.PREPARE },
+            onSlice = { state.requestedJobStage = JobStage.SLICE; state.destination = com.nozzleitall.desktop.Destination.PREPARE },
+            onSend = { state.requestedJobStage = JobStage.SEND; state.destination = com.nozzleitall.desktop.Destination.PREPARE },
+            onMonitor = {})
+        val activeJobs = state.fleet.order.value.mapNotNull { id -> state.fleet.printers[id]?.let { id to it } }
+            .filter { (_, printer) -> printer.status.value.job != null && printer.status.value.state in setOf(PrinterState.PRINTING, PrinterState.PAUSED) }
+        if (activeJobs.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt("Active jobs", Nz.type.label, modifier = Modifier.padding(end = 4.dp))
+            activeJobs.forEach { (id, printer) ->
+                val job = printer.status.value.job ?: return@forEach
+                NzButton("${printer.config.identity.displayName} · ${job.fileName.substringAfterLast('/').substringAfterLast('\\')}",
+                    { state.openPrinter(id) }, kind = if (id == entry.config.identity.id) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+                    testTag = "active-job-$id")
+            }
+        }
+        if (!sameWorkspacePrinter) Txt("Prepare opens the current workspace; this printer's active job may be separate from it.", Nz.type.bodySmall, Nz.colors.textMuted)
         val status = entry.status.value
         val caps = entry.capabilities.value
         val flow = rememberActionFlow(entry)

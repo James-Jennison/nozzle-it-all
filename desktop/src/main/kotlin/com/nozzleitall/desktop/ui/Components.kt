@@ -203,19 +203,38 @@ fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit, descrip
  * focus starts on Cancel so Enter never confirms by accident.
  */
 @Composable
-fun ConfirmDialog(title: String, body: String, confirmLabel: String, destructive: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit, detail: String? = null) {
-    DialogWindow(onCloseRequest = onDismiss, title = title, state = rememberDialogState(width = 460.dp, height = 300.dp), resizable = false,
+fun ConfirmDialog(title: String, body: String, confirmLabel: String, destructive: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit,
+                  detail: String? = null, acknowledgement: String? = null, cancelLabel: String = "Cancel",
+                  extraContent: (@Composable () -> Unit)? = null, confirmEnabled: Boolean = true) {
+    DialogWindow(onCloseRequest = onDismiss, title = title,
+        state = rememberDialogState(width = 460.dp,
+            height = if (extraContent != null) 490.dp else if (acknowledgement == null) 300.dp else 390.dp), resizable = false,
         onPreviewKeyEvent = { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onDismiss(); true } else false }) {
         val c = Nz.colors
         val cancelFocus = remember { FocusRequester() }
+        var acknowledged by remember(title, body, acknowledgement) { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().background(c.surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Txt(title, Nz.type.title)
-            Txt(body, Nz.type.body, c.text)
-            detail?.let { Txt(it, Nz.type.bodySmall, c.textMuted) }
-            Spacer(Modifier.weight(1f))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Txt(body, Nz.type.body, c.text)
+                detail?.let { Txt(it, Nz.type.bodySmall, c.textMuted) }
+                extraContent?.invoke()
+                acknowledgement?.let { label ->
+                    Row(Modifier.fillMaxWidth().toggleable(value = acknowledged, role = Role.Checkbox) { acknowledged = it }
+                        .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(22.dp).border(1.dp, if (acknowledged) c.accent else c.line, RoundedCornerShape(4.dp))
+                            .background(if (acknowledged) c.accent.copy(alpha = 0.14f) else Color.Transparent), contentAlignment = Alignment.Center) {
+                            if (acknowledged) Icon(NzIcon.CHECK, c.accent, 18.dp)
+                        }
+                        Txt(label, Nz.type.bodySmall, c.text)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                Box(Modifier.focusRequester(cancelFocus).focusable()) { NzButton("Don't send", onDismiss, kind = ButtonKind.SECONDARY) }
-                NzButton(confirmLabel, onConfirm, kind = if (destructive) ButtonKind.DANGER else ButtonKind.PRIMARY, testTag = "confirm-action")
+                Box(Modifier.focusRequester(cancelFocus).focusable()) { NzButton(cancelLabel, onDismiss, kind = ButtonKind.SECONDARY) }
+                NzButton(confirmLabel, onConfirm, kind = if (destructive) ButtonKind.DANGER else ButtonKind.PRIMARY,
+                    enabled = confirmEnabled && (acknowledgement == null || acknowledged), testTag = "confirm-action")
             }
         }
         LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
@@ -224,12 +243,20 @@ fun ConfirmDialog(title: String, body: String, confirmLabel: String, destructive
 
 @Composable
 fun SectionHeader(title: String, subtitle: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Txt(title, Nz.type.headline)
-            subtitle?.let { Txt(it, Nz.type.body, Nz.colors.textMuted) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 700.dp && Nz.textScale >= 1.5f) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Txt(title, Nz.type.headline)
+                subtitle?.let { Txt(it, Nz.type.body, Nz.colors.textMuted) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
+            }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt(title, Nz.type.headline)
+                subtitle?.let { Txt(it, Nz.type.body, Nz.colors.textMuted) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
 }
 

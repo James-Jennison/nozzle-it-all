@@ -1,0 +1,1946 @@
+{
+  "change_id": "nia-p0-f5-offline-classes-20261021",
+  "scope": "Owner F5 offline Pause/Cancel planning-policy integration only; no P0 freeze, runtime, hardware, build, installation or release proof",
+  "initial_cycle": "review-cycle-0664218b96a3",
+  "initial_cycle_state": "COMPLETE",
+  "initial_package_sha256": "8a95d2332edc2d6c01466f52e357ae6b47e41e2339295674e6eb60afa170a208",
+  "initial_responses": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "reviewer_job_id": "council-synthetic-adversarial-cfaed07313b2",
+      "state": "COMPLETE",
+      "response_sha256": "f8d0432e7ca62c6fab6590d2be91154aa9fb2217f8c8606b87a23c4b1c70b3ae",
+      "provider": "council-synthetic-adversarial",
+      "model": "hf:deepseek-ai/DeepSeek-V4.1-Flash",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-fa724ef6aa2d8ecd",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker fails if maximumHoursSinceTrustedAuthorization is missing, non-numeric, or inconsistent with the 86399/86400/86401 boundary cases for both Pause and Cancel.",
+            "AREA": "Policy encoding / traceability",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A consumer of the machine-readable policy cannot verify the 24-hour maximum, and a future edit to the fixtures could silently diverge from the Owner decision without a policy-level contradiction.",
+            "EVIDENCE": "offline_command_policy.maximumHoursSinceTrustedAuthorization = '[REDACTED]'; offline_decision_cases use grantAgeSeconds 86399, 86400, 86401; owner_decision states 'The accepted maximum remains 24 hours since the last trusted authorization check'.",
+            "FINDING": "The machine-readable offlineCommandPolicy redacts the accepted maximum as '[REDACTED]' while the decision cases hard-code 86400 seconds. The encoded policy therefore cannot be independently compared to the Owner decision's 24-hour maximum, and the boundary is only expressed in test fixtures.",
+            "REQUIRED CORRECTION": "Encode the accepted maximum explicitly in the machine-readable policy (for example as a numeric hours/seconds field) and add a static check that the decision-case boundary values are derived from or consistent with that field. Do not change the Owner-selected value.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "The review transport redacted a source key containing Authorization; the actual JSON held numeric 24. The corrected key maxTrustedGrantAgeHours is numeric 24 and appears unredacted in current-source review.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-c2ea9e29f0bed4e2",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker reports the added cases and fails if any of them returns ALLOW_AFTER_GUARDS.",
+            "AREA": "Denial-case coverage",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "The policy's route condition and unsupported-action denial are asserted in prose but not exercised by the static decision table, so a regression that allows Pause/Cancel when cloud is available or when the route is unqualified would not be caught by the listed cases.",
+            "EVIDENCE": "offline_decision_cases contains pause_before_expiry, cancel_before_expiry, pause_exact_expiry, cancel_after_expiry, offline_start_denied, offline_resume_denied, printer_disconnected, untrusted_grant, stale_or_unqualified, journal_missing, conflicting_unknown. There is no case with cloudAvailable=true, no case with routeCondition unqualified, no case for an action outside allowedActions/deniedActions, and no cancel_exact_expiry or pause_after_expiry.",
+            "FINDING": "The offline decision-case table omits denial cases for cloud-available, unqualified route, and unsupported action, and does not exercise the exact-expiry boundary for both Pause and Cancel symmetrically.",
+            "REQUIRED CORRECTION": "Add decision cases for cloudAvailable=true (deny or route to online authorization), unqualified route (deny), unsupported action (deny), and symmetric boundary cases cancel_exact_expiry and pause_after_expiry. Preserve the Owner-selected allowed set.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted static coverage gap; expanded the policy decision table and checker to 28 cases with exact expiry, route, identity, capability, state, journal, confirmation, default-deny and conflict denials.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-1255cafe76a932dc",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker fails if the policy lacks a trusted-clock/rollback field, and a decision case with untrusted or rolled-back time returns DENY_NEW_DISPATCH.",
+            "AREA": "Trusted clock / rollback",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A consumer could implement expiry using an untrusted or rollback-able clock and still satisfy the encoded policy, producing an offline window longer than the accepted 24 hours.",
+            "EVIDENCE": "offline_command_policy has atOrAfterExpiry, printerDisconnected, unknownConflict, unqualifiedOrStaleState, but no clock/rollback field. owner_decision: 'Trusted elapsed-time and rollback handling ... remain gates before implementation or release claims.' P0C_remaining_gates: 'Trusted-clock/recheck semantics ... remain gates before command implementation freeze.'",
+            "FINDING": "The policy encodes atOrAfterExpiry as DENY_NEW_DISPATCH but does not encode a trusted-clock or rollback rule, even though the Owner decision and P0C remaining gates name trusted elapsed-time and rollback handling as gates.",
+            "REQUIRED CORRECTION": "Add an explicit policy field stating that expiry is evaluated against a trusted, non-rollback-able elapsed-time source, and that untrusted or rolled-back time denies new dispatch. Keep this as a gate, not a runtime claim.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The review correctly identifies a future trusted-clock/rollback qualification gate. The policy is fail-closed and the static model now denies untrusted elapsed time; no runtime mechanism or proof is claimed.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Trusted clock source, monotonic grant age and rollback recovery remain explicit P3 command-implementation gates. The current F5 change records only the Owner policy and fail-closed abstract case; no runtime proof is accepted.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-3e15b314c8af997e",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker or contract test fails if an offline Pause/Cancel dispatch path can be reached without evaluating the offlineCommandPolicy guards in addition to allowedStates.",
+            "AREA": "Action declaration / policy separation",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A consumer that treats allowedStates as the complete authorization predicate could dispatch Pause/Cancel offline without the F5 route/grant/journal/conflict guards, or could dispatch them online under conditions the Owner decision did not address.",
+            "EVIDENCE": "printer_action_declarations: Pause.allowedStates = setOf(PrinterState.PRINTING); Cancel.allowedStates = setOf(PrinterState.PRINTING, PrinterState.PAUSED). P0C_new_policy_paragraph requires cloud unreachable, designated executor live qualified printer connection, still-valid trusted exclusive grant, fresh printer state, exact adapter capability, durable journal/attempt admission, conflict checks, and normal user-action/confirmation rules.",
+            "FINDING": "The supplied printer_action_declarations define Pause.allowedStates = {PRINTING} and Cancel.allowedStates = {PRINTING, PAUSED} but do not encode the F5 cloud-unreachable, live-qualified-connection, trusted-grant, freshness, journal, or conflict conditions. The declarations alone are insufficient to authorize offline Pause/Cancel.",
+            "REQUIRED CORRECTION": "Document and, where possible, encode that allowedStates is necessary but not sufficient, and that F5 offline dispatch additionally requires the offlineCommandPolicy guards. Do not weaken the Owner-selected allowed set.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "This is an implementation or physical qualification gate explicitly left open in P0-C/P0-F. The current change records policy only and does not claim a live dispatch path or adapter capability.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-47afee7557650740",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker or documentation test fails if P0D_F5_machine_status is consumed as a policy source or as route-qualification evidence.",
+            "AREA": "Status label vs policy encoding",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "A reader could treat the P0D status string as a machine-checkable policy or as evidence of route qualification, overstating readiness.",
+            "EVIDENCE": "P0D_F5_machine_status = '24_HOUR_MAXIMUM_AND_PAUSE_CANCEL_ONLY_ACCEPTED_ROUTE_QUALIFICATION_PENDING'. P0C_remaining_gates states route-specific takeover/recovery qualification remains a gate. owner_decision states this is a private-pilot policy decision, not evidence that an adapter, clock, durable executor, interrupt path, recovery procedure or physical printer behavior has been qualified.",
+            "FINDING": "P0D_F5_machine_status is a status string ('24_HOUR_MAXIMUM_AND_PAUSE_CANCEL_ONLY_ACCEPTED_ROUTE_QUALIFICATION_PENDING') rather than a policy encoding, and could be misread as evidence that route qualification is complete.",
+            "REQUIRED CORRECTION": "Clarify in the P0D contract that this string is a status label only and is not a policy encoding or qualification evidence; point to offlineCommandPolicy for the encoded policy.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "ALREADY_MITIGATED",
+            "reason": "P0-D carries only a cross-reference status. The authoritative command-class policy and cases are in P0-C; no route qualification is claimed by the P0-D status.",
+            "resolution": "prior-contract"
+          }
+        },
+        {
+          "finding_id": "niaf5-ceedcf1bc69d5cb3",
+          "ordinal": 6,
+          "raw": {
+            "ACCEPTANCE_TEST": "Static checker fails if any decision case returns ALLOW_AFTER_GUARDS for Pause/Cancel while unresolvedConflict is true, or if policy text implies Cancel is a qualified interrupt.",
+            "AREA": "Interrupt / replay semantics",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "Implementers may infer that Cancel is a qualified interrupt or that conflict resolution automatically re-enables dispatch, contrary to the Owner decision.",
+            "EVIDENCE": "offline_command_policy.unknownConflict = 'DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY'. offline_decision_cases conflicting_unknown expected = 'DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY'. P0C_new_policy_paragraph: 'neither action bypasses an unresolved attempt without a separately qualified interrupt path.' owner_decision: 'A prior OUTCOME_UNKNOWN does not authorize an unqualified interrupt or automatic retry.'",
+            "FINDING": "The policy encodes unknownConflict as DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY and the conflicting_unknown case returns that value, but the policy does not state what happens to a subsequent Pause/Cancel after an unresolved conflict is resolved, nor whether Cancel can ever act as an interrupt.",
+            "REQUIRED CORRECTION": "Add explicit policy text and, if feasible, a decision case stating that conflict resolution requires a separately qualified interrupt path and does not automatically re-enable Pause/Cancel dispatch.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "P0-C already requires durable attempt reconciliation and forbids blind replay or generic Cancel bypass. Added Pause and compound unresolved-conflict static cases and clarified that no interrupt path is presumed.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "SUPERSEDED",
+            "reason": "P0-C already requires durable unknown-outcome hold and separately qualified interrupt; current table includes Pause, Cancel and compound conflict denials. This closes the planning ambiguity, not physical recovery proof.",
+            "resolved": true
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-backend",
+      "reviewer_job_id": "council-synthetic-backend-22cd18c8d70c",
+      "state": "COMPLETE",
+      "response_sha256": "b10fb40e3d5a66a838d8cea819de4747856a12b32e9e84cf01b92a947e80db1a",
+      "provider": "council-synthetic-backend",
+      "model": "hf:moonshotai/Kimi-K3",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-021a9716da170345",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "A static fixture case with cloudAvailable=true, durableJournal=true, unresolvedConflict=true (from offline attempt), expected=DENY_NEW_DISPATCH for any new printer-changing action until the prior attempt is resolved. A second case with cloudAvailable=true, grantAgeSeconds=90000 (post-expiry), durableJournal=true, expected=DENY_NEW_DISPATCH for all actions. Both must be present in the decision-case JSON and pass the validator counting offline policy cases.",
+            "AREA": "Test coverage / offline-to-online transition",
+            "CONFIDENCE": "0.85",
+            "CONSEQUENCE": "The most dangerous path—regaining cloud connectivity while a Pause or Cancel command is in-flight from the offline window—is untested in the planning matrix. A flaw in the denial of replay or in the recognition of an unresolved offline attempt would be missed. This leaves a gap between stated policy and verified behavior for the exact transition the route contract flags as high-risk.",
+            "EVIDENCE": "offline_decision_cases array (11 cases all have cloudAvailable=false); P0C_new_policy_paragraph states 'Reconnection never creates or replays a command'; existing_constraints route_contract states 'journal before send; capability and fresh state; no generic Cancel bypass; unknown outcome never blindly retried'; validation.P0C says 'PASS static planning checker: ... 11 offline policy cases'.",
+            "FINDING": "The offline_decision_cases do not include a case where cloudAvailable=true is paired with a pending offline attempt, nor any case where cloudAvailable transitions back to true while a Pause/Cancel from the offline window is still unresolved. The static checker validated 11 offline cases but provided no positive online-baseline case and no case exercising the reconnection path with a live journal entry. The policy text asserts 'Reconnection never creates or replays a command' (P0C paragraph), but no decision case or acceptance test in the evidence set verifies that assertion.",
+            "REQUIRED CORRECTION": "Add decision cases to the offline matrix: (1) cloudAvailable=true baseline allowing all guarded actions; (2) cloudAvailable=true with an unresolved offline Pause/Cancel in the journal, asserting denial of replay and proper acknowledgment handling; (3) cloudAvailable=true after the 24-hour window expired, verifying fail-closed and no retroactive authorization. Treat these as blocking cases before command implementation freeze.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added an explicit cloud-restored online-admission/no-automatic-replay rule and cases, while preserving unresolved attempt conflicts.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-34340db36e6b7e09",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "A documentation or contract artifact (e.g., a JSON schema field or markdown section) explicitly stating 'trusted time source = X; grantAge computed as Y; refresh occurs at Z interval; boundary 86400s is inclusive/exclusive.' The static validator or a manual audit confirms the artifact exists and is referenced from the P0C or P0F decision record. No runtime execution is claimed; this is a completeness check on the documented contract.",
+            "AREA": "Trusted clock and 24-hour boundary semantics",
+            "CONFIDENCE": "0.90",
+            "CONSEQUENCE": "If two system components use different clock sources or if the 'last trusted authorization check' timestamp is updated at slightly different times, the system could allow an action at second 86399 that the printer-side or another user considers expired, or could deny an attempt that one component believes is still valid. In a fail-closed design this yields availability loss; in a worst-case clock-skew scenario it could allow an unauthorized extra command. The 24-hour boundary is a single point of failure for both authorization and safety.",
+            "EVIDENCE": "offline_decision_cases use grantAgeSeconds=86399 (ALLOW) and 86400 (DENY), establishing a strict boundary. P0C_remaining_gates states 'Trusted-clock/recheck semantics ... remain gates before command implementation freeze.' No source in the package defines the trusted time authority or refresh protocol.",
+            "FINDING": "The 24-hour maximum is asserted as fail-closed at 86400 seconds (pause_exact_expiry DENY, grantAgeSeconds=86399 ALLOW), but the evidence does not define the trusted time source, the semantics of 'last trusted authorization check' (monotonic vs. wall-clock, timezone, sub-second rounding), or the behavior when a refresh check happens during the final second. The P0C remaining gates text acknowledges 'Trusted-clock/rollback handling ... remain gates before command implementation freeze,' confirming this is an acknowledged open issue rather than a contradiction, but the static cases alone do not close the gap.",
+            "REQUIRED CORRECTION": "Define in a contract or handover document: (1) the trusted time source (NTP, monotonic domain clock, or a signed timestamp from the authorization service); (2) whether grantAgeSeconds is computed from a monotonic elapsed-since-authorization or from a wall-clock timestamp comparison; (3) the refresh protocol that updates 'last trusted authorization check' and whether it is atomic; (4) the tolerance or rounding rule for the 86400-second boundary. Annotate the offline policy JSON with the chosen semantics.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The review correctly identifies a future trusted-clock/rollback qualification gate. The policy is fail-closed and the static model now denies untrusted elapsed time; no runtime mechanism or proof is claimed.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Trusted clock source, monotonic grant age and rollback recovery remain explicit P3 command-implementation gates. The current F5 change records only the Owner policy and fail-closed abstract case; no runtime proof is accepted.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-bc6ad23ffd7185c2",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "The offline decision-case JSON includes at least one case with cloudAvailable=true and expected=ALLOW_AFTER_GUARDS, or a documented cross-reference to the online decision table confirming that StartJob/Resume are permitted when cloud is available. The validator's offline policy case count increases to 12+ or the P0C narrative explicitly cites the online baseline.",
+            "AREA": "Missing online baseline decision case",
+            "CONFIDENCE": "0.75",
+            "CONSEQUENCE": "A regression or misconfiguration that accidentally denies online authorization would not be caught by the offline policy cases alone. The absence of an online baseline in the same evidence package reduces confidence that the offline Pause/Cancel-only rule is correctly scoped as an exception rather than a global restriction.",
+            "EVIDENCE": "offline_decision_cases all have cloudAvailable=false; validation.P0C mentions 35 decision cases overall but does not disaggregate online vs. offline; P0C_new_policy_paragraph implies online authorization is the default path.",
+            "FINDING": "All 11 offline_decision_cases set cloudAvailable=false. There is no positive control case showing that when cloudAvailable=true, the standard guarded actions (including Start, Resume, etc.) are allowed subject to their own guards. While this is presumably covered by other decision tables in the P0C transition contract (35 decision cases, 30 guard cases), the offline-specific matrix lacks a baseline anchor, making it harder to verify that the offline policy is a strict subset rather than an unintended restriction.",
+            "REQUIRED CORRECTION": "Add at least one online baseline case to the offline decision-case JSON (e.g., id='online_baseline', cloudAvailable=true, action=StartJob, qualifiedFreshState=true, trustedGrant=true, durableJournal=true, expected=ALLOW_AFTER_GUARDS) to anchor the offline exception. If the online cases live in a separate decision table, document the mapping in P0C or P0F so reviewers can trace coverage.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The offline policy applies only during cloud outage. Restored cloud uses the existing online admission checks; the added case classifies online return without automatically allowing any command.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "CONFIRMED",
+            "reason": "Current policy and cases classify restored cloud as renewed online admission with no automatic replay; online commands still require normal authority and state checks.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-ef421c833bf7786a",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE TEST": "The offline_command_policy JSON or a companion contract contains a field or reference (e.g., 'adapterQualification': 'pending' or a file hash) that enumerates the adapters (OctoPrint, PrusaLink, Bambu) and marks their Pause/Cancel capability as 'UNPROVEN' or 'PENDING'. The validator or manual audit confirms the field exists and is non-empty.",
+            "AREA": "Evidence traceability for 'supported stop-path' and adapter capability",
+            "CONFIDENCE": "0.70",
+            "CONSEQUENCE": "If an implementer or later reviewer assumes the offline Pause/Cancel approval applies to all current adapters without checking per-adapter stop-path support, an unsupported command could be dispatched to a printer that does not honor it, causing a safety or print-failure incident. The lack of a structured field or placeholder makes it easier to overlook this gate during implementation.",
+            "EVIDENCE": "offline_command_policy has no adapter-specific field; P0F_F5_row says 'exact model/firmware/route Pause/Cancel capability remain unproven'; P0C_remaining_gates mentions 'route-specific takeover/recovery qualification remain gates.'",
+            "FINDING": "The policy paragraph and P0F row correctly state that 'exact model/firmware/route Pause/Cancel capability remain unproven' and 'unsupported stop paths or unresolved high security risk need separate release disposition.' The offline policy JSON has no field linking to a future capability matrix or evidence table per adapter (OctoPrint, PrusaLink, Bambu). This is a gap in the traceability structure, not a policy error, but it means the current approval does not bind to any concrete printer model, leaving the qualification gate abstract.",
+            "REQUIRED CORRECTION": "Add a field to offline_command_policy such as 'pendingAdapterQualification' with value 'P0C_PENDING_F1_F4' or create a separate JSON/contract file listing per-adapter capability as 'UNPROVEN' and cross-reference it from the policy. This does not require runtime proof, only a declared structure so the qualification gate is machine-checkable later.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "ALREADY_MITIGATED",
+            "reason": "Exact adapter stop/interrupt support and any unsupported path remain future release gates requiring evidence and Owner disposition; no universal stop claim is made.",
+            "resolution": "prior-contract"
+          }
+        },
+        {
+          "finding_id": "niaf5-99a7732207dc70c0",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE TEST": "A manual or scripted check comparing offline_command_policy.allowedActions and deniedActions against the union of PrinterAction subclasses in printer_action_declarations confirms that exactly Pause and Cancel are in allowedActions and all other action classes (StartJob, UploadAndStart, Resume, SetNozzleTemperature, SetBedTemperature, HomeAll, Jog, LoadMaterial, UnloadMaterial, SetMaterialInfo, SelectToolhead) are in deniedActions. The check passes as-is.",
+            "AREA": "Policy preservation and scope discipline",
+            "CONFIDENCE": "0.95",
+            "CONSEQUENCE": "The F5 decision is internally consistent and does not introduce an unsafe expansion of offline authority. This reduces the risk of a policy-level defect and allows the review to focus on implementation/qualification gaps rather than contradictions.",
+            "EVIDENCE": "owner_decision text matches P0C_new_policy_paragraph and P0F_F5_row; offline_decision_cases expected values match policy rules; offline_command_policy.allowedActions=['Pause','Cancel'] and deniedActions contains all other PrinterAction declarations from printer_action_declarations; existing_constraints product_Q26_Q27 and route_contract are restated in the decision text.",
+            "FINDING": "The Owner decision and all contract documents consistently preserve the existing constraints: Pause and Cancel only, 24-hour maximum with fail-closed expiry, no replay on reconnection, no Cancel bypass, unknown outcome never blindly retried, and all other printer-changing actions require renewed online authorization. The offline decision cases align with the stated policy (pre-expiry allow for Pause/Cancel only, deny for StartJob/Resume and all others, deny on expiry/disconnect/untrusted state/journal loss/conflict). No evidence in the package contradicts the policy or expands the allowed command set.",
+            "REQUIRED CORRECTION": "None. This finding is informational and confirms the policy is preserved. No change requested.",
+            "SEVERITY": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The observation is consistent with the documents; static planning validation is not runtime, device or release proof.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-delivery",
+      "reviewer_job_id": "council-synthetic-delivery-9c3b3c9ad328",
+      "state": "COMPLETE",
+      "response_sha256": "83476490a030b4589117ffe9e2c269300cf4245cb28737c58a488f29b1ec5d78",
+      "provider": "council-synthetic-delivery",
+      "model": "hf:zai-org/GLM-5.3-Flash",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-caf19003188b9960",
+          "ordinal": 1,
+          "raw": {
+            "acceptance_test": "Re-render offlineCommandPolicy and confirm maximumHoursSinceTrustedAuthorization equals the Owner-approved 24-hour value; re-run the P0C planning checker with all 11 offline cases passing against the corrected policy, including pause_exact_expiry (86400 s) denying.",
+            "area": "Machine-readable policy consistency",
+            "confidence": "High",
+            "consequence": "Any consumer of the machine-readable policy (validator, checker, future implementation) cannot derive the expiry threshold from it, or may substitute a different value; the encoded policy and the approved decision diverge.",
+            "evidence": "offline_command_policy.maximumHoursSinceTrustedAuthorization = \"[REDACTED]\"; Owner decision: \"The accepted maximum remains 24 hours since the last trusted authorization check, with fail-closed authority at expiry.\" Decision cases use grantAgeSeconds 86399/86400/86401, implying 86400 s = 24 h.",
+            "finding": "offlineCommandPolicy.maximumHoursSinceTrustedAuthorization is the literal string \"[REDACTED]\" while the Owner decision, P0C paragraph, P0D status and P0F row all fix the accepted maximum at 24 hours. The encoded policy value does not match the approved decision.",
+            "required_correction": "Set maximumHoursSinceTrustedAuthorization to the numeric approved value (24, or 86400 seconds per the case encoding) and re-run the P0C static checker so the 11 offline policy cases validate against the corrected policy.",
+            "severity": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "The review transport redacted a source key containing Authorization; the actual JSON held numeric 24. The corrected key maxTrustedGrantAgeHours is numeric 24 and appears unredacted in current-source review.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-87d9b58e6734fd8d",
+          "ordinal": 2,
+          "raw": {
+            "acceptance_test": "P0C static checker reports the expanded offline case set (at least the six additional cases) all passing, with each new case's expected deny outcome asserted.",
+            "area": "Decision-case coverage / missing denial cases",
+            "confidence": "High",
+            "consequence": "The static checker's 'PASS' for offline policy does not demonstrate the deny path for these combinations; a future implementation could allow Pause past an unresolved conflict, treat a corrupt journal as present, or dispatch on reconnect.",
+            "evidence": "offline_decision_cases contains 11 entries; no Pause+unresolvedConflict case, no corrupt-journal case, no missing-time-evidence case, no combined-failure case, no unknown-action case, and no reconnection case. P0C paragraph: \"At or after grant expiry, on printer disconnection, or when time/identity/state/journal evidence is missing or untrusted, deny new dispatch. Reconnection never creates or replays a command.\"",
+            "finding": "The 11 offline decision cases omit several denial combinations the policy requires: (a) Pause with unresolvedConflict=true (only Cancel is tested for the conflict path); (b) corrupt (as distinct from missing) durable journal; (c) missing or untrusted elapsed-time evidence (grantAgeSeconds absent/untrusted), which the P0C paragraph explicitly denies (\"when time/identity/state/journal evidence is missing or untrusted, deny new dispatch\"); (d) combined expiry + printer disconnection; (e) an action not present in either allowedActions or deniedActions (default-deny for unsupported/unknown action); (f) an explicit no-replay-on-reconnection case.",
+            "required_correction": "Add decision cases for each omitted combination with expected DENY_NEW_DISPATCH or DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY as applicable, and re-run the P0C checker.",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted static coverage gap; expanded the policy decision table and checker to 28 cases with exact expiry, route, identity, capability, state, journal, confirmation, default-deny and conflict denials.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-ff6481c496641268",
+          "ordinal": 3,
+          "raw": {
+            "acceptance_test": "Re-run the P0C checker with the Actions.kt hash recorded in the evidence set; confirm the checker output enumerates the exact action identifiers compared and that every declared action appears in exactly one of allowedActions/deniedActions.",
+            "area": "Evidence integrity of the action-set comparison",
+            "confidence": "High",
+            "consequence": "The deniedActions list (11 entries) may not match the live action surface; a newly added or renamed action could fall outside both allowedActions and deniedActions without detection.",
+            "evidence": "current_source_hashes lists only docs/ files; validation.P0C states \"action set compared to current Actions.kt declarations\". The printer_action_declarations excerpt is an unanchored snippet with no file hash.",
+            "finding": "The P0C validation claims the offline action set was \"compared to current Actions.kt declarations\", but no hash or path for Actions.kt appears in current_source_hashes, so the comparison baseline is not part of the sanitized evidence set and cannot be verified as current.",
+            "required_correction": "Include the hash of the Actions.kt source (and its path) in current_source_hashes, or record the comparison baseline and timestamp in the approval/handover document.",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The initial package omitted exact Actions.kt identity. The targeted package includes its path and SHA-256 plus the checker excerpt; static comparison still does not prove runtime dispatch.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "CONFIRMED",
+            "reason": "Targeted current-source package includes the exact Actions.kt path and SHA-256, and the checker reads that path. This supports only the static declaration comparison.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-1c061fb365a7dfc5",
+          "ordinal": 4,
+          "raw": {
+            "acceptance_test": "The F5 approval document text states the inclusive-deny boundary; the pause_exact_expiry case remains DENY_NEW_DISPATCH and the P0C checker passes.",
+            "area": "Boundary semantics documentation",
+            "confidence": "Medium",
+            "consequence": "Minor ambiguity between the approval record and the encoded cases; a future implementation reading only the Owner decision could implement an exclusive boundary (allow at exactly 24 h).",
+            "evidence": "Decision case pause_exact_expiry: grantAgeSeconds 86400, expected DENY_NEW_DISPATCH; P0C paragraph: \"At or after grant expiry ... deny new dispatch\"; Owner decision: \"fail-closed authority at expiry\".",
+            "finding": "The exact-expiry boundary is encoded as deny at grantAgeSeconds = 86400 (pause_exact_expiry expects DENY_NEW_DISPATCH), which is consistent with \"at or after grant expiry ... deny\" in P0C, but the Owner decision text says only \"fail-closed authority at expiry\" without stating whether expiry itself is inclusive. The case set resolves this implicitly, not explicitly in the approval record.",
+            "required_correction": "Add one clarifying sentence to the F5 approval record (or a follow-up note) stating that the 24-hour maximum is inclusive-deny at exactly 24 hours, without altering the Owner's substantive choice.",
+            "severity": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "At or after the accepted 24-hour maximum, F5 fails closed; denial at exactly 86400 seconds agrees with the prior Owner approval and P0-C wording.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-0e79b07fa73e491b",
+          "ordinal": 5,
+          "raw": {
+            "acceptance_test": "Any subsequent implementation or release claim references separate runtime qualification evidence for trusted elapsed time, route-specific Pause/Cancel capability and interrupt/recovery paths, distinct from this package.",
+            "area": "Policy vs runtime qualification separation",
+            "confidence": "High",
+            "consequence": "None if gates are respected; risk only if any later release claim cites this package as runtime proof.",
+            "evidence": "Owner decision: \"not evidence that an adapter, clock, durable executor, interrupt path, recovery procedure or physical printer behavior has been qualified\"; P0C_remaining_gates lists trusted-clock/recheck, model/firmware/route support and takeover/recovery as gates; validation entries are all static checker/parse/whitespace results.",
+            "finding": "All validation results are static planning-checker outputs; no evidence exists for trusted-clock semantics, adapter Pause/Cancel capability, interrupt-path qualification, takeover/recovery, or physical printer behavior. The Owner decision and P0C/P0F texts correctly and explicitly disclaim these as remaining gates, so this is a confirmation of correctly-scoped claims rather than an overclaim.",
+            "required_correction": "None required for this phase; carry the open gates forward in the freeze/owner-decision tracking.",
+            "severity": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The observation is consistent with the documents; static planning validation is not runtime, device or release proof.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-design",
+      "reviewer_job_id": "council-synthetic-design-94a04f1b5b36",
+      "state": "COMPLETE",
+      "response_sha256": "014626de17c85b0a15bd8b522b70f995aa0a2e0cb129005f2aff4a8af36d0a8c",
+      "provider": "council-synthetic-design",
+      "model": "hf:Qwen/Qwen3.8-27B",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-127e66174dc9877b",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Verify that the hash of the Actions.kt file referenced in the validation matches the hash of the file in the repository at the time of the check. Confirm that the deniedActions list in offline_command_policy.json exactly matches the set of all PrinterAction subclasses minus Pause and Cancel.",
+            "AREA": "Validation & Evidence Integrity",
+            "CONFIDENCE": "High",
+            "CONSEQUENCE": "If the 'current' Actions.kt differs from the provided snippet (e.g., new actions added or renamed), the offline policy's deniedActions list may be incomplete or incorrect, leading to unsafe offline dispatch or unnecessary denial.",
+            "EVIDENCE": "validation.P0C: 'PASS static planning checker: ... action set compared to current Actions.kt declarations'; relevant_source_excerpts.printer_action_declarations: (Kotlin code block, no file path/hash).",
+            "FINDING": "The validation section claims 'action set compared to current Actions.kt declarations' for P0C, but the provided evidence only includes a Kotlin snippet labeled 'printer_action_declarations' without a file path or hash confirming it is the 'current' source of truth. The static checker's claim of comparison cannot be independently verified from the provided package.",
+            "REQUIRED CORRECTION": "Provide the file path and hash of the Actions.kt file used for the comparison, or explicitly state that the provided snippet is the authoritative source for this review. Update the validation claim to reference the specific evidence provided.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The initial package omitted exact Actions.kt identity. The targeted package includes its path and SHA-256 plus the checker excerpt; static comparison still does not prove runtime dispatch.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "CONFIRMED",
+            "reason": "Targeted current-source package includes the exact Actions.kt path and SHA-256, and the checker reads that path. This supports only the static declaration comparison.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-828939ae99cd782f",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "Implement a test case where the grant is issued at T0, a heartbeat occurs at T0+12h, and the cloud is lost at T0+13h. Verify that the offline window expires at T0+24h (if based on grant) or T0+36h (if based on heartbeat), according to the defined policy. Ensure the implementation matches the documented definition.",
+            "AREA": "API Design & Policy Definition",
+            "CONFIDENCE": "High",
+            "CONSEQUENCE": "Ambiguity in the definition of 'trusted authorization' and the clock source can lead to inconsistent implementation. For example, if the clock is based on grant issuance, a long-running session might be denied even if the user is active. If based on heartbeat, a stale heartbeat might incorrectly extend the window.",
+            "EVIDENCE": "offline_command_policy.maximumHoursSinceTrustedAuthorization: '[REDACTED]' (implied 24h from text); offline_decision_cases: 'grantAgeSeconds' field; P0C_new_policy_paragraph: '24-hour maximum since last trusted authorization check'.",
+            "FINDING": "The policy defines 'maximumHoursSinceTrustedAuthorization' as 24 hours and 'atOrAfterExpiry' as DENY_NEW_DISPATCH, but does not define what constitutes a 'trusted authorization check' or the clock source. The decision cases use 'grantAgeSeconds', but the policy does not specify if this is based on the grant issuance time, the last successful heartbeat, or the last user interaction.",
+            "REQUIRED CORRECTION": "Define the specific event that resets the 'trusted authorization' timer (e.g., successful cloud API call, user re-authentication, or heartbeat). Specify the clock source (e.g., NTP-synced system clock, printer-reported time) and the tolerance for clock skew.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The review correctly identifies a future trusted-clock/rollback qualification gate. The policy is fail-closed and the static model now denies untrusted elapsed time; no runtime mechanism or proof is claimed.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Trusted clock source, monotonic grant age and rollback recovery remain explicit P3 command-implementation gates. The current F5 change records only the Owner policy and fail-closed abstract case; no runtime proof is accepted.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-b9f1006e9c94a5fa",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "Create a test case where the printer is in READY state, cloud is unavailable, and a Cancel command is issued. Verify that the command is denied due to state, not just offline policy. Ensure the error message distinguishes between offline denial and state denial if applicable.",
+            "AREA": "Policy Completeness",
+            "CONFIDENCE": "Medium",
+            "CONSEQUENCE": "Potential confusion for implementers about whether the offline policy overrides or supplements the standard state-based action availability. If not clear, an implementer might allow Cancel offline if the state is not checked, or deny it even if the state is valid but the offline policy is misinterpreted.",
+            "EVIDENCE": "offline_command_policy.deniedActions: does not include state-based logic; printer_action_declarations.Cancel.allowedStates: setOf(PrinterState.PRINTING, PrinterState.PAUSED); P0C_new_policy_paragraph: 'subject to fresh printer state...'.",
+            "FINDING": "The policy denies 'StartJob' and 'UploadAndStart' offline, which is correct. However, it does not explicitly address 'Cancel' when the printer is in a state that does not support cancel (e.g., READY). While the printer_action_declarations show Cancel is only allowed in PRINTING or PAUSED, the offline policy does not explicitly state that state-based denials apply in addition to the offline-specific denials.",
+            "REQUIRED CORRECTION": "Clarify in the policy documentation that offline command availability is the intersection of the offline command class policy (Pause/Cancel only) and the standard printer state/capability checks. Explicitly state that state-based denials (e.g., Cancel in READY) apply regardless of offline status.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added Pause/Cancel printer-state mapping from Actions.kt, wrong-state cases and separate adapter qualification/freshness gates.",
+            "resolution": "source-corrected"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-frontend",
+      "reviewer_job_id": "council-synthetic-frontend-58f1ed229df7",
+      "state": "COMPLETE",
+      "response_sha256": "4bf5aa71b026caa5aeeaf8a8a9db5565bff73267d1233661d9cfd481fa696dba",
+      "provider": "council-synthetic-frontend",
+      "model": "hf:moonshotai/Kimi-K3",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-804e0f38fa8ba051",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Parse the policy JSON and assert maximumHoursSinceTrustedAuthorization equals 24 (or 86400 seconds) and that boundary cases at 86399 allowed / 86400 denied remain consistent; UI presentation of the limit shows '24 hours' (or '86400 seconds') and never the string '[REDACTED]'.",
+            "AREA": "policy contract data",
+            "CONFIDENCE": "high",
+            "CONSEQUENCE": "Any consumer rendering or enforcing the JSON policy cannot mechanically confirm the 24-hour bound; a UI or contract checker that trusts this field would show or apply an unknown limit, weakening the fail-closed story.",
+            "EVIDENCE": "relevant_source_excerpts.offline_command_policy.maximumHoursSinceTrustedAuthorization = \"[REDACTED]\" while the Owner decision and P0C paragraph state an accepted maximum of 24 hours, and the decision cases use grantAgeSeconds 86399 vs 86400 to encode the boundary.",
+            "FINDING": "The structured offline policy carries a literal placeholder for the core time bound instead of the accepted 24-hour maximum.",
+            "REQUIRED CORRECTION": "Replace the redacted placeholder with the numeric maximum in hours (or an explicit seconds value) matching the accepted 24-hour limit, without changing the Owner choice; if sanitization is required, mark the value as sanitized in documentation rather than inside machine-consumed policy.",
+            "SEVERITY": "medium"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "The review transport redacted a source key containing Authorization; the actual JSON held numeric 24. The corrected key maxTrustedGrantAgeHours is numeric 24 and appears unredacted in current-source review.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-5862f246fffe724d",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "Given unresolvedConflict=true and an otherwise valid offline Pause/Cancel context, the review-visible decision matrix and any rendered action affordance show both Pause and Cancel unavailable with an explanation referencing unresolved outcome; no text presents Cancel as a bypass or override for OutcomeUnknown.",
+            "AREA": "interrupt and replay semantics",
+            "CONFIDENCE": "high",
+            "CONSEQUENCE": "A frontend implementer could reasonably expose a Cancel control as if it were a safe override for an unresolved attempt, contradicting product constraint 'no generic Cancel bypass' and risking an unsafe implied interrupt in the private-pilot UI.",
+            "EVIDENCE": "P0C_new_policy_paragraph: 'Cancel retains its focused consequence confirmation; neither action bypasses an unresolved attempt without a separately qualified interrupt path.' Combined with offline_command_policy.unknownConflict = 'DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY' and decision case 'conflicting_unknown' expecting DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY. P0F row says 'No automatic retry of an OutcomeUnknown physical command.' P0C_remaining_gates notes no recovery procedure is defined.",
+            "FINDING": "The phrase 'neither action bypasses an unresolved attempt without a separately qualified interrupt path' can be read as implying an interrupt path for Cancel exists or is expected, which is not established anywhere in the evidence.",
+            "REQUIRED CORRECTION": "Clarify in the policy paragraph and contract that no interrupt path for unresolved attempts exists in this decision and that Cancel with an unresolved conflict is unavailable until a separately Owner-approved recovery procedure exists; keep the Owner choice intact and merely disambiguate the wording.",
+            "SEVERITY": "medium"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: clarified the contract that no interrupt path is presumed and an unresolved attempt is not bypassed.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-1c868f45dc88ac08",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "For each entry in deniedActions there exists a decision case with cloudAvailable=false, printerConnected=true, trustedGrant=true, qualifiedFreshState=true, durableJournal=true, unresolvedConflict=false and expected DENY_NEW_DISPATCH; the count of such cases equals the size of deniedActions.",
+            "AREA": "denial-case coverage vs denied action list",
+            "CONFIDENCE": "medium",
+            "CONSEQUENCE": "A future UI or planner change could accidentally permit a lesser-scrutinized printer-changing action offline (e.g., SetNozzleTemperature during PRINTING/PAUSED, which its allowedStates include) without a fixture catching the regression.",
+            "EVIDENCE": "offline_command_policy.deniedActions lists StartJob, UploadAndStart, Resume, SetNozzleTemperature, SetBedTemperature, HomeAll, Jog, LoadMaterial, UnloadMaterial, SetMaterialInfo, SelectToolhead; offline_decision_cases contains 'offline_start_denied' and 'offline_resume_denied' but no case for SetNozzleTemperature, SetBedTemperature, HomeAll, Jog, LoadMaterial, UnloadMaterial, SetMaterialInfo, SelectToolhead or UploadAndStart. Validation notes the action set was compared to current Actions.kt declarations, confirming parity but not per-action denial cases.",
+            "FINDING": "The deniedActions list includes temperature, motion, filament, toolhead and upload-start actions, but the decision cases only exercise StartJob and Resume as denied examples.",
+            "REQUIRED CORRECTION": "Add explicit offline denial decision cases for every denied action in the list, including UploadAndStart and the temperature/motion/filament/toolhead actions, each expecting DENY_NEW_DISPATCH under an otherwise valid offline context.",
+            "SEVERITY": "low"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "Accepted: policy now says default deny for any unlisted action, and current declared actions are compared to explicit classifications; a synthetic future action tests denial.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "CONFIRMED",
+            "reason": "Current policy default-denies unlisted actions and the checker compares every currently declared PrinterAction to allowed/denied classification. Individual physical adapter behavior remains a later route test.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-184c3a9e0ca55994",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE TEST": "Decision cases exist asserting unavailability of Pause when printer state is PAUSED or READY and of Cancel when state is READY/FINISHED, and a case asserting unavailability when adapter capability for the action is absent; the rendered action control is hidden or disabled with an accessible reason in each such case.",
+            "AREA": "capability gating vs declared allowed states",
+            "CONFIDENCE": "medium",
+            "CONSEQUENCE": "The UI affordance rules that would hide/disable Pause or Cancel in states where they do not apply (or when a route lacks Pause/Cancel support) are not represented in the contract evidence, leaving the state-driven enablement visually unverified against the policy.",
+            "EVIDENCE": "printer_action_declarations: Pause.allowedStates = {PRINTING}; Cancel.allowedStates = {PRINTING, PAUSED}. P0C_new_policy_paragraph: allowance is 'subject to fresh printer state, exact adapter capability, durable journal/attempt admission, conflict checks'. offline_decision_cases has no case exercising an inapplicable printer state or missing capability field; no capability field exists in the case schema.",
+            "FINDING": "Pause and Cancel have model-level allowedStates, but the decision evidence does not include any case where the action is outside its allowed state set (e.g., Pause while PAUSED) or where adapter capability for Pause/Cancel is absent, even though the policy text conditions allowance on 'exact adapter capability'.",
+            "REQUIRED CORRECTION": "Extend the decision-case schema with fields for printer state and adapter Pause/Cancel capability, and add denial/unavailability cases for Pause outside PRINTING, Cancel outside PRINTING/PAUSED, and capability-absent routes; do not alter the Owner selection.",
+            "SEVERITY": "low"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added Pause/Cancel printer-state mapping from Actions.kt, wrong-state cases and separate adapter qualification/freshness gates.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-6369f604c4299184",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE TEST": "In a rendered review of the offline state, last-known status displays a human-readable timestamp and a stale/degraded label; all printer-changing controls are disabled or hidden consistent with the matching decision cases, verified by inspection rather than runtime interaction claims.",
+            "AREA": "read-only stale status presentation",
+            "CONFIDENCE": "medium",
+            "CONSEQUENCE": "A frontend could render last-known printer state during a cloud outage without visible staleness indication, letting users mistake stale data for live state and undermining the fail-closed posture of the UI.",
+            "EVIDENCE": "owner_decision: 'Read-only last-known status remains visibly timestamped.' P0F row: 'Read-only stale state remains labeled.' Neither offline_command_policy nor offline_decision_cases includes a staleness/timestamp requirement or presentation case; existing product_Q26_Q27 requires disconnected printer to disable controls.",
+            "FINDING": "The Owner decision requires that read-only last-known status remains visibly timestamped during outage, but no contract field or decision case encodes the staleness/timestamp labeling for presentation.",
+            "REQUIRED CORRECTION": "Record a presentation requirement (contract field or documented acceptance criterion) that offline/degraded status surfaces show a visible timestamp and stale-state labeling, and that controls remain disabled consistent with denial outcomes.",
+            "SEVERITY": "low"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The existing Q27/P0-E phase gates require visibly timestamped stale state and accessible disabled controls. Added a static status label but installed UI evidence remains open.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Read-only stale labeling is retained in Q27 and the policy status field; installed screen-reader, wording and visual proof remain P0-E/P3 UI gates, not this command-class record.",
+            "resolved": true
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "reviewer_job_id": "council-synthetic-maintainer-670a4ed7ab82",
+      "state": "COMPLETE",
+      "response_sha256": "b4a82d7a99a8834de9cc7aade3613a60e262207b3a8319ae919d3111ae4e9815",
+      "provider": "council-synthetic-maintainer",
+      "model": "hf:zai-org/GLM-5.3-Flash",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-102871d7cd9328ec",
+          "ordinal": 1,
+          "raw": {
+            "acceptance_test": "Parse nia-p0c-transitions.json / the companion policy table: assert offlineCommandPolicy.maximumHoursSinceTrustedAuthorization equals 24 and that a static policy check fails if the field is a placeholder or missing.",
+            "area": "Machine-readable policy / offlineCommandPolicy",
+            "confidence": "HIGH",
+            "consequence": "Any consumer of the machine-readable policy (checker, future implementation, contract validator) cannot derive the expiry threshold from the encoded policy; the 24-hour limit exists only in prose, risking divergence or a placeholder leaking into implementation.",
+            "evidence": "offline_command_policy.maximumHoursSinceTrustedAuthorization = \"[REDACTED]\"; contrast owner_decision: 'The accepted maximum remains 24 hours since the last trusted authorization check, with fail-closed authority at expiry' and decision cases using grantAgeSeconds 86399/86400/86401.",
+            "finding": "The maximumHoursSinceTrustedAuthorization field in the machine-readable offline_command_policy is '[REDACTED]', so the encoded policy does not actually carry the 24-hour maximum that the Owner decision, P0C paragraph and P0F row all state.",
+            "required_correction": "Replace the redacted placeholder with the numeric value 24 (hours) or an equivalent explicit duration, and add a static check that the encoded value matches the Owner-approved maximum.",
+            "severity": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "The review transport redacted a source key containing Authorization; the actual JSON held numeric 24. The corrected key maxTrustedGrantAgeHours is numeric 24 and appears unredacted in current-source review.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-83a381fd6b3fe425",
+          "ordinal": 2,
+          "raw": {
+            "acceptance_test": "Static contract check asserts a documented boundary rule (age < 86400 allow, age >= 86400 deny) and that the decision-case table contains both the 86399-allow and 86400-deny cases with matching expectations.",
+            "area": "Decision-case coverage / boundary semantics",
+            "confidence": "MEDIUM",
+            "consequence": "An implementer following 'up to 24 hours' inclusively would allow dispatch at exactly 86400s, diverging from the encoded case and creating an off-by-one boundary dispute at a safety-relevant fail-closed edge.",
+            "evidence": "Decision case id=pause_exact_expiry: grantAgeSeconds 86400, expected DENY_NEW_DISPATCH; owner_decision: 'for up to 24 hours' and 'At or after grant expiry ... deny new offline dispatch'.",
+            "finding": "The exact-expiry case (pause_exact_expiry, grantAgeSeconds 86400, expected DENY_NEW_DISPATCH) conflicts with the Owner's phrasing 'allow only qualified Pause and Cancel actions for up to 24 hours', under which 86400s (exactly 24h) could be read as still allowed. The prose 'At or after grant expiry ... deny' supports the encoded behavior, but the two readings are not reconciled anywhere.",
+            "required_correction": "Add an explicit clarification (Owner note or contract text) that the window is [0, 86400) seconds, i.e. strictly less than 24 hours, and that 86400s exactly is denied; do not silently change the case.",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "At or after the accepted 24-hour maximum, F5 fails closed; denial at exactly 86400 seconds agrees with the prior Owner approval and P0-C wording.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-c402768b90ac41dd",
+          "ordinal": 3,
+          "raw": {
+            "acceptance_test": "Static checker reports the expanded case set and each new case's expected outcome matches the prose rules; checker fails if any prose-mandated denial condition lacks a corresponding case.",
+            "area": "Decision-case coverage / missing denial cases",
+            "confidence": "HIGH",
+            "consequence": "The static checker's '11 offline policy cases PASS' does not prove default-deny, Pause-conflict denial, or clock-untrustworthiness denial; an unlisted printer-changing action or a Pause issued over an unresolved attempt could pass an incomplete checker.",
+            "evidence": "offline_decision_cases contains 11 entries; unresolvedConflict=true appears only in id=conflicting_unknown (action Cancel); all cases have cloudAvailable=false; all grantAgeSeconds values are present integers; no case exercises an action outside the 2 allowed + 11 denied lists.",
+            "finding": "The 11 decision cases omit several denial paths the prose mandates: (a) no case with unresolvedConflict=true for Pause (only Cancel is tested); (b) no case with cloudAvailable=true as a control (proving offline policy does not leak into the online path); (c) no case combining printerDisconnected with an expired grant; (d) no case with an action absent from both allowedActions and deniedActions (default-deny for unlisted/unknown actions is asserted in prose but never exercised); (e) no case with a missing/invalid grantAgeSeconds or untrusted clock, despite 'trusted elapsed-time' being a stated gate.",
+            "required_correction": "Extend the decision-case table with: Pause + unresolvedConflict (expect DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY); a representative allowed-list action with cloudAvailable=true (expect normal online path, not offline policy); an unlisted action name offline (expect DENY_NEW_DISPATCH); and a missing/untrusted-time case (expect DENY_NEW_DISPATCH).",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted static coverage gap; expanded the policy decision table and checker to 28 cases with exact expiry, route, identity, capability, state, journal, confirmation, default-deny and conflict denials.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-719972300417ef78",
+          "ordinal": 4,
+          "raw": {
+            "acceptance_test": "Static checker validates each offline case's action against the declared allowedStates for the case's printerState and fails on any mismatch; the Cancel-in-PAUSED case asserts the focused consequence confirmation is still required.",
+            "area": "Decision-case coverage / printer-state gating",
+            "confidence": "HIGH",
+            "consequence": "An offline dispatch path could offer or admit Pause in PAUSED state or Cancel in READY state if only the offline policy table is consulted, bypassing the declaration-level state gating; the static 'action set compared to Actions.kt' check compares names, not state gates.",
+            "evidence": "printer_action_declarations: Pause.allowedStates = {PRINTING}; Cancel.allowedStates = {PRINTING, PAUSED}; offline_decision_cases entries contain no state field; P0C_new_policy_paragraph lists guards ('fresh printer state, exact adapter capability...') without enumerating state classes.",
+            "finding": "The decision cases carry no printer-state field, yet the action declarations gate availability by state: Pause is offered only in PRINTING, Cancel only in PRINTING or PAUSED. No case tests offline Pause or Cancel in a non-qualifying state (e.g. Pause while PAUSED, Cancel while READY), and the offline policy text does not restate the state constraint.",
+            "required_correction": "Add printerState to each decision case and include at least: offline Pause in PAUSED (expect DENY_NEW_DISPATCH or not-offered), offline Cancel in READY (expect DENY), offline Cancel in PAUSED (expect ALLOW_AFTER_GUARDS plus focused confirmation), and note the state constraint explicitly in the offline policy text.",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added Pause/Cancel printer-state mapping from Actions.kt, wrong-state cases and separate adapter qualification/freshness gates.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-2d0b99abb6e6978e",
+          "ordinal": 5,
+          "raw": {
+            "acceptance_test": "Static checker includes a reconnection scenario asserting expected outcome NO_REPLAY_NO_NEW_COMMAND and fails if any allowed offline path produces a deferred/replayable command.",
+            "area": "Decision-case coverage / reconnection no-replay",
+            "confidence": "HIGH",
+            "consequence": "The strongest safety claim in the offline policy (no replay on reconnect) is untested even statically; a future implementation could enqueue or replay a queued Pause/Cancel on reconnect without any checker catching it.",
+            "evidence": "P0C_new_policy_paragraph: 'Reconnection never creates or replays a command.'; existing_constraints.product_Q26_Q27: 'no replay of pending printer commands'; offline_decision_cases contains no reconnection or replay scenario.",
+            "finding": "The prose rule 'Reconnection never creates or replays a command' and the constraint 'no replay of pending printer commands' have no corresponding decision case or static check in the package.",
+            "required_correction": "Add a decision case (or dedicated checker rule) representing a pending offline command at reconnection with expected NO_REPLAY_NO_NEW_COMMAND, and a checker assertion that no offline path enqueues commands for later dispatch.",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added an explicit cloud-restored online-admission/no-automatic-replay rule and cases, while preserving unresolved attempt conflicts.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-fb15791bc2fa2ae0",
+          "ordinal": 6,
+          "raw": {
+            "acceptance_test": "Review the rendered handover/status output (static inspection) and confirm every occurrence of the P0C PASS line is accompanied by the unproven-capability caveat; a documentation check fails on a bare PASS citation.",
+            "area": "Overclaim risk / static vs runtime",
+            "confidence": "MEDIUM",
+            "consequence": "Downstream readers may treat the static PASS as runtime proof, repeating the failure mode the review objective warns against ('Do not treat static checks as runtime proof').",
+            "evidence": "validation.P0C: 'PASS static planning checker: ... 11 offline policy cases'; owner_decision: 'not evidence that an adapter, clock, durable executor, interrupt path, recovery procedure or physical printer behavior has been qualified'; P0C_remaining_gates lists trusted-clock semantics and route-specific capability as remaining gates.",
+            "finding": "The package correctly labels the validation as static planning checks and explicitly disclaims runtime qualification (trusted clock, adapter capability, takeover/recovery, physical behavior), so no overclaim is present in the prose; however the validation summary line 'PASS static planning checker ... 11 offline policy cases' could be quoted out of context as proof the offline policy is implemented and safe.",
+            "required_correction": "No change to the decision; ensure any status dashboard or handover summary quoting the P0C PASS also carries the P0F caveat text ('Trusted-clock/rollback handling and exact model/firmware/route Pause/Cancel capability remain unproven') and the P0D machine status 'ROUTE_QUALIFICATION_PENDING'.",
+            "severity": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The observation is consistent with the documents; static planning validation is not runtime, device or release proof.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-repo",
+      "reviewer_job_id": "council-synthetic-repo-8a7f8c3e6703",
+      "state": "COMPLETE",
+      "response_sha256": "35ecc3c0f2d302fe94ed741133ee72f4a2f195dbfc1145a4869c50b1fafb886e",
+      "provider": "council-synthetic-repo",
+      "model": "hf:moonshotai/Kimi-K3",
+      "finish_reason": "stop",
+      "findings": []
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "reviewer_job_id": "council-synthetic-systems-b09bfc822d57",
+      "state": "COMPLETE",
+      "response_sha256": "0adcf53e966290d62c707129a8d3851ac54667853b8383c55685c47142cf27dd",
+      "provider": "council-synthetic-systems",
+      "model": "hf:zai-org/GLM-5.3",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-b05a4609e6c91340",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "A static validator run against the unredacted policy JSON confirms that every ALLOW_AFTER_GUARDS case has grantAgeSeconds < maximumHoursSinceTrustedAuthorization*3600 and every DENY_NEW_DISPATCH expiry case has grantAgeSeconds >= that value; validator output references the concrete encoded number.",
+            "AREA": "Policy encoding / system boundary",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A validator or implementation consuming the JSON cannot verify that the expiry boundary matches the Owner-accepted 24 hours; the redaction could hide a different value, and the static checker's 'PASS' on 11 offline policy cases cannot have compared case boundaries against the encoded maximum.",
+            "EVIDENCE": "offline_command_policy.maximumHoursSinceTrustedAuthorization = \"[REDACTED]\" while owner_decision states 'The accepted maximum remains 24 hours since the last trusted authorization check' and offline_decision_cases pivot on 86400 seconds.",
+            "FINDING": "The offline_command_policy field maximumHoursSinceTrustedAuthorization is redacted ('[REDACTED]') in the only machine-readable encoding of the accepted 24-hour maximum, so the boundary cases (grantAgeSeconds 86399/86400/86401) cannot be tied to the encoded policy value by any reviewer or validator.",
+            "REQUIRED CORRECTION": "Restore the concrete maximum (24) in the policy encoding, or provide a sanitized-but-verifiable binding (e.g., a hash-sealed value with an unredacted reference record) so the expiry cases are checkable against the encoded limit.",
+            "SEVERITY": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "The review transport redacted a source key containing Authorization; the actual JSON held numeric 24. The corrected key maxTrustedGrantAgeHours is numeric 24 and appears unredacted in current-source review.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-50a6bcc51d6a31c2",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "A static test injects a synthetic action identifier not present in either list into the policy evaluator and asserts the result is DENY_NEW_DISPATCH; the same test asserts only Pause and Cancel evaluate to ALLOW_AFTER_GUARDS under fully qualified conditions.",
+            "AREA": "Agent architecture / fail-closed defaults",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "Adding a new PrinterAction without updating the denied list could leave it implicitly permitted offline, violating the Owner's 'Pause and Cancel only' decision and the route contract's fail-closed posture.",
+            "EVIDENCE": "offline_command_policy lists allowedActions [Pause, Cancel] and an 11-entry deniedActions list; the prose says 'every other printer-changing action require[s] renewed online authorization', but the JSON has no default-deny field, and printer_action_declarations shows the action set is extensible (UploadAndStart was already added per-protocol).",
+            "FINDING": "The offline policy encodes safety as an enumeration of deniedActions rather than a default-deny rule. Any action not present in either allowedActions or deniedActions (e.g., a future action added to Actions.kt, such as a new firmware or maintenance command) has no evidenced disposition in the machine-readable policy.",
+            "REQUIRED CORRECTION": "Add an explicit defaultDisposition (e.g., \"DENY_NEW_DISPATCH\") to offline_command_policy, or restructure deniedActions as a wildcard with an explicit allowlist exception, and state that the allowlist is authoritative.",
+            "SEVERITY": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: policy now says default deny for any unlisted action, and current declared actions are compared to explicit classifications; a synthetic future action tests denial.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-c0884e5f5bd88228",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "Static case table includes pause_while_paused (expected DENY, reason citing allowedStates) and cancel_while_paused (expected ALLOW_AFTER_GUARDS); the planning checker validates these against nia-p0c-transitions.json.",
+            "AREA": "Lifecycle / state-machine boundary",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "An implementation could treat offline-policy admission as sufficient and dispatch a Pause to an already-paused printer (a no-op or error at the device), or conversely deny without the correct user-facing reason; the layering between offline policy and state-machine guards is untested.",
+            "EVIDENCE": "All 11 offline_decision_cases set qualifiedFreshState=true and none vary the underlying PrinterState; Pause declares allowedStates = setOf(PrinterState.PRINTING) while Cancel allows PRINTING and PAUSED.",
+            "FINDING": "No decision case covers offline Pause requested while the printer is in PAUSED state. Per printer_action_declarations, Pause.allowedStates = {PRINTING} only, so such a request must be denied by the state machine, but the offline case table never exercises the interaction between the offline allowlist and per-action allowedStates.",
+            "REQUIRED CORRECTION": "Add decision cases for offline Pause with printer in PAUSED state and offline Cancel in PAUSED state, with expected outcomes that reference both the offline policy and the action's allowedStates, clarifying which layer produces the denial.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added Pause/Cancel printer-state mapping from Actions.kt, wrong-state cases and separate adapter qualification/freshness gates.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-624c860ca45ae20e",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE TEST": "Case table contains a grant_age_untrusted case (grantAgeSeconds: null or \"unknown\", expected DENY_NEW_DISPATCH) and the static checker validates it; the eventual runtime qualification plan includes a clock-jump test.",
+            "AREA": "Distributed systems / trust boundary",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "An implementation may accept a locally computed grant age from an untrusted clock during cloud outage — precisely the condition under which cloud time sources are unavailable — silently extending authority beyond 24 hours.",
+            "EVIDENCE": "Every offline_decision_case supplies a numeric grantAgeSeconds; the prose states 'when time/identity/state/journal evidence is missing or untrusted, deny new offline dispatch' and owner_decision lists 'Trusted elapsed-time and rollback handling' as an open gate.",
+            "FINDING": "No decision case covers missing or untrusted elapsed-time evidence (e.g., executor clock jump, unknown grant age), even though the Owner decision explicitly names trusted elapsed-time handling as an unqualified gate and the prose requires denial when 'time... evidence is missing or untrusted'.",
+            "REQUIRED CORRECTION": "Add a decision case with grantAge = UNKNOWN/UNTRUSTED and expected DENY_NEW_DISPATCH, and specify in the policy encoding how elapsed time is deemed trusted while offline.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "The review correctly identifies a future trusted-clock/rollback qualification gate. The policy is fail-closed and the static model now denies untrusted elapsed time; no runtime mechanism or proof is claimed.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-086176522e2f9835",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker validates at least two combined-denial cases with deterministic expected outcomes matching the documented precedence rule; no case yields an undefined or implementation-dependent outcome.",
+            "AREA": "Distributed systems / conflict handling",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "Implementations may disagree on which denial outcome (and user-facing reason/journal disposition) applies when, e.g., a conflict exists and the printer has since disconnected — the exact scenario P0C_remaining_gates warns can freeze a route indefinitely.",
+            "EVIDENCE": "conflicting_unknown is the only case with unresolvedConflict=true; all other cases set it false; the policy fields printerDisconnected, atOrAfterExpiry, unqualifiedOrStaleState and unknownConflict each map to distinct outcome strings with no precedence defined.",
+            "FINDING": "The conflicting_unknown case sets printerConnected=true, qualifiedFreshState=true, trustedGrant=true. There is no case for an unresolved conflict combined with printer disconnection, stale state, or grant expiry, leaving ambiguous whether the expected outcome is DENY_NEW_DISPATCH or DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY when multiple denial conditions co-occur.",
+            "REQUIRED CORRECTION": "Define outcome precedence in the policy (e.g., unknownConflict dominates) and add combined-condition cases such as conflict+disconnected and conflict+expired grant.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: a combined expired/disconnected/stale/conflicting case makes denial precedence explicit without implying physical resolution.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-965aee730a2fffe8",
+          "ordinal": 6,
+          "raw": {
+            "ACCEPTANCE TEST": "Policy encoding and case table distinguish 'cloud reachable' from 're-authorization performed'; a case cloud_reachable_no_reauth with grantAgeSeconds > 86400 expects DENY_NEW_DISPATCH until an explicit re-authorization event is journaled.",
+            "AREA": "Lifecycle / grant refresh semantics",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "Ambiguity about whether mere cloud reachability (without an explicit re-authorization event) restarts the offline window could allow an executor to alternate offline dispatch and passive reconnects to keep a grant alive indefinitely.",
+            "EVIDENCE": "All 11 cases set cloudAvailable=false; offline_command_policy has no field for post-reconnection grant refresh; owner_decision says the maximum is '24 hours since the last trusted authorization check' without defining what constitutes a new trusted check on reconnect.",
+            "FINDING": "No case or policy field specifies behavior when cloud connectivity is restored: whether a renewed online authorization check resets the 24-hour window, and whether a previously denied offline action becomes available without a new explicit user action. The prose only states 'Reconnection never creates or replays a command'.",
+            "REQUIRED CORRECTION": "Clarify in the policy that only an explicit, journaled re-authorization event (not passive reconnection) resets the elapsed-time window, and add a case for cloudAvailable=true with a stale grant.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added an explicit cloud-restored online-admission/no-automatic-replay rule and cases, while preserving unresolved attempt conflicts.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-4205d485e1ca81cf",
+          "ordinal": 7,
+          "raw": {
+            "ACCEPTANCE TEST": "The approval record for this change_id contains a statement limiting acceptance to the command-class policy decision and enumerates the runtime gates (trusted elapsed time, model/firmware/route capability, interrupt path, recovery procedure) as blocking implementation.",
+            "AREA": "Validation scope / overclaim risk",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "If this review is read as approval to implement offline Pause/Cancel dispatch, the unqualified interrupt path and untrusted-clock gaps would become live safety issues (e.g., a Pause sent over an unqualified adapter during outage with no qualified recovery).",
+            "EVIDENCE": "validation block lists only static checkers; owner_decision states 'This is a private-pilot policy decision, not evidence that an adapter, clock, durable executor, interrupt path, recovery procedure or physical printer behavior has been qualified'; P0C_remaining_gates lists the same as open gates.",
+            "FINDING": "All supplied validation is static planning checks ('PASS static planning checker', JSON parse, whitespace check). The package correctly does not claim runtime proof, but the objective's requirement to separate policy from runtime qualification means acceptance of this change must be conditioned on the explicitly listed open gates (trusted clock, adapter capability, interrupt path, recovery procedure), none of which are closed here.",
+            "REQUIRED CORRECTION": "Record acceptance as policy-scope only, with an explicit gate list that must close before any implementation or release claim, matching the Owner's own framing.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The observation is consistent with the documents; static planning validation is not runtime, device or release proof.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "reviewer_job_id": "council-synthetic-ux-product-f3a2c234b9cd",
+      "state": "COMPLETE",
+      "response_sha256": "767bbacccbd52648fca9f042840d592f5193be8ed0ce39f4d788ce5a84e60d67",
+      "provider": "council-synthetic-ux-product",
+      "model": "hf:moonshotai/Kimi-K3",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-c33ca1fd0af3fead",
+          "ordinal": 1,
+          "raw": {
+            "acceptance_test": "For each declared adapter (e.g., OctoPrint, PrusaLink), an independent runtime test suite must: (1) issue a Pause command via the adapter with a live printer connection; (2) assert the printer reports a state change to PAUSED (or equivalent); (3) issue Cancel and assert transition to FINISHED/CANCELLED; (4) if the adapter does not support Pause or Cancel, the offline policy engine must return DENY_NEW_DISPATCH for that action. The test suite must fail if any adapter is claimed as supporting Pause/Cancel without documented evidence of these outcomes. Trusted-clock and 24-hour expiry tests must be conducted after capability qualification passes.",
+            "area": "P0C Runtime Qualification Gap",
+            "confidence": "HIGH",
+            "consequence": "If Pause or Cancel is allowed offline without verified adapter capability, a user may issue a command that does not reach the printer, fails silently, or reaches the printer but produces an unacknowledged or unknown outcome. This violates the route contract requirement of 'capability and fresh state' and 'journal before send,' and may leave the printer in an inconsistent or unsafe physical state (e.g., continuing to heat or move after user believes it was cancelled).",
+            "evidence": "P0C_new_policy_paragraph: 'This policy is encoded in `offlineCommandPolicy` in the companion table; it is not evidence of a live executor or supported printer behavior.' P0C_remaining_gates: 'Trusted-clock/recheck semantics, exact model/firmware/route support and route-specific takeover/recovery qualification remain gates before command implementation freeze.' Validation shows P0C PASS as 'static planning checker' only, with 'No runtime, migration, network, pairing, device or release acceptance is claimed here.'",
+            "finding": "No adapter-specific Pause and Cancel capability evidence exists for route-qualified printers. The P0C contract and F5 policy assert that 'Pause and Cancel are the only permitted offline printer-changing actions,' but there is no evidence demonstrating that any specific adapter (OctoPrint, PrusaLink, Bambu, or other declared routes) reliably implements Pause or Cancel, nor evidence of observable printer-reported outcomes for those actions.",
+            "required_correction": "Preserve the Owner's policy decision (Pause and Cancel allowed offline) but add explicit qualification gates: (1) for each declared adapter/route, document model/firmware-specific evidence demonstrating Pause and Cancel are implemented, observable, and return a printer-reported outcome; (2) define the runtime test procedure that must pass to verify this evidence before the F5 policy exits 'qualification pending' status; (3) explicitly deny Pause and Cancel for any adapter lacking that evidence.",
+            "severity": "CRITICAL"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Exact adapter stop/interrupt support and any unsupported path remain future release gates requiring evidence and Owner disposition; no universal stop claim is made.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-c2fbc6e5b4eb32a8",
+          "ordinal": 2,
+          "raw": {
+            "acceptance_test": "Static or runtime test must verify: (1) if executor system time is manually rolled back by 1 hour mid-window, offline dispatch is denied (fail closed) with reason 'UNTRUSTED_TIME'; (2) if executor cannot reach a trusted time source within a defined recheck interval (e.g., 6 hours), offline dispatch is denied; (3) if grant age exceeds 86400 seconds by any amount, dispatch is denied at that exact boundary (not 86401 seconds); (4) clock source is documented and cannot be manipulated without detection.",
+            "area": "P0C Clock Time and 24-Hour Expiry Enforcement",
+            "confidence": "HIGH",
+            "consequence": "If the executor's clock is untrusted or subject to rollback, a grant that appears to be 'within 24 hours' may actually be older, or a grant that appears to expire may continue indefinitely. This violates the fail-closed safety requirement. An attacker or defect could extend the offline window indefinitely, allowing Pause/Cancel actions days or weeks after the last trusted authorization check, which contradicts the Owner's intent.",
+            "evidence": "P0F_F5_row: 'Trusted-clock/rollback handling and exact model/firmware/route Pause/Cancel capability remain unproven.' Offline_decision_cases include 'grantAgeSeconds: 86399' (ALLOW_AFTER_GUARDS) and 'grantAgeSeconds: 86400' (DENY_NEW_DISPATCH), but these are static test fixtures, not runtime validation. P0C_remaining_gates explicitly states: 'Trusted-clock/recheck semantics...remain gates before command implementation freeze.'",
+            "finding": "The contract and policy state the 24-hour maximum as a fail-closed gate, but there is no evidence of a trusted elapsed-time mechanism or clock recheck semantics to prevent offline dispatch beyond the window or after clock rollback. The decision case 'pause_exact_expiry' (grantAgeSeconds: 86400) expects DENY_NEW_DISPATCH, but no evidence validates that 86400 represents an actually enforceable boundary in practice.",
+            "required_correction": "Add explicit trusted-clock qualification: (1) document the time source (e.g., monotonic clock, NTP-synchronized system clock, printer-reported timestamp) and its trust properties; (2) define how clock rollback, system time manipulation, or offline device time drift is detected and handled; (3) specify the recheck cadence (e.g., must the executor contact a trusted time source within the 24-hour window?); (4) add decision cases that test clock rollback and time-manipulation denial scenarios.",
+            "severity": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "The review correctly identifies a future trusted-clock/rollback qualification gate. The policy is fail-closed and the static model now denies untrusted elapsed time; no runtime mechanism or proof is claimed.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-b7d93ab8211c3164",
+          "ordinal": 3,
+          "raw": {
+            "acceptance_test": "(1) If Pause outcome is unknown and printer state is refreshed to PAUSED within the freshness window, Cancel must be ALLOW_AFTER_GUARDS with explicit confirmation; (2) if Pause outcome is unknown and printer state cannot be refreshed, both Pause and Cancel must return DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY with a UI message explaining why; (3) if Cancel outcome is unknown, all printer-changing actions must be unavailable until the printer state is refreshed or the issue is resolved; (4) the policy engine must log and timestamp all conflict-creation and resolution events.",
+            "area": "P0C Unresolved Conflict and Payse/Cancel Retry Semantics",
+            "confidence": "MEDIUM",
+            "consequence": "If a user issues Pause offline and the outcome is unknown, the system cannot authorize a second Pause or Cancel without risking an unqualified interrupt. The user is left unable to control the printer and uncertain whether Pause actually happened. This violates the safety principle that 'unknown outcome never blindly retried' but provides no clarity on whether an unknown Pause is safer than an unknown Cancel, or how a user should proceed in practice.",
+            "evidence": "offline_command_policy: 'unknownConflict': 'DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY'. P0C_new_policy_paragraph: 'neither action bypasses an unresolved attempt without a separately qualified interrupt path.' However, there is no documented interrupt path in the provided evidence. offline_decision_cases 'conflicting_unknown': expects DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY but does not specify what the UI should show or when the conflict is resolved.",
+            "finding": "The policy correctly denies unqualified interrupt or replay after OUTCOME_UNKNOWN, but does not define how Pause and Cancel handle outcome uncertainty. If a user issues Pause offline and the executor does not receive confirmation within a timeout, the outcome becomes unknown. The contract is silent on whether the user must wait, whether the unknown Pause can be safely cancelled, or whether Cancel's consequence confirmation applies to interrupting an unresolved Pause.",
+            "required_correction": "Preserve the DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY policy but add explicit decision documentation: (1) define a recovery case where an unresolved Pause can transition to a qualified Cancel (e.g., if printer reports PAUSED status with fresh state, then Cancel is allowed as a next action); (2) specify the UI message and available actions when a Pause outcome is unknown; (3) document the physical evidence required to dispose of the conflict (e.g., user observes printer is paused, or timeout expires and printer status is refreshed); (4) add decision cases for 'Pause with unknown outcome, then user refreshes printer state' and 'Cancel with unknown outcome.'",
+            "severity": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "ALREADY_MITIGATED",
+            "reason": "P0-C already requires durable attempt reconciliation and forbids blind replay or generic Cancel bypass. Added Pause and compound unresolved-conflict static cases and clarified that no interrupt path is presumed.",
+            "resolution": "prior-contract"
+          }
+        },
+        {
+          "finding_id": "niaf5-b55a4fbf39f02a2e",
+          "ordinal": 4,
+          "raw": {
+            "acceptance_test": "(1) In offline mode, Pause and Cancel buttons must render as disabled and show a tooltip on hover/focus reading 'Offline mode: requires online authorization'; (2) the printer status component must display a timestamp labeled 'As of HH:MM' and visually indicate if the timestamp is older than 1 minute (e.g., grey, italic, or warning icon); (3) if Cancel is attempted offline, screen reader announces 'Cancel unavailable: offline mode requiring online authorization'; (4) denial of Pause due to 'unresolved conflict' must show 'Cancel pending; try again after refresh'; (5) keyboard-only users must be able to focus disabled buttons and hear their denial reason.",
+            "area": "UX/Accessibility: Offline Disabled Controls and Stale Status Indication",
+            "confidence": "MEDIUM",
+            "consequence": "A user attempting to Cancel a print while offline may press a disabled button with no feedback, or may see a denial message that does not explain that online authorization is required. This creates confusion, violates risk-based confirmation patterns (Q26/Q27), and may cause the user to attempt unsafe workarounds. A user relying on stale printer status without noticing the timestamp may issue a Cancel command based on information hours or days old, violating the fresh-state requirement.",
+            "evidence": "printer_action_declarations show allowedStates and summary text for each action, but do not specify unreachable/offline variants. P0C_new_policy_paragraph references 'normal user-action/confirmation rules' but the contract does not define how confirmation dialogs should adapt when the user is in offline mode, nor how a DENY response should be presented to the user. F5 policy states 'Read-only last-known status remains visibly timestamped' but no visual/layout/component specification is provided.",
+            "finding": "The contract and policy specify that denied actions must be unavailable and that stale status must be 'visibly timestamped,' but there is no specification of the accessibility or visual treatment of offline-disabled controls, the text/tone of denial messages, or the prominence and refresh-cadence of the stale status timestamp. Users may not understand why Pause/Cancel is unavailable in a given scenario, or how old the displayed printer status actually is.",
+            "required_correction": "Add explicit UX specification: (1) when offline, disabled actions must show a tooltip or inline message explaining 'Requires online authorization' or 'Offline; check cloud connection'; (2) the stale status timestamp must show 'Last updated X minutes/hours ago' with a prominent visual treatment (e.g., color, icon) indicating staleness; (3) if any action is denied, the UI must show the specific reason (e.g., 'Clock unreadable,' 'Printer disconnected,' 'Unresolved conflict'); (4) the confirmation dialog for Cancel must include a visual indicator if the printer status is stale or if the user is in offline mode; (5) accessibility: keyboard navigation must allow focus and denial reason announcement for screen readers.",
+            "severity": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "The existing Q27/P0-E phase gates require visibly timestamped stale state and accessible disabled controls. Added a static status label but installed UI evidence remains open.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-710017cf0c419c9e",
+          "ordinal": 5,
+          "raw": {
+            "acceptance_test": "For each new case, the policy engine must return the expected response; decision table must validate at least 15 cases covering compound failures, state-boundary actions, and rapid transitions.",
+            "area": "P0C Decision Case Coverage and Denial Path Frequency",
+            "confidence": "MEDIUM",
+            "consequence": "If the executor does not enforce state freshness checks before dispatch, a Pause command may be sent when the printer has already transitioned to PAUSED or FINISHED, causing a failed or unknown outcome. If compound failures (e.g., offline + expired grant + disconnected printer) are not explicitly tested, the denial logic may fail or throw an unhandled exception. Rapid successive Pause/Cancel actions may overwhelm the journal or conflict-detection logic.",
+            "evidence": "offline_decision_cases list 11 cases but none test: (1) Pause with printerConnected=false AND grantAgeSeconds>86400 simultaneously; (2) Pause with printerState=PAUSED (i.e., Pause is not allowed per allowedStates); (3) Cancel with printerState=READY; (4) Pause followed by immediate Cancel in rapid succession; (5) offline window boundary (grantAgeSeconds=86400) with printer state changing from PRINTING to PAUSED between decision and send.",
+            "finding": "The offline_decision_cases include 11 cases covering Pause, Cancel, StartJob, Resume, disconnected printer, untrusted grant, stale state, missing journal, and conflicting unknown. However, there is no denial case for 'Pause or Cancel with expired grant and printer disconnected' (compound failure), and no case for 'Pause attempted during PAUSED state' (idempotency or state transition boundary). Coverage of state-machine edge cases is incomplete.",
+            "required_correction": "Add decision cases: (1) compound denial (offline + expired + disconnected simultaneously) with expected DENY_NEW_DISPATCH; (2) Pause attempted with printerState=PAUSED (expected: DENY or no-op?); (3) Cancel attempted with printerState=READY (expected: DENY because allowedStates excludes READY); (4) Pause at grantAgeSeconds=86399 followed immediately by Cancel at grantAgeSeconds=86400 (expected: Pause ALLOW, Cancel DENY); (5) state transition race: Pause approved but printer reports FINISHED before send (expected: DENY_NEW_DISPATCH or handle gracefully).",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted static coverage gap; expanded the policy decision table and checker to 28 cases with exact expiry, route, identity, capability, state, journal, confirmation, default-deny and conflict denials.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-e93c70a610379180",
+          "ordinal": 6,
+          "raw": {
+            "acceptance_test": "(1) The policy documentation must state 'Offline Pause/Cancel available to: [designated pilot users only]' or '[all qualified users]'; (2) if user-restricted, decision cases must include 'pilotAuthorized=true' (ALLOW_AFTER_GUARDS) and 'pilotAuthorized=false' (DENY_NEW_DISPATCH) scenarios.",
+            "area": "P0F Owner Approval Traceability and Private-Pilot Scope",
+            "confidence": "LOW",
+            "consequence": "If the private-pilot scope is not enforced, general users may attempt offline Pause/Cancel without the risk acknowledgment or support infrastructure intended for pilots. This may violate the intent of the Owner's controlled rollout.",
+            "evidence": "Owner decision: 'This is a private-pilot policy decision.' However, the offline_command_policy and decision cases do not include a user/role/cohort dimension; they only test grant age, printer state, and denial conditions.",
+            "finding": "The F5 decision is documented as a 'private-pilot policy decision' but does not explicitly state whether Pause and Cancel are restricted to a designated set of users (pilot users only) or available to any authorized user who meets the offline conditions. The approval record does not specify the pilot cohort or whether the policy is scope-locked.",
+            "required_correction": "Preserve the Owner's policy decision but add clarification: (1) explicitly document whether offline Pause/Cancel is user-restricted (e.g., pilot-approved accounts only) or universally available under the stated conditions; (2) if user-restricted, add a 'pilotAuthorized' or 'cohort' dimension to the offline policy and decision cases; (3) specify how the pilot cohort is verified at runtime.",
+            "severity": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "The private-pilot cohort and exact enrollment remain F1/F3 deployment decisions. This F5 decision does not grant command authority to an unpaired or unauthorized user.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Exact pilot enrollment remains F1/F3. Existing workshop/device grants still apply; the F5 choice grants no authority to an unpaired user.",
+            "resolved": true
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "reviewer_job_id": "council-synthetic-verification-ce6eb91c3331",
+      "state": "COMPLETE",
+      "response_sha256": "f965be76aae44a7e1f1c9f4940f4af498fe44cf0d5214f5154e6cdbf5fc4d0a3",
+      "provider": "council-synthetic-verification",
+      "model": "hf:openai/gpt-oss-120b",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-019fa28673f77869",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Simulate a cloud outage while the executor maintains a live printer connection; verify that the system records a valid, timestamped heartbeat and that Pause/Cancel commands are accepted only when this record exists.",
+            "AREA": "Evidence of Live Executor & Durable Connectivity",
+            "CONFIDENCE": "0.85",
+            "CONSEQUENCE": "If the executor is not actually connected, the policy could permit Pause/Cancel actions that cannot be executed, leading to a false sense of safety and potential command loss or unsafe printer state.",
+            "EVIDENCE": "The only references are policy statements (owner decision markdown, offline_command_policy JSON) and guard tables (offline_decision_cases) that assume \"printerConnected\": true without any logs, heartbeat records, or verification of executor liveness.",
+            "FINDING": "No independent evidence is provided that the designated executor retains a live, qualified printer connection during cloud outage.",
+            "REQUIRED_CORRECTION": "Include verifiable runtime evidence (e.g., connection heartbeat logs, executor health checks) demonstrating that the executor remains connected and qualified during the outage window.",
+            "SEVERITY": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "This is an implementation or physical qualification gate explicitly left open in P0-C/P0-F. The current change records policy only and does not claim a live dispatch path or adapter capability.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-76bec043601d1321",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "For each supported printer model, execute Pause and Cancel commands while offline and verify correct state transition and no adverse side effects.",
+            "AREA": "Adapter & Model/Firmware Qualification for Pause/Cancel",
+            "CONFIDENCE": "0.78",
+            "CONSEQUENCE": "Unsupported printers may receive Pause/Cancel commands that are ignored or cause undefined behavior, violating safety guarantees.",
+            "EVIDENCE": "The policy excerpt (offline_command_policy) lists allowed actions but does not reference any test results, compatibility matrices, or certification artifacts confirming that the specific printer models in scope can safely execute Pause/Cancel without cloud connectivity.",
+            "FINDING": "The policy assumes that all printer models/firmware support qualified Pause and Cancel offline, but no evidence of such qualification is presented.",
+            "REQUIRED_CORRECTION": "Add documented qualification results (e.g., test logs, certification reports) for each supported printer model/firmware confirming safe offline Pause/Cancel execution.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Exact adapter stop/interrupt support and any unsupported path remain future release gates requiring evidence and Owner disposition; no universal stop claim is made.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-70a632fbbb3cdb97",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "Advance the trusted clock to exactly 24 hours after grant issuance and verify that Pause/Cancel are denied; also test just before expiry (e.g., 23:59:59) to confirm they are allowed.",
+            "AREA": "Trusted Grant Expiry Enforcement",
+            "CONFIDENCE": "0.73",
+            "CONSEQUENCE": "If the trusted clock drifts or is tampered with, the system may incorrectly allow or deny offline commands, breaking the fail‑closed guarantee.",
+            "EVIDENCE": "The JSON field \"maximumHoursSinceTrustedAuthorization\": \"[REDACTED]\" hides the actual value, and no description of a trusted time source, monotonic clock, or replay protection is included.",
+            "FINDING": "The grant expiry logic is described (24‑hour maximum) but no runtime mechanism or clock synchronization evidence is provided to enforce it.",
+            "REQUIRED_CORRECTION": "Specify and provide evidence of a trusted time source (e.g., signed timestamps, secure monotonic counter) and include test results showing correct enforcement at the 24‑hour boundary.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "The review correctly identifies a future trusted-clock/rollback qualification gate. The policy is fail-closed and the static model now denies untrusted elapsed time; no runtime mechanism or proof is claimed.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-8c877410296cf0ec",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE TEST": "Create a scenario where a prior command's physical outcome is unknown; attempt an offline Pause and verify that the system denies the command with the appropriate error code.",
+            "AREA": "Handling of Unresolved Conflicts (OUTCOME_UNKNOWN)",
+            "CONFIDENCE": "0.65",
+            "CONSEQUENCE": "Potential for ambiguous state where a prior command's outcome is unknown, leading to either unsafe replay or deadlock.",
+            "EVIDENCE": "The offline_decision_cases entry \"conflicting_unknown\" marks expected outcome as DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY, but there is no implementation detail or test showing how the system detects an unknown physical outcome.",
+            "FINDING": "The policy states that an OUTCOME_UNKNOWN does not authorize unqualified interrupts, yet no concrete procedure or evidence is provided for detecting and handling such conflicts.",
+            "REQUIRED_CORRECTION": "Document and provide evidence of the conflict detection mechanism (e.g., journal reconciliation, printer status verification) and include test cases covering OUTCOME_UNKNOWN scenarios.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "P0-C already requires durable attempt reconciliation and forbids blind replay or generic Cancel bypass. Added Pause and compound unresolved-conflict static cases and clarified that no interrupt path is presumed.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "SUPERSEDED",
+            "reason": "P0-C already requires durable unknown-outcome hold and separately qualified interrupt; current table includes Pause, Cancel and compound conflict denials. This closes the planning ambiguity, not physical recovery proof.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-2b76aeadd92e0c2b",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE TEST": "Review the documentation to ensure all runtime guarantees are flagged with a status indicator (e.g., \"Pending verification\").",
+            "AREA": "Policy vs. Runtime Claims",
+            "CONFIDENCE": "0.90",
+            "CONSEQUENCE": "Readers may assume the system already enforces these guarantees, which could mask missing implementation work.",
+            "EVIDENCE": "Owner decision markdown and policy excerpts assert runtime behavior without accompanying execution evidence.",
+            "FINDING": "The Owner decision is correctly recorded as a policy statement, but the package mixes policy language with implied runtime guarantees (e.g., \"No command is created merely by reconnecting\").",
+            "REQUIRED_CORRECTION": "Separate policy documentation from implementation status; add explicit statements indicating which guarantees are pending runtime validation.",
+            "SEVERITY": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "The observation is consistent with the documents; static planning validation is not runtime, device or release proof.",
+            "resolution": "review-evidence-disputed"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "reviewer_job_id": "council-synthetic-workflow-3029005b863c",
+      "state": "COMPLETE",
+      "response_sha256": "b224694f3d65101b79ff36dcbe1432e27323301c18b669849214083085634ecc",
+      "provider": "council-synthetic-workflow",
+      "model": "hf:deepseek-ai/DeepSeek-V4.1-Flash",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-7a1eadf1f3a044a8",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker fails if offlineCommandPolicy.maximumHoursSinceTrustedAuthorization is absent, non-numeric, or not equal to 24; and fails if the Owner decision text and P0C/P0F prose disagree on the maximum.",
+            "AREA": "External integration contract — machine-readable policy encoding",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A consumer of the machine-readable policy cannot verify that the encoded maximum matches the Owner decision. If the redaction reflects a placeholder or divergent value, an implementation could enforce a different window than the Owner accepted, or fail to enforce any window, without the static checker detecting it.",
+            "EVIDENCE": "offline_command_policy.maximumHoursSinceTrustedAuthorization = '[REDACTED]'; Owner decision: 'The accepted maximum remains 24 hours since the last trusted authorization check'; P0D_F5_machine_status = '24_HOUR_MAXIMUM_AND_PAUSE_CANCEL_ONLY_ACCEPTED_ROUTE_QUALIFICATION_PENDING'.",
+            "FINDING": "The offlineCommandPolicy.maximumHoursSinceTrustedAuthorization field is '[REDACTED]' in the supplied evidence, so the machine-readable policy cannot be independently confirmed to encode the Owner-accepted 24-hour maximum. The prose (Owner decision, P0C paragraph, P0F row) states 24 hours, but the companion table value is not visible.",
+            "REQUIRED CORRECTION": "Publish the numeric value (24) in the machine-readable policy and add a static check that asserts offlineCommandPolicy.maximumHoursSinceTrustedAuthorization equals the value stated in the Owner decision and in the P0C/P0F prose.",
+            "SEVERITY": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "The review transport redacted a source key containing Authorization; the actual JSON held numeric 24. The corrected key maxTrustedGrantAgeHours is numeric 24 and appears unredacted in current-source review.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-bae313ed2fdc64f0",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker includes and passes cases with cloudAvailable = true for allowed and denied actions, and fails if the offline policy is applied when cloudAvailable = true.",
+            "AREA": "Workflow usability — policy scope condition not exercised",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "The boundary between online and offline authority is asserted but untested. An implementation could apply the offline restriction while online (blocking legitimate Start/Resume) or apply online authority while offline (permitting denied actions), and the static checker would not catch it.",
+            "EVIDENCE": "All 11 entries in offline_decision_cases have 'cloudAvailable': false. The routeCondition is 'cloud_unreachable_designated_executor_live_qualified_printer_connection'. The Owner decision states the command choice 'applies only to cloud disconnection while the designated executor still has a live printer connection'.",
+            "FINDING": "The offline decision cases all set cloudAvailable = false. No case exercises cloudAvailable = true, so the contract does not demonstrate that the offline command-class restriction is scoped to cloud-unreachable conditions and does not silently apply (or fail to apply) when the cloud is reachable.",
+            "REQUIRED CORRECTION": "Add decision cases with cloudAvailable = true covering at least: Pause, Cancel, StartJob, Resume, and one denied action, with expected outcomes that reflect normal online authorization rather than the offline policy. Add a static check that the offline policy is only consulted when cloudAvailable = false.",
+            "SEVERITY": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "The offline policy applies only during cloud outage. Restored cloud uses the existing online admission checks; the added case classifies online return without automatically allowing any command.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-ac2f996638e8e0ba",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker includes cases where exactly one of printerIdentityQualified, capabilityQualified, or stateFresh is false for Pause and for Cancel, each expecting DENY_NEW_DISPATCH; and fails if any such case is missing or if a false sub-field yields ALLOW.",
+            "AREA": "External integration contract — collapsed qualification predicate",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "An implementation could satisfy the single boolean while omitting one of the underlying gates (e.g., accept stale state if capability is present, or accept an unqualified printer identity if state is fresh). The contract would not detect the omission.",
+            "EVIDENCE": "offline_decision_cases entries use 'qualifiedFreshState': true/false; only one case ('stale_or_unqualified') sets it false. Owner decision: 'Pause and Cancel require the existing route, printer identity, capability, state freshness, single-executor, durable attempt and user-action safeguards.' P0C paragraph: 'subject to fresh printer state, exact adapter capability, durable journal/attempt admission, conflict checks and the normal user-action/confirmation rules.'",
+            "FINDING": "The decision cases use a single boolean 'qualifiedFreshState' to represent printer identity, capability, and state freshness. The Owner decision and P0C paragraph require these as independent gates ('printer identity, capability, state freshness', 'fresh printer state, exact adapter capability'). A single boolean cannot demonstrate that each gate is independently enforced or that failure of any one gate denies dispatch.",
+            "REQUIRED CORRECTION": "Decompose qualifiedFreshState into separate fields (e.g., printerIdentityQualified, capabilityQualified, stateFresh) and add decision cases that fail each independently for both Pause and Cancel. Add a static check that any false sub-field yields DENY_NEW_DISPATCH.",
+            "SEVERITY": "HIGH"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted static coverage gap; expanded the policy decision table and checker to 28 cases with exact expiry, route, identity, capability, state, journal, confirmation, default-deny and conflict denials.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-f9653cdd2a1762d9",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker includes Pause and Cancel cases with unresolvedConflict = true, both expecting DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY; fails if either is missing or yields ALLOW.",
+            "AREA": "Recovery boundaries — unresolved conflict coverage asymmetry",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "An implementation could permit Pause under unresolved conflict while denying Cancel, or vice versa, without the static checker detecting the asymmetry. The 'neither action' language in P0C is not exercised for Pause.",
+            "EVIDENCE": "offline_decision_cases: only 'conflicting_unknown' has 'unresolvedConflict': true, with 'action': 'Cancel'. The Owner decision states 'A prior OUTCOME_UNKNOWN does not authorize an unqualified interrupt or automatic retry', and P0C paragraph states 'neither action bypasses an unresolved attempt without a separately qualified interrupt path'.",
+            "FINDING": "The unresolved-conflict case ('conflicting_unknown') covers only Cancel. There is no case for Pause under unresolvedConflict = true, so the contract does not demonstrate that Pause is also denied under an unresolved conflicting attempt.",
+            "REQUIRED CORRECTION": "Add a decision case for Pause with unresolvedConflict = true expecting DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY, and a static check that both Pause and Cancel are denied under unresolved conflict.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "P0-C already requires durable attempt reconciliation and forbids blind replay or generic Cancel bypass. Added Pause and compound unresolved-conflict static cases and clarified that no interrupt path is presumed.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-a587dbbd0ad0a480",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker includes Pause-in-PAUSED and Cancel-in-IDLE cases expecting DENY_NEW_DISPATCH, and fails if any offline case omits printerState or if an action is allowed in a state outside its allowedStates.",
+            "AREA": "Workflow usability — printer state not bound to offline decision cases",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "An implementation could dispatch Pause while the printer is PAUSED or IDLE, or Cancel while the printer is IDLE, if the offline policy is evaluated without the allowedStates gate. The contract does not demonstrate that allowedStates is enforced in the offline path.",
+            "EVIDENCE": "offline_decision_cases entries contain action, cloudAvailable, durableJournal, expected, grantAgeSeconds, id, printerConnected, qualifiedFreshState, trustedGrant, unresolvedConflict — no printerState field. printer_action_declarations: 'object Pause ... override val allowedStates = setOf(PrinterState.PRINTING)'; 'object Cancel ... override val allowedStates = setOf(PrinterState.PRINTING, PrinterState.PAUSED)'.",
+            "FINDING": "The offline decision cases do not include a printer state field, so the interaction between the offline policy and the printer_action_declarations allowedStates (Pause.allowedStates = {PRINTING}; Cancel.allowedStates = {PRINTING, PAUSED}) is not exercised. A Pause or Cancel case could be evaluated without confirming the printer is in an allowed state.",
+            "REQUIRED CORRECTION": "Add a printerState field to each offline decision case and include cases where Pause is requested in a non-PRINTING state and Cancel is requested in a non-PRINTING/PAUSED state, each expecting DENY_NEW_DISPATCH. Add a static check that offline dispatch requires the action's allowedStates to contain the current printer state.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added Pause/Cancel printer-state mapping from Actions.kt, wrong-state cases and separate adapter qualification/freshness gates.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-41370e3ca88977ed",
+          "ordinal": 6,
+          "raw": {
+            "ACCEPTANCE TEST": "Static checker fails if any printer-changing action (including Pause and Cancel) is permitted on a route marked with unresolved physical outcome and no qualified recovery procedure; and fails if the contract does not declare that recovery requires an Owner-approved adapter-specific procedure.",
+            "AREA": "Recovery boundaries — frozen-route state lacks acceptance test",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "Operators have no defined, testable exit from a frozen route. The contract correctly refuses to auto-recover, but without an acceptance test the boundary between 'frozen pending Owner-approved recovery' and 'silently retried' is not enforced by the static checker.",
+            "EVIDENCE": "P0C_remaining_gates: 'loss of the old executor and its journal with an unresolved physical outcome may leave a route frozen indefinitely; this proposal does not turn physical isolation alone into evidence that the prior command had no effect. A future Owner-approved adapter-specific recovery procedure must define the physical checks and evidence that can dispose of that conflict, or accept that NIA control remains unavailable while physical/vendor controls remain outside NIA.'",
+            "FINDING": "The P0C remaining-gates text acknowledges that loss of the old executor and its journal with an unresolved physical outcome may leave a route frozen indefinitely, and states that a future Owner-approved adapter-specific recovery procedure must define physical checks and evidence. No acceptance test or explicit recovery boundary is defined for this state in the supplied evidence.",
+            "REQUIRED CORRECTION": "Add an explicit contract statement and static check that a route with an unresolved physical outcome and no qualified recovery procedure remains in a DENY state for all printer-changing actions, including Pause and Cancel, and that no automatic retry or interrupt is generated. Add a placeholder acceptance test for the future Owner-approved recovery procedure that must be satisfied before the route can leave the frozen state.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "ALREADY_MITIGATED",
+            "reason": "This is an implementation or physical qualification gate explicitly left open in P0-C/P0-F. The current change records policy only and does not claim a live dispatch path or adapter capability.",
+            "resolution": "prior-contract"
+          }
+        },
+        {
+          "finding_id": "niaf5-8c8cf804549936df",
+          "ordinal": 7,
+          "raw": {
+            "ACCEPTANCE TEST": "Validation block and any derived summary contain an explicit statement that all listed PASS results are static planning checks and do not constitute runtime, device, or release acceptance.",
+            "AREA": "External integration contract — validation scope clarity",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "Stakeholders could treat the static PASS as evidence that offline Pause/Cancel works on a physical printer, contrary to the explicit disclaimer. This is a documentation/communication risk, not a policy defect.",
+            "EVIDENCE": "validation: 'P0C': 'PASS static planning checker: ... 11 offline policy cases; action set compared to current Actions.kt declarations'. Owner decision: 'This is a private-pilot policy decision, not evidence that an adapter, clock, durable executor, interrupt path, recovery procedure or physical printer behavior has been qualified.' P0C_remaining_gates: 'No runtime, migration, network, pairing, device or release acceptance is claimed here.'",
+            "FINDING": "The validation block reports only static checker PASS results (P0B, P0C, P0D, JSON parse, whitespace). The Owner decision and P0C remaining-gates explicitly disclaim runtime qualification. The validation block does not restate that these are static-only results, so a reader could misread 'PASS' as runtime proof.",
+            "REQUIRED CORRECTION": "Add an explicit 'static-only, no runtime proof' qualifier to the validation block and to any summary derived from it, mirroring the Owner decision disclaimer.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The observation is consistent with the documents; static planning validation is not runtime, device or release proof.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    }
+  ],
+  "targeted_cycles": [
+    "review-cycle-47579afef4ac",
+    "review-cycle-cd6a0faf41c3"
+  ],
+  "direct_validation": "Final exact-source P0-B/P0-C/P0-D static checkers PASS; P0-C 28 offline policy cases; P0-C JSON parse, seven changed Markdown files local-link check (zero missing) and git diff --check PASS. Planning only; no runtime proof.",
+  "open_gates": [
+    "trusted elapsed-time and rollback implementation",
+    "exact model/firmware/route Pause and Cancel support",
+    "durable executor and takeover recovery",
+    "installed UI and physical behavior",
+    "cost/host/provider/relay/visual P0 Owner gates and separate P1 authorization"
+  ],
+  "remediation_responses": [
+    {
+      "reviewer": "council-synthetic-adversarial",
+      "reviewer_job_id": "council-synthetic-adversarial-5002663093e6",
+      "state": "COMPLETE",
+      "response_sha256": "8a02bd92185233bf65537bdf891d58808b0de862f2bfd34af25f9923944f0ec6",
+      "provider": "council-synthetic-adversarial",
+      "model": "hf:deepseek-ai/DeepSeek-V4.1-Flash",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-49c6c2beb4017d0f",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE_TEST": "Introduce a deliberately wrong policy value (e.g., swap Pause allowed state to PAUSED) and confirm the independent oracle fails while the derived model still passes; then restore and confirm both pass.",
+            "AREA": "Static checker independence / oracle validity",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A policy error that is faithfully mirrored in the checker will be reported as PASS, giving false confidence in the static policy encoding.",
+            "EVIDENCE": "checker_excerpt computes expected via the same branches encoded in offlineCommandPolicy: unresolvedConflict -> DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY; cloudAvailable -> USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY; else the allowlist/state/expiry/guard conjunction -> DENY_NEW_DISPATCH or ALLOW_AFTER_GUARDS. The 27 cases are then asserted against this derived expected value.",
+            "FINDING": "The checker's expected-outcome computation is a direct restatement of the policy table and case fields, so it validates internal consistency rather than an independent specification. Any shared misconception between the policy table and the checker (e.g., treating 'unresolvedConflict' as the highest-precedence deny) will pass undetected.",
+            "REQUIRED_CORRECTION": "Add an independent expected-outcome table (hand-authored per case id) or a second, differently-structured oracle, and assert the derived model against it. Do not derive expected solely from the same fields used by the implementation under test.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "The checker is expressly a bounded static planning consistency check; it does not prove independent runtime behavior, and no such claim is made.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-bad9a9a2e901e2dd",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE_TEST": "Add a temporary action declaration with different formatting (e.g., multi-line data class) and confirm the checker fails; remove it and confirm pass. Also assert the split markers exist before splitting.",
+            "AREA": "Action coverage / source parsing fragility",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A new or renamed action, or a reformatted declaration, could evade the coverage assertion, allowing an unlisted printer-changing action to be neither allowed nor denied explicitly.",
+            "EVIDENCE": "checker_excerpt: action_declarations = action_source.split(\"sealed class PrinterAction\", 1)[1].split(\"/** The action as reviewed\", 1)[0]; declared_actions = set(re.findall(r\"\\b(?:data class|object)\\s+(\\w+)\\s*(?:\\(|:)\", action_declarations)). The per-action state extraction similarly splits on f\"object {action} : PrinterAction\" and \"\\n    }\".",
+            "FINDING": "The declared-action extraction relies on splitting Actions.kt on the literal 'sealed class PrinterAction' and the comment '/** The action as reviewed', and on regex matching 'data class|object' declarations. This is brittle to formatting, comment text, or declaration style changes and can silently under- or over-count actions.",
+            "REQUIRED_CORRECTION": "Parse the Kotlin source with a structural parser or a stable, documented marker, and assert the extracted set against an explicit expected set independent of the policy table. Fail closed if the split markers are absent.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "Current exact Actions.kt declarations match the policy. The source-text parser can fail closed on future syntax/layout changes; later implementation must use a durable action registry and runtime tests.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Current-source declaration extraction passes against the exact Actions.kt hash. A future source refactor must rerun the checker and implement runtime action registration; this parser is not presented as a runtime gate.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-9316affc1d84b331",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE_TEST": "Add cases where trustedElapsedTime is true but the underlying clock is rolled back or non-monotonic; assert DENY_NEW_DISPATCH. Confirm the current checker fails these cases until the policy is extended.",
+            "AREA": "Time trust / rollback resistance",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "A device clock rollback or untrusted time source could extend the effective grant window beyond 24 hours, or a non-monotonic clock could make expiry non-deterministic, without the static policy detecting it.",
+            "EVIDENCE": "offlineCommandPolicy.maxTrustedGrantAgeHours = 24; checker asserts case['grantAgeSeconds'] >= 0 and uses trustedElapsedTime as a boolean guard. No field or assertion addresses clock source, monotonicity, or rollback recovery.",
+            "FINDING": "The policy encodes a 24-hour maximum and a trustedElapsedTime boolean, but the source evidence does not define or constrain the time source, monotonicity, or rollback behavior. The checker only asserts grantAgeSeconds >= 0 and the boolean flag.",
+            "REQUIRED_CORRECTION": "Add explicit policy fields for the trusted time source and monotonic/rollback-resistance requirement, and add checker cases for clock rollback and non-monotonic elapsed time that must deny dispatch.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Trusted elapsed-time, monotonicity and rollback behavior are explicitly open implementation/qualification gates. The current boolean fixture records the denial requirement without claiming a clock mechanism.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-91d331359c866d61",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE_TEST": "Add a case with cloudAvailable true and an unresolved attempt; assert the outcome denies replay and preserves the attempt. Confirm the current checker lacks the field and fails the new assertion.",
+            "AREA": "Cloud restoration / no-replay assertion",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "A future implementation could satisfy the string while still replaying a prior offline command or clearing an unresolved attempt, and the static checker would not detect it.",
+            "EVIDENCE": "offlineCommandPolicy.cloudRestored = USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY; case cloud_restored_no_replay has cloudAvailable true and expected USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY. No field such as replayQueueEmpty or unresolvedAttemptPreserved is asserted.",
+            "FINDING": "The cloud-restoration case asserts only the expected string USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY. There is no data-level assertion that no queued or replayed offline command is emitted, nor that an unresolved attempt is preserved.",
+            "REQUIRED_CORRECTION": "Add explicit policy fields and checker assertions for no-replay (e.g., replayQueueEmpty == true) and unresolved-attempt preservation on cloud restoration, and add a case where an unresolved attempt exists at restoration that must remain unresolved.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "No-replay is a P0-C contract invariant; data-level proof belongs to the future durable executor and partition/restart tests, not this static policy record.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-dd7c53bf909e1221",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE_TEST": "Add a case with unresolvedConflict true and expired grant; assert the recorded reasons include both DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY and DENY_NEW_DISPATCH (or a documented single reason with rationale). Confirm the current checker reports only one.",
+            "AREA": "Conflict precedence / invalid-state masking",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "Compound invalid states are collapsed into a single reason, reducing diagnostic precision and potentially obscuring which guard failed during incident analysis.",
+            "EVIDENCE": "checker_excerpt: if case['unresolvedConflict']: expected = DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY; elif case['cloudAvailable']: ...; elif (allowlist/state/expiry/guards): DENY_NEW_DISPATCH. Case compound_conflict_disconnected_expired has unresolvedConflict true, printerConnected false, stateFresh false, grantAgeSeconds 86400, and expected DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY.",
+            "FINDING": "The checker evaluates unresolvedConflict before cloudAvailable and before all other deny conditions, so a case with both an unresolved conflict and, for example, an expired grant or disconnected printer is classified solely as DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY. This can mask the more specific deny reason and hide a compound invalid state.",
+            "REQUIRED_CORRECTION": "Record all applicable deny reasons (e.g., a set of reasons) rather than a single precedence-selected string, or add explicit compound-state cases with a documented precedence and rationale.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "ALREADY_MITIGATED",
+            "reason": "The static checker and compound/restored-cloud cases already deny unresolved conflicts first. Final policy now names that precedence explicitly.",
+            "resolution": "prior-contract"
+          }
+        },
+        {
+          "finding_id": "niaf5-c3bf63b7a17cba3b",
+          "ordinal": 6,
+          "raw": {
+            "ACCEPTANCE_TEST": "Add a synthetic action to the declared set without adding it to allowedActions or deniedActions; assert the checker fails and that the dispatch contract requires an allowlist-first check.",
+            "AREA": "Default-deny completeness / future action handling",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "A future action added to Actions.kt but not to the policy table could be handled by action-specific code before the allowlist check, bypassing default deny.",
+            "EVIDENCE": "offlineCommandPolicy.defaultActionRule = DENY_UNLISTED_ACTION; checker asserts case['action'] in declared_actions or case['action'] == 'FutureMaintenanceCommand'; expected for future_unlisted_action is DENY_NEW_DISPATCH. No assertion ties the policy to a dispatch entry point.",
+            "FINDING": "The default-deny rule is asserted as a string and the future_unlisted_action case uses a synthetic action name FutureMaintenanceCommand, but the checker does not assert that the runtime dispatch path actually consults the allowlist before any action-specific logic.",
+            "REQUIRED_CORRECTION": "Add a static assertion or documented contract that the offline dispatch entry point checks the allowlist first and denies unlisted actions before any action-specific handling.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Default denial of unlisted actions is a planning rule; the synthetic future action correctly tests the fallback. Every new real action will need policy review and runtime dispatch binding.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-ee52704bf7cc61b2",
+          "ordinal": 7,
+          "raw": {
+            "ACCEPTANCE_TEST": "Confirm the acceptance record explicitly lists the open gates as unresolved and does not claim runtime or hardware qualification from the static checker.",
+            "AREA": "Evidence scope / runtime non-inference",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "Stakeholders may over-read the static PASS as runtime readiness; the policy is not evidence of a live executor or supported printer behavior.",
+            "EVIDENCE": "validation: 'These are planning-only checks.' open_gates lists trusted elapsed-time implementation and rollback recovery, exact model/firmware/route Pause/Cancel and interrupt capability evidence, durable executor/isolation/takeover proof, installed UI accessibility and physical printer behavior, and Owner P0 freeze/cost/provider/host/relay qualification.",
+            "FINDING": "The package explicitly states the checks are planning-only and that open gates include trusted elapsed-time implementation, model/firmware/route capability, durable executor isolation, and physical printer behavior. The static PASS does not establish runtime or hardware qualification.",
+            "REQUIRED_CORRECTION": "Keep the planning-only caveat prominent in any acceptance communication and require the open gates to be closed with separate runtime/hardware evidence before pilot use.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The checker is expressly a bounded static planning consistency check; it does not prove independent runtime behavior, and no such claim is made.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-maintainer",
+      "reviewer_job_id": "council-synthetic-maintainer-05f1a86358c6",
+      "state": "COMPLETE",
+      "response_sha256": "87541ed00d0e75b5aa7a011b7e65cd8eae142d829e820a68356b8db24ca86a6f",
+      "provider": "council-synthetic-maintainer",
+      "model": "hf:zai-org/GLM-5.3-Flash",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-a09a765d74aa9134",
+          "ordinal": 1,
+          "raw": {
+            "acceptance_test": "Mutation test: (a) reformat Actions.kt (whitespace/comment move) and confirm the checker still passes with identical parsed action and state sets; (b) change Pause's allowed states from [PRINTING] to [PRINTING, PAUSED] and confirm the checker fails with a message naming 'Pause' specifically.",
+            "area": "Static checker / Actions.kt parsing",
+            "confidence": "HIGH",
+            "consequence": "A benign formatting change in Actions.kt can make the checker fail with an opaque error, or in the worst case parse a truncated/wrong slice; a state-gate regression could be attributed to the wrong action or masked if the slice boundaries shift together.",
+            "evidence": "checker_excerpt: action_declarations = action_source.split(\"sealed class PrinterAction\", 1)[1].split(\"/** The action as reviewed\", 1)[0]; declared_actions = set(re.findall(r\"\\b(?:data class|object)\\s+(\\w+)\\s*(?:\\(|:)\", action_declarations)); declaration = action_declarations.split(f\"object {action} : PrinterAction\", 1)[1].split(\"\\n    }\", 1)[0].",
+            "finding": "The checker derives declared actions and printer-state gates by brittle text slicing of Actions.kt (split on 'sealed class PrinterAction', '/** The action as reviewed', 'object {action} : PrinterAction', and '\\n    }') plus a regex that only matches 'data class Name(' or 'object Name:'. Any refactor to different declaration syntax (e.g., a data-class Pause, a changed comment marker, or a nested object in the slice) either throws or silently changes the parsed set.",
+            "required_correction": "Replace string-splitting with a structural parse (Kotlin AST or a stricter anchored grammar per declaration) and emit per-action diagnostics naming which declaration failed the state-set comparison.",
+            "severity": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "Current exact Actions.kt declarations match the policy. The source-text parser can fail closed on future syntax/layout changes; later implementation must use a durable action registry and runtime tests.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Current-source declaration extraction passes against the exact Actions.kt hash. A future source refactor must rerun the checker and implement runtime action registration; this parser is not presented as a runtime gate.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-5500cb5e3a85fe17",
+          "ordinal": 2,
+          "raw": {
+            "acceptance_test": "Change readOnlyStaleStatus to an unlisted value and confirm the checker fails; confirm the review record states which policy strings are behaviorally tested versus prose-only.",
+            "area": "Static checker / tautological assertions",
+            "confidence": "MEDIUM",
+            "consequence": "Drift between the free-text policy strings and actual executor/UI behavior would not be caught; the strings can rot while the checker passes.",
+            "evidence": "checker_excerpt asserts offline[\"routeCondition\"] == \"cloud_unreachable_designated_executor_live_qualified_printer_connection\", offline[\"cloudRestored\"] == \"USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY\", offline[\"readOnlyStaleStatus\"] == \"SHOW_TIMESTAMP_AND_STALE_LABEL\" with no corresponding behavioral case for the stale-status display or route-condition composition.",
+            "finding": "Several policy fields are asserted only by string equality against themselves-style literals (routeCondition, cloudRestored, readOnlyStaleStatus, unknownConflict, atOrAfterExpiry). These assertions verify the table contains the agreed strings but do not verify any behavior; only routeQualified, cloudAvailable, unresolvedConflict, and expiry are exercised through decision cases.",
+            "required_correction": "Either tie each string to at least one decision case or a documented enum of permitted values, or annotate them as prose-only fields not under behavioral test.",
+            "severity": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "The checker is expressly a bounded static planning consistency check; it does not prove independent runtime behavior, and no such claim is made.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-5ac6a537a7d61c0a",
+          "ordinal": 3,
+          "raw": {
+            "acceptance_test": "Extend offlineDecisionCases with the three combinations above, recompute expected values under the documented precedence, and confirm the checker passes with 30 cases; confirm a deliberately swapped precedence order (expiry before conflict) fails the compound_conflict_disconnected_expired-style case.",
+            "area": "Decision-case coverage / precedence combinations",
+            "confidence": "MEDIUM",
+            "consequence": "A future implementation that reorders these checks (e.g., checks expiry before conflict, denying with DENY_NEW_DISPATCH instead of DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY) would pass the current case suite while violating the intended conflict precedence.",
+            "evidence": "checker_excerpt expected computation orders unresolvedConflict, then cloudAvailable, then allowlist/state/expiry/gate conjunction; offlineDecisionCases contains 27 cases but none combine FutureMaintenanceCommand with unresolvedConflict, nor cloudAvailable=true with grantAgeSeconds>=86400, nor Cancel/PAUSED at 86400.",
+            "finding": "The checker's precedence order is unresolvedConflict > cloudAvailable > allowlist/state/expiry/gates, but not all precedence interactions have a case: e.g., an unlisted future action with unresolvedConflict, cloud restoration combined with expiry (cloudAvailable=true, grantAgeSeconds>=86400), and Cancel in PAUSED at exact expiry are untested.",
+            "required_correction": "Add boundary/interaction cases for each precedence pair, at minimum: unlisted action + conflict, cloud restoration + expired grant, and Cancel/PAUSED at exact expiry.",
+            "severity": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "ALREADY_MITIGATED",
+            "reason": "The static checker and compound/restored-cloud cases already deny unresolved conflicts first. Final policy now names that precedence explicitly.",
+            "resolution": "prior-contract"
+          }
+        },
+        {
+          "finding_id": "niaf5-6a71223189d0d20d",
+          "ordinal": 4,
+          "raw": {
+            "acceptance_test": "Runtime evidence package demonstrates grant-age computation under a simulated clock rollback of >= 1 hour yields denial at or after 24 trusted hours; static suite includes a negative-grantAgeSeconds case expecting DENY_NEW_DISPATCH.",
+            "area": "Time gate / absent runtime evidence",
+            "confidence": "HIGH",
+            "consequence": "A runtime implementation using wall-clock deltas could under-count grant age after clock rollback, extending the offline window beyond 24 hours; the static suite cannot detect this.",
+            "evidence": "checker_excerpt: assert case[\"grantAgeSeconds\"] >= 0; cases carry trustedElapsedTime as a boolean; open_gates includes 'Trusted elapsed-time implementation and rollback recovery'; policy_paragraph conditions denial on 'time/identity/state/journal evidence is missing or untrusted'.",
+            "finding": "The 24-hour expiry and trusted-elapsed-time gates are enforced only as boolean fixtures (trustedElapsedTime, grantAgeSeconds) in the decision table; there is no evidence in the package of how grant age is computed, how clock rollback or skew is handled, or how 'trusted' elapsed time is established. This is correctly listed in open_gates but the checker's grantAgeSeconds >= 0 assertion does not model negative/rollback ages.",
+            "required_correction": "No source correction available in this package; record as a blocking open gate requiring monotonic-clock or signed-timestamp evidence before pilot operation, and add a decision-case convention for negative grantAgeSeconds (expected DENY_NEW_DISPATCH) once the runtime contract exists.",
+            "severity": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Trusted elapsed-time, monotonicity and rollback behavior are explicitly open implementation/qualification gates. The current boolean fixture records the denial requirement without claiming a clock mechanism.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-e93dc1fd5adb0746",
+          "ordinal": 5,
+          "raw": {
+            "acceptance_test": "Handover record for nia-p0-f5-offline-classes-20261021 retains the open_gates list and labels all checker results as planning-only.",
+            "area": "Scope / non-verification",
+            "confidence": "HIGH",
+            "consequence": "None in the current artifact; risk is only if the static PASS is cited as operational qualification.",
+            "evidence": "validation: 'P0-C static checker PASS ... These are planning-only checks.'; open_gates lists exact model/firmware/route Pause/Cancel and interrupt capability evidence, durable executor/isolation/takeover recovery proof, installed UI accessibility, and Owner P0 freeze items as open.",
+            "finding": "All passing checks (P0-C/P0-B/P0-D static checkers, 27 offline cases, JSON parse, git diff --check) are planning-only static validations of the sanitized package. They do not establish live executor behavior, adapter capability, route qualification, journal durability, or physical printer response; reviewer agreement with the policy encoding is not runtime verification.",
+            "required_correction": "None for this phase; keep the open_gates list attached to any handover referencing this change_id.",
+            "severity": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The checker is expressly a bounded static planning consistency check; it does not prove independent runtime behavior, and no such claim is made.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-systems",
+      "reviewer_job_id": "council-synthetic-systems-91db55caf904",
+      "state": "COMPLETE",
+      "response_sha256": "a1914eda80740cf7ae4c942c84196e8a39b5b67e01880fafa6b69379767e293b",
+      "provider": "council-synthetic-systems",
+      "model": "hf:zai-org/GLM-5.3",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-d0ea864971df7f22",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Run the checker against the current Actions.kt (sha256 58fd73bf...) and confirm it passes; then, in a scratch copy, rename 'object Pause' to 'data class Pause' and confirm the checker either still extracts Pause with its PRINTING state gate or fails loudly rather than passing with an empty state set.",
+            "AREA": "Static checker robustness / action-source coupling",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "A future refactor of Actions.kt (e.g., converting an object to a data class, or moving state constraints to a companion or annotation) could make the checker pass vacuously or fail, weakening the claimed linkage between the policy table and the Kotlin source without anyone noticing.",
+            "EVIDENCE": "checker_excerpt: declared_actions regex r'\\b(?:data class|object)\\s+(\\w+)\\s*(?:\\(|:)' and per-action split on f\"object {action} : PrinterAction\"; Actions.kt content is not included in the package, only its sha256 (58fd73bf...).",
+            "FINDING": "The checker's extraction of declared actions and per-action printer states depends on brittle textual assumptions about Actions.kt layout that are not evidenced in this package: the action-declaration regex only matches 'data class' or 'object' forms, and the state-gate check splits on the literal string 'object {action} : PrinterAction'. If Pause or Cancel are declared as data classes, or states are expressed other than as 'PrinterState.X' tokens inside the declaration body, the state assertion would either fail spuriously or silently match an empty/wrong region.",
+            "REQUIRED CORRECTION": "No change to the policy is required. Document the checker's coupling to the Actions.kt declaration style, or make the extraction tolerant of both 'object' and 'data class' declaration forms and assert that the split actually located a declaration body (non-empty match) before applying the state regex.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "Current exact Actions.kt declarations match the policy. The source-text parser can fail closed on future syntax/layout changes; later implementation must use a durable action registry and runtime tests.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "OUT_OF_SCOPE",
+            "reason": "Current-source declaration extraction passes against the exact Actions.kt hash. A future source refactor must rerun the checker and implement runtime action registration; this parser is not presented as a runtime gate.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-3fa8ac5f036d2e89",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "If encoded: a case 'cancel_no_confirmation' with all guards true and confirmation=false must expect DENY_NEW_DISPATCH and the checker must recompute that expectation. If deferred: open_gates must list 'offline Cancel focused-consequence confirmation enforcement' and the policy paragraph must be annotated as not encoded.",
+            "AREA": "Policy semantics / confirmation gate not exercised",
+            "CONFIDENCE": "MEDIUM",
+            "CONSEQUENCE": "An implementation could admit offline Cancel without the focused consequence confirmation and still satisfy every encoded case and the checker, because the requirement is unverifiable in the current contract.",
+            "EVIDENCE": "offlineCommandPolicy contains no confirmation key; offlineDecisionCases have explicitUserAction but no confirmation field; policy_paragraph: 'Cancel retains its focused consequence confirmation.'",
+            "FINDING": "The policy paragraph states 'Cancel retains its focused consequence confirmation', but the encoded decision model has no flag or case representing that confirmation; explicitUserAction is the only user-intent gate and is documented as a separate concept from confirmation. The confirmation requirement therefore exists only in prose and is not enforced or tested by the static policy.",
+            "REQUIRED CORRECTION": "Either add a confirmation-required flag (e.g., cancelRequiresConfirmation: true) plus at least one decision case with confirmation absent yielding DENY_NEW_DISPATCH, or explicitly record in open_gates that offline Cancel confirmation is deferred to the runtime/UI qualification evidence.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "Accepted: added a Cancel-only consequenceConfirmed gate and a denial case with every other condition satisfied; Pause does not require that guard.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-57668f8f1d683a44",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "If added: the checker must recompute the expected value for the stale-status case from the case inputs and policy table, and the case count assertion must be updated accordingly (e.g., 28) with unique ids.",
+            "AREA": "Coverage gap / stale read-only status branch untested",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "The stale-status presentation behavior is claimed in policy but has no decision-table or checker coverage, so a divergence between the stated behavior and any future implementation would not be caught by this static review artifact.",
+            "EVIDENCE": "offlineCommandPolicy.readOnlyStaleStatus is asserted in checker_excerpt but no case in offlineDecisionCases carries a read-only/stale-status scenario or expected value SHOW_TIMESTAMP_AND_STALE_LABEL.",
+            "FINDING": "The policy defines readOnlyStaleStatus = 'SHOW_TIMESTAMP_AND_STALE_LABEL', but none of the 27 offline decision cases or checker assertions exercise this branch; it is asserted only as a string equality in the policy table.",
+            "REQUIRED CORRECTION": "Either add a case (or a small read-only case set) covering the stale-status display path with expected 'SHOW_TIMESTAMP_AND_STALE_LABEL', or note in open_gates that read-only stale-status presentation is deferred to UI/runtime qualification.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Timestamped stale status and accessible disabled-action messaging remain P0-E/installed UI acceptance gates; the command policy is not an installed screen.",
+            "resolution": "future-gate"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-ux-product",
+      "reviewer_job_id": "council-synthetic-ux-product-4cb7d5b74842",
+      "state": "COMPLETE",
+      "response_sha256": "722ced33b930f9be64aece6a0435378e947a4bb50bb49ea6cffefdcf6239d3b4",
+      "provider": "council-synthetic-ux-product",
+      "model": "hf:moonshotai/Kimi-K3",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-a1238de498ce4e06",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Given a newly proposed printer action in Actions.kt, the release checklist or contract must require an explicit offline classification and user-visible denial copy before the change is accepted; a change lacking classification is rejected in review even if the current checker equality assertion still passes locally.",
+            "AREA": "Product requirements / policy completeness",
+            "CONFIDENCE": "Medium",
+            "CONSEQUENCE": "A future action added for another feature could technically fail the static equality check if the declaration changes, but there is no product-level requirement ensuring such a declaration is reviewed for offline behavior, user copy, logging and entitlement before release. That leaves a governance gap even though current code is default-deny.",
+            "EVIDENCE": "The checker asserts the union of allowedActions and deniedActions equals declared_actions from Actions.kt, and the policy paragraph says an action missing from the explicit allowlist is denied by default. The 27 cases include one FutureMaintenanceCommand test, but the package does not include a lifecycle rule, review checklist, or release gate for future declarations.",
+            "FINDING": "The offline policy default-deny is structurally sound for the current action set, but the evidence only enumerates the presently known printer-changing actions and does not define an explicit product requirement for how newly added actions must be triaged into allowed, denied, or non-printer-changing classes before release. The package asserts equality against the current Kotlin declarations and the fixed deniedActions list, yet it does not show a standing requirement that new printer-changing actions are blocked from shipping until classified for offline eligibility, messaging and audit.",
+            "REQUIRED CORRECTION": "Add an explicit accepted requirement in the policy or adjacent contract that every new printer-changing action must be classified as offline-allowed or offline-denied, with user-facing denial reason and telemetry/audit semantics defined before merge. If the action is not printer-changing, require an explicit non-printer-changing classification note.",
+            "SEVERITY": "Medium"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED_WITH_NARROWER_SCOPE",
+            "reason": "Default denial of unlisted actions is a planning rule; the synthetic future action correctly tests the fallback. Every new real action will need policy review and runtime dispatch binding.",
+            "resolution": "bounded-follow-up"
+          },
+          "closureDisposition": {
+            "disposition": "CONFIRMED",
+            "reason": "A newly declared action is denied by default until an explicit policy classification and implementation review. The synthetic future action tests this fallback; runtime wiring remains a P3 gate.",
+            "resolved": true
+          }
+        },
+        {
+          "finding_id": "niaf5-b0e1e822a519fe7a",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "For each outcome in the policy table, there is an approved message string or content spec that explains why the action is unavailable and what the user should do next; QA can trace each backend outcome to a distinct user-facing state.",
+            "AREA": "Information architecture / user communication",
+            "CONFIDENCE": "Medium",
+            "CONSEQUENCE": "Without accepted copy requirements, users may not be able to distinguish 'this action is unavailable offline' from 'the printer state is stale' or 'cloud is back and a new online confirmation is required', increasing mis-taps or repeated attempts during an outage.",
+            "EVIDENCE": "offline readOnlyStaleStatus is SHOW_TIMESTAMP_AND_STALE_LABEL, and denied outcomes are DENY_NEW_DISPATCH, DENY_UNLISTED_ACTION, DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY, and USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY. No user copy string set, severity mapping, or dialogue hierarchy is included in the package.",
+            "FINDING": "The package defines strong backend outcomes but does not specify the user-facing wording hierarchy for offline denials versus cloud-restored state, creating a possible clarity gap between action denial, stale status, and the fact that the cloud path later requires renewed online admission. The policy mentions read-only stale status with timestamp and stale label, but it does not define the exact acceptance language users will see for denied offline actions.",
+            "REQUIRED CORRECTION": "Define the denial and restoration copy matrix in the product requirements: one message for denied offline action, one for stale read-only status, and one for cloud restoration requiring renewed online admission, including whether timestamps and printer identity details are shown.",
+            "SEVERITY": "Low"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Denial copy and stale/online transition presentation require later installed UI accessibility acceptance, not a change to the Owner F5 policy.",
+            "resolution": "future-gate"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "reviewer_job_id": "council-synthetic-verification-0458ab0df5bd",
+      "state": "COMPLETE",
+      "response_sha256": "1bb2dc659efc5f08af42238eef9cddddf1f2d361da9cb07f2874cbcae2b85e8b",
+      "provider": "council-synthetic-verification",
+      "model": "hf:openai/gpt-oss-120b",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-bb4ba9d14e58de73",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Re‑run the provided checker script against the current source; it must complete without assertion failures.",
+            "AREA": "Policy Consistency",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "Policy enforcement behaves as specified in the static model.",
+            "EVIDENCE": "All assert statements in checker_excerpt succeed; declared_actions set equals union of allowedActions and deniedActions; each allowedPrinterState mapping matches the state annotations in Actions.kt; all 27 offlineDecisionCases satisfy the expected decision logic.",
+            "FINDING": "No discrepancies between the offlineCommandPolicy JSON, the Kotlin Actions.kt declarations, and the static checker assertions.",
+            "REQUIRED CORRECTION": "None required.",
+            "SEVERITY": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The reviewer reported no current-source contradiction; objective validation remains the static planning checker only.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-workflow",
+      "reviewer_job_id": "council-synthetic-workflow-e539685b4567",
+      "state": "COMPLETE",
+      "response_sha256": "ea5897eaf2841fac8c1270e7aec721d1a3c8ef3ad31c7efece2dbb670ada188a",
+      "provider": "council-synthetic-workflow",
+      "model": "hf:deepseek-ai/DeepSeek-V4.1-Flash",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-39b5732d170411eb",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE_TEST": "A checker assertion fails if the offline admission entry point does not reference offlineCommandPolicy, and passes only when the table is the consulted source for offline dispatch decisions.",
+            "AREA": "External integration contract / enforcement binding",
+            "CONFIDENCE": "Medium",
+            "CONSEQUENCE": "A future or parallel dispatch path could bypass the table while the static checker continues to PASS, producing an offline action outside the Owner-accepted class without detection by this evidence set.",
+            "EVIDENCE": "checker_excerpt asserts offline[\"allowedActions\"], deniedActions, allowedPrinterStates, defaultActionRule, routeCondition, expiry, cloudRestored, unknownConflict, readOnlyStaleStatus, and cross-checks declared_actions against Actions.kt. No assertion references a dispatch/admission call site consuming offlineCommandPolicy.",
+            "FINDING": "The supplied evidence proves the policy table and checker agree, but does not demonstrate that the offline dispatch path reads offlineCommandPolicy at decision time. The checker validates the table and the Actions.kt declarations; it does not bind the table to a runtime admission function.",
+            "REQUIRED_CORRECTION": "Add a static or contract-level assertion that the offline admission entry point consumes offlineCommandPolicy (or an equivalent single source of truth), and record that binding in the route/security contract.",
+            "SEVERITY": "Medium"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "The checker is expressly a bounded static planning consistency check; it does not prove independent runtime behavior, and no such claim is made.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-eff8b49679b1dce8",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE_TEST": "For each denial outcome, a decision case asserts a specified user-facing message/next-step, and readOnlyStaleStatus is asserted to render a timestamp and stale label.",
+            "AREA": "Workflow usability / recovery boundary",
+            "CONFIDENCE": "Medium",
+            "CONSEQUENCE": "During a cloud outage an operator may be unable to determine why Pause/Cancel was denied or how to proceed, increasing the risk of unsafe workarounds or repeated attempts.",
+            "EVIDENCE": "offlineCommandPolicy contains only outcome tokens (DENY_NEW_DISPATCH, DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY, USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY, SHOW_TIMESTAMP_AND_STALE_LABEL). The 27 cases assert expected outcomes only; no case asserts user-facing recovery guidance or next-step affordance.",
+            "FINDING": "The policy defines DENY_NEW_DISPATCH and DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY outcomes but the supplied evidence does not specify the operator-visible recovery path or messaging for a denied offline Pause/Cancel (e.g., what the user is told and what online re-authorization step is required).",
+            "REQUIRED_CORRECTION": "Define and test the operator-visible denial and recovery contract for each offline denial outcome, including the required online re-authorization step and stale-status labeling.",
+            "SEVERITY": "Medium"
+          },
+          "codexDisposition": {
+            "classification": "NOT_APPLICABLE",
+            "reason": "Denial copy and stale/online transition presentation require later installed UI accessibility acceptance, not a change to the Owner F5 policy.",
+            "resolution": "future-gate"
+          }
+        },
+        {
+          "finding_id": "niaf5-b80e1fb5bbec862f",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE_TEST": "A checker assertion fails if conflict precedence over cloud restoration is removed or reordered, and a compound case (cloudAvailable=true, unresolvedConflict=true) is asserted to yield DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY.",
+            "AREA": "Automation / checker robustness",
+            "CONFIDENCE": "High",
+            "CONSEQUENCE": "A future edit reordering these branches could silently change classification of compound cases without a policy-table change, weakening the no-replay guarantee.",
+            "EVIDENCE": "checker_excerpt: if case[\"unresolvedConflict\"]: expected = DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY; elif case[\"cloudAvailable\"]: expected = USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY. Case cloud_restored_unknown_conflict exercises this precedence.",
+            "FINDING": "The checker's expected-outcome derivation orders unresolvedConflict before cloudAvailable, so a case with both cloudAvailable=true and unresolvedConflict=true is classified as DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY. This is consistent with the stated policy (no replay, no interrupt), but the precedence is implicit in code order rather than stated in the policy table.",
+            "REQUIRED_CORRECTION": "State the precedence explicitly in the policy table (conflict denial outranks cloud restoration) and assert it in the checker.",
+            "SEVERITY": "Low"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The static checker and compound/restored-cloud cases already deny unresolved conflicts first. Final policy now names that precedence explicitly.",
+            "resolution": "no-action"
+          }
+        },
+        {
+          "finding_id": "niaf5-adb2ec422ecbf64d",
+          "ordinal": 4,
+          "raw": {
+            "ACCEPTANCE_TEST": "Adding a new declaration to Actions.kt without classifying it in the policy table causes the checker to fail on the declared_actions equality assertion.",
+            "AREA": "External integration contract / action coverage",
+            "CONFIDENCE": "High",
+            "CONSEQUENCE": "Default-deny is validated for a synthetic name; if a new real action is added to Actions.kt without updating the policy table, the declared_actions equality assertion would fail, which is protective, but the synthetic case alone does not prove behavior for a newly declared action.",
+            "EVIDENCE": "checker_excerpt: assert case[\"action\"] in declared_actions or case[\"action\"] == \"FutureMaintenanceCommand\"; case future_unlisted_action expects DENY_NEW_DISPATCH.",
+            "FINDING": "The checker permits the synthetic case action FutureMaintenanceCommand via an explicit exception, so the default-deny assertion for unlisted actions is exercised by a name not present in Actions.kt rather than by a real future declaration.",
+            "REQUIRED_CORRECTION": "Retain the declared_actions equality assertion as the primary coverage guarantee and document that any new Actions.kt declaration must be classified in allowedActions or deniedActions.",
+            "SEVERITY": "Low"
+          },
+          "codexDisposition": {
+            "classification": "DISPUTED",
+            "reason": "Default denial of unlisted actions is a planning rule; the synthetic future action correctly tests the fallback. Every new real action will need policy review and runtime dispatch binding.",
+            "resolution": "review-evidence-disputed"
+          }
+        },
+        {
+          "finding_id": "niaf5-aca59e5a1d6ec481",
+          "ordinal": 5,
+          "raw": {
+            "ACCEPTANCE_TEST": "A checker assertion fails if the boundary is changed to exclusive, and exact-expiry cases remain DENY_NEW_DISPATCH.",
+            "AREA": "Recovery boundary / expiry semantics",
+            "CONFIDENCE": "High",
+            "CONSEQUENCE": "An implementer reading only the table could implement an exclusive boundary, allowing dispatch at exactly 24h, diverging from the checker and the stated rule.",
+            "EVIDENCE": "offlineCommandPolicy.maxTrustedGrantAgeHours = 24; atOrAfterExpiry = DENY_NEW_DISPATCH; cases pause_exact_expiry and cancel_exact_expiry (86400) expect DENY_NEW_DISPATCH; pause_before_expiry (86399) expects ALLOW_AFTER_GUARDS.",
+            "FINDING": "Expiry is enforced as grantAgeSeconds >= maxTrustedGrantAgeHours * 3600, i.e., deny at exactly 24h. This matches the stated 'at or after expiry' rule, but the policy table expresses the boundary only via atOrAfterExpiry and the numeric hours, not as an explicit inclusive/exclusive statement.",
+            "REQUIRED_CORRECTION": "State the boundary as inclusive in the policy table or contract text (deny at age >= 24h).",
+            "SEVERITY": "Low"
+          },
+          "codexDisposition": {
+            "classification": "ALREADY_MITIGATED",
+            "reason": "At or after the accepted 24-hour maximum, fail closed. The final source explicitly names the exact-boundary denial.",
+            "resolution": "prior-contract"
+          }
+        },
+        {
+          "finding_id": "niaf5-1cbf2b66a426b105",
+          "ordinal": 6,
+          "raw": {
+            "ACCEPTANCE_TEST": "Pilot authorization is withheld until each open gate has recorded runtime or hardware evidence, and no document claims runtime qualification from the static checker PASS.",
+            "AREA": "Absent runtime evidence (not a source defect)",
+            "CONFIDENCE": "High",
+            "CONSEQUENCE": "Static PASS must not be read as runtime or hardware qualification; offline Pause/Cancel may be unavailable or unsafe on specific hardware until those gates close.",
+            "EVIDENCE": "open_gates lists trusted elapsed-time implementation and rollback recovery, exact model/firmware/route capability evidence, durable executor/isolation/takeover proof, installed UI accessibility and physical printer behavior, and Owner P0 freeze/provider/host/relay qualification. validation states 'These are planning-only checks.'",
+            "FINDING": "The evidence set establishes static policy only; it does not establish trusted elapsed-time implementation, adapter/model/firmware Pause/Cancel capability, durable executor isolation/takeover recovery, or installed UI/physical printer behavior.",
+            "REQUIRED_CORRECTION": "Keep the open gates open and require runtime/hardware evidence before any pilot claim of offline Pause/Cancel capability.",
+            "SEVERITY": "Low"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The checker is expressly a bounded static planning consistency check; it does not prove independent runtime behavior, and no such claim is made.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    }
+  ],
+  "remediation_cycle": "review-cycle-47579afef4ac",
+  "remediation_package_sha256": "eb240b61d09db54ab408aaed3fd3a33fd97c412c2dffbe9a881d41a8e94a0207",
+  "final_delta_responses": [
+    {
+      "reviewer": "council-synthetic-systems",
+      "reviewer_job_id": "council-synthetic-systems-77be35629226",
+      "state": "COMPLETE",
+      "response_sha256": "9a71ad31c167b2006a14fb6caa661ecbebb8989387cced23c8d2e7b1044649ec",
+      "provider": "council-synthetic-systems",
+      "model": "hf:zai-org/GLM-5.3",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-80b763957d409798",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Static inspection of the updated policy document shows an explicit precedence statement covering the (cloudAvailable=true, unresolvedConflict=true) combination, and the contract JSON or docs contain a case matching cloud_restored_unknown_conflict whose expected value is derivable from the documented rules alone without reference to checker source.",
+            "AREA": "policy contract / decision precedence",
+            "CONFIDENCE": "high",
+            "CONSEQUENCE": "Two implementations reading the policy document alone could diverge on the cloud-restored-with-conflict case; the contract artifact is not self-sufficient and the enforced behavior is unverifiable against the published policy.",
+            "EVIDENCE": "checker_excerpt: 'if case[\"unresolvedConflict\"]: expected = \"DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY\" elif case[\"cloudAvailable\"]: ...' versus current_policy entries 'cloudRestored': 'USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY' and 'unknownConflict': 'DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY' with no stated ordering; selected case id 'cloud_restored_unknown_conflict' has cloudAvailable=true, unresolvedConflict=true, expected DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY.",
+            "FINDING": "The checker evaluates unresolvedConflict before cloudAvailable, so a case with both cloud restored and an unresolved conflict yields DENY_UNQUALIFIED_INTERRUPT_OR_REPLAY (see selected case cloud_restored_unknown_conflict). However, current_policy states cloudRestored: USE_ONLINE_ADMISSION_NO_AUTOMATIC_REPLAY without any carve-out for the unknownConflict condition, and no precedence ordering between unknownConflict and cloudRestored is declared. The precedence exists only in checker code, not in the policy artifact.",
+            "REQUIRED CORRECTION": "Declare the precedence explicitly in the policy/contract artifact (e.g., unknownConflict evaluated before cloudRestored, or an explicit composite rule for the restored-with-conflict case). No change to checker behavior or Owner F5 choice is required.",
+            "SEVERITY": "MEDIUM"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "The static checker and compound/restored-cloud cases already deny unresolved conflicts first. Final policy now names that precedence explicitly.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-0f79af80a3f80778",
+          "ordinal": 2,
+          "raw": {
+            "ACCEPTANCE TEST": "The policy document contains an explicit inclusive/exclusive statement for the 24-hour grant boundary, and the 28-case suite includes at least one case with grantAgeSeconds exactly equal to maxTrustedGrantAgeHours * 3600 whose expected value is DENY_NEW_DISPATCH and is derivable from the documented rule.",
+            "AREA": "policy boundary semantics / grant age",
+            "CONFIDENCE": "medium",
+            "CONSEQUENCE": "An independent implementation could reasonably treat a grant aged exactly 86400 seconds as still within the 24-hour maximum, producing a divergent allow/deny decision at the boundary.",
+            "EVIDENCE": "checker_excerpt: 'case[\"grantAgeSeconds\"] >= offline[\"maxTrustedGrantAgeHours\"] * 3600' contributes to DENY_NEW_DISPATCH; selected cases pause_before_expiry and cancel_before_expiry use grantAgeSeconds=86399 with expected ALLOW_AFTER_GUARDS; current_policy has only 'maxTrustedGrantAgeHours': 24 with no boundary statement.",
+            "FINDING": "The owner choice states a '24-hour maximum' for trusted grants, but the boundary semantics — deny at exactly 24h (grantAgeSeconds >= 86400 denies, 86399 allows) — are defined only by the checker's >= comparison. The policy text does not state whether the maximum is inclusive or exclusive.",
+            "REQUIRED CORRECTION": "Add an explicit boundary statement to the policy document (e.g., 'a grant is trusted only while grantAgeSeconds < maxTrustedGrantAgeHours * 3600; at or after 24 hours the grant is untrusted and new dispatch is denied'), consistent with the existing atOrAfterExpiry: DENY_NEW_DISPATCH rule.",
+            "SEVERITY": "LOW"
+          },
+          "codexDisposition": {
+            "classification": "CONFIRMED",
+            "reason": "At or after the accepted 24-hour maximum, fail closed. The final source explicitly names the exact-boundary denial.",
+            "resolution": "source-corrected"
+          }
+        },
+        {
+          "finding_id": "niaf5-a978b6e72842c7fd",
+          "ordinal": 3,
+          "raw": {
+            "ACCEPTANCE TEST": "Already satisfied by the cited cases: a Cancel case differing from an allowed Cancel case only in consequenceConfirmed=false must expect DENY_NEW_DISPATCH, and a Pause case with consequenceConfirmed=false must remain ALLOW_AFTER_GUARDS.",
+            "AREA": "delta correctness confirmation",
+            "CONFIDENCE": "high",
+            "CONSEQUENCE": "None; this confirms the closure objective is met without altering the Owner F5 choice or implying runtime qualification.",
+            "EVIDENCE": "checker_excerpt: 'or (case[\"action\"] == \"Cancel\" and not case[\"consequenceConfirmed\"])' inside the DENY_NEW_DISPATCH branch; selected cases pause_before_expiry (Pause, consequenceConfirmed=false, ALLOW_AFTER_GUARDS), cancel_without_consequence_confirmation (Cancel, consequenceConfirmed=false, DENY_NEW_DISPATCH), cancel_before_expiry and cancel_paused_allowed (Cancel, consequenceConfirmed=true, ALLOW_AFTER_GUARDS).",
+            "FINDING": "The F5 delta under review — Cancel consequence confirmation as an independent, separately-represented guard — is correctly implemented in the evidence: cancel_without_consequence_confirmation (all other guards satisfied, consequenceConfirmed=false) expects DENY_NEW_DISPATCH, while cancel_before_expiry and cancel_paused_allowed (consequenceConfirmed=true) expect ALLOW_AFTER_GUARDS, and pause_before_expiry shows the guard is Cancel-specific, not applied to Pause.",
+            "REQUIRED CORRECTION": "None.",
+            "SEVERITY": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "Accepted: added a Cancel-only consequenceConfirmed gate and a denial case with every other condition satisfied; Pause does not require that guard.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    },
+    {
+      "reviewer": "council-synthetic-verification",
+      "reviewer_job_id": "council-synthetic-verification-4f578ef88c41",
+      "state": "COMPLETE",
+      "response_sha256": "de4780f91e72cd86c704b60e984f507aab4e794cb617fca1e1d21010562c0657",
+      "provider": "council-synthetic-verification",
+      "model": "hf:openai/gpt-oss-120b",
+      "finish_reason": "stop",
+      "findings": [
+        {
+          "finding_id": "niaf5-adde532805b2708a",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE TEST": "Run the static checker on the full offlineDecisionCases dataset (28 cases) and verify that all assertions succeed without error.",
+            "AREA": "Policy Enforcement",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "No corrective action required; the change can be closed.",
+            "EVIDENCE": "Checker excerpt asserts correct expected values for each case; selected_cases list shows matching 'expected' fields for Pause and Cancel actions under various conditions, including the required DENY_NEW_DISPATCH when consequenceConfirmed is false.",
+            "FINDING": "All selected offline decision cases conform to the declared policy rules and expected outcomes.",
+            "REQUIRED CORRECTION": "None",
+            "SEVERITY": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The reviewer reported no current-source contradiction; objective validation remains the static planning checker only.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    }
+  ],
+  "final_delta_cycle": "review-cycle-cd6a0faf41c3",
+  "final_delta_package_sha256": "78e633438ea17883af9d5f023f80e6289e4868f7cd0aa4dcc1fbf3244f136552",
+  "exact_final_cycle": "review-cycle-920954681a20",
+  "exact_final_package_sha256": "a9cfd9e75a5e664241f1625657922d31b43b0bf8b4b25729d65533ac5780509a",
+  "exact_final_responses": [
+    {
+      "reviewer": "council-synthetic-verification",
+      "reviewer_job_id": "council-synthetic-verification-568f4142a4c4",
+      "state": "COMPLETE",
+      "response_sha256": "6b79c7869ae3c89310a4039d45adabb0875f7f6e14208891cf08e28d76c71181",
+      "provider": "council-synthetic-verification",
+      "model": "hf:openai/gpt-oss-120b",
+      "finish_reason": "stop",
+      "summary": "The supplied source and policy are internally consistent with the described closure objectives; no actionable defects were identified.",
+      "findings": [
+        {
+          "finding_id": "niaf5-3fa1c60938ce2eaf",
+          "ordinal": 1,
+          "raw": {
+            "ACCEPTANCE_TEST": "All cases produce the expected outcomes per policy definitions.",
+            "AREA": "CONSISTENCY",
+            "CONFIDENCE": "HIGH",
+            "CONSEQUENCE": "None",
+            "EVIDENCE": "All selected test cases align with policy rules: allowed actions, grant expiry handling, consequence confirmation requirement, and precedence of unresolved conflicts.",
+            "FINDING": "NO FINDINGS",
+            "REQUIRED_CORRECTION": "None",
+            "SEVERITY": "INFO"
+          },
+          "codexDisposition": {
+            "classification": "INFORMATIONAL",
+            "reason": "The exact-current-source verification seat reports no actionable inconsistency. Static policy consistency does not establish runtime or printer qualification.",
+            "resolution": "no-action"
+          }
+        }
+      ]
+    }
+  ],
+  "final_source_sha256": {
+    "docs/NIA_P0C_ROUTE_SECURITY_CONTRACT.md": "41e02e61b5725d192a5daa8ee13bfede1d272e4b7f86a0edcd8d1d699aa6c53e",
+    "docs/contracts/nia-p0c-transitions.json": "8875cadf286ea77898b8e0befabf15b7842619c96d8244c88ae2039bd2616e7e",
+    "docs/contracts/validate_p0c_contract.py": "376f87f79f8213f673a82b8fb226421766d19ec61eb6d8c3e1b25507565ede58",
+    "docs/NIA_P0F_FREEZE_AND_OWNER_DECISIONS.md": "d689af7cf8162096da1910dbf4025fd0249dbd8ca563e9b3c56310b6e75a93c0",
+    "docs/handover/NIA_P0_F5_OFFLINE_CLASSES_APPROVAL_2026-10-21.md": "e9edc0835908d0a4f17214f98dafdc302ab0c0d1c6add46ad9c2d4e29ca8b33a"
+  },
+  "final_source_note": "The single-seat exact-current Synthetic cycle reviewed the source after the final precedence and expiry clarification. Handover/work-log narrative updates are administrative and do not change the reviewed command policy.",
+  "broker_convergence": "convergence-33a7f4bfdb74",
+  "broker_closure": {
+    "id": "closure-f617b9189124",
+    "outcome": "READY_WITH_RESIDUAL_RISK",
+    "scope": "F5 planning-policy integration only",
+    "residual_risk_id": "risk-9215dda3f586",
+    "residual_risk_accepted": false
+  },
+  "broker_evidence": {
+    "cycle": "evidence-cycle-3a251f753709",
+    "check": "planning-document-format",
+    "result": "PASS",
+    "source_boundary": "pre-remediation; final-source direct validation and exact-current reviewer source hashes are separate"
+  }
+}

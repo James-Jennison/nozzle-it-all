@@ -2,20 +2,47 @@ package com.nozzleitall.desktop.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.nozzleitall.desktop.AppState
 import com.nozzleitall.desktop.PrinterEntry
+import com.nozzleitall.desktop.PrinterTransferBusyException
 import com.nozzleitall.desktop.queue.QueueItem
 import com.nozzleitall.desktop.ui.*
 import com.nozzleitall.printer.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private fun PrinterEntry.isFree() = status.value.state in setOf(PrinterState.READY, PrinterState.FINISHED, PrinterState.CANCELLED)
 private fun PrinterEntry.canTakeJobs() = capabilities.value?.let { it.uploadAndStart || (it.uploadJob && it.startPrint) } == true && "gcode" in (capabilities.value?.acceptedOutputs ?: emptySet())
+internal fun queuedRemoteName(item: QueueItem): String = item.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(12) +
+    "-" + item.id + ".gcode"
+
+/** A transfer can outlive the Jobs composition; keep its pending confirmation until the app closes. */
+class QueueRowUiState {
+    val detailsOpen = mutableStateOf(false)
+    val pinnedPrinterId = mutableStateOf<String?>(null)
+    val uploading = mutableStateOf<Float?>(null)
+    val problem = mutableStateOf<String?>(null)
+    val expectedStart = mutableStateOf<PrinterAction?>(null)
+    val resolveStart = mutableStateOf<String?>(null)
+    val reviewStart = mutableStateOf<String?>(null)
+    val legacyRemotePath = mutableStateOf("")
+    var flowEntry: PrinterEntry? = null
+    var flow: ActionFlow? = null
+    fun flowFor(entry: PrinterEntry?): ActionFlow? {
+        if (entry == null) return null
+        if (flowEntry !== entry) {
+            flowEntry = entry
+            flow = ActionFlow(entry)
+        }
+        return flow
+    }
+}
 
 /**
  * The prints waiting for a printer. Nothing starts by itself: "Start" asks, like every other command, and only a person can say the
@@ -24,12 +51,20 @@ private fun PrinterEntry.canTakeJobs() = capabilities.value?.let { it.uploadAndS
 @Composable
 fun QueuePanel(state: AppState) {
     val items = state.fleet.queue.value
-    if (items.isEmpty()) return
+    val recovery = state.fleet.queueRecoveryProblems.value
+    val rechecking = state.fleet.queueRechecking.value
+    LaunchedEffect(items.map { it.id }) { state.queueRowUi.keys.retainAll(items.map { it.id }.toSet()) }
+    if (items.isEmpty() && recovery.isEmpty() && !rechecking) return
     val c = Nz.colors
     Card(Modifier.fillMaxWidth()) {
         Txt("Print queue (${items.size})", Nz.type.title)
         Txt("Waiting for a printer. Starting one asks first; nothing runs on its own.", Nz.type.bodySmall, c.textMuted)
-        items.forEachIndexed { i, item -> QueueRow(state, item, first = i == 0, last = i == items.lastIndex) }
+        recovery.forEach { problem -> Banner(problem, BannerKind.WARNING) }
+        if (recovery.isNotEmpty() || rechecking)
+            NzButton(if (rechecking) "Rechecking queue…" else "Recheck queue",
+                { state.scope.launch(Dispatchers.Main) { state.fleet.recheckQueueFromUi() } },
+                kind = ButtonKind.SECONDARY, enabled = !rechecking)
+        items.forEachIndexed { i, item -> key(item.id) { QueueRow(state, item, first = i == 0, last = i == items.lastIndex) } }
     }
 }
 
@@ -37,62 +72,283 @@ fun QueuePanel(state: AppState) {
 private fun QueueRow(state: AppState, item: QueueItem, first: Boolean, last: Boolean) {
     val c = Nz.colors
     val fleet = state.fleet
-    val scope = rememberCoroutineScope()
+    val scope = state.scope
     val ids = fleet.order.value
+    val ui = state.queueRowUi.getOrPut(item.id) { QueueRowUiState() }
+    var detailsOpen by ui.detailsOpen
+    val queuedSourcePresent = fleet.queuedSourcePresent(item)
+    var pinnedPrinterId by ui.pinnedPrinterId
     val target: PrinterEntry? = item.printerId?.let { fleet.printers[it] }
     // The printer this row would run on now: its own, or for "any" the first free one that can take a job.
-    val candidate = target ?: ids.mapNotNull { fleet.printers[it] }.firstOrNull { it.isFree() && it.canTakeJobs() }
-    val flow = candidate?.let { rememberActionFlow(it) }
-    var uploading by remember(item.id) { mutableStateOf<Float?>(null) }
-    var problem by remember(item.id) { mutableStateOf<String?>(null) }
-    var started by remember(item.id) { mutableStateOf(false) }
-    // The file counts as handed over once the printer accepts the start; only then does it leave the queue.
-    LaunchedEffect(flow?.message) { if (started && flow?.message?.second == BannerKind.SUCCESS) fleet.dequeue(item.id) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Txt(item.name, Nz.type.body, maxLines = 1)
+    val available = ids.mapNotNull { fleet.printers[it] }.filter { it.isFree() && it.canTakeJobs() }
+    val anyCandidate = if (item.targetProfileId == null) available.firstOrNull() else
+        available.firstOrNull { it.config.identity.profileId == item.targetProfileId }
+            ?: available.firstOrNull { it.config.identity.profileId == null } ?: available.firstOrNull()
+    val candidate = when {
+        pinnedPrinterId != null -> fleet.printers[pinnedPrinterId]
+        item.printerId != null -> target
+        else -> anyCandidate
+    }
+    val previousEntry = ui.flowEntry
+    val previousFlow = ui.flow
+    val candidateChanged = previousEntry != null && previousEntry !== candidate
+    // A command already executing on the old connection must finish before this row offers another confirmation.
+    val flow = if (candidateChanged && previousFlow?.busy == true) null else ui.flowFor(candidate)
+    val profileMismatch = item.targetProfileId != null && candidate?.config?.identity?.profileId != null &&
+        item.targetProfileId != candidate.config.identity.profileId
+    val unknownPrinterProfile = item.targetProfileId != null && candidate?.config?.identity?.profileId == null
+    var uploading by ui.uploading
+    var problem by ui.problem
+    var expectedStart by ui.expectedStart
+    var resolveStart by ui.resolveStart
+    var reviewStart by ui.reviewStart
+    var legacyRemotePath by ui.legacyRemotePath
+    LaunchedEffect(candidate, previousEntry) {
+        if (candidateChanged && (previousFlow?.pending != null || reviewStart != null)) {
+            previousFlow?.pending = null
+            expectedStart = null
+            reviewStart = null
+            pinnedPrinterId = null
+            problem = "The printer connection changed. Review this queued job again before Start."
+        } else if (candidateChanged && previousFlow?.busy == true) {
+            problem = "The printer connection changed during Start. Wait for the result and inspect the queue."
+        }
+    }
+    LaunchedEffect(reviewStart, candidate?.config?.identity?.id) {
+        if (reviewStart != null && reviewStart != candidate?.config?.identity?.id) {
+            reviewStart = null
+            problem = "The selected printer changed. Review the queued job again."
+        }
+    }
+    val summary: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth()) {
+                Txt(item.name, Nz.type.body, maxLines = Int.MAX_VALUE)
                 Txt("For " + (target?.config?.identity?.displayName ?: "any printer") + when {
                     candidate == null -> if (item.printerId != null) " (printer not found)" else " · no free printer yet"
                     !candidate.isFree() -> " · busy"
-                    else -> " · ready"
+                    else -> " · printer available"
                 }, Nz.type.bodySmall, c.textMuted)
+                NzButton(if (detailsOpen) "Hide details" else "Details", { detailsOpen = !detailsOpen },
+                    modifier = Modifier.semantics { stateDescription = if (detailsOpen) "Expanded" else "Collapsed" },
+                    kind = ButtonKind.QUIET, testTag = "queue-details-${item.id}")
             }
+    }
+    val actions: @Composable () -> Unit = {
             // Cycle the target through: any, then each printer.
             NzButton("Change printer", {
                 val options = listOf<String?>(null) + ids
                 val next = options[(options.indexOf(item.printerId) + 1) % options.size]
                 fleet.retargetQueued(item.id, next)
-            }, kind = ButtonKind.QUIET)
-            NzButton("↑", { fleet.moveInQueue(item.id, -1) }, kind = ButtonKind.QUIET, enabled = !first)
-            NzButton("↓", { fleet.moveInQueue(item.id, 1) }, kind = ButtonKind.QUIET, enabled = !last)
-            NzButton("Remove", { fleet.dequeue(item.id) }, kind = ButtonKind.QUIET)
+                pinnedPrinterId = null
+            }, kind = ButtonKind.QUIET, enabled = !item.startUncertain && uploading == null && expectedStart == null && flow?.pending == null && flow?.busy != true)
+            NzButton("↑", { fleet.moveInQueue(item.id, -1) }, kind = ButtonKind.QUIET, enabled = !first && uploading == null && expectedStart == null && flow?.pending == null && flow?.busy != true)
+            NzButton("↓", { fleet.moveInQueue(item.id, 1) }, kind = ButtonKind.QUIET, enabled = !last && uploading == null && expectedStart == null && flow?.pending == null && flow?.busy != true)
+            NzButton("Remove", { fleet.dequeue(item.id) }, kind = ButtonKind.QUIET, enabled = !item.pendingLink && !item.startUncertain && uploading == null && expectedStart == null && flow?.pending == null && flow?.busy != true)
+            if (item.pendingLink) Txt("Local queue records are being recovered; Start is unavailable.", Nz.type.bodySmall, c.textMuted)
+            if (item.startUncertain) {
+                NzButton("Confirm it started", { resolveStart = "choose" }, kind = ButtonKind.QUIET)
+                NzButton("Confirm it did not start", { resolveStart = "not-started" }, kind = ButtonKind.QUIET)
+            }
+            if (candidate?.guard?.needsReconcile == true) {
+                Txt("The last printer command has an unknown outcome. Check the printer before starting another job.", Nz.type.bodySmall, c.danger)
+                if (flow != null) NzButton("Check printer", { state.scope.launch(Dispatchers.Main) { flow.reconcile() } }, kind = ButtonKind.SECONDARY)
+            }
+            if (item.sha256 == null) Txt("This older queued file has no integrity digest. Requeue it before starting.", Nz.type.bodySmall, c.textMuted)
+            if (profileMismatch) Txt("This job was sliced for ${item.targetProfileId}, not this printer's ${candidate?.config?.identity?.profileId}. Choose a matching printer or slice again.", Nz.type.bodySmall, c.danger)
             if (candidate != null && flow != null) NzButton(
-                if (uploading != null) "Sending…" else "Start on ${candidate.config.identity.displayName}",
-                {
+                if (uploading != null) "Sending…" else "Review and Start",
+                { pinnedPrinterId = candidate.config.identity.id; reviewStart = candidate.config.identity.id },
+                kind = ButtonKind.PRIMARY, icon = NzIcon.PLAY, enabled = queuedSourcePresent && !profileMismatch && !item.pendingLink && !item.startUncertain && item.sha256 != null &&
+                    candidate.isFree() && candidate.canTakeJobs() && candidate.guard?.needsReconcile != true && uploading == null && expectedStart == null && flow.pending == null && !flow.busy,
+                testTag = "queue-review-${item.id}")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        summary()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { actions() }
+        if (detailsOpen) Column(Modifier.fillMaxWidth().padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt("Prepared job details", Nz.type.label)
+            Txt("Job name: ${item.name}", Nz.type.bodySmall, c.textMuted)
+            Txt("Queued file: ${item.fileName}", Nz.type.bodySmall, c.textMuted)
+            Txt("Queue ID: ${item.id}", Nz.type.bodySmall, c.textMuted)
+            Txt("Job ID: ${item.jobId ?: "not linked"}", Nz.type.bodySmall, c.textMuted)
+            Txt(item.projectId?.let { id -> "Saved project: $id" + (item.projectRevision?.let { " · revision $it" } ?: "") }
+                ?: "Saved project: none linked", Nz.type.bodySmall, c.textMuted)
+            when {
+                item.plateId != null -> Txt("Saved plate ID: ${item.plateId}", Nz.type.bodySmall, c.textMuted)
+                item.draftPlateId != null -> Txt("Draft plate ID: ${item.draftPlateId}", Nz.type.bodySmall, c.textMuted)
+                else -> Txt("Plate: no saved plate linked", Nz.type.bodySmall, c.textMuted)
+            }
+            Txt("Target profile: ${item.targetProfileId ?: "not recorded"}", Nz.type.bodySmall, c.textMuted)
+            Txt("Recorded file SHA-256 (not checked by Details): ${item.sha256 ?: "not recorded"}", Nz.type.bodySmall, c.textMuted)
+            item.sourceJobId?.let { Txt("Reprint of job: $it", Nz.type.bodySmall, c.textMuted) }
+        }
+        if (reviewStart != null && candidate != null && flow != null) {
+            val reviewBody = buildString {
+                append("Prepared file: ${item.name}. Printer: ${candidate.config.identity.displayName}. ")
+                append("Prepared for profile: ${item.targetProfileId ?: "not recorded"}. Printer reports: ${candidate.config.identity.profileId ?: "unknown"}. ")
+                append("Toolhead assignments: ${item.toolheadMap.takeIf { it.isNotEmpty() }?.joinToString() ?: "not recorded"}. ")
+                if (item.sourceJobId != null && item.toolheadMap.isEmpty() && candidate.capabilities.value?.multiMaterial != false)
+                    append("This reprint has no retained toolhead mapping; verify each material and toolhead on the printer before Start. ")
+                if (item.engineBuild == null || item.inputDigest == null)
+                    append("The file's slicer inputs or engine are not recorded, so printer compatibility and material use cannot be verified here. ")
+                if (item.targetProfileId == null) append("The prepared file has no recorded target printer profile. ")
+                if (unknownPrinterProfile) append("The printer did not report a profile; confirm that it matches the prepared file. ")
+                append("Check the plate and loaded materials before Start.")
+            }
+            ConfirmDialog(title = "Review ${item.name} for ${candidate.config.identity.displayName}",
+                body = reviewBody,
+                confirmLabel = "Continue to Start", destructive = false,
+                detail = "Continuing may transfer the file to the printer. A separate Start confirmation follows.",
+                acknowledgement = if (item.engineBuild == null || item.inputDigest == null || item.targetProfileId == null || unknownPrinterProfile ||
+                    (item.sourceJobId != null && item.toolheadMap.isEmpty() && candidate.capabilities.value?.multiMaterial != false))
+                    "I checked that this file, printer profile, and loaded materials are compatible." else null,
+                onConfirm = {
+                    val reviewedId = reviewStart
+                    reviewStart = null
+                    if (reviewedId != candidate.config.identity.id || fleet.printers[reviewedId] !== candidate ||
+                        fleet.queue.value.none { it == item } || !candidate.isFree() || !candidate.canTakeJobs() ||
+                        candidate.guard?.needsReconcile == true ||
+                        item.pendingLink || item.startUncertain || item.sha256 == null || profileMismatch) {
+                        problem = "The queued job or printer changed. Review it again."
+                        pinnedPrinterId = null
+                        return@ConfirmDialog
+                    }
                     problem = null
-                    val file = fleet.queuedFile(item)
+                    val file = runCatching { fleet.queuedFile(item) }.getOrElse {
+                        problem = it.message ?: "Queued file cannot be verified."
+                        pinnedPrinterId = null
+                        return@ConfirmDialog
+                    }
                     val caps = candidate.capabilities.value
-                    val remote = "nozzle/" + item.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60) + ".gcode"
-                    started = true
-                    if (caps?.uploadAndStart == true) flow.request(PrinterAction.UploadAndStart(file.absolutePath, remote))
-                    else scope.launch {
+                    val remote = queuedRemoteName(item)
+                    if (caps?.uploadAndStart == true) {
+                        val action = PrinterAction.UploadAndStart(file.absolutePath, remote)
+                        flow.request(action)
+                        expectedStart = action.takeIf { flow.pending?.action == action }
+                        if (expectedStart == null) { problem = flow.message?.first ?: "Start could not be prepared. Review the printer before retrying."; pinnedPrinterId = null }
+                    }
+                    else scope.launch(Dispatchers.Main) {
                         val session = candidate.session
-                        if (session == null) { problem = "${candidate.config.identity.displayName} isn't connected."; started = false; return@launch }
+                        if (session == null) { problem = "${candidate.config.identity.displayName} isn't connected."; expectedStart = null; pinnedPrinterId = null; return@launch }
                         uploading = 0f
-                        val r = withContext(Dispatchers.IO) { session.upload(file, remote) { s, t -> uploading = if (t > 0) s.toFloat() / t else null } }
-                        uploading = null
+                        val r = try { fleet.withQueuedTransfer(item.id, candidate.config.identity.id) {
+                            check(candidate.guard?.needsReconcile != true) { "The last printer command needs checking before another transfer." }
+                            withContext(Dispatchers.IO) { session.upload(file, remote) { s, t -> uploading = if (t > 0) s.toFloat() / t else null } }
+                        } }
+                            catch (e: CancellationException) { throw e }
+                            catch (e: Exception) {
+                                problem = if (e is PrinterTransferBusyException) e.message else
+                                    "Transfer failed: ${e.message ?: "unknown error"}. Check the printer before retrying."
+                                pinnedPrinterId = null
+                                return@launch
+                            }
+                            finally { uploading = null }
                         when (r) {
-                            is UploadResult.Uploaded -> flow.request(PrinterAction.StartJob(r.remotePath, item.toolheadMap))
-                            is UploadResult.Interrupted -> { problem = "The transfer was interrupted: ${r.reason} Try again."; started = false }
-                            is UploadResult.Failed -> { problem = r.reason; started = false }
+                            is UploadResult.Uploaded -> {
+                                if (fleet.printers[candidate.config.identity.id] !== candidate ||
+                                    fleet.queue.value.none { it == item } || !candidate.isFree() || !candidate.canTakeJobs() ||
+                                    candidate.guard?.needsReconcile == true ||
+                                    (item.targetProfileId != null && candidate.config.identity.profileId != null &&
+                                        item.targetProfileId != candidate.config.identity.profileId) ||
+                                    runCatching { fleet.queuedFile(item) }.isFailure) {
+                                    problem = "The queued job or printer changed during transfer. Review it again before Start."
+                                    expectedStart = null
+                                    pinnedPrinterId = null
+                                    return@launch
+                                }
+                                val action = PrinterAction.StartJob(r.remotePath, item.toolheadMap)
+                                flow.request(action)
+                                expectedStart = action.takeIf { flow.pending?.action == action }
+                                if (expectedStart == null) { problem = flow.message?.first ?: "Start could not be prepared. Review the printer before retrying."; pinnedPrinterId = null }
+                            }
+                            is UploadResult.Interrupted -> { problem = "The transfer was interrupted: ${r.reason} The printer file may be incomplete; inspect it before retrying."; expectedStart = null; pinnedPrinterId = null }
+                            is UploadResult.Failed -> { problem = r.reason; expectedStart = null; pinnedPrinterId = null }
                         }
                     }
-                },
-                kind = ButtonKind.PRIMARY, icon = NzIcon.PLAY, enabled = candidate.isFree() && uploading == null && !flow.busy, testTag = "queue-start-${item.id}")
+                }, onDismiss = { reviewStart = null; pinnedPrinterId = null }, cancelLabel = "Cancel")
         }
         uploading?.let { ProgressBar(it, label = "Sending to printer") }
         problem?.let { Banner(it, BannerKind.WARNING) }
-        if (candidate != null && flow != null) ActionFlowUi(flow, candidate)
+        if (candidate != null && flow != null) ActionFlowUi(flow, candidate, onDismiss = { expectedStart = null; pinnedPrinterId = null },
+            beforeExecute = { prepared ->
+                check(prepared.action == expectedStart) { "The queued Start changed; review it again." }
+                check(fleet.printers[candidate.config.identity.id] === candidate &&
+                    fleet.queue.value.any { it == item } && candidate.isFree() && candidate.canTakeJobs() &&
+                    candidate.guard?.needsReconcile != true &&
+                    (item.targetProfileId == null || candidate.config.identity.profileId == null ||
+                        item.targetProfileId == candidate.config.identity.profileId)) {
+                    "The queued job or printer changed; review it again."
+                }
+                fleet.queuedFile(item)
+                val remotePath = when (val action = prepared.action) {
+                    is PrinterAction.StartJob -> action.remotePath
+                    is PrinterAction.UploadAndStart -> action.remoteName
+                    else -> error("The confirmed action was not a queued Start.")
+                }
+                fleet.markQueuedStartUncertain(item, candidate.config.identity.id, remotePath)
+            }, onResult = { prepared, outcome ->
+                if (prepared.action == expectedStart) {
+                    val printerId = candidate.config.identity.id
+                    when (outcome) {
+                        ActionOutcome.Accepted -> runCatching {
+                            val startedPath = when (val action = prepared.action) {
+                                is PrinterAction.StartJob -> action.remotePath
+                                is PrinterAction.UploadAndStart -> action.remoteName
+                                else -> error("The confirmed action was not a queued Start.")
+                            }
+                            fleet.noteQueuedStarted(item, printerId, startedPath)
+                        }
+                            .onFailure { problem = "Print started; its local record needs recovery: ${it.message}" }
+                        is ActionOutcome.Rejected -> {
+                            val held = fleet.queue.value.firstOrNull { it.id == item.id }
+                            if (held?.startUncertain == true && held.startPrinterId == printerId)
+                                runCatching { fleet.clearQueuedStartUncertain(item, printerId) }
+                                    .onFailure { problem = "Start was not sent; the local hold needs review: ${it.message}" }
+                            pinnedPrinterId = null
+                        }
+                        is ActionOutcome.Unknown -> problem = "Start outcome is unknown. Inspect the printer before resolving this queued job."
+                    }
+                }
+                expectedStart = null
+            }, executionGate = { execute ->
+                if (expectedStart is PrinterAction.UploadAndStart)
+                    fleet.withQueuedTransfer(item.id, candidate.config.identity.id) { execute() }
+                else execute()
+            }, executionScope = state.scope)
+        if (resolveStart == "choose") {
+            val printerId = item.startPrinterId
+            val pathToRecord = item.startRemotePath ?: legacyRemotePath.trim()
+            val pathValid = pathToRecord.isNotBlank() && pathToRecord.length <= 512 && pathToRecord.none(Char::isISOControl)
+            ConfirmDialog(title = "Inspect ${printerId ?: "the printer"} before resolving Start",
+                body = "A previous Start may have reached the printer. Check its current and recent jobs for ${item.startRemotePath ?: "the prepared file"} before choosing whether this queued print started.",
+                confirmLabel = "It started", destructive = false,
+                detail = if (item.startRemotePath == null)
+                    "This older Start hold has no recorded remote path. Enter the file path shown by the printer before binding this job."
+                else "This records the accepted attempt with its saved remote path and removes its queue row; it sends no printer command.",
+                acknowledgement = "I checked this printer's current and recent jobs and confirmed this print started.",
+                extraContent = if (item.startRemotePath == null) {
+                    { Field("Printer-reported file path", legacyRemotePath, { legacyRemotePath = it },
+                        hint = "Use the exact path shown by the printer.",
+                        error = if (legacyRemotePath.isNotBlank() && !pathValid) "Enter a valid path of at most 512 characters." else null) }
+                } else null,
+                confirmEnabled = pathValid,
+                onConfirm = {
+                    resolveStart = null
+                    runCatching { fleet.noteQueuedStarted(item, requireNotNull(printerId),
+                        pathToRecord.also { check(pathValid) { "Enter the printer-reported file path." } },
+                        legacyPathObserved = item.startRemotePath == null) }
+                        .onFailure { problem = "The started attempt could not be recorded: ${it.message}" }
+                }, onDismiss = { resolveStart = null }, cancelLabel = "Cancel")
+        } else if (resolveStart == "not-started") {
+            ConfirmDialog(title = "Confirm no print started on ${item.startPrinterId ?: "the printer"}",
+                body = "Clear the local Start hold only after checking that this print did not start. The queued file will become available to Start again.",
+                confirmLabel = "No print started", destructive = false,
+                detail = "This only updates the local queue; it sends no printer command.",
+                onConfirm = {
+                    resolveStart = null
+                    runCatching { fleet.clearQueuedStartUncertain(item, requireNotNull(item.startPrinterId)) }
+                        .onFailure { problem = "The Start hold could not be cleared: ${it.message}" }
+                }, onDismiss = { resolveStart = null }, cancelLabel = "Cancel")
+        }
     }
 }

@@ -36,7 +36,7 @@ fun JobBar(state: AppState) {
     val c = Nz.colors
     val fleet = state.fleet
     val items = JobBarModel.items(fleet.order.value.mapNotNull { id -> fleet.printers[id]?.let { Triple(id, it.config.identity.displayName, it.status.value) } })
-        .filterNot { it.printerId == state.selectedPrinter && state.destination in setOf(Destination.MONITOR, Destination.MATERIALS, Destination.HISTORY) }
+        .filterNot { it.printerId == state.selectedPrinter && state.destination in setOf(Destination.MONITOR, Destination.PRINTER_MATERIALS, Destination.HISTORY) }
     if (items.isEmpty()) return
     Row(Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.line).padding(horizontal = 14.dp, vertical = 6.dp).semantics { contentDescription = "Prints in progress" },
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {

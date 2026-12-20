@@ -1,0 +1,596 @@
+{
+  "schema": "r6-initial-execution-report-v1",
+  "reported_at": "2026-10-25T22:36:23.282486+00:00",
+  "timezone": "America/Los_Angeles",
+  "overall_deliverable_state": "BLOCKED",
+  "scope_state": "Both baselines preserved; actual local development resumed and two bounded corrections technically ready. Neither broader P3 nor formula-quality release is complete.",
+  "baseline": {
+    "snapshot": "baseline-zero.json",
+    "sha256": "4ddcb91db5f4f786e2b9128f4993d864e8f613fb64b87ba91d079bcfca419143",
+    "authoritative_addendum": "baseline-zero-addendum.json",
+    "correction": "NIA bounded P2 accepted before baseline; not reopened. Earlier snapshot milestone/acceptance fields were incomplete; addendum controls.",
+    "historical_rate_or_uplift": "UNKNOWN; no fabricated historical throughput baseline",
+    "historical_review_cohort": "baseline-historical-review-cohort.json",
+    "known_historical_registered_cycles": {
+      "NIA": 328,
+      "F&F": 2
+    },
+    "historical_cohort_limit": "Cohort created before baseline, current states queried later; not all reviews were broker registered and not accepted-outcome productivity."
+  },
+  "projects": {
+    "NIA": {
+      "repository": "/mnt/faststorage/Nozzle It All",
+      "baseline_branch": "feat/engine-orca-2.5",
+      "baseline_local_commit": "5d0a0cba568a2cdaf154bf86ce4ba03894a2b030",
+      "baseline_actual_desktop_commit": "c14a5b9ecec1fef90292d5cb2c44693b3c2e0e86",
+      "baseline_actual_android_commit": "eec58b709fd8e18be80f9fbea2fce0738482463e",
+      "last_completed_milestone": "Bounded local-first P2 desktop job-first,07f2b33,Owner accepted2026-10-24",
+      "current_milestone": "P3 local mobile/fleet/on-demand cameras",
+      "post_baseline_outcome": "Exact-session/frame ownership and responsive camera teardown with bounded interruptible acquisition waits; no new reader while previous cleanup remains pending.",
+      "source_commit": "d847ef66142ccb20d69b4aa0f7787356a193f1a9",
+      "candidate_manifest": "7751bd8893a955d893744afcf045bcf38a9260bdf67e1aacb13958e2632c76c8",
+      "source_worktree": "Existing isolated GTHost desktop branch; tracked-clean at exact build. Local original dirty source preserved; no new Android/device work.",
+      "artifact": {
+        "file": "nozzle-it-all-r6-d847ef6.deb",
+        "sha256": "e62b13ec7ed511ca2e732df7c929fca17c4a979dd9406334b7ca01cb83b13fe3",
+        "jar_sha256": "9d584dce762ca546da129890775ac099b4ed7cd3dbe02ab504ac89658618b8ad",
+        "engine_sha256": "ddd0661bf619dea8edd37b51d07792c58486ecaf85fa7ab144211642e440fbcb",
+        "embedded_source_verified": true,
+        "runtime": "nia-final-runtime-smoke.json; private Xvfb, empty separate profile, running after12sec; screenshot inspected",
+        "install_release": "Not system-installed/released; no Owner or physical acceptance inferred"
+      },
+      "verification": {
+        "focused_passed": 9,
+        "desktop": {
+          "suites": 72,
+          "tests": 451,
+          "skipped": 9,
+          "failures": 0,
+          "errors": 0,
+          "passed": 442
+        },
+        "project_format": {
+          "suites": 6,
+          "tests": 23,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0
+        },
+        "full_build_tasks": 50,
+        "evidence": "nia-r6-final-evidence-status.json"
+      },
+      "r6": {
+        "prospective_project_minimum": "MEDIUM; stronger technical/project/safety floors retained",
+        "assigned_tier": "HIGH",
+        "required_reviewers": 2,
+        "exact_reviewers": {
+          "council-synthetic-systems": "hf:zai-org/GLM-5.3",
+          "council-synthetic-design": "hf:Qwen/Qwen3.8-27B"
+        },
+        "cycle": "review-cycle-d5b29268ded8",
+        "change": "nia-r6-camera-final-d847ef6-20261025",
+        "closure": {
+          "accepted_evidence_risk": false,
+          "change_id": "nia-r6-camera-final-d847ef6-20261025",
+          "closure_id": "closure-8c4f5873ee4a",
+          "implementation_reasons": [],
+          "outcome": "READY",
+          "owner_acceptance": "NOT_RECORDED_BY_BROKER",
+          "ready_for_owner": true,
+          "reasons": [],
+          "release_eligibility": "NOT_GRANTED_BY_BROKER",
+          "residual_risk_count": 0,
+          "review_diagnostics": {
+            "invalid_reviewers": [],
+            "state": "REVIEW_APPROVED",
+            "unresolved_material_findings": false
+          },
+          "review_reasons": [],
+          "review_state": "REVIEW_APPROVED",
+          "risk_contract": "dfbb0da322ff547b00ae82e48fd11ed223e8e900f542b2248a13e2b93a023f83",
+          "technical_readiness": "TECHNICALLY_READY"
+        },
+        "source_mirror": "work/nia-p3-source; manifest-bound files match actual remote committed source, mirror base HEADdacfd5e plus own diff; no local build"
+      },
+      "remaining_gates": [
+        "Legacy c14a5b9/eec58b7 standing exact reviews unchanged; Go capacity currently exhausted at fresh supported check",
+        "P3 physical supported printer/camera resource/device/Owner acceptance; no fixture result substitutes for them",
+        "P0-C command contract and Owner-deferred hosted work remain gated; no new commands or services authorized"
+      ],
+      "limitations": [
+        "If a resource never closes, the camera acquisition barrier remains closed and UI shows waiting. It is not safe to discard the handle on a timer.",
+        "Existing video-only zero-frame2s reconnect behavior and pending-close JVM-exit handling retain disclosed reviewer dissent; physical resource proof not claimed."
+      ]
+    },
+    "F&F": {
+      "repository": "/mnt/faststorage/Fog-Flour-Recipe-Studio",
+      "baseline_branch": "main",
+      "baseline_commit": "a4b707fbe8c17cdee92ce4ff10182a3fd981e79b",
+      "last_completed_milestone": "M2 public Android deployment/physical acceptance recorded before baseline",
+      "current_milestone": "Formula-quality increment, legacy review/production approval pending",
+      "post_baseline_outcome": "Warnings recognize later explicit oven clauses, contextual setpoint adjustments and cold/rest gerunds; formulas/history/status unchanged.",
+      "source_commit": "61551c41547f1e1b0f4a4c9a7c75cdf376c541b8",
+      "candidate_manifest": "de60726f3f8874bb492dcb683f99f2b1f28a4d7bbf7afc0f71535e6e74db672b",
+      "artifact": {
+        "file": "fog-flour-quality-r6-61551c4.tar.gz",
+        "sha256": "0d69d18abc107cbefaca707f779053d135e071d86c55ec875335ac64171b990a",
+        "runtime_tree_sha256": "6ac120cbb44ac392838e2959e5bc35c36792db2b053597c87c7c81fc1942f4f5",
+        "node": "24.21.0",
+        "smoke": "ff-final-artifact-smoke.json PASS: source, health, anonymous401 and later oven warning",
+        "production": "No source push/upload/promotion/restart; prior public42a0070 remains last verified deployed source, not rechecked live here"
+      },
+      "verification": {
+        "focused_passed": 8,
+        "node_passed": 50,
+        "browser_flows_passed": 6,
+        "evidence": "ff-r6-final-evidence-status.json"
+      },
+      "r6": {
+        "prospective_project_minimum": "MEDIUM; higher impacts and stricter existing gates retained",
+        "assigned_tier": "MEDIUM",
+        "required_reviewers": 1,
+        "exact_reviewer": {
+          "council-synthetic-backend": "hf:moonshotai/Kimi-K3"
+        },
+        "cycle": "review-cycle-1003a0379880",
+        "change": "ff-r6-oven-final-20261025",
+        "closure": {
+          "accepted_evidence_risk": false,
+          "change_id": "ff-r6-oven-final-20261025",
+          "closure_id": "closure-c01e9ba294db",
+          "implementation_reasons": [],
+          "outcome": "READY",
+          "owner_acceptance": "NOT_RECORDED_BY_BROKER",
+          "ready_for_owner": true,
+          "reasons": [],
+          "release_eligibility": "NOT_GRANTED_BY_BROKER",
+          "residual_risk_count": 0,
+          "review_diagnostics": {
+            "invalid_reviewers": [],
+            "state": "REVIEW_APPROVED",
+            "unresolved_material_findings": false
+          },
+          "review_reasons": [],
+          "review_state": "REVIEW_APPROVED",
+          "risk_contract": "9e7a9f91aad8a3377ef401031c28708d2e727c6908937bab0ff6a1fb8f759f5b",
+          "technical_readiness": "TECHNICALLY_READY"
+        }
+      },
+      "remaining_gates": [
+        "Legacy change-566f0b9407f0 retains original mandatory standing reviews; no historical waiver or reassessment",
+        "Fresh git remote main query returneda4b707f; new local source is not pushed, so required remote-equality deployment preflight cannot pass",
+        "Private source synchronization authority and then exact-candidate production upload/promotion/service restart/verification/rollback approval; earlier42a0070 approval is not reused",
+        "Actual bake validation remains physical; software does not mark formulas tested/approved"
+      ]
+    }
+  },
+  "delivery_metrics": {
+    "new_bounded_engineering_outcomes_verified": 2,
+    "post_baseline_product_milestones_completed": 0,
+    "post_baseline_owner_accepted_outcomes": 0,
+    "packaged_current_artifacts": 2,
+    "new_releases_or_production_installs": 0,
+    "counting_rule": "Each correction outcome counted once; intermediate candidates/rework are not additional features."
+  },
+  "time_metrics": {
+    "baseline_captured_at": "2026-10-25T22:02:08.345710+00:00",
+    "observed_elapsed_since_baseline_seconds": 2054.936776,
+    "active_implementation_seconds": null,
+    "owner_wait_seconds": null,
+    "exclusive_blocked_seconds": null,
+    "correction_time_seconds": null,
+    "review_durations": "Per-job observed durations below; overlapping work is not added into human hours."
+  },
+  "autonomy_metrics": {
+    "owner_interventions_since_directive": 0,
+    "approval_questions_issued": 0,
+    "unnecessary_approvals_avoided": null,
+    "autonomously_resolved": [
+      "Both reproduced application defects and review-confirmed narrower corrections",
+      "SDK/engine input command mistakes",
+      "Introduced NIA concurrent snapshot race discovered by full suite",
+      "Review-ledger field/enum/raw-fingerprint normalization errors",
+      "Initial F&F smoke omitted required app header",
+      "Baseline P2 acceptance reading correction"
+    ],
+    "claude_boundary": "Reporting contract only; no LCARS/config/worktree changes, no message to another chat."
+  },
+  "quality_metrics": {
+    "failed_expected_regressions": [
+      "NIA old reader remains after non-null session replacement",
+      "F&F later450C oven instruction omitted"
+    ],
+    "introduced_and_corrected_regressions": [
+      "NIA7ded954 cleanup toList concurrent-removal exception; failed full suite retained, corrected by direct weakly consistent iteration."
+    ],
+    "review_rework": [
+      "F&F keywordless adjustment and cold-gerund handling",
+      "NIA UI teardown/width ownership; final full gate completed; reviewer dissent separately dispositioned"
+    ],
+    "other_failed_attempts": [
+      "NIA first focused build missingSDK path; correctedexplicitANDROID_HOME",
+      "NIA first package attempt wrongenginefile location; corrected digest-verifiedinput",
+      "NIA old review-cycle-eae4931e00e7 one queued job blocked before inference after justified source change",
+      "Bookkeeping dictclaim/enum and missingrawfingerprint link corrected append-only; false passes never recorded"
+    ],
+    "post_acceptance_defects_observed": 0,
+    "rollback_events": 0,
+    "recovery_events": "Routine local corrections only; no production rollback."
+  },
+  "review_metrics": {
+    "jobs": [
+      {
+        "project": "NIA",
+        "cycle_id": "review-cycle-03f930864983",
+        "attempts": 1,
+        "completed_at": 1792966508.9340873,
+        "created_at": 1792966458.0822575,
+        "dispatched_at": 1792966491.1160734,
+        "job_id": "council-synthetic-design-ce4472c0117a",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "fac75a62a6d8efc1424b307d1300c0d1714896f8bdb5ef65b4f7610c92761b12",
+        "reviewer": "council-synthetic-design",
+        "state": "COMPLETE",
+        "review_duration_seconds": 17.818013906478882,
+        "queue_duration_seconds": 33.03381586074829,
+        "provider": {
+          "requested_model": "hf:Qwen/Qwen3.8-27B",
+          "returned_model": "Qwen/Qwen3.8-27B",
+          "model": "hf:Qwen/Qwen3.8-27B",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 865,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.00503095,
+            "prompt_tokens": 6951
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:14:52.275Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:15:08.681Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2136
+        }
+      },
+      {
+        "project": "NIA",
+        "cycle_id": "review-cycle-03f930864983",
+        "attempts": 1,
+        "completed_at": 1792966576.3284552,
+        "created_at": 1792966458.0822575,
+        "dispatched_at": 1792966511.143024,
+        "job_id": "council-synthetic-systems-0b4249aa0467",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "f174ce14dfd417078f2437c93cc0c81687b4a3193c8ce14247df5f898afd0174",
+        "reviewer": "council-synthetic-systems",
+        "state": "COMPLETE",
+        "review_duration_seconds": 65.18543124198914,
+        "queue_duration_seconds": 53.06076645851135,
+        "provider": {
+          "requested_model": "hf:zai-org/GLM-5.3",
+          "returned_model": "zai-org/GLM-5.3",
+          "model": "hf:zai-org/GLM-5.3",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 3701,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.0257988,
+            "prompt_tokens": 6796
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:15:12.333Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:16:16.059Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2137
+        }
+      },
+      {
+        "project": "NIA",
+        "cycle_id": "review-cycle-eae4931e00e7",
+        "attempts": 1,
+        "completed_at": 1792967088.4278746,
+        "created_at": 1792966909.9083638,
+        "dispatched_at": 1792967063.1886687,
+        "job_id": "council-synthetic-design-aaaca4bbd565",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "46b0e18329741a6d92570847e27843d27c300a1457a838bbb4cb78d85847c63e",
+        "reviewer": "council-synthetic-design",
+        "state": "COMPLETE",
+        "review_duration_seconds": 25.239205837249756,
+        "queue_duration_seconds": 153.28030490875244,
+        "provider": {
+          "requested_model": "hf:Qwen/Qwen3.8-27B",
+          "returned_model": "Qwen/Qwen3.8-27B",
+          "model": "hf:Qwen/Qwen3.8-27B",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 1277,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.00751325,
+            "prompt_tokens": 10453
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:24:24.410Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:24:48.197Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2142
+        }
+      },
+      {
+        "project": "NIA",
+        "cycle_id": "review-cycle-eae4931e00e7",
+        "attempts": 0,
+        "completed_at": 1792967088.2109592,
+        "created_at": 1792966909.9083638,
+        "dispatched_at": null,
+        "job_id": "council-synthetic-systems-c6c1b58213bb",
+        "last_error": "risk contract validation blocked: candidate, project, activation, reviewer route or independence changed; explicit recovery or reassessment required",
+        "outcome": "FAILURE",
+        "response_sha256": null,
+        "reviewer": "council-synthetic-systems",
+        "state": "FAILED",
+        "review_duration_seconds": null,
+        "queue_duration_seconds": null
+      },
+      {
+        "project": "NIA",
+        "cycle_id": "review-cycle-d5b29268ded8",
+        "attempts": 1,
+        "completed_at": 1792967364.179602,
+        "created_at": 1792967313.426676,
+        "dispatched_at": 1792967338.9001255,
+        "job_id": "council-synthetic-design-a52935ca81d9",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "c04eb732c7fb92cbce559886aab7b175450579a83d80ffe326979556ce388650",
+        "reviewer": "council-synthetic-design",
+        "state": "COMPLETE",
+        "review_duration_seconds": 25.279476404190063,
+        "queue_duration_seconds": 25.47344946861267,
+        "provider": {
+          "requested_model": "hf:Qwen/Qwen3.8-27B",
+          "returned_model": "Qwen/Qwen3.8-27B",
+          "model": "hf:Qwen/Qwen3.8-27B",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 1242,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.00839115,
+            "prompt_tokens": 12575
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:29:00.101Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:29:23.905Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2145
+        }
+      },
+      {
+        "project": "NIA",
+        "cycle_id": "review-cycle-d5b29268ded8",
+        "attempts": 1,
+        "completed_at": 1792967433.7216773,
+        "created_at": 1792967313.426676,
+        "dispatched_at": 1792967368.9730418,
+        "job_id": "council-synthetic-systems-11b2dea1b031",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "02aebb3aada28e5667bbcacc3837027ab94097cbc3cd87bf159716f3dad67727",
+        "reviewer": "council-synthetic-systems",
+        "state": "COMPLETE",
+        "review_duration_seconds": 64.7486355304718,
+        "queue_duration_seconds": 55.54636573791504,
+        "provider": {
+          "requested_model": "hf:zai-org/GLM-5.3",
+          "returned_model": "zai-org/GLM-5.3",
+          "model": "hf:zai-org/GLM-5.3",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 3636,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.0331232,
+            "prompt_tokens": 12232
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:29:30.276Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:30:33.473Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2146
+        }
+      },
+      {
+        "project": "F&F",
+        "cycle_id": "review-cycle-134d9c6a3657",
+        "attempts": 1,
+        "completed_at": 1792966268.2183077,
+        "created_at": 1792966239.2327392,
+        "dispatched_at": 1792966239.2599866,
+        "job_id": "council-synthetic-backend-1617d01aba9f",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "97d17c0bde6c54576e6d197ff7e17e7f7fdcc468a7612a70acd776140398d6f0",
+        "reviewer": "council-synthetic-backend",
+        "state": "COMPLETE",
+        "review_duration_seconds": 28.95832109451294,
+        "queue_duration_seconds": 0.02724742889404297,
+        "provider": {
+          "requested_model": "hf:moonshotai/Kimi-K3",
+          "returned_model": "moonshotai/Kimi-K3",
+          "model": "hf:moonshotai/Kimi-K3",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 1019,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.031959,
+            "prompt_tokens": 5558
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:10:40.444Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:11:08.040Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2134
+        }
+      },
+      {
+        "project": "F&F",
+        "cycle_id": "review-cycle-490e4a605ff1",
+        "attempts": 1,
+        "completed_at": 1792966488.9187508,
+        "created_at": 1792966408.674402,
+        "dispatched_at": 1792966408.7023847,
+        "job_id": "council-synthetic-backend-88ba21218e8f",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "8be3be9611a004081e4e47e7467cbfc34f45460d1c4a3b7667152933e3717500",
+        "reviewer": "council-synthetic-backend",
+        "state": "COMPLETE",
+        "review_duration_seconds": 80.21636605262756,
+        "queue_duration_seconds": 0.027982711791992188,
+        "provider": {
+          "requested_model": "hf:moonshotai/Kimi-K3",
+          "returned_model": "moonshotai/Kimi-K3",
+          "model": "hf:moonshotai/Kimi-K3",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 3073,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.06847800000000001,
+            "prompt_tokens": 7461
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:13:29.934Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:14:48.701Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2135
+        }
+      },
+      {
+        "project": "F&F",
+        "cycle_id": "review-cycle-1003a0379880",
+        "attempts": 1,
+        "completed_at": 1792966586.847236,
+        "created_at": 1792966551.719139,
+        "dispatched_at": 1792966581.3300908,
+        "job_id": "council-synthetic-backend-cda13506c4eb",
+        "last_error": null,
+        "outcome": "SUCCESS",
+        "response_sha256": "245dd800d619e9448b02af327ab171b24cc20d4f7a97cf2ad891a53d2899fe57",
+        "reviewer": "council-synthetic-backend",
+        "state": "COMPLETE",
+        "review_duration_seconds": 5.517145156860352,
+        "queue_duration_seconds": 29.6109516620636,
+        "provider": {
+          "requested_model": "hf:moonshotai/Kimi-K3",
+          "returned_model": "moonshotai/Kimi-K3",
+          "model": "hf:moonshotai/Kimi-K3",
+          "transport": "synthetic-chat-completions-api",
+          "billing": "subscription_or_existing_credit",
+          "actual_credit_charge": "unknown",
+          "usage": {
+            "completion_tokens": 87,
+            "cost": null,
+            "cost_basis": "list-price comparison only; actual allowance-versus-credit charge unverified",
+            "list_price_estimate_usd": 0.033780000000000004,
+            "prompt_tokens": 10825
+          },
+          "quota_before": {
+            "request_renews_at": "2026-10-26T03:16:22.481Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "quota_after": {
+            "request_renews_at": "2026-10-26T03:16:26.638Z",
+            "requests_limit": 500,
+            "requests_used": 0
+          },
+          "usage_record_id": 2138
+        }
+      }
+    ],
+    "assigned_jobs": 9,
+    "completed_jobs": 8,
+    "failed_before_dispatch_jobs": 1,
+    "optional_advisors": 0,
+    "full_council_dispatches": 0,
+    "unnecessary_cycles_avoided": null,
+    "comparison_limit": "Final required panels2/1 versus legacy3 shows changed review assignment, not faster delivery. Rework/reviews retained; no measured R6 productivity uplift claimed."
+  },
+  "resource_limits": {
+    "primary_codex_usage": null,
+    "cached_context_consumption": null,
+    "actual_marginal_cash_charge": null,
+    "subscription_commitments": null,
+    "subscription_capacity_consumed": null,
+    "unused_available_capacity": null,
+    "account_changes_or_credit_purchases": 0,
+    "billing_note": "Provider subscription_or_existing_credit is a reported route, not a cash receipt. List-price estimates are not expenses; zero shared Synthetic counters are not task consumption."
+  },
+  "reporting_contract": "productivity-report-contract.json",
+  "next_authorized_action": "After a fresh supported exact-route capacity check shows restoration, prepare/review the CURRENT cumulative P3/formula-quality candidate under the retained standing requirements and carry all unresolved legacy findings. New targeted R6 corrections do not approve earlier cumulative work. Preserve physical/source-publication/deployment approvals. No monitor/detached worker scheduled.",
+  "current_capacity_evidence": "reviewer-capacity-final.json"
+}

@@ -1,0 +1,18 @@
+{
+  "changeId": "nia-p0-accepted-directions-20261019",
+  "cycleId": "review-cycle-8259d66c5406",
+  "status": "REVIEW_CLOSURE_UNVERIFIED_OWNER_PILOT_RECOVERY_DECISION_RECORDED",
+  "ownerRecoveryDecision": "Daily snapshots accepted for private pilot; retain production upgrade gate. No infrastructure or spending approval.",
+  "packageHash": "b3b2bb2029baa75cfba488287e6686facd7c2ec33f2b2e4b91c0b7cf42860839",
+  "closureClaimed": false,
+  "laterDocumentChangesNotYetRereviewed": ["one-cent envelope correction using unrounded inputs", "explicit restore fencing and backup publication design"],
+  "initialDispositions": [
+    {"reviewer":"council-synthetic-adversarial","area":"RPO granularity","disposition":"ALREADY MITIGATED","reason":"Owner explicitly accepted daily snapshots for the private pilot and retained the production upgrade gate. Other procurement gates remain."},
+    {"reviewer":"council-synthetic-adversarial","area":"restore fencing and backup publication","disposition":"CONFIRMED WITH NARROWER SCOPE","reason":"Added planning mechanisms and negative acceptance tests; execution evidence remains a future implementation gate."},
+    {"reviewer":"council-synthetic-adversarial","area":"capacity and key custody","disposition":"ALREADY MITIGATED","reason":"Unmeasured sizing and owner-approved key custody remain explicit pre-use gates; no production acceptance claimed."},
+    {"reviewer":"council-synthetic-adversarial","area":"production quote","disposition":"ALREADY MITIGATED","reason":"138 USD labelled compute floor only; full production quote mandatory."},
+    {"reviewer":"council-synthetic-backend","area":"GiB conversion","disposition":"DISPUTED","reason":"Reviewer arithmetic is incorrect: 31*30*1073741824/1e9 = 998.57989632 GB, agreeing with document 998.58 GB."},
+    {"reviewer":"council-synthetic-backend","area":"10 GiB log partition and 100 GB viewer relay allocation","disposition":"NOT APPLICABLE","reason":"Neither alleged allocation exists in the submitted document. No invented resource requirement adopted."},
+    {"reviewer":"council-synthetic-backend","area":"RPO and budget qualifications","disposition":"ALREADY MITIGATED","reason":"Reviewer confirms explicit recovery decision and priced-versus-reserve distinction."}
+  ]
+}

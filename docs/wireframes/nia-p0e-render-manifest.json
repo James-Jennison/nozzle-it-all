@@ -1,0 +1,108 @@
+{
+  "scope": "local planning wireframe render; no production UI claim",
+  "source_file": "nia-p0e.html",
+  "source_sha256": "c45693b63782d9e9f6bf1e98550f9e1be2eb16f288f957afe588c906e5a5aaf7",
+  "chromium_version": "Chromium 155.0.8059.79 snap",
+  "state_count": 30,
+  "captures": [
+    {
+      "screen": "jobs",
+      "narrow": false,
+      "dark": false,
+      "window_px": [
+        490,
+        960
+      ],
+      "file": "nia-p0e-jobs-preview.png",
+      "sha256": "8dc656bd19ad2a59391481654daf19b323f8d397ec1219ba94f5426ad4c41f75"
+    },
+    {
+      "screen": "active",
+      "narrow": false,
+      "dark": false,
+      "window_px": [
+        490,
+        960
+      ],
+      "file": "nia-p0e-active-preview.png",
+      "sha256": "330ae2e040662e122080c4d548276db0fc83a1848d0303b2ff67177ea55fabd9"
+    },
+    {
+      "screen": "slice",
+      "narrow": false,
+      "dark": false,
+      "window_px": [
+        1400,
+        960
+      ],
+      "file": "nia-p0e-slice-preview.png",
+      "sha256": "f706211c7005d0ae63e85f4b3ea72ee901d728a1ee489c36e8c5c04fe994b835"
+    },
+    {
+      "screen": "active",
+      "narrow": true,
+      "dark": false,
+      "window_px": [
+        490,
+        960
+      ],
+      "file": "nia-p0e-active-narrow-preview.png",
+      "sha256": "868915f5355055fb9ac02134a945f58658c9fbe7dc2619c6406c7625f93b0a83"
+    },
+    {
+      "screen": "send",
+      "narrow": true,
+      "dark": false,
+      "window_px": [
+        900,
+        960
+      ],
+      "file": "nia-p0e-send-narrow-preview.png",
+      "sha256": "6505f21c04f9b68b4ede729d571a5b8d30890782e7583197bee63d111b326f47"
+    },
+    {
+      "screen": "materials",
+      "narrow": false,
+      "dark": false,
+      "window_px": [
+        490,
+        960
+      ],
+      "file": "nia-p0e-materials-preview.png",
+      "sha256": "5a2b100d2f269619a6869e0c344bba8542892697f3db0f8f36d82d54e54cd2a5"
+    },
+    {
+      "screen": "fleet",
+      "narrow": false,
+      "dark": false,
+      "window_px": [
+        490,
+        960
+      ],
+      "file": "nia-p0e-fleet-preview.png",
+      "sha256": "cd24d1f8472635009dea6e56e9a6ae654887ba1d1cf39abf90768a102beb57c0"
+    },
+    {
+      "screen": "active",
+      "narrow": false,
+      "dark": true,
+      "window_px": [
+        490,
+        960
+      ],
+      "file": "nia-p0e-active-dark-preview.png",
+      "sha256": "0b6e1d169d6eea0c148872d13a9c6d7b376cf67556cf8de1d44cf0c753268f75"
+    },
+    {
+      "screen": "active",
+      "narrow": true,
+      "dark": false,
+      "window_px": [
+        490,
+        1300
+      ],
+      "file": "nia-p0e-active-narrow-full-preview.png",
+      "sha256": "022c019bae148f4ee3f53547e165f1005f09e8983e7a0392eea8cf284acf012c"
+    }
+  ]
+}

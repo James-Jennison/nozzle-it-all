@@ -20,7 +20,8 @@ class PlateHistory(private val p: PrepareState) {
         val sx: Float, val sy: Float, val sz: Float, val parts: List<ProjectManifest.ObjectPart>, val ranges: List<ProjectManifest.HeightRange>,
         val layerProfile: List<Double>, val ownFilament: Int?, val instanceOf: Int?,
     )
-    private class Snapshot(val items: List<ItemRecord>, val overrides: Map<String, String>, val plateNames: List<String>, val currentPlate: Int, var selected: Int?, val nextId: Int, var selectedIds: Set<Int>)
+    private class Snapshot(val items: List<ItemRecord>, val overrides: Map<String, String>, val plateNames: List<String>, val plateIds: List<String>,
+                           val currentPlate: Int, var selected: Int?, val nextId: Int, var selectedIds: Set<Int>)
 
     private val undoStack = ArrayDeque<Snapshot>()
     private val redoStack = ArrayDeque<Snapshot>()
@@ -42,10 +43,10 @@ class PlateHistory(private val p: PrepareState) {
     private fun capture() = Snapshot(
         p.items.map { i -> ItemRecord(i.id, i.name, i.mesh, i.x, i.y, i.rotZ, i.scale, i.slot, i.paintSlots.toList(), i.sources, i.settings.toMap(), i.plate, i.sx, i.sy, i.sz,
             i.parts.toList(), i.ranges.toList(), i.layerProfile.toList(), i.ownFilament, i.instanceOf) },
-        p.overrides.toMap(), p.plateNames.toList(), p.currentPlate, p.selected, p.nextItemId, p.selectedIds.toSet())
+        p.overrides.toMap(), p.plateNames.toList(), p.plateIds.toList(), p.currentPlate, p.selected, p.nextItemId, p.selectedIds.toSet())
 
     /** The plate as it is now is the first step's starting point: a new or opened project has nothing to undo. */
-    fun reset() { undoStack.clear(); redoStack.clear(); current = capture(); sync() }
+    fun reset() { undoStack.clear(); redoStack.clear(); current = capture(); lastRecorded = 0L; editing = false; editRecorded = false; sync() }
 
     /** Called when the project changed: keeps the state before it for Undo. */
     fun recordChange(now: Long = System.currentTimeMillis()) {
@@ -70,7 +71,7 @@ class PlateHistory(private val p: PrepareState) {
                     it.sx = r.sx; it.sy = r.sy; it.sz = r.sz; it.parts.addAll(r.parts); it.ranges.addAll(r.ranges); it.layerProfile.addAll(r.layerProfile)
                     it.ownFilament = r.ownFilament; it.instanceOf = r.instanceOf
                 }
-            }, s.overrides, s.plateNames, s.currentPlate, s.selected, s.nextId, s.selectedIds)
+            }, s.overrides, s.plateNames, s.plateIds, s.currentPlate, s.selected, s.nextId, s.selectedIds)
             current = s; lastRecorded = 0L
         } finally { restoring = false }
         sync()

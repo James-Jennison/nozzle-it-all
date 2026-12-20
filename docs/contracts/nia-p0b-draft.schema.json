@@ -1,0 +1,2999 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nozzleitall.com/schemas/planning/nia-p0b-draft-1",
+  "title": "NIA P0-B proposed domain and sync contract, revision 1",
+  "description": "Planning-only wire shapes. Not a deployed API or Owner-approved freeze. Cross-record invariants and authorization rules are in NIA_P0B_DOMAIN_SYNC_CONTRACT.md.",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "millis": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "snapshotAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ackId",
+        "datasetEpoch",
+        "cursor",
+        "expiresAtMs"
+      ],
+      "properties": {
+        "ackId": {
+          "$ref": "#/$defs/id"
+        },
+        "datasetEpoch": {
+          "$ref": "#/$defs/id"
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expiresAtMs": {
+          "$ref": "#/$defs/millis"
+        }
+      }
+    },
+    "projectRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "projectId",
+        "revisionId",
+        "parentRevisionId",
+        "manifestDigest",
+        "canonical3mfDigest",
+        "plateIds",
+        "presetSnapshotDigest"
+      ],
+      "properties": {
+        "kind": {
+          "const": "projectRevision"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "revisionId": {
+          "$ref": "#/$defs/id"
+        },
+        "parentRevisionId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manifestDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "canonical3mfDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "plateIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "presetSnapshotDigest": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "projectHead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "projectId",
+        "headRevisionId",
+        "openBranchRevisionIds"
+      ],
+      "properties": {
+        "kind": {
+          "const": "projectHead"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "headRevisionId": {
+          "$ref": "#/$defs/id"
+        },
+        "openBranchRevisionIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "preparedArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "artifactId",
+        "projectRevisionId",
+        "plateId",
+        "digest",
+        "sizeBytes",
+        "inputFingerprint",
+        "engineBuildId",
+        "profileRevisionIds"
+      ],
+      "properties": {
+        "kind": {
+          "const": "preparedArtifact"
+        },
+        "artifactId": {
+          "$ref": "#/$defs/id"
+        },
+        "projectRevisionId": {
+          "$ref": "#/$defs/id"
+        },
+        "plateId": {
+          "$ref": "#/$defs/id"
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "inputFingerprint": {
+          "$ref": "#/$defs/digest"
+        },
+        "engineBuildId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileRevisionIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "printJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "jobId",
+        "origin",
+        "artifactId",
+        "printerId",
+        "assignmentDigest",
+        "sourceJobId",
+        "machineState"
+      ],
+      "properties": {
+        "kind": {
+          "const": "printJob"
+        },
+        "jobId": {
+          "$ref": "#/$defs/id"
+        },
+        "origin": {
+          "enum": [
+            "APP",
+            "EXTERNAL"
+          ]
+        },
+        "artifactId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "printerId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assignmentDigest": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceJobId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machineState": {
+          "enum": [
+            "QUEUED",
+            "READY",
+            "PRINTING",
+            "PAUSED",
+            "MACHINE_COMPLETED",
+            "CANCELLED",
+            "FAILED",
+            "UNKNOWN"
+          ]
+        }
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "attemptId",
+        "jobId",
+        "printerId",
+        "machineState",
+        "reportedAtMs"
+      ],
+      "properties": {
+        "kind": {
+          "const": "attempt"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/id"
+        },
+        "jobId": {
+          "$ref": "#/$defs/id"
+        },
+        "printerId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machineState": {
+          "enum": [
+            "READY",
+            "PRINTING",
+            "PAUSED",
+            "MACHINE_COMPLETED",
+            "CANCELLED",
+            "FAILED",
+            "UNKNOWN"
+          ]
+        },
+        "reportedAtMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "attemptId",
+        "assessment",
+        "assessedAtMs",
+        "notes"
+      ],
+      "properties": {
+        "kind": {
+          "const": "outcome"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/id"
+        },
+        "assessment": {
+          "enum": [
+            "UNREVIEWED",
+            "SUCCESS",
+            "PARTIAL_SUCCESS",
+            "FAILED"
+          ]
+        },
+        "assessedAtMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 10000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "assessment": {
+                "const": "UNREVIEWED"
+              }
+            },
+            "required": [
+              "assessment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "assessedAtMs": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "assessment": {
+                "enum": [
+                  "SUCCESS",
+                  "PARTIAL_SUCCESS",
+                  "FAILED"
+                ]
+              }
+            },
+            "required": [
+              "assessment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "assessedAtMs": {
+                "$ref": "#/$defs/millis"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "queue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "queueId",
+        "printerId",
+        "orderedJobIds"
+      ],
+      "properties": {
+        "kind": {
+          "const": "queue"
+        },
+        "queueId": {
+          "$ref": "#/$defs/id"
+        },
+        "printerId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "orderedJobIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "spool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spoolId",
+        "materialType",
+        "colorHex",
+        "remainingGrams",
+        "amountBasis"
+      ],
+      "properties": {
+        "kind": {
+          "const": "spool"
+        },
+        "spoolId": {
+          "$ref": "#/$defs/id"
+        },
+        "materialType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "colorHex": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "remainingGrams": {
+          "type": "number",
+          "minimum": 0
+        },
+        "amountBasis": {
+          "enum": [
+            "MEASURED",
+            "ESTIMATED",
+            "UNKNOWN"
+          ]
+        }
+      }
+    },
+    "residence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "residenceId",
+        "spoolId",
+        "locationId",
+        "fromMs",
+        "untilMs",
+        "source"
+      ],
+      "properties": {
+        "kind": {
+          "const": "residence"
+        },
+        "residenceId": {
+          "$ref": "#/$defs/id"
+        },
+        "spoolId": {
+          "$ref": "#/$defs/id"
+        },
+        "locationId": {
+          "$ref": "#/$defs/id"
+        },
+        "fromMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "untilMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "enum": [
+            "USER_CONFIRMED",
+            "HARDWARE_PROPOSED"
+          ]
+        }
+      }
+    },
+    "dryingSession": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sessionId",
+        "equipmentId",
+        "spoolIds",
+        "startedAtMs",
+        "endedAtMs",
+        "notes"
+      ],
+      "properties": {
+        "kind": {
+          "const": "dryingSession"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/id"
+        },
+        "equipmentId": {
+          "$ref": "#/$defs/id"
+        },
+        "spoolIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "startedAtMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "endedAtMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 10000
+        }
+      }
+    },
+    "sensorLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sensorId",
+        "bindingRevision",
+        "equipmentId",
+        "positionId",
+        "linkedFromMs",
+        "linkedUntilMs"
+      ],
+      "properties": {
+        "kind": {
+          "const": "sensorLink"
+        },
+        "sensorId": {
+          "$ref": "#/$defs/id"
+        },
+        "bindingRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "equipmentId": {
+          "$ref": "#/$defs/id"
+        },
+        "positionId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "linkedFromMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "linkedUntilMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "alertProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "profileId",
+        "channel",
+        "minimum",
+        "maximum",
+        "sustainedMillis",
+        "coverageMinimum"
+      ],
+      "properties": {
+        "kind": {
+          "const": "alertProfile"
+        },
+        "profileId": {
+          "$ref": "#/$defs/id"
+        },
+        "channel": {
+          "enum": [
+            "TEMPERATURE",
+            "HUMIDITY"
+          ]
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "sustainedMillis": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "coverageMinimum": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "preferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "deviceId",
+        "layoutVersion",
+        "expandedSections"
+      ],
+      "properties": {
+        "kind": {
+          "const": "preferences"
+        },
+        "deviceId": {
+          "$ref": "#/$defs/id"
+        },
+        "layoutVersion": {
+          "$ref": "#/$defs/revision"
+        },
+        "expandedSections": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "consumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "consumptionId",
+        "attemptId",
+        "spoolId",
+        "grams",
+        "basis"
+      ],
+      "properties": {
+        "kind": {
+          "const": "consumption"
+        },
+        "consumptionId": {
+          "$ref": "#/$defs/id"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/id"
+        },
+        "spoolId": {
+          "$ref": "#/$defs/id"
+        },
+        "grams": {
+          "type": "number",
+          "minimum": 0
+        },
+        "basis": {
+          "enum": [
+            "ESTIMATED",
+            "MEASURED",
+            "USER_CORRECTED"
+          ]
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "observationId",
+        "sensorId",
+        "collectorId",
+        "bindingRevision",
+        "sequence",
+        "observedAtMs",
+        "receivedAtMs",
+        "channel",
+        "value",
+        "unit",
+        "quality"
+      ],
+      "properties": {
+        "kind": {
+          "const": "observation"
+        },
+        "observationId": {
+          "$ref": "#/$defs/id"
+        },
+        "sensorId": {
+          "$ref": "#/$defs/id"
+        },
+        "collectorId": {
+          "$ref": "#/$defs/id"
+        },
+        "bindingRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "observedAtMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receivedAtMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "channel": {
+          "enum": [
+            "TEMPERATURE",
+            "HUMIDITY"
+          ]
+        },
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "CELSIUS",
+            "PERCENT_RH"
+          ]
+        },
+        "quality": {
+          "enum": [
+            "VALID",
+            "STALE",
+            "CLOCK_UNTRUSTED",
+            "INVALID"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "channel": {
+                "const": "TEMPERATURE"
+              }
+            },
+            "required": [
+              "channel"
+            ]
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "CELSIUS"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "channel": {
+                "const": "HUMIDITY"
+              }
+            },
+            "required": [
+              "channel"
+            ]
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "PERCENT_RH"
+              },
+              "value": {
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        }
+      ]
+    },
+    "entityRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "workshopId",
+        "revision",
+        "schemaVersion",
+        "committedAtMs",
+        "payload"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "workshopId": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "committedAtMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "payload": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/projectRevision"
+            },
+            {
+              "$ref": "#/$defs/projectHead"
+            },
+            {
+              "$ref": "#/$defs/preparedArtifact"
+            },
+            {
+              "$ref": "#/$defs/printJob"
+            },
+            {
+              "$ref": "#/$defs/attempt"
+            },
+            {
+              "$ref": "#/$defs/outcome"
+            },
+            {
+              "$ref": "#/$defs/queue"
+            },
+            {
+              "$ref": "#/$defs/spool"
+            },
+            {
+              "$ref": "#/$defs/residence"
+            },
+            {
+              "$ref": "#/$defs/dryingSession"
+            },
+            {
+              "$ref": "#/$defs/sensorLink"
+            },
+            {
+              "$ref": "#/$defs/alertProfile"
+            },
+            {
+              "$ref": "#/$defs/preferences"
+            },
+            {
+              "$ref": "#/$defs/consumption"
+            },
+            {
+              "$ref": "#/$defs/observation"
+            },
+            {
+              "$ref": "#/$defs/printer"
+            }
+          ]
+        }
+      }
+    },
+    "tombstone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entityId",
+        "workshopId",
+        "entityKind",
+        "revision",
+        "deletedAtMs",
+        "datasetEpoch"
+      ],
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/id"
+        },
+        "workshopId": {
+          "$ref": "#/$defs/id"
+        },
+        "entityKind": {
+          "enum": [
+            "projectRevision",
+            "projectHead",
+            "preparedArtifact",
+            "printJob",
+            "attempt",
+            "outcome",
+            "queue",
+            "spool",
+            "residence",
+            "dryingSession",
+            "sensorLink",
+            "alertProfile",
+            "preferences",
+            "consumption",
+            "observation",
+            "printer"
+          ]
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "deletedAtMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "datasetEpoch": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "changeEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "eventId",
+            "sequence",
+            "operationId",
+            "record"
+          ],
+          "properties": {
+            "kind": {
+              "const": "UPSERT"
+            },
+            "eventId": {
+              "$ref": "#/$defs/id"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "operationId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "record": {
+              "$ref": "#/$defs/entityRecord"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "eventId",
+            "sequence",
+            "operationId",
+            "tombstone"
+          ],
+          "properties": {
+            "kind": {
+              "const": "DELETE"
+            },
+            "eventId": {
+              "$ref": "#/$defs/id"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "operationId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tombstone": {
+              "$ref": "#/$defs/tombstone"
+            }
+          }
+        }
+      ]
+    },
+    "snapshotPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshotId",
+        "datasetEpoch",
+        "snapshotCursor",
+        "pageIndex",
+        "nextPageToken",
+        "complete",
+        "records",
+        "tombstones",
+        "ack"
+      ],
+      "properties": {
+        "snapshotId": {
+          "$ref": "#/$defs/id"
+        },
+        "datasetEpoch": {
+          "$ref": "#/$defs/id"
+        },
+        "snapshotCursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pageIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextPageToken": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entityRecord"
+          }
+        },
+        "tombstones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tombstone"
+          }
+        },
+        "ack": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/snapshotAck"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "complete": {
+                "const": true
+              }
+            },
+            "required": [
+              "complete"
+            ]
+          },
+          "then": {
+            "properties": {
+              "nextPageToken": {
+                "type": "null"
+              },
+              "ack": {
+                "$ref": "#/$defs/snapshotAck"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "complete": {
+                "const": false
+              }
+            },
+            "required": [
+              "complete"
+            ]
+          },
+          "then": {
+            "properties": {
+              "nextPageToken": {
+                "type": "string"
+              },
+              "ack": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "changePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "datasetEpoch",
+        "fromCursor",
+        "nextCursor",
+        "hasMore",
+        "events",
+        "ack",
+        "priorSequence",
+        "lastSequence"
+      ],
+      "properties": {
+        "datasetEpoch": {
+          "$ref": "#/$defs/id"
+        },
+        "fromCursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hasMore": {
+          "type": "boolean"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/changeEvent"
+          }
+        },
+        "ack": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/snapshotAck"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priorSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "lastSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "hasMore": {
+                "const": true
+              }
+            },
+            "required": [
+              "hasMore"
+            ]
+          },
+          "then": {
+            "properties": {
+              "ack": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "hasMore": {
+                "const": false
+              }
+            },
+            "required": [
+              "hasMore"
+            ]
+          },
+          "then": {
+            "properties": {
+              "ack": {
+                "$ref": "#/$defs/snapshotAck"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "saveProjectBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "projectId",
+        "parentRevisionId",
+        "manifestDigest",
+        "canonical3mfDigest",
+        "plateIds",
+        "presetSnapshotDigest"
+      ],
+      "properties": {
+        "kind": {
+          "const": "SAVE_PROJECT"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "parentRevisionId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manifestDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "canonical3mfDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "plateIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "presetSnapshotDigest": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "queueEditBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "queueId",
+        "orderedJobIds"
+      ],
+      "properties": {
+        "kind": {
+          "const": "REORDER_QUEUE"
+        },
+        "queueId": {
+          "$ref": "#/$defs/id"
+        },
+        "orderedJobIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "spoolMoveBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spoolId",
+        "fromResidenceId",
+        "toLocationId",
+        "confirmed"
+      ],
+      "properties": {
+        "kind": {
+          "const": "MOVE_SPOOL"
+        },
+        "spoolId": {
+          "$ref": "#/$defs/id"
+        },
+        "fromResidenceId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toLocationId": {
+          "$ref": "#/$defs/id"
+        },
+        "confirmed": {
+          "const": true
+        }
+      }
+    },
+    "assessOutcomeBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "attemptId",
+        "assessment",
+        "notes"
+      ],
+      "properties": {
+        "kind": {
+          "const": "ASSESS_OUTCOME"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/id"
+        },
+        "assessment": {
+          "enum": [
+            "SUCCESS",
+            "PARTIAL_SUCCESS",
+            "FAILED"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 10000
+        }
+      }
+    },
+    "deleteBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "entityId",
+        "reviewId",
+        "scope"
+      ],
+      "properties": {
+        "kind": {
+          "const": "DELETE_ENTITY"
+        },
+        "entityId": {
+          "$ref": "#/$defs/id"
+        },
+        "reviewId": {
+          "$ref": "#/$defs/id"
+        },
+        "scope": {
+          "enum": [
+            "PROJECT_ONLY",
+            "ARCHIVE"
+          ]
+        }
+      }
+    },
+    "chooseHeadBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "projectId",
+        "selectedRevisionId"
+      ],
+      "properties": {
+        "kind": {
+          "const": "CHOOSE_PROJECT_HEAD"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "selectedRevisionId": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "mutationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "installationId",
+        "ack",
+        "entityId",
+        "baseRevision",
+        "body"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/id"
+        },
+        "installationId": {
+          "$ref": "#/$defs/id"
+        },
+        "ack": {
+          "$ref": "#/$defs/snapshotAck"
+        },
+        "entityId": {
+          "$ref": "#/$defs/id"
+        },
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "body": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/saveProjectBody"
+            },
+            {
+              "$ref": "#/$defs/queueEditBody"
+            },
+            {
+              "$ref": "#/$defs/spoolMoveBody"
+            },
+            {
+              "$ref": "#/$defs/assessOutcomeBody"
+            },
+            {
+              "$ref": "#/$defs/deleteBody"
+            },
+            {
+              "$ref": "#/$defs/chooseHeadBody"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "baseRevision": {
+                "const": 0
+              }
+            },
+            "required": [
+              "baseRevision"
+            ]
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "#/$defs/saveProjectBody",
+                "properties": {
+                  "parentRevisionId": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "mutationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "result",
+        "committedRevision",
+        "eventId",
+        "conflictId",
+        "errorCode",
+        "currentRevision"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/id"
+        },
+        "result": {
+          "enum": [
+            "COMMITTED",
+            "BRANCHED",
+            "CONFLICT",
+            "REJECTED"
+          ]
+        },
+        "committedRevision": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "eventId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conflictId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errorCode": {
+          "oneOf": [
+            {
+              "enum": [
+                "PRECONDITION_FAILED",
+                "UNSUPPORTED_CAPABILITY"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currentRevision": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "COMMITTED",
+                  "BRANCHED"
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "properties": {
+              "committedRevision": {
+                "$ref": "#/$defs/revision"
+              },
+              "eventId": {
+                "$ref": "#/$defs/id"
+              },
+              "conflictId": {
+                "type": "null"
+              },
+              "errorCode": {
+                "type": "null"
+              },
+              "currentRevision": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "CONFLICT"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "properties": {
+              "committedRevision": {
+                "type": "null"
+              },
+              "eventId": {
+                "type": "null"
+              },
+              "conflictId": {
+                "$ref": "#/$defs/id"
+              },
+              "errorCode": {
+                "type": "null"
+              },
+              "currentRevision": {
+                "$ref": "#/$defs/revision"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "REJECTED"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "properties": {
+              "committedRevision": {
+                "type": "null"
+              },
+              "eventId": {
+                "type": "null"
+              },
+              "conflictId": {
+                "type": "null"
+              },
+              "errorCode": {
+                "type": "string",
+                "minLength": 1
+              },
+              "currentRevision": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "conflictRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conflictId",
+        "entityId",
+        "baseRevision",
+        "currentRevision",
+        "operationId",
+        "status",
+        "draftRef"
+      ],
+      "properties": {
+        "conflictId": {
+          "$ref": "#/$defs/id"
+        },
+        "entityId": {
+          "$ref": "#/$defs/id"
+        },
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "currentRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "operationId": {
+          "$ref": "#/$defs/id"
+        },
+        "status": {
+          "enum": [
+            "OPEN",
+            "RESOLVED",
+            "SUPERSEDED"
+          ]
+        },
+        "draftRef": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "uploadStartRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "ack",
+        "sizeBytes",
+        "digest",
+        "mediaType",
+        "targetEntityId",
+        "targetRevision",
+        "installationId",
+        "projectRevisionId",
+        "plateId"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/id"
+        },
+        "ack": {
+          "$ref": "#/$defs/snapshotAck"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "mediaType": {
+          "enum": [
+            "model/3mf",
+            "text/x-gcode",
+            "image/png",
+            "image/jpeg"
+          ]
+        },
+        "targetEntityId": {
+          "$ref": "#/$defs/id"
+        },
+        "targetRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "installationId": {
+          "$ref": "#/$defs/id"
+        },
+        "projectRevisionId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plateId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mediaType": {
+                "const": "text/x-gcode"
+              }
+            },
+            "required": [
+              "mediaType"
+            ]
+          },
+          "then": {
+            "properties": {
+              "projectRevisionId": {
+                "$ref": "#/$defs/id"
+              },
+              "plateId": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "projectRevisionId",
+              "plateId"
+            ]
+          },
+          "else": {
+            "properties": {
+              "projectRevisionId": {
+                "type": "null"
+              },
+              "plateId": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "projectRevisionId",
+              "plateId"
+            ]
+          }
+        }
+      ]
+    },
+    "uploadReservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uploadId",
+        "state",
+        "reservedBytes",
+        "expiresAtMs",
+        "targetEntityId",
+        "targetRevision",
+        "digest",
+        "projectRevisionId",
+        "plateId",
+        "installationId",
+        "mediaType",
+        "artifactId",
+        "publishedDigest",
+        "errorCode"
+      ],
+      "properties": {
+        "uploadId": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": [
+            "RESERVED",
+            "UPLOADING",
+            "FINALIZING",
+            "PUBLISHED",
+            "REJECTED",
+            "EXPIRED",
+            "ABORTED"
+          ]
+        },
+        "reservedBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expiresAtMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "targetEntityId": {
+          "$ref": "#/$defs/id"
+        },
+        "targetRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "projectRevisionId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plateId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "installationId": {
+          "$ref": "#/$defs/id"
+        },
+        "artifactId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publishedDigest": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mediaType": {
+          "enum": [
+            "model/3mf",
+            "text/x-gcode",
+            "image/png",
+            "image/jpeg"
+          ]
+        },
+        "errorCode": {
+          "oneOf": [
+            {
+              "enum": [
+                "DIGEST_MISMATCH",
+                "SIZE_MISMATCH",
+                "TARGET_CHANGED",
+                "UNAUTHORIZED",
+                "PARSER_REJECTED",
+                "QUOTA_EXCEEDED",
+                "RESERVATION_EXPIRED",
+                "USER_ABORTED",
+                "STAGING_FAILED"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "PUBLISHED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "artifactId": {
+                "$ref": "#/$defs/id"
+              },
+              "publishedDigest": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "artifactId": {
+                "type": "null"
+              },
+              "publishedDigest": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mediaType": {
+                "const": "text/x-gcode"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "projectRevisionId": {
+                "$ref": "#/$defs/id"
+              },
+              "plateId": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "projectRevisionId": {
+                "type": "null"
+              },
+              "plateId": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "REJECTED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errorCode": {
+                "enum": [
+                  "DIGEST_MISMATCH",
+                  "SIZE_MISMATCH",
+                  "TARGET_CHANGED",
+                  "UNAUTHORIZED",
+                  "PARSER_REJECTED",
+                  "QUOTA_EXCEEDED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "EXPIRED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errorCode": {
+                "enum": [
+                  "RESERVATION_EXPIRED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "ABORTED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errorCode": {
+                "enum": [
+                  "USER_ABORTED",
+                  "STAGING_FAILED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "RESERVED",
+                  "UPLOADING",
+                  "FINALIZING",
+                  "PUBLISHED"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errorCode": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "uploadFinalizeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "uploadId",
+        "digest",
+        "sizeBytes",
+        "ack",
+        "installationId"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/id"
+        },
+        "uploadId": {
+          "$ref": "#/$defs/id"
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "ack": {
+          "$ref": "#/$defs/snapshotAck"
+        },
+        "installationId": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "uploadFinalizeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uploadId",
+        "state",
+        "artifactId",
+        "publishedDigest",
+        "projectRevisionId",
+        "plateId",
+        "targetEntityId",
+        "targetRevision",
+        "errorCode",
+        "mediaType"
+      ],
+      "properties": {
+        "uploadId": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": [
+            "PUBLISHED",
+            "REJECTED",
+            "EXPIRED",
+            "ABORTED"
+          ]
+        },
+        "artifactId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publishedDigest": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectRevisionId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plateId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targetEntityId": {
+          "$ref": "#/$defs/id"
+        },
+        "targetRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "errorCode": {
+          "oneOf": [
+            {
+              "enum": [
+                "DIGEST_MISMATCH",
+                "SIZE_MISMATCH",
+                "TARGET_CHANGED",
+                "UNAUTHORIZED",
+                "PARSER_REJECTED",
+                "QUOTA_EXCEEDED",
+                "RESERVATION_EXPIRED",
+                "USER_ABORTED",
+                "STAGING_FAILED"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mediaType": {
+          "enum": [
+            "model/3mf",
+            "text/x-gcode",
+            "image/png",
+            "image/jpeg"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "PUBLISHED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "artifactId": {
+                "$ref": "#/$defs/id"
+              },
+              "publishedDigest": {
+                "$ref": "#/$defs/digest"
+              },
+              "errorCode": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "REJECTED",
+                  "EXPIRED",
+                  "ABORTED"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "artifactId": {
+                "type": "null"
+              },
+              "publishedDigest": {
+                "type": "null"
+              },
+              "errorCode": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mediaType": {
+                "const": "text/x-gcode"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "projectRevisionId": {
+                "$ref": "#/$defs/id"
+              },
+              "plateId": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "projectRevisionId": {
+                "type": "null"
+              },
+              "plateId": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "REJECTED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errorCode": {
+                "enum": [
+                  "DIGEST_MISMATCH",
+                  "SIZE_MISMATCH",
+                  "TARGET_CHANGED",
+                  "UNAUTHORIZED",
+                  "PARSER_REJECTED",
+                  "QUOTA_EXCEEDED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "EXPIRED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errorCode": {
+                "enum": [
+                  "RESERVATION_EXPIRED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "ABORTED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errorCode": {
+                "enum": [
+                  "USER_ABORTED",
+                  "STAGING_FAILED"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "deletionReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewId",
+        "entityId",
+        "currentRevision",
+        "referencingJobIds",
+        "activeUploadIds",
+        "affectedArtifactIds",
+        "expiresAtMs",
+        "permittedScopes"
+      ],
+      "properties": {
+        "reviewId": {
+          "$ref": "#/$defs/id"
+        },
+        "entityId": {
+          "$ref": "#/$defs/id"
+        },
+        "currentRevision": {
+          "$ref": "#/$defs/revision"
+        },
+        "referencingJobIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "activeUploadIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "affectedArtifactIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "expiresAtMs": {
+          "$ref": "#/$defs/millis"
+        },
+        "permittedScopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "PROJECT_ONLY",
+              "ARCHIVE"
+            ]
+          }
+        }
+      }
+    },
+    "queueImportRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceInstallationId",
+        "sourceOrdinal",
+        "sourceQueueItemId",
+        "sourceFileName",
+        "mappedQueueItemId",
+        "availability",
+        "originalIndexDigest",
+        "sourceName",
+        "sourcePrinterId",
+        "sourceToolheadMap",
+        "sourceAddedAtMs",
+        "rawRecordDigest"
+      ],
+      "properties": {
+        "sourceInstallationId": {
+          "$ref": "#/$defs/id"
+        },
+        "sourceOrdinal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sourceQueueItemId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceFileName": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mappedQueueItemId": {
+          "$ref": "#/$defs/id"
+        },
+        "availability": {
+          "enum": [
+            "AVAILABLE",
+            "UNAVAILABLE_MISSING_FILE",
+            "QUARANTINED_INVALID_RECORD"
+          ]
+        },
+        "originalIndexDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "sourceName": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourcePrinterId": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceToolheadMap": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceAddedAtMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rawRecordDigest": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "availability": {
+                "enum": [
+                  "AVAILABLE",
+                  "UNAVAILABLE_MISSING_FILE"
+                ]
+              }
+            },
+            "required": [
+              "availability"
+            ]
+          },
+          "then": {
+            "properties": {
+              "sourceQueueItemId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceFileName": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "plateIdentityMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceInstallationId",
+        "sourceProjectId",
+        "sourceManifestDigest",
+        "sourcePlateIndex",
+        "stablePlateId",
+        "mappingState",
+        "canonical3mfDigest",
+        "mappedProjectId"
+      ],
+      "properties": {
+        "sourceInstallationId": {
+          "$ref": "#/$defs/id"
+        },
+        "sourceProjectId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceManifestDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "sourcePlateIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "stablePlateId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mappingState": {
+          "enum": [
+            "MATCHED",
+            "ORPHANED",
+            "COLLISION"
+          ]
+        },
+        "canonical3mfDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "mappedProjectId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mappingState": {
+                "const": "MATCHED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "stablePlateId": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "stablePlateId": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "apiError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message",
+        "requestId",
+        "retryable",
+        "currentRevision"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "CURSOR_EXPIRED",
+            "DATASET_EPOCH_CHANGED",
+            "INCOMPLETE_SNAPSHOT",
+            "SNAPSHOT_ACK_EXPIRED",
+            "REVISION_CONFLICT",
+            "REFERENCE_CHANGED",
+            "IDEMPOTENCY_KEY_REUSE",
+            "QUOTA_EXCEEDED",
+            "UNAUTHORIZED",
+            "FORBIDDEN",
+            "NOT_FOUND",
+            "INVALID_INPUT",
+            "TEMPORARILY_UNAVAILABLE",
+            "UNSUPPORTED_VERSION"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "requestId": {
+          "$ref": "#/$defs/id"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "currentRevision": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "supportedProtocolVersions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "fieldPath": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256,
+          "pattern": "^(?:|(/(?:[^~/\\u0000-\\u001F]|~[01]){0,64}){1,8})$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "code": {
+                "const": "UNSUPPORTED_VERSION"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "supportedProtocolVersions": {
+                "type": "array",
+                "minItems": 1
+              }
+            },
+            "required": [
+              "supportedProtocolVersions"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "supportedProtocolVersions"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "code": {
+                "const": "INVALID_INPUT"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          "then": {
+            "required": [
+              "fieldPath"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "fieldPath"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "printer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "printerId",
+        "displayName",
+        "routeMode",
+        "capabilityRevision"
+      ],
+      "properties": {
+        "kind": {
+          "const": "printer"
+        },
+        "printerId": {
+          "$ref": "#/$defs/id"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "routeMode": {
+          "enum": [
+            "CONNECTOR_MANAGED",
+            "DIRECT_LOCAL",
+            "VENDOR_MANAGED",
+            "UNCONFIGURED"
+          ]
+        },
+        "capabilityRevision": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "historyImportRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceInstallationId",
+        "sourceHistoryIndexDigest",
+        "sourceOrdinal",
+        "sourceId",
+        "rawTimestampMs",
+        "mappedHistoryId",
+        "collisionState",
+        "sourceFileName",
+        "importState",
+        "rawRecordDigest"
+      ],
+      "properties": {
+        "sourceInstallationId": {
+          "$ref": "#/$defs/id"
+        },
+        "sourceHistoryIndexDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "sourceOrdinal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sourceId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rawTimestampMs": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mappedHistoryId": {
+          "$ref": "#/$defs/id"
+        },
+        "collisionState": {
+          "oneOf": [
+            {
+              "enum": [
+                "UNIQUE_SOURCE_ID",
+                "DUPLICATE_SOURCE_ID_DISTINCT_ORDINAL"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceFileName": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "importState": {
+          "enum": [
+            "VALID",
+            "QUARANTINED_INVALID_RECORD"
+          ]
+        },
+        "rawRecordDigest": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "importState": {
+                "const": "VALID"
+              }
+            },
+            "required": [
+              "importState"
+            ]
+          },
+          "then": {
+            "properties": {
+              "sourceId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceFileName": {
+                "type": "string"
+              },
+              "collisionState": {
+                "enum": [
+                  "UNIQUE_SOURCE_ID",
+                  "DUPLICATE_SOURCE_ID_DISTINCT_ORDINAL"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "importState": {
+                "const": "QUARANTINED_INVALID_RECORD"
+              }
+            },
+            "required": [
+              "importState"
+            ]
+          },
+          "then": {
+            "properties": {
+              "collisionState": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

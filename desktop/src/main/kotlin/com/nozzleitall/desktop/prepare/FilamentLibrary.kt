@@ -34,6 +34,11 @@ object FilamentLibrary {
         libraryMachine(profileId)?.first?.json("filament", filamentId)
             ?: FilamentLibrary::class.java.getResourceAsStream("/filaments/$profileId/$filamentId.json")?.readBytes()?.decodeToString()?.let { JSONObject(it) }
 
+    fun savedProfile(id: String, savedProfiles: Map<String, String>): JSONObject? =
+        savedProfiles[id]?.let { text ->
+            runCatching { JSONObject(text) }.getOrElse { throw IllegalArgumentException("The saved filament preset '$id' is invalid.", it) }
+        }
+
     private fun libraryMachine(key: String): Pair<PrinterLibrary, PrinterLibrary.Machine>? {
         val parts = key.split('@')
         val lib = PrinterLibrary.of(parts[0]) ?: return null
@@ -90,9 +95,12 @@ object FilamentLibrary {
     }
 
     /** The per-slot filament file for a slice in [dir], or null when no slot has its own filament profile. */
-    fun writeCombined(profileId: String, profileDir: File, slots: List<com.nozzleitall.project.ProjectManifest.MaterialSlot>, dir: File): File? {
+    fun writeCombined(profileId: String, profileDir: File, slots: List<com.nozzleitall.project.ProjectManifest.MaterialSlot>, dir: File,
+                      savedProfiles: Map<String, String> = emptyMap()): File? {
         if (slots.none { it.filamentProfile != null }) return null
         val base = JSONObject(File(profileDir, "filament.json").readText())
-        return File(dir, "filaments.json").apply { writeText(combine(base, slots.map { s -> s.filamentProfile?.let { profileJson(profileId, it) } }).toString(1)) }
+        return File(dir, "filaments.json").apply { writeText(combine(base, slots.map { s -> s.filamentProfile?.let { id ->
+            savedProfile(id, savedProfiles) ?: profileJson(profileId, id)
+        } }).toString(1)) }
     }
 }

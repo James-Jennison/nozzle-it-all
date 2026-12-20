@@ -1,0 +1,292 @@
+{
+  "cohort_cutoff": "2026-10-25T22:02:08.345710+00:00",
+  "queried_at": "2026-10-25T22:37:09.840540+00:00",
+  "limits": "Only registered cycles tied to original repository paths and created before baseline. State queried now, not a reconstructed past snapshot. Unregistered/manual reviews and complete accepted-outcome counts unknown. No token/cash attribution inferred.",
+  "projects": {
+    "NIA": {
+      "registered_review_cycles": 328,
+      "jobs_by_reviewer_and_current_state": [
+        {
+          "reviewer": "council-go-delivery",
+          "state": "COMPLETE",
+          "count": 47
+        },
+        {
+          "reviewer": "council-go-delivery",
+          "state": "FAILED",
+          "count": 4
+        },
+        {
+          "reviewer": "council-go-frontend",
+          "state": "COMPLETE",
+          "count": 87
+        },
+        {
+          "reviewer": "council-go-frontend",
+          "state": "FAILED",
+          "count": 14
+        },
+        {
+          "reviewer": "council-go-repo",
+          "state": "COMPLETE",
+          "count": 84
+        },
+        {
+          "reviewer": "council-go-repo",
+          "state": "FAILED",
+          "count": 3
+        },
+        {
+          "reviewer": "council-go-ux-product",
+          "state": "COMPLETE",
+          "count": 59
+        },
+        {
+          "reviewer": "council-go-ux-product",
+          "state": "FAILED",
+          "count": 3
+        },
+        {
+          "reviewer": "council-go-verification",
+          "state": "COMPLETE",
+          "count": 89
+        },
+        {
+          "reviewer": "council-go-verification",
+          "state": "FAILED",
+          "count": 10
+        },
+        {
+          "reviewer": "council-go-workflow",
+          "state": "COMPLETE",
+          "count": 41
+        },
+        {
+          "reviewer": "council-go-workflow",
+          "state": "FAILED",
+          "count": 11
+        },
+        {
+          "reviewer": "council-synthetic-adversarial",
+          "state": "COMPLETE",
+          "count": 227
+        },
+        {
+          "reviewer": "council-synthetic-adversarial",
+          "state": "FAILED",
+          "count": 12
+        },
+        {
+          "reviewer": "council-synthetic-backend",
+          "state": "COMPLETE",
+          "count": 104
+        },
+        {
+          "reviewer": "council-synthetic-backend",
+          "state": "FAILED",
+          "count": 5
+        },
+        {
+          "reviewer": "council-synthetic-delivery",
+          "state": "COMPLETE",
+          "count": 36
+        },
+        {
+          "reviewer": "council-synthetic-delivery",
+          "state": "FAILED",
+          "count": 3
+        },
+        {
+          "reviewer": "council-synthetic-design",
+          "state": "COMPLETE",
+          "count": 92
+        },
+        {
+          "reviewer": "council-synthetic-design",
+          "state": "FAILED",
+          "count": 3
+        },
+        {
+          "reviewer": "council-synthetic-frontend",
+          "state": "COMPLETE",
+          "count": 113
+        },
+        {
+          "reviewer": "council-synthetic-frontend",
+          "state": "FAILED",
+          "count": 13
+        },
+        {
+          "reviewer": "council-synthetic-maintainer",
+          "state": "COMPLETE",
+          "count": 98
+        },
+        {
+          "reviewer": "council-synthetic-maintainer",
+          "state": "FAILED",
+          "count": 5
+        },
+        {
+          "reviewer": "council-synthetic-repo",
+          "state": "COMPLETE",
+          "count": 33
+        },
+        {
+          "reviewer": "council-synthetic-repo",
+          "state": "FAILED",
+          "count": 4
+        },
+        {
+          "reviewer": "council-synthetic-systems",
+          "state": "COMPLETE",
+          "count": 194
+        },
+        {
+          "reviewer": "council-synthetic-systems",
+          "state": "FAILED",
+          "count": 15
+        },
+        {
+          "reviewer": "council-synthetic-ux-product",
+          "state": "COMPLETE",
+          "count": 38
+        },
+        {
+          "reviewer": "council-synthetic-ux-product",
+          "state": "FAILED",
+          "count": 3
+        },
+        {
+          "reviewer": "council-synthetic-verification",
+          "state": "COMPLETE",
+          "count": 40
+        },
+        {
+          "reviewer": "council-synthetic-verification",
+          "state": "FAILED",
+          "count": 3
+        },
+        {
+          "reviewer": "council-synthetic-workflow",
+          "state": "COMPLETE",
+          "count": 36
+        },
+        {
+          "reviewer": "council-synthetic-workflow",
+          "state": "FAILED",
+          "count": 2
+        },
+        {
+          "reviewer": "council-together-architect",
+          "state": "FAILED",
+          "count": 1
+        },
+        {
+          "reviewer": "council-together-platform",
+          "state": "COMPLETE",
+          "count": 1
+        },
+        {
+          "reviewer": "council-together-security",
+          "state": "FAILED",
+          "count": 1
+        },
+        {
+          "reviewer": "council-together-verification",
+          "state": "COMPLETE",
+          "count": 1
+        },
+        {
+          "reviewer": "council-together-verification",
+          "state": "FAILED",
+          "count": 1
+        },
+        {
+          "reviewer": "deepseek",
+          "state": "COMPLETE",
+          "count": 30
+        },
+        {
+          "reviewer": "deepseek",
+          "state": "FAILED",
+          "count": 1
+        },
+        {
+          "reviewer": "gemini",
+          "state": "COMPLETE",
+          "count": 25
+        },
+        {
+          "reviewer": "gemini",
+          "state": "FAILED",
+          "count": 6
+        },
+        {
+          "reviewer": "grok",
+          "state": "COMPLETE",
+          "count": 25
+        },
+        {
+          "reviewer": "grok",
+          "state": "FAILED",
+          "count": 6
+        },
+        {
+          "reviewer": "mistral",
+          "state": "COMPLETE",
+          "count": 1
+        },
+        {
+          "reviewer": "ux-design-lead",
+          "state": "COMPLETE",
+          "count": 8
+        },
+        {
+          "reviewer": "ux-design-lead",
+          "state": "FAILED",
+          "count": 2
+        }
+      ],
+      "accepted_milestone_rate": null,
+      "total_historical_spend": null,
+      "total_historical_tokens": null
+    },
+    "F&F": {
+      "registered_review_cycles": 2,
+      "jobs_by_reviewer_and_current_state": [
+        {
+          "reviewer": "deepseek",
+          "state": "COMPLETE",
+          "count": 2
+        },
+        {
+          "reviewer": "gemini",
+          "state": "FAILED",
+          "count": 1
+        },
+        {
+          "reviewer": "grok",
+          "state": "FAILED",
+          "count": 1
+        }
+      ],
+      "accepted_milestone_rate": null,
+      "total_historical_spend": null,
+      "total_historical_tokens": null
+    }
+  },
+  "F&F_known_prior_live_calls": {
+    "source": "docs/DELIVERY.md M1 provider boundaries",
+    "calls": [
+      {
+        "input_tokens": 255,
+        "output_tokens": 796
+      },
+      {
+        "input_tokens": 1012,
+        "output_tokens": 646
+      }
+    ],
+    "scope": "Two documented earlier successful generation/refinement calls only; not total project consumption; cached tokens and actual cash unknown."
+  }
+}

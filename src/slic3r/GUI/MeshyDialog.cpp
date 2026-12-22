@@ -769,15 +769,18 @@ void MeshyDialog::generate()
         wxGetApp().CallAfter([this, alive, ok, task, error, status]() {
             // Paid for: its number is kept even if this window is gone. A refusal by Meshy made no task; with no answer
             // at all Meshy may have taken it, so the record of the request stays, to be looked for.
+            // Only a refusal (a 4xx answer other than a timeout) says no task was made. A gateway error (5xx), an answer that
+            // could not be read, or no answer at all may be after Meshy took the paid request: the record of it stays.
+            const bool refused = status >= 400 && status < 500 && status != 408;
             if (ok)
                 remember_id(task.id);
-            else if (status != 0)
+            else if (refused)
                 forget();
             if (!alive->load())
                 return;
             if (!ok) {
-                on_failed(status != 0 ? from_u8(error) :
-                                        from_u8(error) + " " + _L("Meshy may have taken the request: open this window again to look for it."));
+                on_failed(refused ? from_u8(error) :
+                                    from_u8(error) + " " + _L("Meshy may have taken the request: open this window again to look for it."));
                 return;
             }
             m_task = task;
@@ -806,6 +809,10 @@ void MeshyDialog::follow(const std::string &id)
     std::thread([this, alive, stop, id, own, coloured, history_dir_path]() {
         const std::string key  = Meshy::key_for(own);
         int               wait = 1;
+        // A look that failed (a dropped connection, a busy answer) is tried again a few times before the wait is given up:
+        // the task is paid for and goes on at Meshy whatever happens here.
+        int failed_looks = 0;
+        constexpr int MAX_FAILED_LOOKS = 4;
         for (;;) {
             if (!wait_seconds(wait, stop))
                 return;
@@ -814,12 +821,17 @@ void MeshyDialog::follow(const std::string &id)
             if (!Meshy::read(id, key, task, wait, error, stop.get())) {
                 if (stop->load())
                     return;
+                if (++failed_looks <= MAX_FAILED_LOOKS) {
+                    wait = 5 * (1 << (failed_looks - 1)); // 5, 10, 20, 40 seconds
+                    continue;
+                }
                 wxGetApp().CallAfter([this, alive, error]() {
                     if (alive->load())
                         on_failed(from_u8(error));
                 });
                 return;
             }
+            failed_looks = 0;
             // A look already under way when the user stopped waiting must not put "making the model" back on the page.
             wxGetApp().CallAfter([this, alive, stop, task]() {
                 if (alive->load() && !stop->load())

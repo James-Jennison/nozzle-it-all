@@ -169,6 +169,60 @@ std::vector<RuleResult> check_rules(const Plan &plan, const std::vector<std::str
     return out;
 }
 
+std::vector<Change> enforce(const std::vector<Rule> &rules, const std::vector<std::string> &part_names, std::vector<int> &choice, const std::vector<Slot> &slots,
+                            const std::vector<std::string> &mix_wanted)
+{
+    std::vector<Change> out;
+    const auto parts_named = [&](const std::string &name) {
+        std::vector<size_t> found;
+        for (size_t i = 0; i < part_names.size() && i < choice.size(); ++i)
+            if (!part_names[i].empty() && lowered(part_names[i]) == lowered(name))
+                found.push_back(i);
+        return found;
+    };
+    for (const Rule &rule : rules) {
+        switch (rule.kind) {
+        case Rule::Kind::OnSpool: {
+            int slot = 0;
+            for (const Slot &s : slots)
+                if (!s.mixed && !rule.spool.empty() && lowered(s.name).find(lowered(rule.spool)) != std::string::npos) { slot = s.index; break; }
+            if (slot <= 0)
+                break;
+            for (const size_t i : parts_named(rule.part))
+                if (choice[i] != slot) {
+                    choice[i] = slot;
+                    out.push_back({Change::Kind::KeptOnSpool, rule.part, {}, rule.spool});
+                }
+            break;
+        }
+        case Rule::Kind::NeverMix:
+            for (const size_t i : parts_named(rule.part))
+                if (choice[i] < 0) {
+                    const size_t m = size_t(-1 - choice[i]);
+                    const std::string wanted = m < mix_wanted.size() ? mix_wanted[m] : std::string();
+                    int    best = 0;
+                    double near = 1e18;
+                    for (const Slot &s : slots)
+                        if (!s.mixed)
+                            if (const double d = color_decompose_lab_distance(s.color, wanted); d < near) { near = d; best = s.index; }
+                    if (best > 0) {
+                        choice[i] = best;
+                        out.push_back({Change::Kind::MadePlain, rule.part, {}, {}});
+                    }
+                }
+            break;
+        case Rule::Kind::Distinct:
+            for (const size_t a : parts_named(rule.part))
+                for (const size_t b : parts_named(rule.other))
+                    if (choice[a] > 0 && choice[a] == choice[b])
+                        out.push_back({Change::Kind::SameFilament, rule.part, rule.other, {}});
+            break;
+        case Rule::Kind::OneColor: break; // a matter of faces, not parts
+        }
+    }
+    return out;
+}
+
 Evaluation evaluate(const Plan &plan, const std::vector<std::string> &slot_colors, double layer_height)
 {
     Evaluation out;

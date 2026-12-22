@@ -29,6 +29,7 @@
 #include "libslic3r/TriangleSelector.hpp"
 #include "libslic3r/Utils.hpp"
 
+#include <map>
 #include <boost/filesystem.hpp>
 #include <boost/format.hpp>
 #include <optional>
@@ -481,6 +482,7 @@ void GLGizmoAiPaint::finish_draft(const SP::CloseUpAnswer *answer)
     m_draft->names   = std::move(suggestion.name);
     m_draft->unsure  = std::move(suggestion.unsure);
     m_draft->subject = std::move(suggestion.object);
+    apply_color_rules();
     m_choice         = m_draft->suggested;
     m_tidy           = true;
     m_show_original  = false;
@@ -546,7 +548,72 @@ std::vector<int> GLGizmoAiPaint::faces(size_t *tidied) const
     }
     if (tidied != nullptr)
         *tidied = changed;
+    // "Everything below N mm is one color": the faces that low all get the filament most of them have (the plinth and its top).
+    if (const auto plan = current_color_plan(); plan.has_value() && !m_draft->mesh.vertices.empty() && out.size() == m_draft->mesh.indices.size()) {
+        float lowest = m_draft->mesh.vertices.front().z();
+        for (const Vec3f &v : m_draft->mesh.vertices)
+            lowest = std::min(lowest, v.z());
+        for (const ColorPlan::Rule &rule : plan->rules) {
+            if (rule.kind != ColorPlan::Rule::Kind::OneColor || rule.below_mm <= 0.)
+                continue;
+            std::map<int, size_t> count;
+            std::vector<size_t>   low;
+            for (size_t f = 0; f < out.size(); ++f) {
+                const auto &t = m_draft->mesh.indices[f];
+                const float z = (m_draft->mesh.vertices[t[0]].z() + m_draft->mesh.vertices[t[1]].z() + m_draft->mesh.vertices[t[2]].z()) / 3.f;
+                if (z - lowest < float(rule.below_mm)) {
+                    low.push_back(f);
+                    ++count[out[f]];
+                }
+            }
+            int    best = 0;
+            size_t most = 0;
+            for (const auto &[state, n] : count)
+                if (state > 0 && n > most) { best = state; most = n; }
+            if (best > 0)
+                for (const size_t f : low)
+                    out[f] = best;
+        }
+    }
     return out;
+}
+
+std::optional<ColorPlan::Plan> GLGizmoAiPaint::current_color_plan() const
+{
+    const Model &model = wxGetApp().plater()->model();
+    if (model.model_info == nullptr)
+        return std::nullopt;
+    const auto found = model.model_info->metadata_items.find(ColorPlan::k_metadata_key);
+    if (found == model.model_info->metadata_items.end())
+        return std::nullopt;
+    return ColorPlan::from_json(found->second);
+}
+
+void GLGizmoAiPaint::apply_color_rules()
+{
+    const auto plan = current_color_plan();
+    if (!plan.has_value() || plan->rules.empty() || m_draft == nullptr)
+        return;
+    std::vector<ColorPlan::Slot> slots;
+    for (const SemanticPaint::FilamentInfo &f : m_draft->filaments)
+        slots.push_back({f.index, f.name, f.color_hex, !f.mixed_of.empty()});
+    std::vector<std::string> wanted;
+    for (const Draft::Mix &mix : m_draft->mixes)
+        wanted.push_back(mix.wanted_hex.empty() ? mix.color_hex : mix.wanted_hex);
+    wxString note;
+    for (const ColorPlan::Change &change : ColorPlan::enforce(plan->rules, m_draft->names, m_draft->suggested, slots, wanted)) {
+        wxString sentence;
+        switch (change.kind) {
+        // TRN %1% is a part of the model, %2% the name of a spool.
+        case ColorPlan::Change::Kind::KeptOnSpool: sentence = format_wxstr(_L("%1% is kept on %2%, as the rule says."), from_u8(change.part), from_u8(change.spool)); break;
+        // TRN %1% is a part of the model.
+        case ColorPlan::Change::Kind::MadePlain:   sentence = format_wxstr(_L("%1% was given a mix; it is on a plain filament, as the rule says."), from_u8(change.part)); break;
+        // TRN %1% and %2% are parts of the model.
+        case ColorPlan::Change::Kind::SameFilament: sentence = format_wxstr(_L("%1% and %2% were given the same filament, against the rule: change one in the list."), from_u8(change.part), from_u8(change.other)); break;
+        }
+        note += (note.IsEmpty() ? wxString() : wxString(" ")) + sentence;
+    }
+    m_draft->rules_note = into_u8(note);
 }
 
 void GLGizmoAiPaint::rebuild()
@@ -835,7 +902,7 @@ void GLGizmoAiPaint::apply()
         if (plater->model().model_info != nullptr)
             if (const auto found = plater->model().model_info->metadata_items.find(ColorPlan::k_metadata_key); found != plater->model().model_info->metadata_items.end())
                 if (const auto kept = ColorPlan::from_json(found->second))
-                    plan.reference = kept->reference;
+                { plan.reference = kept->reference; plan.rules = kept->rules; }
         const bool whole_layers = !wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("enable_mixed_color_sublayer");
         for (size_t i = 0; i < m_choice.size() && i < m_draft->first_spot; ++i) {
             const int slot = m_choice[i];
@@ -1232,6 +1299,8 @@ void GLGizmoAiPaint::render_draft(float wrap)
         checks.push_back({_L("Answer not kept"),
                           format_wxstr(_L("This answer could not be kept in %1%, so asking the same question again may give a different one."), from_u8(answers_dir())),
                           true});
+    if (!m_draft->rules_note.empty())
+        checks.push_back({_L("Color rules"), from_u8(m_draft->rules_note), true});
     if (!m_draft->notes.empty())
         checks.push_back({_L("The service's note"), from_u8(m_draft->notes), false});
     checks.push_back({_L("About this draft"),

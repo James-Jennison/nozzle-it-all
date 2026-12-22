@@ -109,6 +109,26 @@ using SlotsBelow = std::function<std::vector<int>(double below_mm)>;
 std::vector<RuleResult> check_rules(const Plan &plan, const std::vector<std::string> &slot_names, const std::vector<std::string> &slot_colors,
                                     const SlotsBelow &slots_below);
 
+// The rules applied to a painting suggestion before it is shown. *choice* is the filament given to each part (a slot from 1; 0
+// leave as it is; below 0 a proposed mix, -1 - its index in *mix_wanted*, the color the mix is for). A part kept on its spool, or
+// given a plain filament where it must not be a mix, is changed in *choice*; parts that must differ and do not are only reported.
+struct Slot
+{
+    int         index{0}; // 1-based
+    std::string name;
+    std::string color;
+    bool        mixed{false};
+};
+struct Change
+{
+    enum class Kind { KeptOnSpool, MadePlain, SameFilament } kind{Kind::KeptOnSpool};
+    std::string part;
+    std::string other; // SameFilament: the second part
+    std::string spool; // KeptOnSpool: the spool named by the rule
+};
+std::vector<Change> enforce(const std::vector<Rule> &rules, const std::vector<std::string> &part_names, std::vector<int> &choice, const std::vector<Slot> &slots,
+                            const std::vector<std::string> &mix_wanted);
+
 // How far off counts as a miss. 25 is where the color matcher itself calls a result far; a key part gets less room.
 // Two parts that must be distinct are at least this far apart (CIE76) as printed.
 constexpr double k_distinct_apart = 12.;

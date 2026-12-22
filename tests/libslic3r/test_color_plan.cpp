@@ -179,3 +179,42 @@ TEST_CASE("Color rules are kept with the plan and say which of them hold", "[Col
         CHECK(r[1].state == ColorPlan::RuleResult::State::Broken);
     }
 }
+
+TEST_CASE("Color rules are applied to a painting suggestion before it is shown", "[ColorPlan][Rules]")
+{
+    ColorPlan::Rule on_skin;   on_skin.kind = ColorPlan::Rule::Kind::OnSpool;  on_skin.part = "Skin"; on_skin.spool = "Skin Tone";
+    ColorPlan::Rule never_mix; never_mix.kind = ColorPlan::Rule::Kind::NeverMix; never_mix.part = "Hair";
+    ColorPlan::Rule distinct;  distinct.kind = ColorPlan::Rule::Kind::Distinct; distinct.part = "Skin"; distinct.other = "Kimono";
+    const std::vector<ColorPlan::Slot> slots = {{1, "Mika3D PLA Cyan", "#50D3B2", false}, {2, "Gryddle PLA Skin Tone", "#F5DDC8", false},
+                                                {3, "Sunlu Coffee Brown", "#623412", false}, {4, "Mix of 1 and 3", "#6A7A55", true}};
+    const std::vector<std::string> parts = {"skin", "Hair", "Kimono", "Shoes"};
+
+    SECTION("a part is kept on its spool, a part that must not be a mix gets the nearest plain filament")
+    {
+        std::vector<int> choice = {1, -1, 1, 0}; // skin on cyan, hair a proposed mix (for a brown), kimono on cyan
+        const auto changes = ColorPlan::enforce({on_skin, never_mix}, parts, choice, slots, {"#6B4A2E"});
+        REQUIRE(changes.size() == 2);
+        CHECK(changes[0].kind == ColorPlan::Change::Kind::KeptOnSpool);
+        CHECK(changes[0].spool == "Skin Tone");
+        CHECK(changes[1].kind == ColorPlan::Change::Kind::MadePlain);
+        CHECK(choice[0] == 2);   // Skin Tone
+        CHECK(choice[1] == 3);   // Coffee Brown is nearest to the brown the mix was for
+        CHECK(choice[2] == 1);   // the kimono is untouched
+        CHECK(choice[3] == 0);
+    }
+    SECTION("parts that must differ are reported, never changed")
+    {
+        std::vector<int> choice = {2, 3, 2, 0};
+        const auto changes = ColorPlan::enforce({distinct}, parts, choice, slots, {});
+        REQUIRE(changes.size() == 1);
+        CHECK(changes[0].kind == ColorPlan::Change::Kind::SameFilament);
+        CHECK(changes[0].other == "Kimono");
+        CHECK(choice == std::vector<int>{2, 3, 2, 0});
+    }
+    SECTION("a suggestion that already keeps the rules is left as it is")
+    {
+        std::vector<int> choice = {2, 3, 1, 0};
+        CHECK(ColorPlan::enforce({on_skin, never_mix, distinct}, parts, choice, slots, {}).empty());
+        CHECK(choice == std::vector<int>{2, 3, 1, 0});
+    }
+}

@@ -1,6 +1,8 @@
 #pragma once
 
 // Include GLGizmoBase.hpp before I18N.hpp as it includes some libigl code, which overrides our localization "L" macro.
+#include "libslic3r/ColorPlan.hpp"
+#include <optional>
 #include "GLGizmoBase.hpp"
 #include "GLGizmoPainterBase.hpp"
 
@@ -75,6 +77,8 @@ public:
         // What the service had to say, e.g. what of the request it could not do; and where the marked features
         // (spots) begin among the segments: they come after the numbered ones and carry no number in the pictures.
         std::string                              notes;
+        // What the project's color rules changed in the suggestion, in plain words; shown with the draft.
+        std::string                              rules_note;
         int                                      not_placed{0}; // marks that lay on nothing
         int                                      left_out{0};   // filaments given to the surface around a feature, not taken
         size_t                                   first_spot{0};
@@ -129,6 +133,10 @@ private:
     std::vector<ModelVolume *> parts() const;
     // The filament of every face as it would be applied (0 = keep), boundary cleanup included when it is on.
     std::vector<int> faces(size_t *tidied = nullptr) const;
+    // The project's color rules (ColorPlan) applied to the suggestion: a part kept on its spool, a part that must not be a mix
+    // given a plain filament, parts that must differ reported when they do not. Called when a draft is made.
+    void apply_color_rules();
+    std::optional<ColorPlan::Plan> current_color_plan() const;
     void             rebuild();
     // Why the first step cannot go on, or empty; and where the question would go.
     wxString         not_ready() const;

@@ -316,8 +316,9 @@ void ColorPlanDialog::build()
     }
     sizer->Add(m_body, 1, wxEXPAND);
     sizer->Add(buttons, 0, wxEXPAND | wxALL, FromDIP(NIALook::kPad));
+    m_buttons = buttons;
     SetSizer(sizer);
-    NIALook::fit_window(this, m_body);
+    fit_to_screen();
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
     NIALook::retheme(this);
@@ -437,9 +438,27 @@ void ColorPlanDialog::save_plan()
     wxGetApp().plater()->set_plater_dirty(true);
 }
 
+// The window as large as its content, up to nine tenths of the screen; past that the body scrolls and the buttons stay in view.
+// (NIALook::fit_window measures what the window needs besides its body from the window's size now, which is not yet a size at
+// construction: here it is the buttons' row and the frame.)
+void ColorPlanDialog::fit_to_screen()
+{
+    m_body->Layout();
+    m_body->FitInside();
+    const wxSize content = m_content->GetMinSize();
+    const wxSize screen  = wxGetDisplaySize();
+    const int    rest_y  = m_buttons->GetMinSize().y + FromDIP(2 * NIALook::kPad) + FromDIP(64);
+    const int    width   = std::min(content.x + FromDIP(24), screen.x * 9 / 10);
+    const int    height  = std::min(content.y, screen.y * 9 / 10 - rest_y);
+    m_body->SetMinSize(wxSize(width, std::max(FromDIP(120), height)));
+    GetSizer()->SetSizeHints(this);
+    Fit();
+    Layout();
+}
+
 void ColorPlanDialog::on_dpi_changed(const wxRect &)
 {
-    NIALook::fit_window(this, m_body);
+    fit_to_screen();
     Refresh();
 }
 

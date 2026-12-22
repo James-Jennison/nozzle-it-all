@@ -41,12 +41,14 @@ private:
     void remove_rule(size_t index);
     void choose_reference();
     void save_plan();
+    void fit_to_screen();
 
     ColorPlan::Plan  m_plan;
     bool             m_has_plan{false};
     Next             m_next{Next::Close};
     wxScrolledWindow *m_body{nullptr};
     wxBoxSizer       *m_content{nullptr};
+    wxBoxSizer       *m_buttons{nullptr};
 };
 
 }} // namespace Slic3r::GUI

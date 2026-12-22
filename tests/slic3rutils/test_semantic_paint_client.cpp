@@ -76,6 +76,22 @@ TEST_CASE("The Claude Code command line is offered, not preset", "[SemanticPaint
     CHECK(SemanticPaintSettings().command != k_semantic_paint_claude_code_command);
 }
 
+TEST_CASE("The Claude Code command line reads only the folder it is given", "[SemanticPaintClient]")
+{
+    const std::string preset = k_semantic_paint_claude_code_command;
+    CHECK(preset.find("--tools Read") != std::string::npos);
+    CHECK(preset.find("--strict-mcp-config") != std::string::npos);
+    CHECK(preset.find("--permission-mode dontAsk") != std::string::npos);
+    CHECK(preset.find("--allowedTools {read_dir}") != std::string::npos);
+    // The rule that used to allow Read everywhere is gone.
+    CHECK(preset.find("--allowedTools Read ") == std::string::npos);
+#ifndef _WIN32
+    CHECK(semantic_paint_read_rule("/tmp/nia-paint-1a2b") == "Read(//tmp/nia-paint-1a2b/**)");
+#else
+    CHECK(semantic_paint_read_rule("C:\\Temp\\nia") == "Read");
+#endif
+}
+
 TEST_CASE("A server address is tidied without adding anything", "[SemanticPaintClient]")
 {
     CHECK(semantic_paint_tidy_endpoint("  http://localhost:11434/v1/  ") == "http://localhost:11434/v1");

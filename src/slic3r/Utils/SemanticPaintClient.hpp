@@ -11,6 +11,9 @@ namespace Slic3r {
 // the folder holding the view images, {model} by the model name.
 extern const char *const k_semantic_paint_claude_code_command;
 
+// The permission rule that lets the command read only inside *dir*, for the {read_dir} word of a command line.
+std::string semantic_paint_read_rule(const std::string &dir);
+
 struct SemanticPaintSettings
 {
     // "command": run a program that reads the prompt on stdin and prints the answer (see SemanticPaint::command_prompt).

@@ -996,8 +996,8 @@ void GLGizmoAiPaint::render_closeups(float wrap)
                                          "whole model. To give each piece its filament, %1% close-up of it can be sent as a second question.",
                                          "The answer marked features that have pieces of their own in the model, too small to make out in the pictures of the "
                                          "whole model. To give each piece its filament, %1% close-ups of them can be sent as a second question.", count), count));
-    m_imgui->text(_L("These pictures and the text under them are what will be sent, and nothing else. Nothing is sent until you press Send. "
-                     "Point at a picture to see it larger."));
+    m_imgui->text(_L("These pictures and the text under them are what NIA sends. A command-line program also gets the path of the temporary folder "
+                     "holding them, and may add context of its own. Nothing is sent until you press Send. Point at a picture to see it larger."));
     ImGui::PopTextWrapPos();
     render_pictures(wrap, m_draft->close_images, m_draft->close_names, m_close_textures);
     ImGui::PushTextWrapPos(wrap);
@@ -1057,8 +1057,8 @@ void GLGizmoAiPaint::send_buttons(float wrap, bool stored, size_t pictures)
 void GLGizmoAiPaint::render_review(float wrap)
 {
     ImGui::PushTextWrapPos(wrap);
-    m_imgui->text(_L("These pictures and the text under them are what will be sent, and nothing else. Nothing is sent until you press Send. "
-                     "Point at a picture to see it larger."));
+    m_imgui->text(_L("These pictures and the text under them are what NIA sends. A command-line program also gets the path of the temporary folder "
+                     "holding them, and may add context of its own. Nothing is sent until you press Send. Point at a picture to see it larger."));
     ImGui::PopTextWrapPos();
     render_views(wrap);
     ImGui::PushTextWrapPos(wrap);

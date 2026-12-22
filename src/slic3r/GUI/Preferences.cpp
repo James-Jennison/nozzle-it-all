@@ -1547,7 +1547,7 @@ wxBoxSizer *PreferencesDialog::create_item_ai_services()
     // A command on this computer.
     auto *command = input();
     command->GetTextCtrl()->SetValue(from_u8(at_open.command));
-    wxBoxSizer *row_command = row(_L("Command"), _L("The command line to run. {dir} is replaced by the folder holding the pictures and {model} by the model name."), {command});
+    wxBoxSizer *row_command = row(_L("Command"), _L("The command line to run. {dir} is replaced by the folder holding the pictures, {read_dir} by the rule that lets Claude Code read only that folder, and {model} by the model name."), {command});
     auto       *fill_claude = button(_L("Fill in the command for Claude Code"));
     wxBoxSizer *row_fill    = row(wxEmptyString, _L("Writes the command line that runs Claude Code, if you have it installed. It uses your own Claude subscription."), {fill_claude});
 

@@ -27,7 +27,24 @@ namespace process = boost::process;
 
 namespace Slic3r {
 
-const char *const k_semantic_paint_claude_code_command = "claude -p --output-format json --allowedTools Read --add-dir {dir} --no-session-persistence";
+// Only the Read tool, and Read only inside {dir} (where the pictures are): no other tool, none of the user's own settings
+// or MCP servers, and a refusal for anything else instead of a question nobody can answer. {read_dir} is the rule that
+// names {dir}. Tried with Claude Code: a file outside {dir} was refused, the one inside read.
+const char *const k_semantic_paint_claude_code_command =
+    "claude -p --output-format json --tools Read --strict-mcp-config --setting-sources \"\" --permission-mode dontAsk "
+    "--allowedTools {read_dir} --add-dir {dir} --no-session-persistence";
+
+std::string semantic_paint_read_rule(const std::string &dir)
+{
+#ifdef _WIN32
+    // How Claude Code writes a Windows folder in a permission rule was not tried: the whole tool, as before.
+    (void) dir;
+    return "Read";
+#else
+    // Claude Code: "Read(//path/**)" is an absolute folder (a single leading slash would be relative to the project).
+    return "Read(/" + dir + "/**)";
+#endif
+}
 
 namespace {
 
@@ -106,6 +123,7 @@ SemanticPaintReply run_command(const SemanticPaintSettings &s, const std::string
     }
     // Both are put in as one quoted word each: a model name is the user's own text, and the shell must not read it.
     boost::replace_all(cmd, "{dir}", quote(tmp.path.string()));
+    boost::replace_all(cmd, "{read_dir}", quote(semantic_paint_read_rule(tmp.path.string())));
     boost::replace_all(cmd, "{model}", quote(s.model));
     if (!s.model.empty() && s.command.find("{model}") == std::string::npos && cmd.compare(0, 7, "claude ") == 0)
         cmd += " --model " + quote(s.model);

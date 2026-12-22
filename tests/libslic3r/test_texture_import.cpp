@@ -249,18 +249,29 @@ TEST_CASE("The colour matcher reaches pale and grey colours with up to four fila
     Slic3r::ColorDecomposeRgb aqua, lilac;
     REQUIRE(Slic3r::color_decompose_hex_to_rgb("#89CFC9", aqua));
     REQUIRE(Slic3r::color_decompose_hex_to_rgb("#B8B7B8", lilac));
-    for (const bool sublayer : {false, true}) {
+    // Whole layers with stripes allowed, and with sub-layers, offer four filaments; whole layers under the stripe guard offer
+    // three (a four-color mix printed in whole layers showed lines on the U1).
+    struct Restore { bool was = Slic3r::mix_stripes_allowed(); ~Restore() { Slic3r::set_mix_stripes_allowed(was); } } restore;
+    struct Case { bool sublayer; bool stripes_allowed; };
+    for (const Case c : {Case{false, true}, Case{true, false}, Case{false, false}}) {
+        const bool sublayer = c.sublayer;
+        Slic3r::set_mix_stripes_allowed(c.stripes_allowed);
+        const bool guarded = !sublayer && !c.stripes_allowed;
         const auto a = Slic3r::recommend_from_physical_filaments(aqua, cmyw, "PLA", sublayer);
         const auto l = Slic3r::recommend_from_physical_filaments(lilac, cmyw, "PLA", sublayer);
         REQUIRE(a.valid);
         REQUIRE(l.valid);
         // The old rule (2-3 filaments, shares 20-80 %) came 14.9 from the aqua and 16.0 from the grey-lilac. With sub-layers
         // (shares from 5 %) the new one comes 3.1 and 2.9 from them; when whole layers alternate (shares from 20 %, four
-        // filaments allowed) 13.2 and 8.4 (measured with mixcalc2, review/colour-matcher/RECORD.md).
+        // filaments allowed) 13.2 and 8.4 (measured with mixcalc2, review/colour-matcher/RECORD.md). Under the stripe guard
+        // (at most three filaments) it is about where the old rule was.
         const double a_d = Slic3r::color_decompose_lab_distance(a.matched_color_hex, "#89CFC9");
         const double l_d = Slic3r::color_decompose_lab_distance(l.matched_color_hex, "#B8B7B8");
-        CHECK(a_d < (sublayer ? 4. : 14.));
-        CHECK(l_d < (sublayer ? 4. : 9.));
+        CHECK(a_d < (sublayer ? 4. : guarded ? 17. : 14.));
+        CHECK(l_d < (sublayer ? 4. : guarded ? 17. : 9.));
+        if (guarded)
+            for (const auto* r : {&a, &l})
+                CHECK(r->components.size() <= 3);
         // Without sub-layers no small share: shares start at 20 % (as printed they may come out a point lower after rounding).
         if (!sublayer)
             for (const auto* r : {&a, &l})

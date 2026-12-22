@@ -138,8 +138,6 @@ static void share_grid(size_t n, int least, int left, std::vector<int>& now, std
 // small share is one layer in many of a colour that may show as stripes rather than a blend; until the Owner's
 // swatch card is printed and measured, 20 % there (Owner, 2026-12-13: "Small shares only with sub-layers").
 static std::atomic<bool> g_mix_stripes_allowed{false};
-void set_mix_stripes_allowed(bool allowed) { g_mix_stripes_allowed = allowed; }
-bool mix_stripes_allowed() { return g_mix_stripes_allowed; }
 
 static int least_share(bool sublayer) { return sublayer ? 5 : 20; }
 
@@ -751,5 +749,8 @@ ColorDecomposeChoice choose_loaded_filament_or_mix(const std::string& wanted_hex
     out.decided        = true;
     return out;
 }
+
+void set_mix_stripes_allowed(bool allowed) { g_mix_stripes_allowed = allowed; }
+bool mix_stripes_allowed() { return g_mix_stripes_allowed; }
 
 } // namespace Slic3r

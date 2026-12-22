@@ -218,3 +218,11 @@ TEST_CASE("Color rules are applied to a painting suggestion before it is shown",
         CHECK(choice == std::vector<int>{2, 3, 1, 0});
     }
 }
+
+TEST_CASE("A spool's name is the preset's name without the project it came in", "[ColorPlan]")
+{
+    CHECK(ColorPlan::spool_name("Sunlu PLA+ Coffee Brown(Blanche11-plan4.3mf)") == "Sunlu PLA+ Coffee Brown");
+    CHECK(ColorPlan::spool_name("Gryddle PLA Skin Tone") == "Gryddle PLA Skin Tone");
+    CHECK(ColorPlan::spool_name("Generic PLA (draft)") == "Generic PLA (draft)");
+    CHECK(ColorPlan::spool_name("(x.3mf)") == "(x.3mf)");
+}

@@ -129,6 +129,9 @@ struct Change
 std::vector<Change> enforce(const std::vector<Rule> &rules, const std::vector<std::string> &part_names, std::vector<int> &choice, const std::vector<Slot> &slots,
                             const std::vector<std::string> &mix_wanted);
 
+// A filament preset that came in a project is named "Name(project.3mf)": the spool's name is what comes before.
+std::string spool_name(std::string preset_name);
+
 // How far off counts as a miss. 25 is where the color matcher itself calls a result far; a key part gets less room.
 // Two parts that must be distinct are at least this far apart (CIE76) as printed.
 constexpr double k_distinct_apart = 12.;

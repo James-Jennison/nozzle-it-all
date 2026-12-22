@@ -223,6 +223,14 @@ std::vector<Change> enforce(const std::vector<Rule> &rules, const std::vector<st
     return out;
 }
 
+std::string spool_name(std::string name)
+{
+    const size_t open = name.rfind('(');
+    if (open != std::string::npos && open > 0 && name.size() > 5 && name.compare(name.size() - 5, 5, ".3mf)") == 0)
+        name.erase(open);
+    return name;
+}
+
 Evaluation evaluate(const Plan &plan, const std::vector<std::string> &slot_colors, double layer_height)
 {
     Evaluation out;

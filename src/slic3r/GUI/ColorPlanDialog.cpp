@@ -43,15 +43,6 @@ namespace {
 
 constexpr int k_picture = 220; // DIP, the side of a picture
 
-// A filament preset that came in a project is named "Name(project.3mf)": the spool's name is what comes before.
-std::string spool_name(std::string name)
-{
-    const size_t open = name.rfind('(');
-    if (open != std::string::npos && open > 0 && name.size() > 5 && name.compare(name.size() - 5, 5, ".3mf)") == 0)
-        name.erase(open);
-    return name;
-}
-
 wxColour colour_of(const std::string &hex)
 {
     ColorDecomposeRgb rgb;
@@ -331,7 +322,7 @@ void ColorPlanDialog::rules_card()
     std::vector<std::string>       names;
     const std::vector<std::string> &presets = wxGetApp().preset_bundle->filament_presets;
     for (size_t i = 0; i < colors.size(); ++i)
-        names.push_back(i < presets.size() ? spool_name(presets[i]) : "Mixed filament " + std::to_string(i + 1));
+        names.push_back(i < presets.size() ? ColorPlan::spool_name(presets[i]) : "Mixed filament " + std::to_string(i + 1));
     std::vector<const ModelObject *> objects;
     for (const ModelObject *object : wxGetApp().plater()->model().objects)
         objects.push_back(object);
@@ -400,7 +391,7 @@ void ColorPlanDialog::add_rule()
     std::vector<std::string>       spools;
     const std::vector<std::string> &presets = wxGetApp().preset_bundle->filament_presets;
     for (const std::string &name : presets)
-        spools.push_back(spool_name(name));
+        spools.push_back(ColorPlan::spool_name(name));
     ColorRuleDialog dialog(this, parts, spools);
     if (dialog.ShowModal() != wxID_OK || !dialog.usable())
         return;

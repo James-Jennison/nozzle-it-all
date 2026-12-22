@@ -78,6 +78,9 @@ std::vector<SP::FilamentInfo> current_filaments()
         f.index     = int(i) + 1;
         f.color_hex = colours->values[i];
         f.type      = types && i < types->values.size() ? types->values[i] : std::string();
+        // The preset's name is for the project's color rules (a part kept on its spool); it is not part of the question.
+        if (const auto &presets = wxGetApp().preset_bundle->filament_presets; i < presets.size())
+            f.preset = ColorPlan::spool_name(presets[i]);
         const auto *is_mixed   = cfg.option<ConfigOptionBools>("filament_is_mixed");
         const auto *components = cfg.option<ConfigOptionStrings>("filament_mixed_components");
         if (is_mixed && i < is_mixed->values.size() && is_mixed->values[i] && components && i < components->values.size()) {
@@ -596,7 +599,7 @@ void GLGizmoAiPaint::apply_color_rules()
         return;
     std::vector<ColorPlan::Slot> slots;
     for (const SemanticPaint::FilamentInfo &f : m_draft->filaments)
-        slots.push_back({f.index, f.name, f.color_hex, !f.mixed_of.empty()});
+        slots.push_back({f.index, f.preset.empty() ? f.name : f.preset, f.color_hex, !f.mixed_of.empty()});
     std::vector<std::string> wanted;
     for (const Draft::Mix &mix : m_draft->mixes)
         wanted.push_back(mix.wanted_hex.empty() ? mix.color_hex : mix.wanted_hex);
@@ -915,7 +918,7 @@ void GLGizmoAiPaint::apply()
             part.share          = m_draft->seg.segments[i].area_fraction;
             part.target_hex     = !intent[i].wanted.empty() ? intent[i].wanted : filament.color_hex;
             part.predicted_hex  = intent[i].predicted;
-            part.recipe         = !intent[i].recipe.empty() ? intent[i].recipe : filament.name;
+            part.recipe         = !intent[i].recipe.empty() ? intent[i].recipe : (filament.preset.empty() ? filament.name : filament.preset);
             part.mix_components = std::max(1, intent[i].components);
             part.least_share    = intent[i].least;
             part.whole_layers   = whole_layers;

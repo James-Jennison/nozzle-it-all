@@ -104,6 +104,7 @@ struct FilamentInfo
     std::string color_hex; // "#RRGGBB"
     std::string name;
     std::string mixed_of;  // for a mixed filament: its physical slots, e.g. "1 and 3"; empty for a physical one
+    std::string preset;    // the filament preset's name, for the project's color rules; never put in the question
 };
 
 // The colour of every face for a per-face filament list (0 = kept as it is, drawn in a neutral grey): each

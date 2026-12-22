@@ -211,6 +211,8 @@ set(lisbslic3r_sources
     ColorDecomposeRecipe.cpp
     ColorPlan.cpp
     ColorPlan.hpp
+    PaintedPreview.cpp
+    PaintedPreview.hpp
     ColorDecomposeRecipe.hpp
     TexturePainting.hpp
     ImportedColours.cpp

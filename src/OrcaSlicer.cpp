@@ -57,6 +57,7 @@
 #include "libslic3r/Arrange.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
+#include "libslic3r/PaintedPreview.hpp"
 #include "slic3r/GUI/3DScene.hpp"
 #include "slic3r/GUI/GLShader.hpp"
 #include <cassert>
@@ -7262,7 +7263,18 @@ int CLI::run(int argc, char **argv)
                                     }
                                     BOOST_LOG_TRIVIAL(info) << "process finished, will export gcode temporarily to " << outfile << std::endl;
                                     temp_time = (long long)Slic3r::Utils::get_current_time_utc();
-                                    outfile = print_fff->export_gcode(outfile, gcode_result, nullptr);
+                                    // The command line has no graphics context, so the pictures a printer's display shows (the config's thumbnail sizes) are
+                                    // drawn by the CPU from the plate's painted objects in the colors of the filaments.
+                                    ThumbnailsGeneratorCallback cpu_thumbnails = [&](const ThumbnailsParams &params) {
+                                        std::vector<const ModelObject *> objects;
+                                        for (const ModelObject *object : part_plate->get_objects_on_this_plate())
+                                            objects.push_back(object);
+                                        std::vector<std::string> colors;
+                                        if (const auto *opt = print_fff->config().option<ConfigOptionStrings>("filament_colour"))
+                                            colors = opt->values;
+                                        return PaintedPreview::thumbnails(objects, colors, params);
+                                    };
+                                    outfile = print_fff->export_gcode(outfile, gcode_result, cpu_thumbnails);
                                     time_using_cache = time_using_cache + ((long long)Slic3r::Utils::get_current_time_utc() - temp_time);
                                     BOOST_LOG_TRIVIAL(info) << "export_gcode finished: time_using_cache update to " << time_using_cache << " secs.";
                                     if (gcode_result && gcode_result->gcode_check_result.error_code) {

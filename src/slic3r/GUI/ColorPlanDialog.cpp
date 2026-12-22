@@ -15,6 +15,7 @@
 
 #include "libslic3r/ColorDecomposeRecipe.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/PaintedPreview.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/SemanticPaint.hpp"
@@ -53,44 +54,15 @@ SemanticPaint::FaceColor face_color(const std::string &hex)
     return {static_cast<unsigned char>(c.Red()), static_cast<unsigned char>(c.Green()), static_cast<unsigned char>(c.Blue())};
 }
 
-// The painted model as it is predicted to print: every object, each face in the color of the slot it is painted with (a
-// face left alone in the color of its object's own filament), seen from the front and the back.
+// The painted model as it is predicted to print, seen from the front and the back.
 std::vector<wxImage> predicted_views(const std::vector<std::string> &slot_colors, int size)
 {
-    Model &model = wxGetApp().plater()->model();
-    indexed_triangle_set                    all;
-    std::vector<SemanticPaint::FaceColor>   colors;
-    const std::string                       grey = "#B0B0B0";
-    for (const ModelObject *object : model.objects) {
-        if (object->instances.empty())
-            continue;
-        const Transform3d instance_matrix = object->instances.front()->get_transformation().get_matrix();
-        for (const ModelVolume *volume : object->volumes) {
-            if (!volume->is_model_part())
-                continue;
-            const Transform3d matrix = instance_matrix * volume->get_matrix();
-            TriangleSelector  selector(volume->mesh());
-            const int         max_state = int(slot_colors.size());
-            if (!volume->mmu_segmentation_facets.empty())
-                selector.deserialize(volume->mmu_segmentation_facets.get_data(), false, EnforcerBlockerType(std::max(max_state, 1)));
-            const int own = std::clamp(volume->extruder_id(), 1, std::max(max_state, 1));
-            for (int state = 0; state <= max_state; ++state) {
-                const indexed_triangle_set part = selector.get_facets_strict(EnforcerBlockerType(state));
-                if (part.indices.empty())
-                    continue;
-                const std::string &hex = state == 0 ? (size_t(own - 1) < slot_colors.size() ? slot_colors[size_t(own - 1)] : grey) :
-                                                       slot_colors[size_t(state - 1)];
-                const SemanticPaint::FaceColor c = face_color(hex);
-                const int base = int(all.vertices.size());
-                for (const Vec3f &v : part.vertices)
-                    all.vertices.push_back((matrix * v.cast<double>()).cast<float>());
-                for (const stl_triangle_vertex_indices &t : part.indices) {
-                    all.indices.emplace_back(t[0] + base, t[1] + base, t[2] + base);
-                    colors.push_back(c);
-                }
-            }
-        }
-    }
+    std::vector<const ModelObject *> objects;
+    for (const ModelObject *object : wxGetApp().plater()->model().objects)
+        objects.push_back(object);
+    indexed_triangle_set                  all;
+    std::vector<SemanticPaint::FaceColor> colors;
+    PaintedPreview::collect(objects, slot_colors, all, colors);
     std::vector<wxImage> out;
     if (all.indices.empty())
         return out;

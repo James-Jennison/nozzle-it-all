@@ -8,6 +8,7 @@ add_executable(${_TEST_NAME}_tests
     ${_TEST_NAME}_tests.cpp
     test_semantic_paint.cpp
     test_color_plan.cpp
+    test_painted_preview.cpp
     test_orient.cpp
     test_u1_print_task.cpp
     test_gcode_tool_remap.cpp

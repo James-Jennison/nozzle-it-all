@@ -1,3 +1,4 @@
+#include "U1ApiKeys.hpp"
 #include "U1JobWatcher.hpp"
 
 #include "Http.hpp"
@@ -28,7 +29,7 @@ constexpr auto INTERVAL        = std::chrono::seconds(10);
 nlohmann::json get_result(const std::string &url, const std::atomic<bool> *stop)
 {
     nlohmann::json result;
-    Http::get(url)
+    U1ApiKeys::get(url)
         .timeout_connect(QUERY_TIMEOUT_S)
         .timeout_max(QUERY_TIMEOUT_S)
         // The watcher is being stopped: the request gives up instead of running to its time limit.

@@ -975,6 +975,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/U1MixCheck.hpp
     Utils/U1JobWatcher.cpp
     Utils/U1JobWatcher.hpp
+    Utils/U1ApiKeys.cpp
+    Utils/U1ApiKeys.hpp
     Utils/U1LanPrintHost.cpp
     Utils/U1LanPrintHost.hpp
     Utils/Moonraker.hpp

@@ -45,6 +45,7 @@ add_executable(${_TEST_NAME}_tests
     test_mjpeg_stream.cpp
     test_semantic_paint_client.cpp
     test_u1_job_journal.cpp
+    test_u1_api_keys.cpp
     test_u1_mix_check.cpp
     test_import_limits.cpp
     test_mesh_repair_summary.cpp

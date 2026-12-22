@@ -1,3 +1,4 @@
+#include "U1ApiKeys.hpp"
 #include "U1LanPrintHost.hpp"
 
 #include "SpoolJobs.hpp"
@@ -74,7 +75,7 @@ std::optional<std::set<std::string>> query_known_commands(const std::string &bas
             return it->second.commands;
     }
     std::optional<std::set<std::string>> commands;
-    Http::get(base_url + "/printer/gcode/help")
+    U1ApiKeys::get(base_url + "/printer/gcode/help")
         .timeout_connect(HELP_TIMEOUT_S)
         .timeout_max(HELP_TIMEOUT_S)
         .on_complete([&](std::string body, unsigned) {
@@ -98,7 +99,7 @@ std::optional<std::set<std::string>> query_known_commands(const std::string &bas
 nlohmann::json query_status(const std::string &base_url)
 {
     nlohmann::json status;
-    Http::get(base_url + "/printer/objects/query?print_stats&print_task_config&extruder&extruder1&extruder2&extruder3")
+    U1ApiKeys::get(base_url + "/printer/objects/query?print_stats&print_task_config&extruder&extruder1&extruder2&extruder3")
         .timeout_connect(QUERY_TIMEOUT_S)
         .timeout_max(QUERY_TIMEOUT_S)
         .on_complete([&](std::string body, unsigned) {
@@ -116,7 +117,7 @@ nlohmann::json query_afc_status(const std::string &base_url, long timeout_s = QU
 {
     const auto read = [&](const std::string &objects) {
         nlohmann::json status;
-        Http::get(base_url + "/printer/objects/query?" + objects)
+        U1ApiKeys::get(base_url + "/printer/objects/query?" + objects)
             .timeout_connect(timeout_s)
             .timeout_max(timeout_s)
             .on_complete([&](std::string body, unsigned) {
@@ -247,7 +248,7 @@ std::optional<U1PrintTask::PrinterState> U1LanPrintHost::query_printer(const std
 
     for (const std::string &candidate : candidates) {
         std::optional<U1PrintTask::PrinterState> state;
-        Http::get(candidate + "/printer/objects/query?print_task_config")
+        U1ApiKeys::get(candidate + "/printer/objects/query?print_task_config")
             .timeout_connect(QUERY_TIMEOUT_S)
             .timeout_max(QUERY_TIMEOUT_S)
             .on_complete([&](std::string body, unsigned) {
@@ -279,7 +280,7 @@ std::optional<nlohmann::json> U1LanPrintHost::query_filament_report(const std::s
 
     std::optional<nlohmann::json> report;
     // filament_detect gives the tag each toolhead read; a printer without it answers the rest all the same.
-    Http::get(base + "/printer/objects/query?print_task_config&extruder&extruder1&extruder2&extruder3&filament_detect")
+    U1ApiKeys::get(base + "/printer/objects/query?print_task_config&extruder&extruder1&extruder2&extruder3&filament_detect")
         .timeout_connect(QUERY_TIMEOUT_S)
         .timeout_max(QUERY_TIMEOUT_S)
         .on_complete([&](std::string body, unsigned) {
@@ -487,7 +488,7 @@ bool U1LanPrintHost::read_back_sha256(const std::string &path, std::uintmax_t ex
         const std::uintmax_t last = std::min<std::uintmax_t>(expected_bytes, offset + READBACK_CHUNK) - 1;
         std::uintmax_t       got  = 0;
         ok                        = false;
-        Http::get(url)
+        U1ApiKeys::get(url)
             .set_range(std::to_string(offset) + "-" + std::to_string(last))
             .timeout_connect(QUERY_TIMEOUT_S)
             .timeout_max(120)
@@ -697,9 +698,14 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
 
     bool res = true;
     std::string upload_error;
-    // No timeout_max: the U1 accepts uploads at ~1.25 MB/s, so a large job
-    // legitimately takes minutes. Stalls are the user's to cancel.
-    Http::post(m_base_url + "/server/files/upload")
+    // No timeout_max: the U1 accepts uploads at ~1.25 MB/s, so a large job legitimately takes minutes. A stall is
+    // told by progress, not by total time: when not one more byte has been taken for STALL_SECONDS the upload is given up,
+    // so a dropped connection does not hold this thread (and the send queue behind it) for good.
+    constexpr int STALL_SECONDS = 120;
+    bool          stalled       = false;
+    size_t        last_sent     = 0;
+    auto          last_moved    = std::chrono::steady_clock::now();
+    U1ApiKeys::post(m_base_url + "/server/files/upload")
         .form_add("root", "gcodes")
         .form_add("path", folder)
         .form_add("print", "false")
@@ -714,13 +720,24 @@ bool U1LanPrintHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn,
             res = false;
         })
         .on_progress([&](Http::Progress progress, bool &cancel) {
+            const auto now = std::chrono::steady_clock::now();
+            if (progress.ulnow != last_sent) {
+                last_sent  = progress.ulnow;
+                last_moved = now;
+            } else if (std::chrono::duration_cast<std::chrono::seconds>(now - last_moved).count() >= STALL_SECONDS && progress.ulnow < progress.ultotal) {
+                stalled = true;
+                cancel  = true;
+            }
             progress_fn(std::move(progress), cancel);
             if (cancel)
                 res = false;
         })
         .perform_sync();
     if (!res) {
-        if (upload_error.empty())
+        if (stalled) {
+            U1Jobs::save(job, U1Jobs::State::Failed, "The upload stopped: the printer took no more data for " + std::to_string(STALL_SECONDS) + " seconds. Nothing was started.");
+            error_fn(GUI::format_wxstr(_L("The upload stopped: the printer took no more data for %1% seconds, so it was given up. Nothing was started."), STALL_SECONDS));
+        } else if (upload_error.empty())
             U1Jobs::save(job, U1Jobs::State::Cancelled, "Cancelled during the upload. Nothing was started.");
         else
             U1Jobs::save(job, U1Jobs::State::Failed, "The upload failed: " + upload_error + ". Nothing was started.");
@@ -893,6 +910,8 @@ U1LanPrintHost::StartOutcome U1LanPrintHost::start_print(const std::string &path
 
         step_error = boost::asio::error::operation_aborted;
         stream.expires_after(std::chrono::seconds(CONNECT_SECONDS));
+        if (const std::string key = U1ApiKeys::for_url(m_base_url); !key.empty())
+            ws.set_option(websocket::stream_base::decorator([key](websocket::request_type &req) { req.set("X-Api-Key", key); }));
         ws.async_handshake(host + ":" + port, "/websocket", [&step_error](beast::error_code ec) { step_error = ec; });
         finish("the websocket handshake");
 

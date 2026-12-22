@@ -1,3 +1,4 @@
+#include "U1ApiKeys.hpp"
 #include "MoonrakerLive.hpp"
 
 #include <memory>
@@ -34,7 +35,7 @@ constexpr auto EMIT_INTERVAL = std::chrono::milliseconds(250);
 std::optional<json> get_json(const std::string &url)
 {
     std::optional<json> out;
-    Http::get(url)
+    U1ApiKeys::get(url)
         .timeout_connect(5)
         .timeout_max(10)
         .on_complete([&](std::string body, unsigned) {
@@ -171,6 +172,8 @@ bool MoonrakerLiveClient::session()
         beast::get_lowest_layer(ws).async_connect(endpoints, step);
         finish("connecting");
         beast::get_lowest_layer(ws).expires_after(std::chrono::seconds(10));
+        if (const std::string key = U1ApiKeys::for_url(m_base_url); !key.empty())
+            ws.set_option(websocket::stream_base::decorator([key](websocket::request_type &req) { req.set("X-Api-Key", key); }));
         ws.async_handshake(host + ":" + port, "/websocket", step);
         finish("opening the websocket");
 
@@ -257,7 +260,7 @@ void MoonrakerLiveClient::send_gcode(const std::string &script, ErrorFn on_error
 void MoonrakerLiveClient::post(const std::string &path, const std::string &json_body, ErrorFn on_error) const
 {
     BOOST_LOG_TRIVIAL(warning) << "Printer panel: POST " << m_base_url << path << " " << json_body;
-    Http::post(m_base_url + path)
+    U1ApiKeys::post(m_base_url + path)
         .header("Content-Type", "application/json")
         .set_post_body(json_body.empty() ? std::string("{}") : json_body)
         .timeout_connect(5)
@@ -278,7 +281,7 @@ void MoonrakerLiveClient::post(const std::string &path, const std::string &json_
 void MoonrakerLiveClient::send_once(const std::string &script, SentFn done) const
 {
     BOOST_LOG_TRIVIAL(warning) << "Printer panel: POST " << m_base_url << "/printer/gcode/script " << script;
-    Http::post(m_base_url + "/printer/gcode/script")
+    U1ApiKeys::post(m_base_url + "/printer/gcode/script")
         .header("Content-Type", "application/json")
         .set_post_body(json{{"script", script}}.dump())
         .timeout_connect(5)
@@ -304,7 +307,7 @@ void MoonrakerLiveClient::resume_guarded(const std::string &shown_file, std::fun
     // Reads print_stats and hands the judged state on. No answer is a refusal.
     const auto read = [query, shown_file](std::function<void(U1Controls::ResumeCheck)> then) {
         auto answered = std::make_shared<bool>(false);
-        Http::get(query)
+        U1ApiKeys::get(query)
             .timeout_connect(5)
             .timeout_max(5)
             .on_complete([then, answered, shown_file](std::string body, unsigned) {
@@ -330,7 +333,7 @@ void MoonrakerLiveClient::resume_guarded(const std::string &shown_file, std::fun
         if (on_sending)
             on_sending();
         BOOST_LOG_TRIVIAL(warning) << "Printer panel: POST " << base << "/printer/print/resume (guarded, sent once)";
-        Http::post(base + "/printer/print/resume")
+        U1ApiKeys::post(base + "/printer/print/resume")
             .header("Content-Type", "application/json")
             .set_post_body(std::string("{}"))
             .timeout_connect(5)

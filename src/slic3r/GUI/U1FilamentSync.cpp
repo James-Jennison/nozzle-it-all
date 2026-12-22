@@ -1,3 +1,4 @@
+#include "slic3r/Utils/U1ApiKeys.hpp"
 #include "U1FilamentSync.hpp"
 
 #include <algorithm>
@@ -2216,7 +2217,7 @@ bool sync_filaments_from_lanes(wxWindow* parent)
         if (host.find(':') == std::string::npos)
             bases.push_back("http://" + host + ":7125");
         for (const std::string& base : bases) {
-            Http::get(base + "/server/database/item?namespace=lane_data")
+            U1ApiKeys::get(base + "/server/database/item?namespace=lane_data")
                 .timeout_connect(5)
                 .timeout_max(5)
                 .on_progress([stop](Http::Progress, bool& cancel) { cancel = stop->load(); })

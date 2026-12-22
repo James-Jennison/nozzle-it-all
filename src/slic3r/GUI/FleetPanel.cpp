@@ -1,3 +1,4 @@
+#include "slic3r/Utils/U1ApiKeys.hpp"
 #include "FleetPanel.hpp"
 
 #include "AddPrinterDialog.hpp"
@@ -303,7 +304,7 @@ Fleet::Reading read_printer(const std::string &host, const std::shared_ptr<std::
 {
     Fleet::Reading reading;
     reading.has_address = true;
-    Http::get("http://" + host + "/printer/objects/query?" + Fleet::status_query(heaters))
+    U1ApiKeys::get("http://" + host + "/printer/objects/query?" + Fleet::status_query(heaters))
         .timeout_connect(3)
         .timeout_max(5)
         .on_progress([stop](Http::Progress, bool &cancel) { cancel = stop->load(); })
@@ -324,7 +325,7 @@ Fleet::Reading read_printer(const std::string &host, const std::shared_ptr<std::
 std::pair<std::string, std::string> camera_addresses(const std::string &host, const std::shared_ptr<std::atomic<bool>> &stop)
 {
     std::pair<std::string, std::string> found;
-    Http::get("http://" + host + "/server/webcams/list")
+    U1ApiKeys::get("http://" + host + "/server/webcams/list")
         .timeout_connect(3)
         .timeout_max(5)
         .on_progress([stop](Http::Progress, bool &cancel) { cancel = stop->load(); })
@@ -341,7 +342,7 @@ std::pair<std::string, std::string> camera_addresses(const std::string &host, co
 std::string camera_picture(const std::string &url, const std::shared_ptr<std::atomic<bool>> &stop)
 {
     std::string bytes;
-    Http::get(url)
+    U1ApiKeys::get(url)
         .timeout_connect(3)
         .timeout_max(5)
         .size_limit(PICTURE_MAX_BYTES)

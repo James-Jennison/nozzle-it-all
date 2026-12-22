@@ -1,3 +1,4 @@
+#include "slic3r/Utils/U1ApiKeys.hpp"
 #include "CarePanel.hpp"
 
 #include "GUI.hpp"
@@ -374,7 +375,7 @@ void CarePanel::read_totals()
         int       jobs  = -1;
         // "host", "host:port", "[v6]:port" or a bare IPv6 literal, as the Printer tab's monitor addresses it.
         const bool bare_v6 = std::count(host.begin(), host.end(), ':') > 1 && host.front() != '[';
-        Http::get("http://" + (bare_v6 ? "[" + host + "]" : host) + "/server/history/totals")
+        U1ApiKeys::get("http://" + (bare_v6 ? "[" + host + "]" : host) + "/server/history/totals")
             .timeout_connect(5)
             .timeout_max(5)
             .size_limit(64 * 1024) // a totals reply is a few hundred bytes

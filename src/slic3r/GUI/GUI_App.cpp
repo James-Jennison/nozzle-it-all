@@ -1,3 +1,4 @@
+#include "slic3r/Utils/U1ApiKeys.hpp"
 #include "slic3r/Utils/NIATextSize.hpp"
 #include "slic3r/Utils/CameraRelay.hpp"
 #include "slic3r/Utils/PresetBundleLink.hpp"
@@ -10028,12 +10029,33 @@ bool GUI_App::checked_tab(Tab* tab)
 
 // Update UI / Tabs to reflect changes in the currently loaded presets
 //BBS: add preset combo box re-activate logic
+// The Moonraker API key of every saved printer, for the classes that reach a printer by its address alone (the checked
+// print, the job watcher, live views, the fleet). Main thread; they read it from any thread.
+static void remember_printer_api_keys(PresetBundle &bundle)
+{
+    std::vector<std::pair<std::string, std::string>> keys;
+    const auto add = [&keys](const DynamicPrintConfig &config) {
+        if (!config.has("print_host") || !config.has("printhost_apikey"))
+            return;
+        const std::string host = config.opt_string("print_host"), key = config.opt_string("printhost_apikey");
+        if (!host.empty() && !key.empty())
+            keys.emplace_back(host, key);
+    };
+    add(bundle.printers.get_edited_preset().config);
+    for (const Preset &preset : bundle.printers)
+        add(preset.config);
+    for (const PhysicalPrinter &printer : bundle.physical_printers)
+        add(printer.config);
+    U1ApiKeys::set_all(std::move(keys));
+}
+
 void GUI_App::load_current_presets(bool active_preset_combox/*= false*/, bool check_printer_presets_ /*= true*/)
 {
     // check printer_presets for the containing information about "Print Host upload"
     // and create physical printer from it, if any exists
     if (check_printer_presets_)
         check_printer_presets();
+    remember_printer_api_keys(*preset_bundle);
 
     auto& edited_printer_preset = preset_bundle->printers.get_edited_preset();
     PrinterTechnology printer_technology = edited_printer_preset.printer_technology();

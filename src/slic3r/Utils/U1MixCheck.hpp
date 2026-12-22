@@ -56,5 +56,17 @@ struct Finding
 std::vector<Finding> check(const std::vector<Mix> &mixes, const std::vector<int> &filament_to_toolhead, bool sublayers, double layer_height,
                            const std::vector<double> &thinnest_layer);
 
+/// Whether a mix printed in whole layers, in turns, is likely to show as horizontal stripes. From what the Owner saw on
+/// the U1 at 0.1 mm layers: a four-way mix (C20 M20 Y30 W30) showed regular light lines across a whole leg, and a
+/// share of one layer in twenty showed as lines on a skin card; a two-way 25/75 mix showed none. So: three or more
+/// components, or a smallest share under 20 %. A three-way mix was not seen either way. A gradient changes slowly
+/// by design and is not judged. *period* is how far apart the smallest share's layers are, mm.
+struct StripeRisk
+{
+    bool   likely = false;
+    double period = 0.;
+};
+StripeRisk stripe_risk(const Mix &mix, double layer_height);
+
 } // namespace U1MixCheck
 } // namespace Slic3r

@@ -22156,6 +22156,13 @@ void Plater::send_gcode_u1_lan(const fs::path &default_output_file, bool slots)
                                                    _L("Mixed filament %1% is printed from: %2%; a layer is split between them where their shares are thick enough, otherwise in whole layers, in turns."),
                         mix.filament, from);
                     only_line = line;
+                    // Whole layers in turns can show as stripes (the Owner's rule: avoid them unless asked for).
+                    if (layout != Layout::Within)
+                        if (const U1MixCheck::StripeRisk risk = U1MixCheck::stripe_risk(mix, layer_height); risk.likely)
+                            // TRN %1% is a mixed filament's number, %2% a distance in mm such as "0.5".
+                            add(note.wrong, format_wxstr(_L("Mixed filament %1% is printed in whole layers, in turns, and is likely to show as horizontal stripes: its smallest part comes back about every %2% mm. "
+                                                            "Split layers, fewer colors or a larger smallest share avoid them."),
+                                                         mix.filament, wxString::Format("%.1f", risk.period)));
                     wxString shares;
                     for (size_t k = 0; k < mix.components.size(); ++k)
                         shares += (shares.IsEmpty() ? wxString() : " + ") +

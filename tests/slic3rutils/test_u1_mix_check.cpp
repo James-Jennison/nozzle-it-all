@@ -120,3 +120,26 @@ TEST_CASE("A gradient's share of a layer thinner than the profile's thinnest lay
     REQUIRE(one_coarse.size() == 1);
     CHECK_THAT(one_coarse[0].thinnest_allowed, WithinAbs(0.1, 1e-9));
 }
+
+TEST_CASE("A mix printed in whole layers is flagged as likely to stripe by what was seen on the printer", "[U1MixCheck]")
+{
+    U1MixCheck::Mix four;
+    four.filament = 5; four.components = {1, 2, 3, 4}; four.shares = {0.2, 0.2, 0.3, 0.3}; four.least_share = 0.2;
+    const auto risk4 = U1MixCheck::stripe_risk(four, 0.1);
+    CHECK(risk4.likely);                                  // the four-way khaki that showed lines across a leg
+    CHECK_THAT(risk4.period, WithinAbs(0.5, 1e-9));       // the smallest part comes back about every 0.5 mm
+
+    U1MixCheck::Mix twenty_in_one;
+    twenty_in_one.filament = 6; twenty_in_one.components = {1, 2}; twenty_in_one.shares = {0.95, 0.05}; twenty_in_one.least_share = 0.05;
+    const auto thin = U1MixCheck::stripe_risk(twenty_in_one, 0.1);
+    CHECK(thin.likely);                                   // one layer in twenty showed as lines on the skin card
+    CHECK_THAT(thin.period, WithinAbs(2.0, 1e-9));
+
+    U1MixCheck::Mix quarter;
+    quarter.filament = 7; quarter.components = {1, 2}; quarter.shares = {0.25, 0.75}; quarter.least_share = 0.25;
+    CHECK_FALSE(U1MixCheck::stripe_risk(quarter, 0.1).likely); // 25/75 showed no lines
+
+    U1MixCheck::Mix gradient;
+    gradient.filament = 8; gradient.components = {1, 2, 3}; gradient.gradient = true; gradient.least_share = 0.02;
+    CHECK_FALSE(U1MixCheck::stripe_risk(gradient, 0.1).likely);
+}

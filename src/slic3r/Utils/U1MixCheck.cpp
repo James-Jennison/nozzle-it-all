@@ -134,4 +134,19 @@ std::vector<Finding> check(const std::vector<Mix> &mixes, const std::vector<int>
     return out;
 }
 
+StripeRisk stripe_risk(const Mix &mix, double layer_height)
+{
+    StripeRisk risk;
+    if (mix.gradient || mix.components.size() < 2)
+        return risk;
+    const bool many = mix.components.size() >= 3;
+    const bool thin = mix.least_share > 0. && mix.least_share < 0.2 - 1e-9;
+    if (!many && !thin)
+        return risk;
+    risk.likely = true;
+    if (mix.least_share > 0. && layer_height > 0.)
+        risk.period = layer_height / mix.least_share;
+    return risk;
+}
+
 }} // namespace Slic3r::U1MixCheck

@@ -371,6 +371,8 @@ public:
     const Vec3crd&               size() const			{ return m_size; }
     const PrintObjectConfig&     config() const         { return m_config; }
     void                         configBrimWidth(double m)      {m_config.brim_width.value = m; }
+    // A warning on the step being run, for code outside this class (the tree support generator) that has something to tell the user.
+    void                         add_step_warning(const std::string &message) { this->active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL, message); }
     ConstLayerPtrsAdaptor        layers() const         { return ConstLayerPtrsAdaptor(&m_layers); }
     ConstSupportLayerPtrsAdaptor support_layers() const { return ConstSupportLayerPtrsAdaptor(&m_support_layers); }
     const Transform3d&           trafo() const          { return m_trafo; }

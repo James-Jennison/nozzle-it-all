@@ -2,6 +2,7 @@
 #include "CalibrationResultDialog.hpp"
 #include "SetupCompareDialog.hpp"
 #include "ColorPlanDialog.hpp"
+#include "SpoolPickerDialog.hpp"
 #include "Gizmos/GLGizmosManager.hpp"
 #include "OrientCompareDialog.hpp"
 #include "PrintNotebookDialog.hpp"
@@ -4116,6 +4117,10 @@ void MainFrame::init_menubar_as_editor()
                 break;
             }
         },
+        "", nullptr, [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("Best four spools") + dots, _L("Which four of your spools come nearest the colors the project wants, keeping its color rules, and what to swap on the printer"),
+        [this](wxCommandEvent &) { SpoolPickerDialog dlg(this); dlg.ShowModal(); },
         "", nullptr, [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(
         top_menu, wxID_ANY, _L("Print notebook") + dots, _L("What you learned from each print: notes, tags, photos, the version it was sent from"),

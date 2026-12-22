@@ -213,6 +213,8 @@ set(lisbslic3r_sources
     ColorPlan.hpp
     PaintedPreview.cpp
     PaintedPreview.hpp
+    SpoolPicker.cpp
+    SpoolPicker.hpp
     ColorDecomposeRecipe.hpp
     TexturePainting.hpp
     ImportedColours.cpp

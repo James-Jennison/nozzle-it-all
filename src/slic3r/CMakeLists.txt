@@ -104,6 +104,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CalibrationResultDialog.cpp
     GUI/ColorPlanDialog.cpp
     GUI/ColorPlanDialog.hpp
+    GUI/SpoolPickerDialog.cpp
+    GUI/SpoolPickerDialog.hpp
     GUI/SetupCompareDialog.cpp
     GUI/OrientCompareDialog.cpp
     GUI/PrintNotebookDialog.cpp

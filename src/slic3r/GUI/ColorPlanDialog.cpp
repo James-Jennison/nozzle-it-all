@@ -159,8 +159,11 @@ void ColorPlanDialog::build()
         reference_box->Add(text(m_body, _L("Reference"), Role::FigureLabel), 0, wxBOTTOM, FromDIP(kSmall));
         if (reference.IsOk())
             reference_box->Add(new wxStaticBitmap(m_body, wxID_ANY, fitted(reference, FromDIP(k_picture))), 0);
-        else
+        else if (m_plan.reference.empty())
             reference_box->Add(text(m_body, _L("No reference picture chosen."), Role::Note, k_picture), 0);
+        else
+            // TRN %1% is the path of a picture file.
+            reference_box->Add(text(m_body, format_wxstr(_L("The reference picture could not be read: %1%"), from_u8(m_plan.reference)), Role::Warn, k_picture), 0);
         ::Button *choose = button(m_body, reference.IsOk() ? _L("Change picture") : _L("Choose picture"));
         choose->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { choose_reference(); });
         reference_box->Add(choose, 0, wxTOP, FromDIP(kGap));

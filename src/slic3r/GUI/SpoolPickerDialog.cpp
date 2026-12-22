@@ -15,6 +15,7 @@
 #include "libslic3r/SpoolInventory.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/NIALook.hpp"
 #include "slic3r/GUI/NIATheme.hpp"

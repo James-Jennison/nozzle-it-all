@@ -194,10 +194,18 @@ void ColorPlanDialog::build()
         grid->AddGrowableCol(5, 1);
         for (const wxString &head : {_L("Part"), _L("Target"), _L("Predicted"), _L("Off by"), _L("Surface"), _L("Recipe")})
             grid->Add(text(m_body, head, Role::FigureLabel), 0);
+        // A swatch is a small picture of one color: a window with a background color is repainted in the dialog's own by
+        // the theme, a bitmap is not.
         const auto swatch = [&](const std::string &hex) {
-            auto *panel = new wxPanel(m_body, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(18), FromDIP(18)));
-            panel->SetBackgroundColour(colour_of(hex));
-            return panel;
+            const int side = FromDIP(18);
+            wxImage   image(side, side);
+            const wxColour c = colour_of(hex);
+            for (int y = 0; y < side; ++y)
+                for (int x = 0; x < side; ++x) {
+                    const bool edge = x == 0 || y == 0 || x == side - 1 || y == side - 1;
+                    image.SetRGB(x, y, edge ? 110 : c.Red(), edge ? 110 : c.Green(), edge ? 110 : c.Blue());
+                }
+            return new wxStaticBitmap(m_body, wxID_ANY, wxBitmap(image));
         };
         for (const ColorPlan::Row &row : eval.rows) {
             grid->Add(text(m_body, from_u8(row.part.name), Role::Body, 160), 0, wxALIGN_CENTER_VERTICAL);

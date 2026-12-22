@@ -5,6 +5,7 @@
 #include "nlohmann/json.hpp"
 #include "FilamentKit.hpp"
 
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -136,6 +137,10 @@ static void share_grid(size_t n, int least, int left, std::vector<int>& now, std
 // The smallest share a mix may have. With sub-layers a share prints as given, so 5 %. When whole layers alternate a
 // small share is one layer in many of a colour that may show as stripes rather than a blend; until the Owner's
 // swatch card is printed and measured, 20 % there (Owner, 2026-12-13: "Small shares only with sub-layers").
+static std::atomic<bool> g_mix_stripes_allowed{false};
+void set_mix_stripes_allowed(bool allowed) { g_mix_stripes_allowed = allowed; }
+bool mix_stripes_allowed() { return g_mix_stripes_allowed; }
+
 static int least_share(bool sublayer) { return sublayer ? 5 : 20; }
 
 static const std::vector<std::vector<int>>& share_grid(size_t n, bool sublayer)
@@ -319,7 +324,9 @@ static std::shared_ptr<const std::vector<PrintedMix>> printed_mixes(const std::v
     static std::mutex                                                              lock;
     static std::vector<std::pair<std::string, std::shared_ptr<const std::vector<PrintedMix>>>> made;
     // The kits' generation too: a newly fitted kit changes the predicted colours.
-    std::string key = (sublayer ? "s" : "a") + std::to_string(filament_kits_generation());
+    // Four-color mixes are offered with sub-layers, or when stripes are allowed; the list is made once for each case.
+    const bool four = sublayer || mix_stripes_allowed();
+    std::string key = std::string(sublayer ? "s" : "a") + (four ? "4" : "3") + std::to_string(filament_kits_generation());
     for (const auto& f : filaments)
         key += "|" + std::to_string(f.filament_index) + f.color_hex + "/" + f.type;
     {
@@ -363,7 +370,7 @@ static std::shared_ptr<const std::vector<PrintedMix>> printed_mixes(const std::v
             add({i, j});
             for (size_t k = j + 1; k < n; ++k) {
                 add({i, j, k});
-                if (k < 6)
+                if (four && k < 6)
                     for (size_t l = k + 1; l < std::min<size_t>(n, 6); ++l)
                         add({i, j, k, l});
             }

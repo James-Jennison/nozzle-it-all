@@ -1,3 +1,4 @@
+#include "libslic3r/ColorDecomposeRecipe.hpp"
 #include "slic3r/Utils/U1ApiKeys.hpp"
 #include "slic3r/Utils/NIATextSize.hpp"
 #include "slic3r/Utils/CameraRelay.hpp"
@@ -10056,6 +10057,7 @@ void GUI_App::load_current_presets(bool active_preset_combox/*= false*/, bool ch
     if (check_printer_presets_)
         check_printer_presets();
     remember_printer_api_keys(*preset_bundle);
+    set_mix_stripes_allowed(app_config->get_bool("allow_mix_stripes"));
 
     auto& edited_printer_preset = preset_bundle->printers.get_edited_preset();
     PrinterTechnology printer_technology = edited_printer_preset.printer_technology();

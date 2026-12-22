@@ -502,3 +502,52 @@ TEST_CASE("A kit fitted from a photo without a white filament is not balanced", 
         CHECK_THAT(g, Catch::Matchers::WithinAbs(1., 1e-12));
     CHECK(kit_blend_color({kit}, {"#08ABFB", "#F9ED3D"}, {50, 50}) == kit_mix_color(kit, {0, 1}, {50., 50.}));
 }
+
+TEST_CASE("The color matcher offers at most three colors in whole layers unless stripes are allowed", "[FilamentMixer][StripeGuard]")
+{
+    struct Restore { bool was = mix_stripes_allowed(); ~Restore() { set_mix_stripes_allowed(was); } } restore;
+    std::vector<ColorDecomposePhysicalFilament> loaded;
+    unsigned int index = 1;
+    for (const char *hex : {"#00AEEF", "#EC008C", "#FFF200", "#FFFFFF"}) {
+        ColorDecomposePhysicalFilament f;
+        f.color_hex = hex; f.name = "PLA"; f.type = "PLA"; f.filament_index = index++;
+        loaded.push_back(f);
+    }
+    // Greys and muted colors between the four, where a four-color mix is the nearest.
+    std::vector<std::string> targets;
+    for (int r = 40; r <= 200; r += 40)
+        for (int g = 40; g <= 200; g += 40)
+            for (int b = 40; b <= 200; b += 40) {
+                char buf[8];
+                std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
+                targets.push_back(buf);
+            }
+
+    set_mix_stripes_allowed(false);
+    size_t most_without = 0;
+    for (const std::string &hex : targets) {
+        ColorDecomposeRgb rgb;
+        REQUIRE(color_decompose_hex_to_rgb(hex, rgb));
+        most_without = std::max(most_without, recommend_from_physical_filaments(rgb, loaded, "", false).components.size());
+    }
+    CHECK(most_without <= 3);
+
+    set_mix_stripes_allowed(true);
+    size_t most_with = 0;
+    for (const std::string &hex : targets) {
+        ColorDecomposeRgb rgb;
+        REQUIRE(color_decompose_hex_to_rgb(hex, rgb));
+        most_with = std::max(most_with, recommend_from_physical_filaments(rgb, loaded, "", false).components.size());
+    }
+    CHECK(most_with == 4);
+
+    // With sub-layers a mix is blended within a layer, so nothing is held back whatever the setting says.
+    set_mix_stripes_allowed(false);
+    size_t most_sublayer = 0;
+    for (const std::string &hex : targets) {
+        ColorDecomposeRgb rgb;
+        REQUIRE(color_decompose_hex_to_rgb(hex, rgb));
+        most_sublayer = std::max(most_sublayer, recommend_from_physical_filaments(rgb, loaded, "", true).components.size());
+    }
+    CHECK(most_sublayer == 4);
+}

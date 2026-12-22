@@ -1,3 +1,4 @@
+#include "libslic3r/ColorDecomposeRecipe.hpp"
 #include "slic3r/Utils/NIATextSize.hpp"
 #include "slic3r/Utils/Meshy.hpp"
 #include "slic3r/Utils/MyMiniFactory.hpp"
@@ -1100,6 +1101,8 @@ wxBoxSizer *PreferencesDialog::create_item_checkbox(wxString title, wxString too
      //// save config
     checkbox->Bind(wxEVT_TOGGLEBUTTON, [this, checkbox, param](wxCommandEvent &e) {
         app_config->set_bool(param, checkbox->GetValue());
+        if (param == "allow_mix_stripes")
+            set_mix_stripes_allowed(checkbox->GetValue());
         // Switching the import statement back on also forgets the kinds of file it was switched off for.
         if (param == "show_import_limits" && checkbox->GetValue())
             app_config->set("import_limits_hidden", "");
@@ -2265,6 +2268,11 @@ void PreferencesDialog::create_items()
     g_sizer->Add(create_item_checkbox(_L("How long a spool lasts"),
                                       _L("In the spool list: about how long a spool lasts at the rate prints from NIA took from it lately."),
                                       NIANotices::config_key(NIANotices::Kind::SpoolForecast)));
+
+    g_sizer->Add(create_item_checkbox(_L("Allow color mixes that may show stripes"),
+                                      _L("Printed in whole layers, a mix of four colors can show as regular lines. The color matcher and AI auto-paint offer mixes of at most three colors unless this is on. "
+                                         "Mixed color sublayer is not affected: it blends within a layer."),
+                                      "allow_mix_stripes"));
 
     //// GENERAL > Project
     g_sizer->Add(create_item_title(_L("Project")), 1, wxEXPAND);

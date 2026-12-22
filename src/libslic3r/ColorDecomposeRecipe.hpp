@@ -51,6 +51,13 @@ double snap_mixed_share(double share);
 // Shares in percent as they print (see snap_mixed_share), summing to 100; a share that prints as none is 0.
 std::vector<int> mixed_shares_as_printed(const std::vector<int>& ratios, bool sublayer);
 
+// Stripe guard. A mix printed in whole layers, in turns, of four colors showed regular lines on a U1 (a four-way khaki
+// across a whole leg); a three-way mix was not seen either way and a two-way 25/75 mix showed none. So with whole layers
+// the matcher offers mixes of at most three colors, unless stripes are wanted: with sub-layers every mix is blended
+// within a layer and nothing is held back. The Owner's rule (2026-12-19): avoid stripes unless asked for.
+void set_mix_stripes_allowed(bool allowed);
+bool mix_stripes_allowed();
+
 // The mix of the loaded filaments nearest a colour: 2, 3 or 4 of them (4 among the first six: as the project lists them with up to eight loaded, the six nearest past eight), shares in 5 % steps,
 // each mix judged by its shares as they print (see snap_mixed_share) and returned with those shares. *sublayer* is the
 // enable_mixed_color_sublayer setting: with it shares from 5 %; without it (whole layers alternate) from 20 %, since a

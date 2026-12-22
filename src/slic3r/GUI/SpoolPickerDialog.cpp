@@ -65,6 +65,7 @@ SpoolPickerDialog::SpoolPickerDialog(wxWindow *parent)
         if (printer.config.has("print_host"))
             host = U1Jobs::printer_key(printer.config.opt_string("print_host"));
         m_printer_name = printer.name;
+        m_has_printer  = !host.empty();
     }
     bool                     damaged = false;
     const Spools::Inventory inventory = Spools::Inventory::load(Spools::inventory_path(), &damaged);
@@ -90,6 +91,8 @@ void SpoolPickerDialog::build()
     m_content   = new wxBoxSizer(wxVERTICAL);
     m_content->Add(text(m_body, _L("A list only: nothing in the project or on the printer changes."), Role::Note), 0, wxBOTTOM, FromDIP(kGap));
 
+    if (!m_has_printer)
+        m_content->Add(text(m_body, _L("The selected printer has no address, so what is loaded on it is not known: the swaps are not worked out."), Role::Note, 520), 0, wxBOTTOM, FromDIP(kGap));
     if (m_plan.empty())
         m_content->Add(text(m_body, _L("This project has no color plan yet. AI auto-paint and the color matcher save one when they paint, so the spools can be ranked against the colors wanted."), Role::Body, 520), 0);
     else if (m_candidates.empty())
@@ -171,13 +174,16 @@ void SpoolPickerDialog::rebuild_rows()
                 content->Add(text(box, why, Role::Danger, 460), 0);
             }
         wxString swaps;
-        if (loadout.swaps.empty())
+        if (!m_has_printer)
+            swaps = wxString();
+        else if (loadout.swaps.empty())
             swaps = _L("No swaps: the printer already has these loaded");
         else
             // TRN %1% is a number of spools to change on the printer.
             swaps = format_wxstr(_L_PLURAL("%1% spool to swap on the printer", "%1% spools to swap on the printer", loadout.swaps.size()), loadout.swaps.size());
-        content->Add(text(box, swaps, Role::Note, 460), 0, wxBOTTOM, FromDIP(kGap));
-        if (!loadout.swaps.empty()) {
+        if (!swaps.IsEmpty())
+            content->Add(text(box, swaps, Role::Note, 460), 0, wxBOTTOM, FromDIP(kGap));
+        if (m_has_printer && !loadout.swaps.empty()) {
             ::Button *show = NIALook::button(box, _L("Show the swaps"));
             show->Bind(wxEVT_BUTTON, [this, loadout](wxCommandEvent &) { show_swaps(loadout); });
             content->Add(show, 0);

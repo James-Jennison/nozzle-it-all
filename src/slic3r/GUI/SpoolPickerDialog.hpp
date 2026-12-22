@@ -33,6 +33,7 @@ private:
     ColorPlan::Plan                       m_plan;
     std::vector<SpoolPicker::Candidate>   m_candidates;
     std::string                           m_printer_name;
+    bool                                  m_has_printer{false}; // the selected printer has an address, so what is loaded on it can be known
     int                                   m_pool{0};
     wxScrolledWindow                     *m_body{nullptr};
     wxBoxSizer                           *m_content{nullptr};

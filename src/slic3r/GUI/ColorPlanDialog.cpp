@@ -30,6 +30,9 @@
 #include "slic3r/GUI/NIATheme.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
+#include "slic3r/GUI/Widgets/ComboBox.hpp"
+#include "slic3r/GUI/Widgets/TextInput.hpp"
+#include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/Widgets/StaticBox.hpp"
 #include "slic3r/GUI/format.hpp"
@@ -88,6 +91,93 @@ wxBitmap fitted(const wxImage &image, int side)
 }
 
 } // namespace
+
+// Asks for one rule: its kind, the parts or spool it is about. The answer is read with rule().
+class ColorRuleDialog : public DPIDialog
+{
+public:
+    ColorRuleDialog(wxWindow *parent, const std::vector<std::string> &parts, const std::vector<std::string> &spools)
+        : DPIDialog(parent, wxID_ANY, _L("Add a color rule"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
+        , m_parts(parts), m_spools(spools)
+    {
+        using namespace NIALook;
+        SetFont(Label::Body_14);
+        SetBackgroundColour(NIATheme::surface(wxGetApp().dark_mode()));
+        auto *sizer = new wxBoxSizer(wxVERTICAL);
+        const int width = FromDIP(320);
+        const auto combo = [&](const wxString &label, ::ComboBox *&box) {
+            sizer->Add(text(this, label, Role::FigureLabel), 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(kPad));
+            box = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), 0, nullptr, wxCB_READONLY);
+            sizer->Add(box, 0, wxLEFT | wxRIGHT, FromDIP(kPad));
+        };
+        combo(_L("Rule"), m_kind);
+        m_kind->Append(_L("A part is always on a spool"));
+        m_kind->Append(_L("Two parts are different colors"));
+        m_kind->Append(_L("The lowest part of the model is one color"));
+        m_kind->Append(_L("A part is never a mix"));
+        m_kind->SetSelection(0);
+        combo(_L("Part"), m_part);
+        combo(_L("Other part (for different colors)"), m_other);
+        combo(_L("Spool (for a part on a spool)"), m_spool);
+        for (const std::string &name : parts) {
+            m_part->Append(from_u8(name));
+            m_other->Append(from_u8(name));
+        }
+        for (const std::string &name : spools)
+            m_spool->Append(from_u8(name));
+        if (!parts.empty()) {
+            m_part->SetSelection(0);
+            m_other->SetSelection(std::min<int>(1, int(parts.size()) - 1));
+        }
+        if (!spools.empty())
+            m_spool->SetSelection(0);
+        sizer->Add(text(this, _L("Height in mm of the lowest part (for one color)"), Role::FigureLabel), 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(kPad));
+        m_height = new ::TextInput(this, "8", wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(width, -1));
+        sizer->Add(m_height, 0, wxLEFT | wxRIGHT, FromDIP(kPad));
+        auto *buttons = new DialogButtons(this, {"OK", "Cancel"});
+        buttons->GetOK()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_OK); });
+        buttons->GetCANCEL()->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { EndModal(wxID_CANCEL); });
+        sizer->Add(buttons, 0, wxEXPAND | wxTOP, FromDIP(kPad));
+        SetSizerAndFit(sizer);
+        CenterOnParent();
+        wxGetApp().UpdateDlgDarkUI(this);
+        NIALook::retheme(this);
+    }
+
+    ColorPlan::Rule rule() const
+    {
+        ColorPlan::Rule r;
+        r.kind = ColorPlan::Rule::Kind(std::clamp(m_kind->GetSelection(), 0, 3));
+        const auto at = [](const std::vector<std::string> &v, int i) { return i >= 0 && size_t(i) < v.size() ? v[size_t(i)] : std::string(); };
+        r.part  = at(m_parts, m_part->GetSelection());
+        r.other = at(m_parts, m_other->GetSelection());
+        r.spool = at(m_spools, m_spool->GetSelection());
+        double mm = 0.;
+        m_height->GetTextCtrl()->GetValue().ToDouble(&mm);
+        r.below_mm = std::clamp(mm, 0., 1000.);
+        return r;
+    }
+    bool usable() const
+    {
+        const ColorPlan::Rule r = rule();
+        switch (r.kind) {
+        case ColorPlan::Rule::Kind::OnSpool:  return !r.part.empty() && !r.spool.empty();
+        case ColorPlan::Rule::Kind::Distinct: return !r.part.empty() && !r.other.empty() && r.part != r.other;
+        case ColorPlan::Rule::Kind::OneColor: return r.below_mm > 0.;
+        case ColorPlan::Rule::Kind::NeverMix: return !r.part.empty();
+        }
+        return false;
+    }
+
+protected:
+    void on_dpi_changed(const wxRect &) override { Fit(); Refresh(); }
+    void on_sys_color_changed() override { NIALook::retheme(this); }
+
+private:
+    std::vector<std::string> m_parts, m_spools;
+    ::ComboBox              *m_kind{nullptr}, *m_part{nullptr}, *m_other{nullptr}, *m_spool{nullptr};
+    ::TextInput             *m_height{nullptr};
+};
 
 ColorPlanDialog::ColorPlanDialog(wxWindow *parent)
     : DPIDialog(parent ? parent : static_cast<wxWindow *>(wxGetApp().mainframe), wxID_ANY, _L("How it will really look"), wxDefaultPosition, wxDefaultSize,
@@ -198,6 +288,7 @@ void ColorPlanDialog::build()
             grid->Add(text(m_body, recipe, row.stripes ? Role::Warn : Role::Body, 300), 1, wxEXPAND | wxALIGN_CENTER_VERTICAL);
         }
         m_content->Add(grid, 0, wxEXPAND);
+        rules_card();
     }
     m_body->SetSizer(m_content);
 
@@ -221,6 +312,100 @@ void ColorPlanDialog::build()
     CenterOnParent();
     wxGetApp().UpdateDlgDarkUI(this);
     NIALook::retheme(this);
+}
+
+void ColorPlanDialog::rules_card()
+{
+    using namespace NIALook;
+    const std::vector<std::string> colors = wxGetApp().plater()->get_extruder_colors_from_plater_config();
+    std::vector<std::string>       names;
+    const std::vector<std::string> &presets = wxGetApp().preset_bundle->filament_presets;
+    for (size_t i = 0; i < colors.size(); ++i)
+        names.push_back(i < presets.size() ? presets[i] : "Mixed filament " + std::to_string(i + 1));
+    std::vector<const ModelObject *> objects;
+    for (const ModelObject *object : wxGetApp().plater()->model().objects)
+        objects.push_back(object);
+    const std::vector<ColorPlan::RuleResult> results = ColorPlan::check_rules(m_plan, names, colors, [&](double below_mm) { return PaintedPreview::slots_below(objects, colors, below_mm); });
+
+    wxBoxSizer *content = nullptr;
+    StaticBox  *card_box = card(m_body, _L("Color rules"), content);
+    if (m_plan.rules.empty())
+        content->Add(text(card_box, _L("No rules yet. A rule is kept with the project, for example that skin is always on one spool."), Role::Note, 520), 0, wxBOTTOM, FromDIP(kGap));
+    for (size_t i = 0; i < m_plan.rules.size() && i < results.size(); ++i) {
+        const ColorPlan::Rule      &rule   = m_plan.rules[i];
+        const ColorPlan::RuleResult &result = results[i];
+        const wxString part = from_u8(rule.part), other = from_u8(rule.other), spool = from_u8(rule.spool);
+        wxString sentence;
+        switch (rule.kind) {
+        // TRN %1% is a part of the model, %2% the name of a spool.
+        case ColorPlan::Rule::Kind::OnSpool:  sentence = format_wxstr(_L("%1% is always on %2%"), part, spool); break;
+        // TRN %1% and %2% are parts of the model.
+        case ColorPlan::Rule::Kind::Distinct: sentence = format_wxstr(_L("%1% and %2% are different colors"), part, other); break;
+        // TRN %1% is a height in millimeters.
+        case ColorPlan::Rule::Kind::OneColor: sentence = format_wxstr(_L("Everything below %1% mm is one color"), wxString::Format("%.1f", rule.below_mm)); break;
+        // TRN %1% is a part of the model.
+        case ColorPlan::Rule::Kind::NeverMix: sentence = format_wxstr(_L("%1% is never a mix"), part); break;
+        }
+        wxString state;
+        Role     role = Role::Note;
+        if (result.state == ColorPlan::RuleResult::State::Kept) {
+            state = _L("kept");
+            role  = Role::Good;
+        } else if (result.state == ColorPlan::RuleResult::State::NotChecked) {
+            state = _L("not checked: a part or the painting could not be read");
+        } else {
+            role = Role::Danger;
+            switch (rule.kind) {
+            // TRN %1% is the name of a filament.
+            case ColorPlan::Rule::Kind::OnSpool:  state = format_wxstr(_L("broken: it is on %1%"), from_u8(result.found)); break;
+            // TRN %1% and %2% are the names of filaments.
+            case ColorPlan::Rule::Kind::Distinct: state = format_wxstr(_L("broken: %1% and %2% look alike or are one filament"), from_u8(result.found), from_u8(result.found2)); break;
+            // TRN %1% and %2% are the names of filaments.
+            case ColorPlan::Rule::Kind::OneColor: state = format_wxstr(_L("broken: it is %1% and %2%"), from_u8(result.found), from_u8(result.found2)); break;
+            // TRN %1% describes a mix.
+            case ColorPlan::Rule::Kind::NeverMix: state = format_wxstr(_L("broken: it is %1%"), from_u8(result.found)); break;
+            }
+        }
+        auto *row = new wxBoxSizer(wxHORIZONTAL);
+        auto *words = new wxBoxSizer(wxVERTICAL);
+        words->Add(text(card_box, sentence, Role::Body, 380), 0);
+        words->Add(text(card_box, state, role, 380), 0);
+        row->Add(words, 1, wxALIGN_CENTER_VERTICAL);
+        ::Button *remove = button(card_box, _L("Remove"));
+        remove->Bind(wxEVT_BUTTON, [this, i](wxCommandEvent &) { remove_rule(i); });
+        row->Add(remove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(kGap));
+        content->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(kGap));
+    }
+    ::Button *add = button(card_box, _L("Add rule"));
+    add->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { add_rule(); });
+    content->Add(add, 0, wxTOP, FromDIP(kSmall));
+    m_content->Add(card_box, 0, wxEXPAND | wxTOP, FromDIP(kPad));
+}
+
+void ColorPlanDialog::add_rule()
+{
+    std::vector<std::string> parts;
+    for (const ColorPlan::Part &p : m_plan.parts)
+        parts.push_back(p.name);
+    std::vector<std::string>       spools;
+    const std::vector<std::string> &presets = wxGetApp().preset_bundle->filament_presets;
+    for (const std::string &name : presets)
+        spools.push_back(name);
+    ColorRuleDialog dialog(this, parts, spools);
+    if (dialog.ShowModal() != wxID_OK || !dialog.usable())
+        return;
+    m_plan.rules.push_back(dialog.rule());
+    save_plan();
+    EndModal(wxID_REFRESH);
+}
+
+void ColorPlanDialog::remove_rule(size_t index)
+{
+    if (index >= m_plan.rules.size())
+        return;
+    m_plan.rules.erase(m_plan.rules.begin() + std::ptrdiff_t(index));
+    save_plan();
+    EndModal(wxID_REFRESH);
 }
 
 void ColorPlanDialog::choose_reference()

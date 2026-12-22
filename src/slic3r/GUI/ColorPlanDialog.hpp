@@ -36,6 +36,9 @@ protected:
 
 private:
     void build();
+    void rules_card();
+    void add_rule();
+    void remove_rule(size_t index);
     void choose_reference();
     void save_plan();
 

@@ -76,3 +76,34 @@ TEST_CASE("A painted model is drawn without a graphics context, in the sizes ask
         CHECK(PaintedPreview::thumbnails({}, colors, params).empty());
     }
 }
+
+TEST_CASE("The slots painted on the lowest layers of a model are read from its paint", "[PaintedPreview]")
+{
+    Model model;
+    auto *object = model.add_object();
+    object->name = "cube";
+    ModelVolume *volume = object->add_volume(make_cube(20, 20, 20));
+    object->add_instance();
+    const std::vector<std::string> colors = {"#FF0000", "#0000FF", "#00FF00"};
+    const std::vector<const ModelObject *> objects = {object};
+
+    // Unpainted: the volume's own filament (slot 1) on every face.
+    CHECK(PaintedPreview::slots_below(objects, colors, 5.) == std::vector<int>{1});
+
+    // The faces on the lowest 5 mm painted with slot 2.
+    TriangleSelector selector(volume->mesh());
+    const indexed_triangle_set &its = volume->mesh().its;
+    float lowest = its.vertices.front().z();
+    for (const Vec3f &v : its.vertices) lowest = std::min(lowest, v.z());
+    for (int facet = 0; facet < int(its.indices.size()); ++facet) {
+        const auto &t = its.indices[facet];
+        const float z = (its.vertices[t[0]].z() + its.vertices[t[1]].z() + its.vertices[t[2]].z()) / 3.f;
+        if (z - lowest < 5.f)
+            selector.set_facet(facet, EnforcerBlockerType::Extruder2);
+    }
+    volume->mmu_segmentation_facets.set(selector);
+    CHECK(PaintedPreview::slots_below(objects, colors, 5.) == std::vector<int>{2});
+    // Taller than the painted band, both colors are there.
+    CHECK(PaintedPreview::slots_below(objects, colors, 15.).size() == 2);
+    CHECK(PaintedPreview::slots_below({}, colors, 5.).empty());
+}

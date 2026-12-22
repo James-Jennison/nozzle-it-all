@@ -1,6 +1,7 @@
 #include "PaintedPreview.hpp"
 
 #include <algorithm>
+#include <map>
 
 #include "ColorDecomposeRecipe.hpp"
 #include "Model.hpp"
@@ -20,7 +21,7 @@ SemanticPaint::FaceColor face_color(const std::string &hex)
 } // namespace
 
 void collect(const std::vector<const ModelObject *> &objects, const std::vector<std::string> &slot_colors, indexed_triangle_set &all,
-             std::vector<SemanticPaint::FaceColor> &colors)
+             std::vector<SemanticPaint::FaceColor> &colors, std::vector<int> *slots_out)
 {
     const int slots = int(slot_colors.size());
     for (const ModelObject *object : objects) {
@@ -49,10 +50,40 @@ void collect(const std::vector<const ModelObject *> &objects, const std::vector<
                 for (const stl_triangle_vertex_indices &t : part.indices) {
                     all.indices.emplace_back(t[0] + base, t[1] + base, t[2] + base);
                     colors.push_back(c);
+                    if (slots_out != nullptr)
+                        slots_out->push_back(state == 0 ? own : state);
                 }
             }
         }
     }
+}
+
+std::vector<int> slots_below(const std::vector<const ModelObject *> &objects, const std::vector<std::string> &slot_colors, double below_mm)
+{
+    indexed_triangle_set                  its;
+    std::vector<SemanticPaint::FaceColor> colors;
+    std::vector<int>                      slots;
+    collect(objects, slot_colors, its, colors, &slots);
+    if (its.indices.empty() || slots.size() != its.indices.size())
+        return {};
+    float lowest = its.vertices.front().z();
+    for (const Vec3f &v : its.vertices)
+        lowest = std::min(lowest, v.z());
+    std::map<int, double> area;
+    double                total = 0.;
+    for (size_t i = 0; i < its.indices.size(); ++i) {
+        const Vec3f &a = its.vertices[its.indices[i][0]], &b = its.vertices[its.indices[i][1]], &c = its.vertices[its.indices[i][2]];
+        if ((a.z() + b.z() + c.z()) / 3.f - lowest >= float(below_mm))
+            continue;
+        const double tri = 0.5 * (b - a).cross(c - a).norm();
+        area[slots[i]] += tri;
+        total += tri;
+    }
+    std::vector<int> out;
+    for (const auto &[slot, a] : area)
+        if (total > 0. && a >= 0.001 * total)
+            out.push_back(slot);
+    return out;
 }
 
 ThumbnailsList thumbnails(const std::vector<const ModelObject *> &objects, const std::vector<std::string> &slot_colors, const ThumbnailsParams &params)

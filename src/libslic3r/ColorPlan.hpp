@@ -1,6 +1,7 @@
 #ifndef slic3r_ColorPlan_hpp_
 #define slic3r_ColorPlan_hpp_
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -34,10 +35,27 @@ struct Part
     bool        whole_layers{true}; // a mix printed in whole layers, in turns
 };
 
+// A rule the colors must keep, saved with the project (the Owner's standing requirements for the statues).
+struct Rule
+{
+    enum class Kind {
+        OnSpool,  // *part* is always printed from a spool whose name holds *spool* (skin on Skin Tone)
+        Distinct, // *part* and *other* are printed from different filaments, and look different
+        OneColor, // everything lower than *below_mm* above the model's bottom is one filament (the plinth, top included)
+        NeverMix  // *part* is a physical filament, never a mix
+    };
+    Kind        kind{Kind::OnSpool};
+    std::string part;
+    std::string other;
+    std::string spool;
+    double      below_mm{0.};
+};
+
 struct Plan
 {
     std::string       reference; // path of the reference picture, empty when none was given
     std::vector<Part> parts;
+    std::vector<Rule> rules;
     bool empty() const { return parts.empty(); }
 };
 
@@ -75,7 +93,25 @@ struct Evaluation
 // judged by that slot's color now; a part on a mix by its recorded prediction (or the slot's color when it has none).
 Evaluation evaluate(const Plan &plan, const std::vector<std::string> &slot_colors, double layer_height);
 
+// What a rule says now. *Broken* carries what was found, as words of the project's own (a spool's name, a part's name).
+struct RuleResult
+{
+    enum class State { Kept, Broken, NotChecked } state{State::NotChecked};
+    std::string found;  // Broken: what was found instead (the spool the part is on; the shared filament; the other filament)
+    std::string found2; // OneColor: the filament the extra color is
+};
+
+// Where the model's lowest layers are painted: the slots used on faces lower than *below_mm* above the bottom, from the
+// painted mesh; empty when it cannot be read.
+using SlotsBelow = std::function<std::vector<int>(double below_mm)>;
+
+// *slot_names* holds the project's filament names, slot 1 first. A rule about a part the plan does not have is NotChecked.
+std::vector<RuleResult> check_rules(const Plan &plan, const std::vector<std::string> &slot_names, const std::vector<std::string> &slot_colors,
+                                    const SlotsBelow &slots_below);
+
 // How far off counts as a miss. 25 is where the color matcher itself calls a result far; a key part gets less room.
+// Two parts that must be distinct are at least this far apart (CIE76) as printed.
+constexpr double k_distinct_apart = 12.;
 constexpr double k_big_miss     = 25.;
 constexpr double k_big_miss_key = 15.;
 

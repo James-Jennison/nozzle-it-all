@@ -122,3 +122,60 @@ TEST_CASE("A color plan stored with a project comes back with it", "[ColorPlan][
     CHECK(back->parts.size() == 3);
     CHECK(back->reference == "/pictures/blanche.png");
 }
+
+TEST_CASE("Color rules are kept with the plan and say which of them hold", "[ColorPlan][Rules]")
+{
+    ColorPlan::Plan plan = sample_plan();
+    ColorPlan::Rule on_skin;      on_skin.kind = ColorPlan::Rule::Kind::OnSpool;  on_skin.part = "skin"; on_skin.spool = "Skin Tone";
+    ColorPlan::Rule distinct;     distinct.kind = ColorPlan::Rule::Kind::Distinct; distinct.part = "Skin"; distinct.other = "Kimono";
+    ColorPlan::Rule plinth;       plinth.kind = ColorPlan::Rule::Kind::OneColor;  plinth.below_mm = 8.3;
+    ColorPlan::Rule never_mix;    never_mix.kind = ColorPlan::Rule::Kind::NeverMix; never_mix.part = "Trousers";
+    ColorPlan::Rule unknown_part; unknown_part.kind = ColorPlan::Rule::Kind::NeverMix; unknown_part.part = "Shoes";
+    plan.rules = {on_skin, distinct, plinth, never_mix, unknown_part};
+
+    SECTION("they survive the text form")
+    {
+        const auto back = ColorPlan::from_json(ColorPlan::to_json(plan));
+        REQUIRE(back.has_value());
+        REQUIRE(back->rules.size() == 5);
+        CHECK(back->rules[0].kind == ColorPlan::Rule::Kind::OnSpool);
+        CHECK(back->rules[0].spool == "Skin Tone");
+        CHECK(back->rules[2].kind == ColorPlan::Rule::Kind::OneColor);
+        CHECK_THAT(back->rules[2].below_mm, WithinAbs(8.3, 1e-9));
+        CHECK(back->rules[3].part == "Trousers");
+        // A plan without rules is read as before.
+        CHECK(ColorPlan::from_json("{\"parts\": []}")->rules.empty());
+    }
+
+    SECTION("a rule is kept, broken or not checked by what the project holds now")
+    {
+        const std::vector<std::string> names  = {"Mika3D PLA Cyan", "Gryddle PLA Skin Tone", "Sunlu Coffee Brown", "Mika3D PLA Red", "Mix"};
+        const std::vector<std::string> colors = {"#50D3B2", "#F5DDC8", "#623412", "#AA2E37", "#B0A07F"};
+        const auto one_slot = [](double) { return std::vector<int>{3}; };
+        auto r = ColorPlan::check_rules(plan, names, colors, one_slot);
+        REQUIRE(r.size() == 5);
+        CHECK(r[0].state == ColorPlan::RuleResult::State::Kept);     // skin is on slot 2, Skin Tone
+        CHECK(r[1].state == ColorPlan::RuleResult::State::Kept);     // skin pale, kimono cyan
+        CHECK(r[2].state == ColorPlan::RuleResult::State::Kept);     // the plinth is all slot 3
+        CHECK(r[3].state == ColorPlan::RuleResult::State::Broken);   // the trousers are a four-color mix
+        CHECK(r[4].state == ColorPlan::RuleResult::State::NotChecked); // no part called Shoes
+
+        // The skin spool swapped for another: the rule is broken and says what the skin is on.
+        const std::vector<std::string> swapped = {"Mika3D PLA Cyan", "Panchroma PLA Peach", "Sunlu Coffee Brown", "Mika3D PLA Red", "Mix"};
+        r = ColorPlan::check_rules(plan, swapped, colors, one_slot);
+        CHECK(r[0].state == ColorPlan::RuleResult::State::Broken);
+        CHECK(r[0].found == "Panchroma PLA Peach");
+
+        // A plinth with the top ring in another filament.
+        r = ColorPlan::check_rules(plan, names, colors, [](double) { return std::vector<int>{1, 3}; });
+        CHECK(r[2].state == ColorPlan::RuleResult::State::Broken);
+        CHECK(r[2].found == "Mika3D PLA Cyan");
+        CHECK(r[2].found2 == "Sunlu Coffee Brown");
+
+        // Skin and kimono on one filament are not distinct.
+        ColorPlan::Plan same = plan;
+        same.parts[2].slot = 2;
+        r = ColorPlan::check_rules(same, names, colors, one_slot);
+        CHECK(r[1].state == ColorPlan::RuleResult::State::Broken);
+    }
+}

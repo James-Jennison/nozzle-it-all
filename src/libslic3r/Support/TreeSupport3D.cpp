@@ -36,6 +36,7 @@
 #include "TriangleMeshSlicer.hpp"
 #include "TreeSupport.hpp"
 #include "I18N.hpp"
+#include "format.hpp"
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Utils.hpp"
 
@@ -4326,7 +4327,14 @@ void generate_tree_support_3D(PrintObject &print_object, TreeSupport* tree_suppo
     std::transform(bedpts.begin(), bedpts.end(), std::back_inserter(bedptsf), [](const Point &p) { return unscale(p); });
     BuildVolume build_volume{ bedptsf, tree_support->m_print_config->printable_height, {}, {} };
 
+    const int lost_before = tree_support_lost_branches().load();
     TreeSupport3D::generate_support_areas(*print_object.print(), tree_support, build_volume, { idx }, throw_on_cancel);
+    // The generator only logs a lost branch; a warning on the slice lets the user see it and decide (another support style,
+    // another angle) before printing. Counted across every object being sliced at once, so it may name a neighbor's branches too.
+    if (const int lost = tree_support_lost_branches().load() - lost_before; lost > 0)
+        print_object.active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
+            Slic3r::format(_u8L("Object %1%: the tree supports may be missing %2% branch(es) (the generator reported them as possibly lost). "
+                                "Look at the supports in the preview, or try another support style."), print_object.model_object()->name, lost));
 }
 
 } // namespace Slic3r

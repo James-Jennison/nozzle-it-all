@@ -2573,7 +2573,7 @@ StringObjectException Print::validate(std::vector<StringObjectException> *warnin
             print_object.model_object()->has_custom_layering()) {
             if (const std::vector<coordf_t> &layers = layer_height_profile(print_object_idx); ! layers.empty())
                 if (! check_object_layers_fixed(print_object.slicing_parameters(), layers))
-                    return {_u8L("Variable layer height is not supported with Organic supports.") };
+                    return {_u8L("Variable layer height is not supported with Organic supports. Set the support style to Tree Slim or Tree Hybrid, or use fixed layer heights.") };
         }
 
     if ((this->has_wipe_tower() || this->has_belt_purge_tower()) && ! m_objects.empty()) {

@@ -9,6 +9,7 @@
 #ifndef slic3r_TreeSupportCommon_hpp
 #define slic3r_TreeSupportCommon_hpp
 
+#include <atomic>
 #include "../libslic3r.h"
 #include "../Polygon.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -608,8 +609,14 @@ private:
 
 inline double tiny_area_threshold() { return sqr(scaled<double>(0.001)); }
 
+// How many branches the tree support generator reported as possibly lost (a branch that could not be carried down). A
+// counter, not a log line, so the slicing can tell the user: the log alone is only ever seen by someone who looks.
+inline std::atomic<int> &tree_support_lost_branches() { static std::atomic<int> count{0}; return count; }
+
 inline void tree_supports_show_error(std::string_view message, bool critical)
 { // todo Remove!  ONLY FOR PUBLIC BETA!!
+    if (critical && message.substr(0, 23) == "Potentially lost branch")
+        ++tree_support_lost_branches();
     printf("Error: %s, critical: %d\n", message.data(), int(critical));
 #ifdef TREE_SUPPORT_SHOW_ERRORS_WIN32
     static bool g_showed_critical_error = false;

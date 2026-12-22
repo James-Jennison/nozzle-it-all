@@ -1,3 +1,4 @@
+#include "libslic3r/ColorPlan.hpp"
 #include "U1MixCheck.hpp"
 
 #include <algorithm>
@@ -137,15 +138,11 @@ std::vector<Finding> check(const std::vector<Mix> &mixes, const std::vector<int>
 StripeRisk stripe_risk(const Mix &mix, double layer_height)
 {
     StripeRisk risk;
-    if (mix.gradient || mix.components.size() < 2)
+    if (mix.gradient)
         return risk;
-    const bool many = mix.components.size() >= 3;
-    const bool thin = mix.least_share > 0. && mix.least_share < 0.2 - 1e-9;
-    if (!many && !thin)
-        return risk;
-    risk.likely = true;
-    if (mix.least_share > 0. && layer_height > 0.)
-        risk.period = layer_height / mix.least_share;
+    const ColorPlan::StripeRisk found = ColorPlan::stripe_risk(int(mix.components.size()), mix.least_share, true, layer_height);
+    risk.likely = found.likely;
+    risk.period = found.period;
     return risk;
 }
 

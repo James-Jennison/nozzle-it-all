@@ -617,6 +617,8 @@ public:
     bool get_enable_print_status();
     //BBS
     void update_side_button_style();
+    // Presses the Print button as a click on it would (for a window that offers "Continue to print").
+    void press_print_button();
     void update_slice_print_status(SlicePrintEventType event, bool can_slice = true, bool can_print = true);
 
 #ifdef __APPLE__

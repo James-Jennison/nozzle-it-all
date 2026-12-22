@@ -1,6 +1,8 @@
 #include "MainFrame.hpp"
 #include "CalibrationResultDialog.hpp"
 #include "SetupCompareDialog.hpp"
+#include "ColorPlanDialog.hpp"
+#include "Gizmos/GLGizmosManager.hpp"
 #include "OrientCompareDialog.hpp"
 #include "PrintNotebookDialog.hpp"
 #include "SwatchCardDialog.hpp"
@@ -3046,6 +3048,15 @@ bool MainFrame::get_enable_print_status()
     return enable;
 }
 
+void MainFrame::press_print_button()
+{
+    if (m_print_btn == nullptr)
+        return;
+    wxCommandEvent event(wxEVT_BUTTON, m_print_btn->GetId());
+    event.SetEventObject(m_print_btn);
+    m_print_btn->GetEventHandler()->ProcessEvent(event);
+}
+
 void MainFrame::update_side_button_style()
 {
     if (m_slice_btn == nullptr || m_slice_option_btn == nullptr || m_print_btn == nullptr || m_print_option_btn == nullptr)
@@ -4090,6 +4101,22 @@ void MainFrame::init_menubar_as_editor()
         top_menu, wxID_ANY, _L("Compare orientations") + dots, _L("Slice the selected object turned the ways auto-orient rates best, with the supports you choose, and compare"),
         [this](wxCommandEvent &) { OrientCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    append_menu_item(
+        top_menu, wxID_ANY, _L("How it will really look") + dots, _L("The colors the paint was meant to give next to the colors the loaded filaments are predicted to print, with a warning for a large miss or a mix that may stripe"),
+        [this](wxCommandEvent &) {
+            for (;;) {
+                ColorPlanDialog dlg(this);
+                const int       result = dlg.ShowModal();
+                if (result == wxID_REFRESH)
+                    continue; // a reference picture was chosen: shown again with it
+                if (dlg.next() == ColorPlanDialog::Next::FixParts)
+                    wxGetApp().plater()->canvas3D()->get_gizmos_manager().open_gizmo(GLGizmosManager::EType::AiPaint);
+                else if (dlg.next() == ColorPlanDialog::Next::Print)
+                    press_print_button();
+                break;
+            }
+        },
+        "", nullptr, [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
     append_menu_item(
         top_menu, wxID_ANY, _L("Print notebook") + dots, _L("What you learned from each print: notes, tags, photos, the version it was sent from"),
         [this](wxCommandEvent &) { PrintNotebookDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);

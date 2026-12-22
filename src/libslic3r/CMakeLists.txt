@@ -209,6 +209,8 @@ set(lisbslic3r_sources
     FilamentMixer.hpp
     FilamentMixerModel.hpp
     ColorDecomposeRecipe.cpp
+    ColorPlan.cpp
+    ColorPlan.hpp
     ColorDecomposeRecipe.hpp
     TexturePainting.hpp
     ImportedColours.cpp

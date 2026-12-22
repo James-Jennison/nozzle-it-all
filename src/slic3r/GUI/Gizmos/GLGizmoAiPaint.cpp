@@ -1,3 +1,4 @@
+#include "libslic3r/ColorPlan.hpp"
 #include "GLGizmoAiPaint.hpp"
 
 #include "GLGizmosManager.hpp"
@@ -779,6 +780,28 @@ void GLGizmoAiPaint::apply()
     // parts that use them are given their slots; a mix that cannot be added leaves its parts as they are, and the user
     // is told which colours those were.
     std::vector<std::string> not_mixed;
+    // What each part was meant to look like and what its mix is predicted to print as, kept for the color plan before the
+    // draft's mixes are turned into project slots.
+    struct Intent
+    {
+        std::string wanted, predicted, recipe;
+        int         components{1};
+        double      least{1.};
+    };
+    std::vector<Intent> intent(m_choice.size());
+    for (size_t i = 0; i < m_choice.size(); ++i)
+        if (m_choice[i] < 0 && size_t(-1 - m_choice[i]) < m_draft->mixes.size()) {
+            const Draft::Mix &mix = m_draft->mixes[size_t(-1 - m_choice[i])];
+            intent[i].wanted      = mix.wanted_hex;
+            intent[i].predicted   = mix.color_hex;
+            intent[i].components  = int(mix.components.size());
+            int least = 100;
+            for (size_t k = 0; k < mix.components.size() && k < mix.ratios.size(); ++k) {
+                intent[i].recipe += (k ? " + " : "") + std::to_string(mix.ratios[k]) + "% filament " + std::to_string(mix.components[k]);
+                least = std::min(least, mix.ratios[k]);
+            }
+            intent[i].least = least / 100.;
+        }
     if (!m_draft->mixes.empty()) {
         std::vector<int> slot_of(m_draft->mixes.size(), 0);
         for (size_t m = 0; m < m_draft->mixes.size(); ++m)
@@ -806,6 +829,40 @@ void GLGizmoAiPaint::apply()
         Plater::TakeSnapshot snapshot(plater, _u8L("AI auto-paint"));
         for (size_t p = 0; p < volumes.size(); ++p)
             volumes[p]->mmu_segmentation_facets.set(*m_selectors[p]);
+        // The plan of colors: what each painted part was meant to look like, kept with the project so that "How it will really
+        // look" can show it against the colors the filaments are predicted to print. A part left as it was is not in it.
+        ColorPlan::Plan plan;
+        if (plater->model().model_info != nullptr)
+            if (const auto found = plater->model().model_info->metadata_items.find(ColorPlan::k_metadata_key); found != plater->model().model_info->metadata_items.end())
+                if (const auto kept = ColorPlan::from_json(found->second))
+                    plan.reference = kept->reference;
+        const bool whole_layers = !wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("enable_mixed_color_sublayer");
+        for (size_t i = 0; i < m_choice.size() && i < m_draft->first_spot; ++i) {
+            const int slot = m_choice[i];
+            if (slot <= 0 || size_t(slot) > m_draft->filaments.size() || i >= m_draft->seg.segments.size())
+                continue;
+            const SemanticPaint::FilamentInfo &filament = m_draft->filaments[size_t(slot - 1)];
+            ColorPlan::Part                    part;
+            part.name           = i < m_draft->names.size() && !m_draft->names[i].empty() ? m_draft->names[i] : "Part " + std::to_string(i + 1);
+            part.slot           = slot;
+            part.share          = m_draft->seg.segments[i].area_fraction;
+            part.target_hex     = !intent[i].wanted.empty() ? intent[i].wanted : filament.color_hex;
+            part.predicted_hex  = intent[i].predicted;
+            part.recipe         = !intent[i].recipe.empty() ? intent[i].recipe : filament.name;
+            part.mix_components = std::max(1, intent[i].components);
+            part.least_share    = intent[i].least;
+            part.whole_layers   = whole_layers;
+            // The service's own word for the part: a miss on skin, face or hair counts for more. Names are the service's text.
+            std::string lowered = part.name;
+            std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            part.key = lowered.find("skin") != std::string::npos || lowered.find("face") != std::string::npos || lowered.find("hair") != std::string::npos;
+            plan.parts.push_back(std::move(part));
+        }
+        if (!plan.parts.empty()) {
+            if (plater->model().model_info == nullptr)
+                plater->model().model_info = std::make_shared<ModelInfo>();
+            plater->model().model_info->metadata_items[ColorPlan::k_metadata_key] = ColorPlan::to_json(plan);
+        }
     }
     close();
     wxGetApp().obj_list()->update_info_items(size_t(object_idx));

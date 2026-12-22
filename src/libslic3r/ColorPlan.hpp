@@ -1,0 +1,85 @@
+#ifndef slic3r_ColorPlan_hpp_
+#define slic3r_ColorPlan_hpp_
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace Slic3r {
+
+// The colors a project's paint is meant to give, kept with the project so that how the print will really look can be
+// shown against them: for each painted part its target color, the filament (or mix) slot it was given, and what that
+// is predicted to print as. Written by whatever painted the project (AI auto-paint, a texture match, an outside script);
+// read by the "How she will really look" window. A prediction is a prediction: nothing here says a mix looks as shown.
+namespace ColorPlan {
+
+// The 3MF metadata item that carries the plan.
+constexpr const char *k_metadata_key = "NozzleItAll:ColorPlan";
+
+// Where a part's recipe stands: seen on a print, predicted only, or from a kit that was never fitted.
+enum class Evidence { Predicted, Printed, UnfittedKit };
+
+struct Part
+{
+    std::string name;
+    std::string target_hex;    // "#RRGGBB": the color wanted
+    int         slot{0};       // 1-based project slot (a mix has a slot of its own), 0 = left unpainted
+    std::string predicted_hex; // what a mix is predicted to print as; empty for a physical filament (its slot's color is read)
+    double      share{0.};     // the part of the model's painted surface, 0..1
+    std::string recipe;        // plain words, e.g. "Skin Tone spool" or "C 20 + M 20 + Y 30 + W 30"
+    Evidence    evidence{Evidence::Predicted};
+    bool        key{false};    // skin, hair, face: a miss matters more
+    int         mix_components{1};
+    double      least_share{1.}; // the smallest share any component of a mix gets, 0..1
+    bool        whole_layers{true}; // a mix printed in whole layers, in turns
+};
+
+struct Plan
+{
+    std::string       reference; // path of the reference picture, empty when none was given
+    std::vector<Part> parts;
+    bool empty() const { return parts.empty(); }
+};
+
+std::string          to_json(const Plan &plan);
+std::optional<Plan>  from_json(const std::string &text);
+
+// Whether a mix printed in whole layers is likely to show as stripes, and how far apart its smallest part comes back.
+// From what was seen on a U1 at 0.1 mm layers: a four-way mix and a share of one layer in twenty showed lines, a 25/75 mix
+// showed none. A three-way mix was not seen either way. A mix of fewer than two colors, or one split into sub-layers, is not judged.
+struct StripeRisk
+{
+    bool   likely{false};
+    double period{0.}; // mm
+};
+StripeRisk stripe_risk(int components, double least_share, bool whole_layers, double layer_height);
+
+struct Row
+{
+    Part        part;
+    std::string predicted_hex; // what the part is predicted to print as, now
+    double      off{0.};       // CIE76 distance of predicted from target
+    bool        big_miss{false};
+    bool        stripes{false};
+    double      period{0.};
+};
+
+struct Evaluation
+{
+    std::vector<Row> rows;
+    int              misses{0};    // parts that are large misses
+    int              striped{0};   // mixes likely to show stripes
+};
+
+// *slot_colors* holds the project's filament colors, slot 1 first (mixed slots at the tail). A part on a physical slot is
+// judged by that slot's color now; a part on a mix by its recorded prediction (or the slot's color when it has none).
+Evaluation evaluate(const Plan &plan, const std::vector<std::string> &slot_colors, double layer_height);
+
+// How far off counts as a miss. 25 is where the color matcher itself calls a result far; a key part gets less room.
+constexpr double k_big_miss     = 25.;
+constexpr double k_big_miss_key = 15.;
+
+} // namespace ColorPlan
+} // namespace Slic3r
+
+#endif

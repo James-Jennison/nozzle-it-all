@@ -102,6 +102,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/RepairPreviewDialog.cpp
     GUI/RepairPreviewDialog.hpp
     GUI/CalibrationResultDialog.cpp
+    GUI/ColorPlanDialog.cpp
+    GUI/ColorPlanDialog.hpp
     GUI/SetupCompareDialog.cpp
     GUI/OrientCompareDialog.cpp
     GUI/PrintNotebookDialog.cpp

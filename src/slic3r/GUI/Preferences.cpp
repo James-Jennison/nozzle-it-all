@@ -55,6 +55,7 @@
 #include "OG_CustomCtrl.hpp"
 #include "format.hpp"
 #include "slic3r/GUI/Widgets/ComboBox.hpp"
+#include "slic3r/GUI/Widgets/DialogButtons.hpp"
 #include "slic3r/Utils/SemanticPaintClient.hpp"
 #include <atomic>
 #include <initializer_list>
@@ -628,6 +629,7 @@ wxBoxSizer *PreferencesDialog::create_item_region_combobox(wxString title, wxStr
     auto combobox = new ::ComboBox(m_parent, wxID_ANY, wxEmptyString, wxDefaultPosition, PREFS_LARGE_COMBOBOX_SIZE, 0, nullptr, wxCB_READONLY);
     combobox->GetDropDown().SetUseContentWidth(true);
     combobox->SetToolTip(tip);
+    m_region_combobox = combobox;
 
     m_sizer->Add(combobox, 0, wxALIGN_CENTER);
 
@@ -1740,6 +1742,41 @@ wxBoxSizer* PreferencesDialog::create_item_downloads(wxString title, wxString to
     return m_sizer;
 }
 
+// Asks which region the Bambu account is in. A choice is kept as the login region; Cancel leaves it unset (the global server).
+void PreferencesDialog::ask_bambu_region()
+{
+    const std::vector<wxString> labels  = {_L("Asia-Pacific"), _L("China"), _L("Europe"), _L("North America"), _L_CONTEXT("Others", "Region")};
+    const std::vector<std::string> keys = {"Asia-Pacific", "China", "Europe", "North America", "Others"};
+
+    DPIDialog dlg(this, wxID_ANY, _L("Bambu Cloud region"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX);
+    dlg.SetBackgroundColour(*wxWHITE);
+    auto *sizer = new wxBoxSizer(wxVERTICAL);
+    auto *text  = new Label(&dlg, _L("Which region is your Bambu account in? It picks the Bambu server used to log in. You can change it later under Online > Login region."));
+    text->Wrap(dlg.FromDIP(360));
+    sizer->Add(text, 0, wxALL, dlg.FromDIP(12));
+    auto *combo = new ::ComboBox(&dlg, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(dlg.FromDIP(240), -1), 0, nullptr, wxCB_READONLY);
+    for (const wxString &label : labels)
+        combo->Append(label);
+    combo->SetSelection(3);
+    sizer->Add(combo, 0, wxLEFT | wxRIGHT | wxBOTTOM, dlg.FromDIP(12));
+    auto *buttons = new DialogButtons(&dlg, {"OK", "Cancel"});
+    buttons->GetOK()->Bind(wxEVT_BUTTON, [&dlg](wxCommandEvent &) { dlg.EndModal(wxID_OK); });
+    buttons->GetCANCEL()->Bind(wxEVT_BUTTON, [&dlg](wxCommandEvent &) { dlg.EndModal(wxID_CANCEL); });
+    sizer->Add(buttons, 0, wxEXPAND);
+    dlg.SetSizerAndFit(sizer);
+    dlg.CenterOnParent();
+    wxGetApp().UpdateDlgDarkUI(&dlg);
+    if (dlg.ShowModal() != wxID_OK)
+        return;
+
+    const int chosen = std::clamp(combo->GetSelection(), 0, int(keys.size()) - 1);
+    app_config->set("region", keys[size_t(chosen)]);
+    if (NetworkAgent *agent = wxGetApp().getAgent())
+        agent->set_country_code(app_config->get_country_code());
+    if (m_region_combobox != nullptr)
+        m_region_combobox->SetSelection(chosen);
+}
+
 wxBoxSizer *PreferencesDialog::create_item_bambu_cloud(wxString title, wxString tooltip)
 {
     wxBoxSizer *m_sizer = create_item_label(title, tooltip);
@@ -1752,6 +1789,10 @@ wxBoxSizer *PreferencesDialog::create_item_bambu_cloud(wxString title, wxString 
     cb->Bind(wxEVT_TOGGLEBUTTON, [this, cb](wxCommandEvent &e) {
         e.Skip(); // let CheckBox::update() refresh the bitmap
         if (cb->GetValue()) {
+            // The region picks the Bambu server (the China one is separate), so it is asked for when Bambu Cloud is switched on
+            // and no region has been chosen yet; the wizard does not ask it.
+            if (app_config->get("region").empty())
+                ask_bambu_region();
             app_config->add_cloud_provider(BBL_CLOUD_PROVIDER);
         } else {
             app_config->remove_cloud_provider(BBL_CLOUD_PROVIDER);

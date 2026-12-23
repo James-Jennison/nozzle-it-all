@@ -231,7 +231,8 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     if (found.empty())
         content->Add(text(problems, _L("Nothing found on this plate."), Role::Body), 0);
     else {
-        m_findings = new wxTextCtrl(problems, wxID_ANY, found, wxDefaultPosition, wxSize(FromDIP(640), FromDIP(110)), wxTE_MULTILINE | wxTE_READONLY);
+        m_findings = new wxTextCtrl(problems, wxID_ANY, found, wxDefaultPosition,
+                                  wxSize(FromDIP(640), FromDIP(std::min(300, 24 + 40 * int(findings.size() + support_notes.size())))), wxTE_MULTILINE | wxTE_READONLY);
         text_box(m_findings);
         content->Add(m_findings, 0, wxEXPAND);
     }

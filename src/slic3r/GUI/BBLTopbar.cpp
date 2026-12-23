@@ -146,7 +146,7 @@ class BBLTopbarArt : public wxAuiDefaultToolBarArt
 {
 public:
     // Title: the window's title row. Menu: the row of text menus (carries the accent line under the whole top area).
-    // Quick: tools on the tab row, whose background and light text it takes from the row.
+    // Quick: tools on the tab row, drawn in the tab buttons' color with light text.
     enum class Mode { Title, Menu, Quick };
     explicit BBLTopbarArt(Mode mode = Mode::Title) : m_mode(mode) {}
     virtual void DrawBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect) wxOVERRIDE;
@@ -160,8 +160,8 @@ void BBLTopbarArt::DrawBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect)
 {
     const bool dark = wxGetApp().dark_mode();
     wxColour bg = NOZZLE_BRANDING ? NIATheme::background(dark) : wxColour(38, 46, 48);
-    if (m_mode == Mode::Quick && wnd->GetParent() != nullptr)
-        bg = wnd->GetParent()->GetBackgroundColour();
+    if (m_mode == Mode::Quick)
+        bg = wxColour(59, 68, 70); // the tab buttons' own color (Notebook::InsertPage)
     dc.SetPen(*wxTRANSPARENT_PEN);
     dc.SetBrush(wxBrush(bg));
     wxRect clipRect = rect;
@@ -375,7 +375,7 @@ BBLQuickBar::BBLQuickBar(wxWindow* parent, wxFrame* frame, wxMenu* calib_menu)
     auto* art = new BBLTopbarArt(BBLTopbarArt::Mode::Quick);
     art->SetFont(Label::Body_12);
     SetArtProvider(art);
-    SetBackgroundColour(parent->GetBackgroundColour());
+    SetBackgroundColour(wxColour(59, 68, 70));
 
     AddTool(wxID_SAVE, "", create_scaled_bitmap("topbar_save", nullptr, TOPBAR_ICON_SIZE));
     AddSpacer(FromDIP(8));
@@ -437,7 +437,6 @@ void BBLQuickBar::Rescale()
     item = FindTool(ID_CALIB);
     item->SetBitmap(create_scaled_bitmap("calib_sf", this, TOPBAR_ICON_SIZE));
     item->SetDisabledBitmap(create_scaled_bitmap("calib_sf_inactive", this, TOPBAR_ICON_SIZE));
-    SetBackgroundColour(GetParent()->GetBackgroundColour());
     Realize();
     SetMinSize(GetBestSize());
     Refresh();

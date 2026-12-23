@@ -78,7 +78,7 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
         if (height > 2. * std::sqrt(std::max(contact, 0.)) && height > 10.)
             out.push_back({Kind::Adhesion, i, contact, height});
         // A bottom that curves away from the bed (a dome, a rounded plinth) touches it on far less than its footprint.
-        if (box.min.z() <= z0 + 0.05 && near_bed > 100. && contact < 0.7 * near_bed)
+        if (box.min.z() <= z0 + 0.05 && near_bed > 100. && contact < 0.9 * near_bed)
             out.push_back({Kind::UnevenBottom, i, contact, near_bed});
         if (limits.bed.defined && (box.min.x() < limits.bed.min.x() - 1e-3 || box.min.y() < limits.bed.min.y() - 1e-3 ||
                                    box.max.x() > limits.bed.max.x() + 1e-3 || box.max.y() > limits.bed.max.y() + 1e-3))

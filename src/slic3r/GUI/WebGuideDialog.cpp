@@ -304,13 +304,7 @@ GuideFrame::GuideFrame(GUI_App *pGUI, long style)
     // Bind(wxEVT_CLOSE_WINDOW, &GuideFrame::OnClose, this);
 
     // UI
-#if NOZZLE_BRANDING
-    // The login region only picks which Bambu cloud address an account would use, and Nozzle It All has no Bambu or Orca login:
-    // the wizard starts at the printer choice, which is the page the region page led to.
-    SetStartPage(BBL_MODELS);
-#else
     SetStartPage(BBL_REGION);
-#endif
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(",  finished");
     wxGetApp().UpdateDlgDarkUI(this);
@@ -546,6 +540,10 @@ void GuideFrame::OnDocumentLoaded(wxWebViewEvent &evt)
       imgs[i].style.width = w2 + 'px'; imgs[i].style.height = w2 + 'px';
     }
   }
+  // The welcome page leads to the login-region page, which only picks the Bambu cloud address for an account (Preferences > Online
+  // sets it, where Bambu Cloud is switched on): skip it and go to the printer choice, the page the region page led to.
+  var start = document.getElementById('StartBtn');
+  if (start && start.getAttribute('href') === '../11/index.html') start.setAttribute('href', '../21/index.html');
   fix(document.body);
   if (!window.__nozzleBrandObs) {
     window.__nozzleBrandObs = new MutationObserver(function(){ window.__nozzleBrandObs.disconnect(); fix(document.body);

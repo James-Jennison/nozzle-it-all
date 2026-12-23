@@ -1,4 +1,5 @@
 #include "BBLTopbar.hpp"
+#include <algorithm>
 #include "NIATheme.hpp"
 #include "wx/artprov.h"
 #include "wx/aui/framemanager.h"
@@ -99,6 +100,15 @@ CenteredTitle::CenteredTitle(wxWindow* parent)
         int x = title_rect.x + ((ellipsized != shown) // is ellipsized
             ? 0                                       // align to the safe title region when clipped
             : (title_rect.width - dc.GetTextExtent(shown).GetWidth()) / 2);
+#if NOZZLE_BRANDING
+        if (ellipsized == shown && GetParent() != nullptr) {
+            // Centered on the window, not on the space between the app mark and the window buttons (the buttons are wider).
+            const int text_width = dc.GetTextExtent(shown).GetWidth();
+            const int left_in_bar = GetParent()->ScreenToClient(ClientToScreen(wxPoint(0, 0))).x;
+            int       centered    = GetParent()->GetClientSize().GetWidth() / 2 - left_in_bar - text_width / 2;
+            x = std::clamp(centered, title_rect.x, std::max(title_rect.x, title_rect.GetRight() - text_width));
+        }
+#endif
 
         dc.DrawText(ellipsized, x, y);
     });

@@ -67,6 +67,7 @@ private:
     ::Button                          *m_ask{nullptr};
     std::shared_ptr<std::atomic<bool>> m_alive;
     bool                               m_running{false};
+    bool                               m_variable_layers{false}; // an object on the plate has a layer height profile
 
     void choose(const std::string &goal);
     void ask();
@@ -93,6 +94,8 @@ wxString shown_value(const std::string &key, const std::string &value);
 wxString shown_now(const std::string &key, const std::string &now);
 
 // The setting changes a goal proposes from the current values: only those that differ.
-std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config);
+// The goal "figure_supports" turns plate-only supports on, and takes tree-slim when *variable_layers* (organic supports do
+// not work with adaptive layer heights).
+std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config, bool variable_layers = false);
 
 }} // namespace Slic3r::GUI

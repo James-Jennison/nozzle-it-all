@@ -94,3 +94,44 @@ TEST_CASE("A print goal proposes only the settings it would change, from the val
     CHECK(find(waste, "sparse_infill_density") == "15% -> 8%");
     CHECK(GUI::goal_changes("none such", config).empty());
 }
+
+TEST_CASE("Support notes: off while needed, and organic with adaptive layers", "[Printability]")
+{
+    using N = Printability::SupportNote;
+    Printability::SupportFacts f;
+    CHECK(Printability::support_notes(f).empty());                       // nothing needs support
+    f.needs = true;
+    CHECK(Printability::support_notes(f) == std::vector<N>{N::Off});     // needed and off
+    f.on = true;
+    CHECK(Printability::support_notes(f).empty());                       // needed and on
+    f.variable_layers = true;
+    f.style           = "organic";
+    CHECK(Printability::support_notes(f) == std::vector<N>{N::OrganicWithVariableLayers});
+    f.style = "tree_slim";
+    CHECK(Printability::support_notes(f).empty());
+    f.on = false;
+    f.style = "organic";
+    CHECK(Printability::support_notes(f) == std::vector<N>{N::Off});     // organic does not matter while off
+}
+
+TEST_CASE("The figurine supports goal turns on plate-only supports, tree-slim with adaptive layers", "[Printability]")
+{
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.set_key_value("enable_support", new ConfigOptionBool(false));
+    config.set_key_value("support_on_build_plate_only", new ConfigOptionBool(false));
+    config.set_key_value("support_style", new ConfigOptionEnum<SupportMaterialStyle>(smsTreeOrganic));
+    using C = GUI::PrintGoalDialog::Change;
+    auto find = [](const std::vector<C> &changes, const std::string &key) {
+        const auto it = std::find_if(changes.begin(), changes.end(), [&](const C &c) { return c.key == key; });
+        return it == changes.end() ? std::string("-") : it->now + " -> " + it->proposed;
+    };
+    const auto fixed = GUI::goal_changes("figure_supports", config);
+    CHECK(find(fixed, "enable_support") == "0 -> 1");
+    CHECK(find(fixed, "support_on_build_plate_only") == "0 -> 1");
+    CHECK(find(fixed, "support_style") == "-");
+    const auto adaptive = GUI::goal_changes("figure_supports", config, true);
+    CHECK(find(adaptive, "support_style") == "organic -> tree_slim");
+    config.set_key_value("enable_support", new ConfigOptionBool(true));
+    config.set_key_value("support_on_build_plate_only", new ConfigOptionBool(true));
+    CHECK(GUI::goal_changes("figure_supports", config).empty());          // already as the goal wants
+}

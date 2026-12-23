@@ -94,4 +94,14 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
     return out;
 }
 
+std::vector<SupportNote> support_notes(const SupportFacts &facts)
+{
+    std::vector<SupportNote> out;
+    if (facts.needs && !facts.on)
+        out.push_back(SupportNote::Off);
+    if (facts.on && facts.variable_layers && facts.style == "organic")
+        out.push_back(SupportNote::OrganicWithVariableLayers);
+    return out;
+}
+
 }} // namespace Slic3r::Printability

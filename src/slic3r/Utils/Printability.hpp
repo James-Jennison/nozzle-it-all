@@ -38,4 +38,18 @@ struct Limits
 
 std::vector<Finding> check(const std::vector<Object> &objects, const Limits &limits);
 
+// What the plate's support settings do not fit, read from the settings and the findings above.
+enum class SupportNote { Off, OrganicWithVariableLayers };
+
+struct SupportFacts
+{
+    bool        needs = false;           // an Overhang or Bridge finding exists
+    bool        on = false;              // enable_support
+    bool        variable_layers = false; // an object has a layer height profile (adaptive layers)
+    std::string style;                   // support_style as stored: "organic", "tree_slim", ...
+};
+
+/// Supports off while the shape needs them; organic supports with variable layer heights, which the slicer does not allow.
+std::vector<SupportNote> support_notes(const SupportFacts &facts);
+
 }} // namespace Slic3r::Printability

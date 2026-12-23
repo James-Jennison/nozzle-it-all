@@ -72,6 +72,15 @@ wxString explain(const Printability::Finding &f, const std::string &name)
     return n;
 }
 
+wxString explain(Printability::SupportNote note)
+{
+    switch (note) {
+    case Printability::SupportNote::Off: return _L("Supports are off, and this plate has surface that leans out or faces down: it will print in the air where nothing is under it. The goal \"Figurine supports\" turns plate-only supports on.");
+    case Printability::SupportNote::OrganicWithVariableLayers: return _L("Organic supports do not work with adaptive layer heights. The goal \"Figurine supports\" switches them to tree-slim.");
+    }
+    return {};
+}
+
 } // namespace
 
 wxString shown_value(const std::string &key, const std::string &value)
@@ -97,7 +106,7 @@ wxString shown_now(const std::string &key, const std::string &now)
     return now.empty() ? _L("differs by object") : shown_value(key, now);
 }
 
-std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config)
+std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const DynamicPrintConfig &config, bool variable_layers)
 {
     std::vector<PrintGoalDialog::Change> out;
     auto now = [&config](const std::string &key) { return config.has(key) ? config.opt_serialize(key) : std::string(); };
@@ -125,6 +134,11 @@ std::vector<PrintGoalDialog::Change> goal_changes(const std::string &goal, const
         propose("seam_position", "back");
         if (height)
             propose("layer_height", number(std::min(height->value, std::round(nozzle * 0.3 * 100.) / 100.)));
+    } else if (goal == "figure_supports") {
+        propose("enable_support", "1");
+        propose("support_on_build_plate_only", "1");
+        if (variable_layers)
+            propose("support_style", "tree_slim");
     } else if (goal == "less_waste") {
         propose("sparse_infill_density", number(std::min(infill, 8.)) + "%");
         propose("wall_loops", number(std::min(walls, 2.)));
@@ -186,6 +200,16 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
         const std::string type = f != nullptr && f->config.has("filament_type") ? f->config.opt_string("filament_type", 0u) : std::string();
         m_plate.filaments.push_back("Filament " + std::to_string(i + 1) + ": " + bundle.filament_presets[i] + (type.empty() ? "" : " (" + type + ")"));
     }
+    for (size_t o : m_objects)
+        if (o < model.objects.size() && !model.objects[o]->layer_height_profile.empty())
+            m_variable_layers = true;
+    Printability::SupportFacts support_facts;
+    for (const auto &f : findings)
+        support_facts.needs |= f.kind == Printability::Kind::Overhang || f.kind == Printability::Kind::Bridge;
+    support_facts.on              = config.has("enable_support") && config.opt_bool("enable_support");
+    support_facts.variable_layers = m_variable_layers;
+    support_facts.style           = config.has("support_style") ? config.opt_serialize("support_style") : std::string();
+    const std::vector<Printability::SupportNote> support_notes = Printability::support_notes(support_facts);
     for (const auto &f : findings)
         m_plate.findings.push_back(SettingsAdvice::finding_text(f, "Object " + std::to_string(f.object + 1)));
 
@@ -202,6 +226,8 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     wxString    found;
     for (const auto &f : findings)
         found += (found.empty() ? "" : "\n") + explain(f, f.object < objects.size() ? objects[f.object].name : std::string());
+    for (const auto note : support_notes)
+        found += (found.empty() ? "" : "\n") + explain(note);
     if (found.empty())
         content->Add(text(problems, _L("Nothing found on this plate."), Role::Body), 0);
     else {
@@ -219,7 +245,7 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     content->Add(text(goal_card, _L("Choose a goal to see the settings it changes for this plate's objects, or ask your AI service."), Role::Note, 640),
                  0, wxBOTTOM, FromDIP(kGap));
     auto *goals = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES) /* buttons keep their own width */;
-    const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}};
+    const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}, {"figure_supports", _L("Figurine supports")}};
     for (const auto &[id, name] : list) {
         auto *b = button(goal_card, name);
         const std::string goal = id;
@@ -277,7 +303,7 @@ PrintGoalDialog::~PrintGoalDialog() { m_alive->store(false); }
 void PrintGoalDialog::choose(const std::string &goal)
 {
     m_goal    = goal;
-    m_changes = goal.empty() ? std::vector<Change>() : goal_changes(goal, wxGetApp().preset_bundle->full_config());
+    m_changes = goal.empty() ? std::vector<Change>() : goal_changes(goal, wxGetApp().preset_bundle->full_config(), m_variable_layers);
     m_reasons.clear();
     m_summary.clear();
     show_changes();
@@ -368,9 +394,9 @@ void PrintGoalDialog::tradeoffs()
         return;
     const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
     std::vector<PrintTradeoffDialog::Variant> variants{{std::string(), _L("As it is"), {}}};
-    const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}};
+    const std::pair<const char *, wxString> list[] = {{"stronger", _L("Stronger")}, {"faster", _L("Faster")}, {"cleaner", _L("Cleaner surface")}, {"less_waste", _L("Less waste")}, {"figure_supports", _L("Figurine supports")}};
     for (const auto &[id, name] : list)
-        variants.push_back({id, name, goal_changes(id, config)});
+        variants.push_back({id, name, goal_changes(id, config, m_variable_layers)});
     if ((m_goal == "advice" || m_goal == "diagnosis") && !m_changes.empty())
         variants.push_back({m_goal, m_goal == "advice" ? _L("Settings advice") : _L("Failure diagnosis"), m_changes});
     PrintTradeoffDialog dlg(this, std::move(variants));

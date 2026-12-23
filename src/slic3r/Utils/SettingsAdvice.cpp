@@ -170,6 +170,7 @@ std::string finding_text(const Printability::Finding &f, const std::string &name
     case K::TooClose: return name + ": " + round(f.amount, .1) + " mm from another object.";
     case K::OffBed: return name + ": reaches past the edge of the printable area.";
     case K::TooTall: return name + ": " + round(f.amount, 1) + " mm tall, more than the printer's " + round(f.other, 1) + " mm.";
+    case K::UnevenBottom: return name + ": the bottom is not flat: it touches the bed on " + round(f.amount, 1) + " mm2 of about " + round(f.other, 1) + " mm2.";
     }
     return name;
 }

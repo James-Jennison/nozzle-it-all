@@ -7,18 +7,18 @@
 #include "libslic3r/TriangleMesh.hpp"
 
 // Likely printing problems read from the model's shape before it is sliced: overhangs, bridges, walls thinner than
-// two lines, a small contact with the bed for the part's height, and parts too close, off the bed or too tall. These
+// two lines, a small contact with the bed for the part's height, a bottom that is not flat, and parts too close, off the bed or too tall. These
 // are estimates from the shape alone, not a prediction of how the print will turn out.
 namespace Slic3r { namespace Printability {
 
-enum class Kind { Overhang, Bridge, ThinWall, Adhesion, TooClose, OffBed, TooTall };
+enum class Kind { Overhang, Bridge, ThinWall, Adhesion, TooClose, OffBed, TooTall, UnevenBottom };
 
 struct Finding
 {
     Kind        kind;
     size_t      object = 0;  // index into the objects given
     double      amount = 0.; // mm² of surface for Overhang, Bridge and ThinWall; mm² of contact for Adhesion; mm otherwise
-    double      other  = 0.; // ThinWall: the thinnest wall found, mm; Adhesion: the part's height, mm; TooClose: the other object
+    double      other  = 0.; // UnevenBottom: the area the bottom 1.5 mm faces down over, mm² (amount is the flat contact); ThinWall: the thinnest wall found, mm; Adhesion: the part's height, mm; TooClose: the other object
 };
 
 struct Object

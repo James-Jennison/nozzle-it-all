@@ -25,7 +25,7 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
         if (!box.defined)
             continue;
         const double z0 = 0.; // the bed: a part placed on it starts here; one held above it does not
-        double overhang = 0., bridge = 0., contact = 0., thin_area = 0., thinnest = 1e9;
+        double overhang = 0., bridge = 0., contact = 0., near_bed = 0., thin_area = 0., thinnest = 1e9;
         std::unique_ptr<AABBMesh> tree;
         const size_t step = std::max<size_t>(1, its.indices.size() / 3000); // sample at most about 3000 faces for thickness
         for (size_t f = 0; f < its.indices.size(); ++f) {
@@ -38,6 +38,8 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
             n.normalize();
             const double zmin = std::min({a.z(), b.z(), c.z()}), zmax = std::max({a.z(), b.z(), c.z()});
             const bool   on_bed = zmax <= z0 + 0.05;
+            if (zmax <= z0 + 1.5 && n.z() < -0.3)
+                near_bed += area * -n.z(); // as seen from below: the part's footprint in its lowest 1.5 mm
             if (n.z() < flat_nz) {
                 if (on_bed)
                     contact += area;
@@ -75,6 +77,9 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
         // A part much taller than its contact with the bed is wide may tip or lift at the corners.
         if (height > 2. * std::sqrt(std::max(contact, 0.)) && height > 10.)
             out.push_back({Kind::Adhesion, i, contact, height});
+        // A bottom that curves away from the bed (a dome, a rounded plinth) touches it on far less than its footprint.
+        if (box.min.z() <= z0 + 0.05 && near_bed > 100. && contact < 0.7 * near_bed)
+            out.push_back({Kind::UnevenBottom, i, contact, near_bed});
         if (limits.bed.defined && (box.min.x() < limits.bed.min.x() - 1e-3 || box.min.y() < limits.bed.min.y() - 1e-3 ||
                                    box.max.x() > limits.bed.max.x() + 1e-3 || box.max.y() > limits.bed.max.y() + 1e-3))
             out.push_back({Kind::OffBed, i, 0., 0.});

@@ -135,3 +135,14 @@ TEST_CASE("The figurine supports goal turns on plate-only supports, tree-slim wi
     config.set_key_value("support_on_build_plate_only", new ConfigOptionBool(true));
     CHECK(GUI::goal_changes("figure_supports", config).empty());          // already as the goal wants
 }
+
+TEST_CASE("A bottom that curves away from the bed is found; a flat one is not", "[Printability]")
+{
+    CHECK(count_of(Printability::check({box(40., 40., 20., Vec3d(50., 50., 0.))}, bed()), PK::UnevenBottom) == 0);
+    TriangleMesh ball(its_make_sphere(20., PI / 30.));
+    ball.translate(Vec3f(100.f, 100.f, 20.f)); // resting on the bed
+    const auto found = Printability::check({{"ball", ball.its}}, bed());
+    REQUIRE(count_of(found, PK::UnevenBottom) == 1);
+    const auto it = std::find_if(found.begin(), found.end(), [](const auto &x) { return x.kind == PK::UnevenBottom; });
+    CHECK(it->amount < 0.7 * it->other);
+}

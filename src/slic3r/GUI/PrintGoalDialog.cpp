@@ -67,6 +67,8 @@ wxString explain(const Printability::Finding &f, const std::string &name)
     case K::Adhesion: return format_wxstr(_L("%1%: %2% mm tall on %3% mm² of contact with the bed: it may tip or its corners lift; a brim helps."), n, int(f.other + .5), int(f.amount + .5));
     case K::TooClose: return format_wxstr(_L("%1%: %2% mm from another object: the nozzle may knock one while printing the other, and brims may join."), n, number(std::round(f.amount * 10.) / 10.));
     case K::OffBed: return format_wxstr(_L("%1%: reaches past the edge of the printable area."), n);
+    // TRN %1% is an object's name, %2% the area that touches the bed, %3% the area of its lowest 1.5 mm, both in mm².
+    case K::UnevenBottom: return format_wxstr(_L("%1%: the bottom is not flat: it touches the bed on %2% mm² of about %3% mm². Rest it on a flat base, or flatten the bottom, so it prints even."), n, int(f.amount + .5), int(f.other + .5));
     case K::TooTall: return format_wxstr(_L("%1%: %2% mm tall, more than the printer's %3% mm."), n, int(f.amount + .5), int(f.other + .5));
     }
     return n;

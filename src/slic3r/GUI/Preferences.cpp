@@ -1742,13 +1742,21 @@ wxBoxSizer* PreferencesDialog::create_item_downloads(wxString title, wxString to
     return m_sizer;
 }
 
+namespace {
+struct BambuRegionDialog : DPIDialog
+{
+    using DPIDialog::DPIDialog;
+    void on_dpi_changed(const wxRect &) override { Fit(); Refresh(); }
+};
+} // namespace
+
 // Asks which region the Bambu account is in. A choice is kept as the login region; Cancel leaves it unset (the global server).
 void PreferencesDialog::ask_bambu_region()
 {
     const std::vector<wxString> labels  = {_L("Asia-Pacific"), _L("China"), _L("Europe"), _L("North America"), _L_CONTEXT("Others", "Region")};
     const std::vector<std::string> keys = {"Asia-Pacific", "China", "Europe", "North America", "Others"};
 
-    DPIDialog dlg(this, wxID_ANY, _L("Bambu Cloud region"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX);
+    BambuRegionDialog dlg(this, wxID_ANY, _L("Bambu Cloud region"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX);
     dlg.SetBackgroundColour(*wxWHITE);
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     auto *text  = new Label(&dlg, _L("Which region is your Bambu account in? It picks the Bambu server used to log in. You can change it later under Online > Login region."));

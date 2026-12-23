@@ -58,7 +58,6 @@ private:
     SettingsAdvice::Plate              m_plate;   // what advice is asked about: the plate, its printer and likely problems
     std::vector<::Button *>            m_goal_buttons;
     wxScrolledWindow                  *m_body{nullptr};
-    wxTextCtrl                        *m_findings{nullptr}; // null when nothing was found
     wxTextCtrl                        *m_change_text{nullptr};
     ::Label                           *m_estimate{nullptr};
     ::Button                          *m_preview{nullptr};

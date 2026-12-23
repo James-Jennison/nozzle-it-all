@@ -223,19 +223,16 @@ PrintGoalDialog::PrintGoalDialog(wxWindow *parent)
     // The likely problems, read from the shape.
     wxBoxSizer *content  = nullptr;
     StaticBox  *problems = card(m_body, _L("Likely problems"), content);
-    wxString    found;
+    // One wrapped line each, not a scrolling box: the window's own body scrolls when they do not fit.
+    std::vector<wxString> lines;
     for (const auto &f : findings)
-        found += (found.empty() ? "" : "\n") + explain(f, f.object < objects.size() ? objects[f.object].name : std::string());
+        lines.push_back(explain(f, f.object < objects.size() ? objects[f.object].name : std::string()));
     for (const auto note : support_notes)
-        found += (found.empty() ? "" : "\n") + explain(note);
-    if (found.empty())
+        lines.push_back(explain(note));
+    if (lines.empty())
         content->Add(text(problems, _L("Nothing found on this plate."), Role::Body), 0);
-    else {
-        m_findings = new wxTextCtrl(problems, wxID_ANY, found, wxDefaultPosition,
-                                  wxSize(FromDIP(640), FromDIP(std::min(300, 24 + 40 * int(findings.size() + support_notes.size())))), wxTE_MULTILINE | wxTE_READONLY);
-        text_box(m_findings);
-        content->Add(m_findings, 0, wxEXPAND);
-    }
+    for (const wxString &line : lines)
+        content->Add(text(problems, line, Role::Body, 640), 0, wxBOTTOM, FromDIP(kSmall));
     v->Add(problems, 0, wxEXPAND | wxBOTTOM, FromDIP(kPad));
     BOOST_LOG_TRIVIAL(info) << "print goal: " << objects.size() << " objects checked, " << findings.size() << " findings";
     for (const auto &f : findings)

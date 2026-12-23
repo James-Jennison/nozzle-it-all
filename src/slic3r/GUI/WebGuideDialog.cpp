@@ -304,7 +304,13 @@ GuideFrame::GuideFrame(GUI_App *pGUI, long style)
     // Bind(wxEVT_CLOSE_WINDOW, &GuideFrame::OnClose, this);
 
     // UI
+#if NOZZLE_BRANDING
+    // The login region only picks which Bambu cloud address an account would use, and Nozzle It All has no Bambu or Orca login:
+    // the wizard starts at the printer choice, which is the page the region page led to.
+    SetStartPage(BBL_MODELS);
+#else
     SetStartPage(BBL_REGION);
+#endif
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(",  finished");
     wxGetApp().UpdateDlgDarkUI(this);

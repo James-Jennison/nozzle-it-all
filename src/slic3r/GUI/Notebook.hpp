@@ -58,6 +58,8 @@ public:
     // an overflow indicator. Pass nullptr to remove it; ownership stays with the caller.
     void SetOverflowButton(wxWindow* button);
     wxWindow* GetOverflowButton() const { return m_overflow_button; }
+    // A window shown at the left of the tab buttons (the save, undo, redo and calibration tools). Ownership stays with its parent.
+    void SetLeadingTools(wxWindow* tools);
 
 private:
     wxFlexGridSizer*                m_buttons_sizer;
@@ -70,6 +72,7 @@ private:
     std::vector<wxString>           m_pageLabels; // ORCA
     std::vector<std::string>        m_pageIcons;  // ORCA: resource icon name per page, plugin pages empty
     wxWindow*                       m_overflow_button{nullptr}; // ORCA
+    wxWindow*                       m_leading_tools{nullptr};
 };
 
 class Notebook : public wxBookCtrlBase

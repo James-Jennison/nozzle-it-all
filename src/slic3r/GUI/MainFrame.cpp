@@ -681,6 +681,7 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     wxSizer* sizer = new wxBoxSizer(wxVERTICAL);
 #ifndef __APPLE__
      sizer->Add(m_topbar, 0, wxEXPAND);
+     sizer->Add(m_topbar->GetMenuBar(), 0, wxEXPAND);
 #else
      sizer->Add(panel_topbar, 0, wxEXPAND);
 #endif // __WINDOWS__
@@ -1565,6 +1566,10 @@ void MainFrame::init_tabpanel() {
     m_tabpanel = new Notebook(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, side_tools,
                               wxNB_TOP | wxTAB_TRAVERSAL | wxNB_NOPAGETHEME);
     m_tabpanel->SetBackgroundColour(*wxWHITE);
+#ifndef __APPLE__
+    // Save, undo, redo and calibration sit at the left of the tab buttons.
+    m_tabpanel->GetBtnsListCtrl()->SetLeadingTools(m_topbar->CreateQuickBar(m_tabpanel->GetBtnsListCtrl()));
+#endif
 
 #ifndef __WXOSX__ // Don't call SetFont under OSX to avoid name cutting in ObjectList
     m_tabpanel->SetFont(Slic3r::GUI::wxGetApp().normal_font());
@@ -3284,6 +3289,10 @@ void MainFrame::on_sys_color_changed()
     if (m_topbar != nullptr) {
         m_topbar->SetBackgroundColour(NOZZLE_BRANDING ? NIATheme::background(wxGetApp().dark_mode()) : wxColour(38, 46, 48));
         m_topbar->Refresh();
+        if (m_topbar->GetMenuBar() != nullptr) {
+            m_topbar->GetMenuBar()->SetBackgroundColour(NOZZLE_BRANDING ? NIATheme::background(wxGetApp().dark_mode()) : wxColour(38, 46, 48));
+            m_topbar->GetMenuBar()->Refresh();
+        }
     }
     if (auto* tabbook = dynamic_cast<Tabbook*>(m_tabpanel))
         tabbook->GetBtnsListCtrl()->RefreshTheme();
@@ -4070,21 +4079,19 @@ void MainFrame::init_menubar_as_editor()
 
 #ifndef __APPLE__
     m_topbar->SetFileMenu(fileMenu);
-    if (editMenu)
-        m_topbar->AddDropDownSubMenu(editMenu, _L_CONTEXT("Edit", "Menu"));
-    if (viewMenu)
-        m_topbar->AddDropDownSubMenu(viewMenu, _L("View"));
+    // The text menus of the bar under the title: File, Edit, View, Color, Plan, Prints, Models, Tools, Help.
+    wxMenu *colorMenu = new wxMenu, *planMenu = new wxMenu, *printsMenu = new wxMenu, *modelsMenu = new wxMenu, *toolsMenu = new wxMenu;
     //BBS add Preference
 
     append_shortcut_item(
-        m_topbar->GetTopMenu(), Shortcut::Preferences, true, _L("Preferences"), "",
+        toolsMenu, Shortcut::Preferences, true, _L("Preferences"), "",
         [](wxCommandEvent &) {
             // Orca: Use GUI_App::open_preferences instead of direct call so windows associations are updated on exit
             wxGetApp().open_preferences();
         },
         "", nullptr, []() { return true; }, this);
 
-    auto top_menu = m_topbar->GetTopMenu();
+    wxMenu* top_menu = toolsMenu;
     top_menu->AppendSeparator();
 
     append_shortcut_item(
@@ -4094,6 +4101,7 @@ void MainFrame::init_menubar_as_editor()
     append_shortcut_item(
         top_menu, Shortcut::AskTippy, false, _L("Ask Tippy") + dots, _L("Ask about your printers, prints, spools and their care; answered from NIA's records by your AI service"),
         [this](wxCommandEvent &) { AskTippyDialog::open(this); }, "", nullptr, []() { return true; }, this);
+    top_menu = planMenu;
     append_menu_item(
         top_menu, wxID_ANY, _L("Compare setups") + dots, _L("Slice this plate for several printers and compare the estimates"),
         [this](wxCommandEvent &) { SetupCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
@@ -4102,6 +4110,7 @@ void MainFrame::init_menubar_as_editor()
         top_menu, wxID_ANY, _L("Compare orientations") + dots, _L("Slice the selected object turned the ways auto-orient rates best, with the supports you choose, and compare"),
         [this](wxCommandEvent &) { OrientCompareDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    top_menu = colorMenu;
     append_menu_item(
         top_menu, wxID_ANY, _L("How it will really look") + dots, _L("The colors the paint was meant to give next to the colors the loaded filaments are predicted to print, with a warning for a large miss or a mix that may stripe"),
         [this](wxCommandEvent &) {
@@ -4122,19 +4131,24 @@ void MainFrame::init_menubar_as_editor()
         top_menu, wxID_ANY, _L("Best four spools") + dots, _L("Which four of your spools come nearest the colors the project wants, keeping its color rules, and what to swap on the printer"),
         [this](wxCommandEvent &) { SpoolPickerDialog dlg(this); dlg.ShowModal(); },
         "", nullptr, [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+    top_menu = printsMenu;
     append_menu_item(
         top_menu, wxID_ANY, _L("Print notebook") + dots, _L("What you learned from each print: notes, tags, photos, the version it was sent from"),
         [this](wxCommandEvent &) { PrintNotebookDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
+    top_menu = colorMenu;
+    top_menu->AppendSeparator();
     append_menu_item(
         top_menu, wxID_ANY, _L("Make a colour kit swatch card") + dots, _L("A card of tiles from this project's filaments, alone and mixed, to print and photograph so NIA predicts the kit's mixes"),
         [this](wxCommandEvent &) { SwatchCardDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
         top_menu, wxID_ANY, _L("Measure a swatch card photo") + dots, _L("Read a photo of a printed swatch card and fit the kit's colours from it"),
         [this](wxCommandEvent &) { SwatchPhotoDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
+    top_menu = printsMenu;
     append_menu_item(
         top_menu, wxID_ANY, _L("Project history") + dots, _L("Saved versions of this project, what became of their prints, and this session's Undo steps"),
         [this](wxCommandEvent &) { ProjectHistoryDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
         [this]() { return m_plater != nullptr; }, this);
+    top_menu = planMenu;
     append_menu_item(
         top_menu, wxID_ANY, _L("Printability and print goals") + dots, _L("Likely problems read from the model before slicing, and setting changes for a goal or from your AI service"),
         [this](wxCommandEvent &) { PrintGoalDialog dlg(this); dlg.ShowModal(); }, "", nullptr,
@@ -4142,14 +4156,15 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(
         top_menu, wxID_ANY, _L("Estimates and finished prints") + dots, _L("Finished prints against their estimates, per printer"),
         [this](wxCommandEvent &) { PrintEvidenceDialog dlg(this); dlg.ShowModal(); }, "", nullptr, []() { return true; }, this);
+    top_menu = modelsMenu;
     append_menu_item(
         top_menu, wxID_ANY, _L("Find models") + dots, _L("Search MyMiniFactory, Wikimedia Commons, NASA or the Smithsonian and import a model with its creator and page kept"),
         [this](wxCommandEvent &) { ModelDiscoveryDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
     append_menu_item(
         top_menu, wxID_ANY, _L("Generate a model with Meshy") + dots, _L("Make a 3D shape from a description, with your own Meshy key"),
         [this](wxCommandEvent &) { MeshyDialog dlg(this); dlg.ShowModal(); }, "", nullptr, [this]() { return m_plater != nullptr; }, this);
-    top_menu->AppendSeparator();
 
+    top_menu = toolsMenu;
     append_menu_item(
         top_menu, wxID_ANY, _L("Preset Bundle") + "\t", "",
         [this](wxCommandEvent &) {
@@ -4191,8 +4206,16 @@ void MainFrame::init_menubar_as_editor()
     //m_topbar->AddDropDownMenuItem(printer_item);
     //m_topbar->AddDropDownMenuItem(language_item);
     //m_topbar->AddDropDownMenuItem(config_item);
-    top_menu->AppendSeparator();
-    m_topbar->AddDropDownSubMenu(helpMenu, _L("Help"));
+    m_topbar->AddMenu(_L("File"), fileMenu);
+    m_topbar->AddMenu(_L_CONTEXT("Edit", "Menu"), editMenu);
+    m_topbar->AddMenu(_L("View"), viewMenu);
+    m_topbar->AddMenu(_L("Color"), colorMenu);
+    m_topbar->AddMenu(_L("Plan"), planMenu);
+    m_topbar->AddMenu(_L("Prints"), printsMenu);
+    m_topbar->AddMenu(_L("Models"), modelsMenu);
+    m_topbar->AddMenu(_L("Tools"), toolsMenu);
+    m_topbar->AddMenu(_L("Help"), helpMenu);
+    m_topbar->FinishMenus();
 
     // SoftFever calibrations
 

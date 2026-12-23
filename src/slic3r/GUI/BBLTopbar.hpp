@@ -9,6 +9,7 @@
 #include <wx/string.h>
 #include <wx/gdicmn.h>
 #include <wx/event.h>
+#include <vector>
 #include "slic3r/GUI/DeviceCore/DevDefs.h"
 
 class wxFrame;
@@ -34,9 +35,52 @@ protected:
 
 private:
     wxString m_title;
-#if NOZZLE_BRANDING
-    wxBitmap m_brand_mark;
-#endif
+};
+
+// The row of text menus under the title bar: File, Edit, View, Color, Plan, Prints, Models, Tools, Help. Each opens its own menu.
+class BBLMenuBar : public wxAuiToolBar
+{
+public:
+    explicit BBLMenuBar(wxWindow* parent);
+    void AddMenu(const wxString& title, wxMenu* menu);
+    void Finish();
+    void Rescale();
+
+private:
+    void OnMenuTool(wxAuiToolBarEvent& evt);
+    void OnMenuClose(wxMenuEvent& evt);
+    wxAuiToolBarItem* FindToolByCurrentPosition();
+
+    struct Entry
+    {
+        int     id{0};
+        wxMenu* menu{nullptr};
+        wxString title;
+    };
+    std::vector<Entry> m_entries;
+    int                m_skip_id{0};
+    wxPoint            m_last_mouse_position{wxDefaultPosition};
+};
+
+// Save, undo, redo and calibration: at the left of the tab buttons.
+class BBLQuickBar : public wxAuiToolBar
+{
+public:
+    BBLQuickBar(wxWindow* parent, wxFrame* frame, wxMenu* calib_menu);
+    void EnableUndoRedoItems(bool undo, bool redo, bool calib);
+    void ShowCalibrationButton(bool show);
+    void Rescale();
+
+private:
+    void OnSave(wxAuiToolBarEvent&);
+    void OnUndo(wxAuiToolBarEvent&);
+    void OnRedo(wxAuiToolBarEvent&);
+    void OnCalib(wxAuiToolBarEvent&);
+
+    wxFrame* m_frame;
+    wxMenu*  m_calib_menu;
+    bool     m_skip_popup_calib_menu{false};
+    wxPoint  m_last_mouse_position{wxDefaultPosition};
 };
 
 class BBLTopbar : public wxAuiToolBar
@@ -51,24 +95,23 @@ public:
     void OnIconize(wxAuiToolBarEvent& event);
     void OnFullScreen(wxAuiToolBarEvent& event);
     void OnCloseFrame(wxAuiToolBarEvent& event);
-    void OnFileToolItem(wxAuiToolBarEvent& evt);
-    void OnDropdownToolItem(wxAuiToolBarEvent& evt);
-    void OnCalibToolItem(wxAuiToolBarEvent &evt);
     void OnMouseLeftDClock(wxMouseEvent& mouse);
     void OnMouseLeftDown(wxMouseEvent& event);
     void OnMouseLeftUp(wxMouseEvent& event);
     void OnMouseMotion(wxMouseEvent& event);
     void OnMouseCaptureLost(wxMouseCaptureLostEvent& event);
     void OnMenuClose(wxMenuEvent& event);
-    void OnOpenProject(wxAuiToolBarEvent& event);
-    void OnSaveProject(wxAuiToolBarEvent& event);
-    void OnUndo(wxAuiToolBarEvent& event);
-    void OnRedo(wxAuiToolBarEvent& event);
     void OnModelStoreClicked(wxAuiToolBarEvent& event);
 
     wxAuiToolBarItem* FindToolByCurrentPosition();
 	
     void SetFileMenu(wxMenu* file_menu);
+    // The text menus, in order; call FinishMenus() once all are added.
+    void AddMenu(const wxString& title, wxMenu* menu);
+    void FinishMenus();
+    BBLMenuBar* GetMenuBar() const { return m_menu_bar; }
+    // The save, undo, redo and calibration tools, made as a child of *parent* (the tab buttons' row).
+    wxWindow* CreateQuickBar(wxWindow* parent);
     void AddDropDownSubMenu(wxMenu* sub_menu, const wxString& title);
     void AddDropDownMenuItem(wxMenuItem* menu_item);
     wxMenu *GetTopMenu();
@@ -92,8 +135,6 @@ protected:
 
 private:
     wxFrame* m_frame;
-    wxAuiToolBarItem* m_file_menu_item;
-    wxAuiToolBarItem* m_dropdown_menu_item;
     wxRect m_normalRect;
     wxPoint m_delta;
     wxPoint m_last_mouse_position{wxDefaultPosition};
@@ -101,13 +142,14 @@ private:
     wxMenu* m_file_menu;
     wxMenu m_calib_menu;
     
+    BBLMenuBar*       m_menu_bar { nullptr };
+    BBLQuickBar*      m_quick_bar { nullptr };
+    bool              m_calib_shown { true };
+    bool              m_undo_enabled { true }, m_redo_enabled { true }, m_calib_enabled { true };
     CenteredTitle*    m_title_ctrl { nullptr };
     wxString          m_titleText;
 
     
-    wxAuiToolBarItem* m_undo_item;
-    wxAuiToolBarItem* m_redo_item;
-    wxAuiToolBarItem* m_calib_item;
     wxAuiToolBarItem* maximize_btn;
 
 
@@ -115,7 +157,4 @@ private:
     wxBitmap window_bitmap;
 
     int m_toolbar_h;
-    bool m_skip_popup_file_menu;
-    bool m_skip_popup_dropdown_menu;
-    bool m_skip_popup_calib_menu;
 };

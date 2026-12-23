@@ -300,6 +300,18 @@ void ButtonsListCtrl::SetOverflowButton(wxWindow* button)
     m_sizer->Layout();
 }
 
+void ButtonsListCtrl::SetLeadingTools(wxWindow* tools)
+{
+    if (m_leading_tools == tools)
+        return;
+    if (m_leading_tools != nullptr)
+        m_sizer->Detach(m_leading_tools);
+    m_leading_tools = tools;
+    if (m_leading_tools != nullptr)
+        m_sizer->Insert(0, m_leading_tools, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(8));
+    m_sizer->Layout();
+}
+
 //#endif // _WIN32
 
 void Notebook::Init()

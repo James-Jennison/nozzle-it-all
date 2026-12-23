@@ -161,7 +161,7 @@ void BBLTopbarArt::DrawBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect)
     const bool dark = wxGetApp().dark_mode();
     wxColour bg = NOZZLE_BRANDING ? NIATheme::background(dark) : wxColour(38, 46, 48);
     if (m_mode == Mode::Quick)
-        bg = wxColour(59, 68, 70); // the tab buttons' own color (Notebook::InsertPage)
+        bg = dark ? wxColour(45, 45, 48) : wxColour(59, 68, 70); // the tab row's colors, as seen in each mode (Notebook.cpp's #2D2D30 and #3B4446)
     dc.SetPen(*wxTRANSPARENT_PEN);
     dc.SetBrush(wxBrush(bg));
     wxRect clipRect = rect;

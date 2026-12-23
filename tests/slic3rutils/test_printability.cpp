@@ -144,5 +144,5 @@ TEST_CASE("A bottom that curves away from the bed is found; a flat one is not", 
     const auto found = Printability::check({{"ball", ball.its}}, bed());
     REQUIRE(count_of(found, PK::UnevenBottom) == 1);
     const auto it = std::find_if(found.begin(), found.end(), [](const auto &x) { return x.kind == PK::UnevenBottom; });
-    CHECK(it->amount < 0.9 * it->other);
+    CHECK(it->amount < 0.8 * it->other);
 }

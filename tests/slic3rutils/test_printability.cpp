@@ -146,3 +146,15 @@ TEST_CASE("A bottom that curves away from the bed is found; a flat one is not", 
     const auto it = std::find_if(found.begin(), found.end(), [](const auto &x) { return x.kind == PK::UnevenBottom; });
     CHECK(it->amount < 0.8 * it->other);
 }
+
+TEST_CASE("A surface with a missing face or faces joined wrongly is reported; a closed cube is not", "[Printability]")
+{
+    Printability::Object open = box(20., 20., 20., Vec3d(50., 50., 0.));
+    CHECK(count_of(Printability::check({open}, bed()), PK::OpenEdges) == 0);
+    open.mesh.indices.pop_back(); // one triangle of the cube gone: three of its edges now have one face
+    const auto found = Printability::check({open}, bed());
+    REQUIRE(count_of(found, PK::OpenEdges) == 1);
+    const auto it = std::find_if(found.begin(), found.end(), [](const auto &x) { return x.kind == PK::OpenEdges; });
+    CHECK(it->amount == 3.);
+    CHECK(it->other == 0.);
+}

@@ -68,6 +68,8 @@ wxString explain(const Printability::Finding &f, const std::string &name)
     case K::TooClose: return format_wxstr(_L("%1%: %2% mm from another object: the nozzle may knock one while printing the other, and brims may join."), n, number(std::round(f.amount * 10.) / 10.));
     case K::OffBed: return format_wxstr(_L("%1%: reaches past the edge of the printable area."), n);
     // TRN %1% is an object's name, %2% the area that touches the bed, %3% the area of its lowest 1.5 mm, both in mm².
+    // TRN %1% is an object's name, %2% the edges with one face, %3% the edges shared by more than two faces.
+    case K::OpenEdges: return format_wxstr(_L("%1%: the surface is not closed: %2% open edges (holes) and %3% edges shared by more than two faces. The slicer may fill or drop that part; repair the model first, and look at it from every side."), n, int(f.amount + .5), int(f.other + .5));
     case K::UnevenBottom: return format_wxstr(_L("%1%: the bottom is not flat: it touches the bed on %2% mm² of about %3% mm². Rest it on a flat base, or flatten the bottom, so it prints even."), n, int(f.amount + .5), int(f.other + .5));
     case K::TooTall: return format_wxstr(_L("%1%: %2% mm tall, more than the printer's %3% mm."), n, int(f.amount + .5), int(f.other + .5));
     }

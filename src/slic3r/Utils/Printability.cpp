@@ -1,5 +1,9 @@
 #include "Printability.hpp"
 
+#include <array>
+#include <map>
+#include <unordered_map>
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -8,6 +12,34 @@
 #include "libslic3r/AABBMesh.hpp"
 
 namespace Slic3r { namespace Printability {
+
+namespace {
+// Edges used by one face (a hole in the surface) and by more than two (faces joined where they should not be), after
+// vertices at the same place (within 0.1 micron) are taken as one.
+void edge_counts(const indexed_triangle_set &its, size_t &open_edges, size_t &shared_edges)
+{
+    std::map<std::array<int64_t, 3>, size_t> ids;
+    std::vector<size_t>                      id(its.vertices.size());
+    for (size_t i = 0; i < its.vertices.size(); ++i) {
+        const Vec3f &v = its.vertices[i];
+        id[i] = ids.emplace(std::array<int64_t, 3>{int64_t(std::llround(v.x() * 1e4)), int64_t(std::llround(v.y() * 1e4)), int64_t(std::llround(v.z() * 1e4))},
+                            ids.size()).first->second;
+    }
+    std::unordered_map<uint64_t, int> uses;
+    uses.reserve(its.indices.size() * 2);
+    for (const stl_triangle_vertex_indices &t : its.indices)
+        for (int k = 0; k < 3; ++k) {
+            const uint64_t a = id[size_t(t[k])], b = id[size_t(t[(k + 1) % 3])];
+            if (a != b)
+                ++uses[(std::min(a, b) << 32) | std::max(a, b)];
+        }
+    open_edges = shared_edges = 0;
+    for (const auto &[edge, n] : uses) {
+        open_edges += n == 1;
+        shared_edges += n > 2;
+    }
+}
+} // namespace
 
 std::vector<Finding> check(const std::vector<Object> &objects, const Limits &limits)
 {
@@ -24,6 +56,10 @@ std::vector<Finding> check(const std::vector<Object> &objects, const Limits &lim
         boxes.push_back(box);
         if (!box.defined)
             continue;
+        size_t open_edges = 0, shared_edges = 0;
+        edge_counts(its, open_edges, shared_edges);
+        if (open_edges > 0 || shared_edges > 0)
+            out.push_back({Kind::OpenEdges, i, double(open_edges), double(shared_edges)});
         const double z0 = 0.; // the bed: a part placed on it starts here; one held above it does not
         double overhang = 0., bridge = 0., contact = 0., near_bed = 0., thin_area = 0., thinnest = 1e9;
         std::unique_ptr<AABBMesh> tree;

@@ -11,14 +11,14 @@
 // are estimates from the shape alone, not a prediction of how the print will turn out.
 namespace Slic3r { namespace Printability {
 
-enum class Kind { Overhang, Bridge, ThinWall, Adhesion, TooClose, OffBed, TooTall, UnevenBottom };
+enum class Kind { Overhang, Bridge, ThinWall, Adhesion, TooClose, OffBed, TooTall, UnevenBottom, OpenEdges };
 
 struct Finding
 {
     Kind        kind;
     size_t      object = 0;  // index into the objects given
     double      amount = 0.; // mm² of surface for Overhang, Bridge and ThinWall; mm² of contact for Adhesion; mm otherwise
-    double      other  = 0.; // UnevenBottom: the area the bottom 1.5 mm faces down over, mm² (amount is the flat contact); ThinWall: the thinnest wall found, mm; Adhesion: the part's height, mm; TooClose: the other object
+    double      other  = 0.; // OpenEdges: the edges shared by more than two faces (amount: the edges with one face, holes in the surface); UnevenBottom: the area the bottom 1.5 mm faces down over, mm² (amount is the flat contact); ThinWall: the thinnest wall found, mm; Adhesion: the part's height, mm; TooClose: the other object
 };
 
 struct Object
